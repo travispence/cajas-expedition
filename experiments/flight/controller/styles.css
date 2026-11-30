@@ -6,6 +6,9 @@
 
 .save-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 20px 0; }
 .save-settings .hint { margin: 0; }
+.status[data-state="unstable"]::before { background: #ac6629; }
+#switch-usb, #switch-usb-detail { margin-top: 10px; }
+#raw-hold { margin-bottom: 14px; }
 a { color: var(--accent); }
 .page-heading > a { display: inline-block; }
 #device-name { overflow-wrap: anywhere; }

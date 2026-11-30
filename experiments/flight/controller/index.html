@@ -22,7 +22,7 @@
         <h2 id="connection-heading">Your controller</h2>
         <p id="status" class="status" data-state="waiting" role="status">Waiting for input</p>
       </div>
-      <ol class="steps">
+      <ol class="steps" id="connect-steps">
         <li>Connect the controller by USB or pair it in Bluetooth settings.</li>
         <li>Click this page, then press a controller button.</li>
         <li>Release the buttons and centre both sticks to enable input.</li>
@@ -34,6 +34,8 @@
         <div class="device-details"><span class="small-label">Browser mapping</span><strong id="mapping">Not detected</strong><span id="device-name">No controller has been exposed to this page yet.</span></div>
       </div>
       <p id="status-detail" class="hint">Serve this package over localhost or HTTPS. Opening the HTML file directly may prevent its JavaScript module from loading.</p>
+      <button id="switch-usb" type="button" title="Switch the input source for a Nintendo Switch Pro Controller" hidden>Use direct USB input</button>
+      <p id="switch-usb-detail" class="hint" role="status" hidden></p>
     </section>
 
     <div class="primary-grid">
@@ -57,7 +59,7 @@
           <label for="look-curve">Look response curve <output id="look-curve-value" for="look-curve">1.35</output><input id="look-curve" type="range" min="1" max="3" step="0.05" value="1.35"></label>
           <label class="check"><input id="invert-look" type="checkbox"> Invert look Y</label>
         </div>
-        <p class="hint">Changing these settings requires releasing the controls again. A higher curve gives finer movement near the centre. These settings stay in this page only.</p>
+        <p class="hint">Release the controls after adjusting them. A higher curve gives finer movement near the centre. Choose “Save for expedition” to keep your settings.</p>
       </section>
 
       <section class="card" aria-labelledby="actions-heading">
@@ -70,6 +72,7 @@
 
     <section class="card" aria-labelledby="raw-heading">
       <div class="section-top"><h2 id="raw-heading">What the browser sees</h2><span id="raw-count" class="section-note">No device</span></div>
+      <div id="raw-hold" hidden><label class="check"><input id="raw-live" type="checkbox"> Show live readings while input is paused</label></div>
       <div class="raw-grid">
         <div><h3>Axes</h3><div id="axes" class="axes"><p class="hint">Move a stick to identify its axis indices.</p></div></div>
         <div><h3>Buttons</h3><div id="buttons" class="buttons"><p class="hint">Press a button to identify its index.</p></div></div>

@@ -1,7 +1,9 @@
 import { GamepadInput, DEFAULT_PROFILE, ACTIONS } from '../js/gamepad-input.js';
+import { bindControllerSource, DIRECT_SLOT } from '../js/switch-pro.js';
 import { loadControllerSettings, saveControllerSettings, applyControllerSettings } from '../js/controller-settings.js';
 
 const $ = id => document.getElementById(id);
+const getGamepads = bindControllerSource($('switch-usb'), $('switch-usb-detail'));
 const names = {
   objective: 'Expedition action', back: 'Camera / back', journal: 'Journal',
   up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right',
@@ -11,11 +13,14 @@ const names = {
 };
 const statusNames = {
   ready: 'Connected', disconnected: 'Waiting for controller', unsupported: 'Mapping needed',
+  centering: 'Centring controls', unstable: 'Input paused',
   suspended: 'Page inactive', disabled: 'Input disabled', unavailable: 'API unavailable',
   error: 'Input unavailable', disposed: 'Stopped',
 };
 const statusHelp = {
   ready: 'Release buttons and centre both sticks to enable input. Then move the sticks or press a button.',
+  centering: 'Release all buttons and centre both sticks for half a second.',
+  unstable: 'The controller reported opposing D-pad directions together. Release the controls. If the signal keeps jumping, try direct USB input in desktop Chrome.',
   disconnected: 'Click this page, then press a controller button. If nothing appears, check your Bluetooth connection and try a current desktop browser.',
   unsupported: 'The browser has no standard mapping for this controller. Raw readings are available below; configure the explicit indices in Custom mapping.',
   suspended: 'Click this page to resume, then release the buttons and centre both sticks. Background input is intentionally ignored.',
@@ -37,6 +42,7 @@ let buttonNodes = [];
 let rememberedPress = 'None yet';
 let lastDeviceKey = null;
 let currentDevice = null;
+let rejectedSample = null;
 
 const actionNodes = new Map();
 $('actions').replaceChildren();
@@ -65,6 +71,7 @@ function showTuning() {
 
 function rebuildInput() {
   const options = {
+    getGamepads,
     deadZone: Number($('deadzone').value),
     lookDeadZone: Number($('deadzone').value),
     responseCurve: 1,
@@ -93,7 +100,7 @@ function updateInventory() {
   const auto = new Option('Automatic selection', 'auto');
   $('device').replaceChildren(auto);
   for (const device of devices) {
-    const description = `[${device.index}] ${device.id || 'Controller'}`;
+    const description = device.index === DIRECT_SLOT ? device.id : `[${device.index}] ${device.id || 'Controller'}`;
     $('device').append(new Option(description, String(device.index)));
   }
   if (selectedDevice !== null && !devices.some(d => d.index === selectedDevice)) {
@@ -177,6 +184,8 @@ function tick(time) {
   const deviceKey = currentDevice ? JSON.stringify([currentDevice.index, currentDevice.id, currentDevice.mapping]) : null;
   if (deviceKey !== lastDeviceKey) {
     lastDeviceKey = deviceKey;
+    rejectedSample = null;
+    $('connect-steps').hidden = !!currentDevice;
     rememberedPress = 'None yet';
     $('save-settings').disabled = !currentDevice;
     $('save-message').textContent = currentDevice ? 'Save these settings for this controller in the expedition.' : 'Connect a controller to save its settings.';
@@ -197,6 +206,7 @@ function tick(time) {
     $('status').dataset.state = frame.status;
     $('status-detail').textContent = statusHelp[frame.status] || 'Check the readings below.';
     if (frame.status === 'unsupported') $('profile-details').open = true;
+    if (frame.status === 'unstable') rememberedPress = 'None since pause';
     previousStatus = status;
   }
   $('mapping').textContent = frame.device ? (frame.device.mapping || 'unmapped') + (profile ? ' · manual profile' : '') : 'Not detected';
@@ -207,7 +217,14 @@ function tick(time) {
   const presses = ACTIONS.filter(action => frame.pressed?.[action]);
   if (presses.length) rememberedPress = presses.map(action => names[action] || action).join(' + ');
   $('last-press').textContent = rememberedPress;
-  drawRaw(frame.raw);
+  const paused = frame.status === 'unstable';
+  if (paused) rejectedSample ??= frame.raw;
+  else rejectedSample = null;
+  $('raw-hold').hidden = !paused;
+  const hold = paused && !$('raw-live').checked;
+  $('raw-heading').textContent = hold ? 'Rejected reading · frozen'
+    : frame.device?.index === DIRECT_SLOT ? 'Direct USB readings' : 'What the browser sees';
+  drawRaw(hold ? rejectedSample : frame.raw);
   if (time - lastInventoryAt > 250) {
     updateInventory();
     lastInventoryAt = time;

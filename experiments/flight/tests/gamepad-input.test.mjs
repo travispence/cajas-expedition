@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GamepadInput } from '../js/gamepad-input.js';
+import { decodeSwitchReport } from '../js/switch-pro.js';
 
 // Synthetic Gamepad API samples exercise input behavior. These checks cannot
 // establish Bluetooth compatibility or the mapping of a physical controller.
@@ -77,6 +78,82 @@ function neutral(state) {
   assert.ok(Object.values(state.actions).every(value => value === false));
   assert.ok(Object.values(state.pressed).every(value => value === false));
 }
+
+test('the impossible Switch Pro report from the controller check never drives the expedition', () => {
+  const controller = pad({ id: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)' });
+  const { input } = rig([controller]);
+  input.update();
+  controller.axes[0] = 0.63;
+  for (const index of [1, 2, 3, 4, 6, 8, 9, 13, 14, 15, 16, 17]) press(controller, index);
+  const frame = input.update();
+  assert.equal(frame.raw.axes[0], 0.63);
+  assert.equal(frame.raw.buttons.filter(Boolean).length, 12);
+  neutral(frame);
+  assert.equal(frame.status, 'unstable');
+  input.dispose();
+});
+
+test('Switch Pro waits for continuous neutral input, then passes real movement, chords and one shutter edge', () => {
+  const controller = pad({ id: 'Pro Controller Extended Gamepad' });
+  let time = 0;
+  const { input } = rig([controller], { now: () => time });
+  function at(ms) { time = ms; return input.update(); }
+  assert.equal(at(0).status, 'centering');
+  assert.equal(at(500).status, 'ready');
+  controller.axes[1] = -.7;
+  press(controller, 7);
+  press(controller, 0);
+  const walking = at(516);
+  assert.ok(walking.move.y < -.5);
+  assert.ok(walking.actions.boost && walking.pressed.flap);
+  assert.equal(at(530).pressed.flap, false);
+  press(controller, 14);
+  press(controller, 15);
+  neutral(at(540));
+  // Plausible fragments between bad packets must not open menus or re-arm motion.
+  controller.axes[1] = 0;
+  controller.buttons.forEach((_, i) => press(controller, i, 0));
+  assert.equal(at(600).status, 'unstable');
+  press(controller, 9);
+  neutral(at(1050));
+  press(controller, 9, 0);
+  assert.equal(at(1100).status, 'unstable');
+  assert.equal(at(1599).status, 'unstable');
+  assert.equal(at(1600).status, 'ready');
+  press(controller, 12); press(controller, 15); press(controller, 0);
+  const diagonal = at(1616);
+  assert.ok(diagonal.pressed.up && diagonal.pressed.right && diagonal.pressed.flap);
+  assert.equal(at(1632).pressed.flap, false);
+  input.dispose();
+});
+
+test('Switch Pro reads only full input reports and ignores timing, charging and sensor bytes at rest', () => {
+  const bytes = new Uint8Array(63);
+  // Start of an actual USB payload with the report ID removed.
+  bytes.set([0xc5, 0x71, 0, 0x80, 0, 0xca, 0xc7, 0x7c, 0x9f, 0x97, 0x82, 0x09]);
+  const view = new DataView(bytes.buffer);
+  for (let tick = 0; tick < 256; tick++) {
+    bytes[0] = tick;
+    bytes.fill(tick, 12);
+    const sample = decodeSwitchReport(0x30, view);
+    assert.deepEqual(sample.axes, [0, 0, 0, 0]);
+    assert.ok(sample.buttons.every(b => b === 0));
+  }
+  for (const id of [0x21, 0x3f, 0x81]) assert.equal(decodeSwitchReport(id, view), null);
+  assert.equal(decodeSwitchReport(0x30, new DataView(bytes.buffer, 0, 9)), null);
+  // Wire byte and bit for each physical button in browser-standard order.
+  for (const [index, [offset, mask]] of [
+    [2,4], [2,8], [2,1], [2,2], [4,64], [2,64], [4,128], [2,128],
+    [3,1], [3,2], [3,8], [3,4], [4,2], [4,1], [4,8], [4,4], [3,16], [3,32],
+  ].entries()) {
+    bytes[offset] |= mask;
+    const sample = decodeSwitchReport(0x30, view);
+    assert.deepEqual(sample.buttons.flatMap((down, i) => down ? [i] : []), [index]);
+    bytes[offset] &= ~mask;
+  }
+  bytes.set([255,255,255,0,0,0], 5);
+  assert.deepEqual(decodeSwitchReport(0x30, view).axes, [1,-1,-1,1]);
+});
 
 test('standard pad exposes neutral input and its actual device index', () => {
   const { input } = rig([null, null, null, pad({ index: 3 })]);

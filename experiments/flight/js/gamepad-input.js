@@ -37,6 +37,8 @@ const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallbac
 const emptyActions = () => Object.fromEntries(ACTIONS.map(action => [action, false]));
 const vector = () => ({ x: 0, y: 0 });
 const identity = pad => `${pad.index}\u0000${pad.id}\u0000${pad.mapping}`;
+const switchPro = id => /057e.*2009|Nintendo Switch Pro Controller|^Pro Controller(?:$| \(| Extended Gamepad)/i.test(id);
+const neutralTimeMs = 500;
 
 function numericOption(value, fallback, low, high) {
   return clamp(finite(value, fallback), low, high);
@@ -153,6 +155,8 @@ export class GamepadInput {
     this._disposed = false;
     this._selectedIndex = null;
     this._activeIdentity = null;
+    this._signalGate = null;
+    this._now = options.now ?? (() => performance.now());
     this._devices = [];
     this._previousActions = emptyActions();
     this._focused = typeof this._document?.hasFocus === 'function'
@@ -173,7 +177,10 @@ export class GamepadInput {
     this._listen(this._document, 'visibilitychange', () => this.rearm());
     const rearmChangedDevice = event => {
       const active = this._devices.find(pad => identity(pad) === this._activeIdentity);
-      if (active && event.gamepad?.index === active.index) this.rearm();
+      if (active && event.gamepad?.index === active.index) {
+        if (active.mapping === 'standard' && switchPro(active.id)) this._signalGate = 'centering';
+        this.rearm();
+      }
     };
     // Events cover a disconnect/reconnect occurring entirely between two frames.
     // Values still come exclusively from a fresh getGamepads() call in update().
@@ -189,6 +196,7 @@ export class GamepadInput {
 
   /** Wait for each stick to centre and each held button to be released. */
   rearm() {
+    this._neutralSince = null;
     this._moveArmed = false;
     this._lookArmed = false;
     this._blockedActions = new Set(ACTIONS);
@@ -281,6 +289,7 @@ export class GamepadInput {
     const nextIdentity = pad ? identity(pad) : null;
     if (nextIdentity !== this._activeIdentity) {
       this._activeIdentity = nextIdentity;
+      this._signalGate = pad?.mapping === 'standard' && switchPro(pad.id) ? 'centering' : null;
       this.rearm();
     }
     if (!pad) return this._snapshot({ status: 'disconnected' });
@@ -301,6 +310,25 @@ export class GamepadInput {
     }
     if (!this._enabled || suspended) {
       return this._snapshot({ pad, supported, status: this._enabled ? 'suspended' : 'disabled' });
+    }
+
+    // Check physical button positions before applying a user's remapping.
+    const buttons = pad.pressed;
+    const opposed = (buttons[12] && buttons[13]) || (buttons[14] && buttons[15]);
+    if (isStandard && opposed && (switchPro(pad.id) || buttons.filter(Boolean).length >= 8)) {
+      if (this._signalGate !== 'unstable') this.rearm();
+      this._signalGate = 'unstable';
+    }
+    if (this._signalGate) {
+      const centred = pad.axes.length >= 4 && pad.buttons.length >= 16 && !buttons.some(Boolean)
+        && Math.hypot(pad.axes[0], pad.axes[1]) <= Math.max(.16, this.deadZone)
+        && Math.hypot(pad.axes[2], pad.axes[3]) <= Math.max(.16, this.lookDeadZone);
+      const now = this._now();
+      this._neutralSince = centred ? (this._neutralSince ?? now) : null;
+      if (this._neutralSince === null || now - this._neutralSince < neutralTimeMs) {
+        return this._snapshot({ pad, supported, status: this._signalGate });
+      }
+      this._signalGate = null;
     }
 
     const readAxis = name => {

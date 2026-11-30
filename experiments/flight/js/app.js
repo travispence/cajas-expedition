@@ -1,4 +1,5 @@
 import { GamepadInput } from './gamepad-input.js';
+import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
 import { applyControllerSettings, loadControllerSettings } from './controller-settings.js';
 import { createSkyControls } from './sky-controls.js';
@@ -21,7 +22,7 @@ pilot.speed = preferences.speed;
 pilot.walkPace = preferences.walkPace;
 const keys = new Set();
 const touchKeys = new Set();
-const gamepad = new GamepadInput();
+const gamepad = new GamepadInput({ getGamepads: bindControllerSource($('switch-usb'), $('switch-usb-detail')) });
 const padLook = {yaw:0, pitch:0};
 let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
 const scene = new THREE.Scene();
@@ -797,9 +798,9 @@ function openFieldCamera() {
   else fieldCamera.open(camera.position.clone(),null);
 }
 
-function controllerLost() {
+function controllerLost(message = 'Controller disconnected. Movement paused.') {
   fieldCamera?.cancelCruiseResume();
-  stopFlight('Controller disconnected. Movement paused.');
+  stopFlight(message);
 }
 
 function pollController(dt, overlay) {
@@ -815,12 +816,15 @@ function pollController(dt, overlay) {
   const changed = device?.index !== prior?.index || device?.id !== prior?.id || device?.mapping !== prior?.mapping;
   const statusChanged = changed || pad.status !== lastPad?.status;
   const lost = changed && lastPad?.supported;
+  const interrupted = pad.status === 'unstable' && lastPad?.status === 'ready';
   lastPad = pad;
   if (changed && device) applyControllerSettings(gamepad, loadControllerSettings(device));
   if (statusChanged) {
     const hint = {
       disconnected: 'Connect by USB or Bluetooth, then press and release a button with the game in focus.',
       unsupported: 'This controller needs a mapping. Open the controller check below to configure it.',
+      centering: 'Release the buttons and centre both sticks for half a second.',
+      unstable: 'Conflicting controller readings. Release the controls. If it keeps happening, try direct USB input in desktop Chrome.',
       suspended: 'Return to the game and centre the sticks to resume.',
       unavailable: 'Gamepad input is unavailable in this browser.',
       error: 'The browser could not read the controller. Open the game directly over HTTPS or localhost.',
@@ -829,7 +833,9 @@ function pollController(dt, overlay) {
     text('controller-status', hint[pad.status] || 'Controller input paused.');
     $('book-pad-hint').hidden = pad.status !== 'ready';
   }
-  if (lost) controllerLost();
+  if (interrupted) controllerLost('Controller signal unstable. Movement paused. See Field guide → Game controller.');
+  else if (lost) controllerLost();
+  else if (statusChanged && pad.status === 'unstable') toast('Controller signal unstable. See Field guide → Game controller.');
   if (changed || pad.status !== 'ready') return null;
   const { pressed } = pad;
   if (overlay) { controlOverlay(overlay, pad, dt); return null; }
