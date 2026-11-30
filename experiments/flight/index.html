@@ -172,6 +172,21 @@
     <section id="help-panel" class="panel help-panel" aria-labelledby="help-title" hidden>
       <div class="panel-header"><div><div class="eyebrow">A little field guide</div><h2 id="help-title">Explore your way</h2></div><button class="close-button" data-close="help-panel" type="button" aria-label="Close guide"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
       <p class="help-lede">Soar as a condor, walk along a shore with your hiker, or pull back to see how the landscape fits together.</p>
+      <details id="controller-guide" class="source-details">
+        <summary>Game controller</summary>
+        <p id="controller-status" role="status">Connect a controller by USB or Bluetooth. With the game in focus, press and release a button.</p>
+        <dl class="key-list">
+          <div><dt>Left stick</dt><dd>Walk or steer the condor</dd></div>
+          <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
+          <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
+          <div><dt>Face buttons</dt><dd>Bottom selects, takes a photo or flaps. Right opens or closes the camera. Top switches walk and flight. Left changes the flight view.</dd></div>
+          <div><dt>Shoulders</dt><dd>Right to climb, left to descend. In the camera or orbit view they zoom.</dd></div>
+          <div><dt>D-pad</dt><dd>Choose a journal action. Up or down changes hiking pace. Left or right cycles modes in Free Explore.</dd></div>
+          <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open or close this guide.</dd></div>
+          <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal.</dd></div>
+        </dl>
+        <a href="./controller/index.html">Test or configure your controller</a>
+      </details>
       <div class="help-modes"><h3>Fly as a condor</h3><p>Start flight to move forward. The condor alternates broad-winged soaring with occasional flaps. Hold <kbd>F</kbd> to flap, or <kbd>Shift</kbd> to boost. Use <kbd>W</kbd> / <kbd>S</kbd> to pitch up / down and <kbd>A</kbd> / <kbd>D</kbd> to turn. Arrow keys work too. Drag to look around.</p><h3>Walk in third person</h3><p>Move your hiker with <kbd>W A S D</kbd>. Hold <kbd>Shift</kbd> or the touch Run button to run. Adjust your pace with <kbd>−</kbd> / <kbd>+</kbd> or the Hiker pace slider in Settings. Use the arrow keys or drag to look around. Scroll to bring the following camera closer or farther away.</p><h3>Orbit</h3><p>Drag to turn around the landscape and scroll to move closer or farther away.</p></div>
       <dl class="key-list"><div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Descend / climb</dd></div><div><dt><kbd>F</kbd></dt><dd>Hold to flap while flying</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Boost / run</dd></div><div><dt><kbd>Space</kbd></dt><dd>Cruise / pause</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Stop and release controls</dd></div><div><dt><kbd>G</kbd></dt><dd>Condor camera / first person</dd></div><div><dt><kbd>R</kbd></dt><dd>Return to the starting view</dd></div><div><dt><kbd>M</kbd> / <kbd>H</kbd></dt><dd>Toggle map / clean view</dd></div></dl>
       <p class="help-tip">Open <strong>Journal</strong> (J) for your expedition, or the <strong>Field camera</strong> (P) for a photograph. Use <strong>Places</strong> to find a lake or hiking route, or click the overview map to move anywhere in the landscape. The map legend switches the two route layers on and off. Turn on <strong>Route color guides</strong> in World settings to see the gold and cyan lines in the 3D scene.</p>
@@ -199,6 +214,7 @@
     <div id="book-itinerary">1 km on foot <span>·</span> 2.8 km by condor <span>·</span> Evening sky</div>
     <ol id="book-entries" hidden></ol>
     <p id="book-status" role="status" hidden></p>
+    <p id="book-pad-hint" hidden>D-pad to choose · Bottom button to select</p>
     <div class="book-actions">
       <button type="button" id="book-continue" class="book-primary" hidden>Continue expedition</button>
       <button type="button" id="book-start" class="book-primary">Start expedition</button>

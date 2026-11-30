@@ -16,6 +16,14 @@ Open **Map** (M) for the route layers or **Tools** for places, sky, settings and
 - **Land** at the eastern lookout to visit 15 June 2026 at 20:30 in mainland Ecuador. Look at Yacana and choose **Record Yacana**. The guide draws on Quechua accounts from Peru. The Sky panel includes the source and independent date controls.
 - **Journal** or J opens your discoveries. **Continue expedition** restores your last saved position after a reload. **Return to checkpoint** returns to the current objective's safe starting place. Map travel and Free Explore let you leave and come back. The PNG lives in your downloads. The browser stores journal metadata and progress separately from your graphics and pace settings.
 
+## Game controllers
+
+Connect by USB or Bluetooth, open the game, press and release a button, then centre the sticks. The browser’s standard gamepad mapping uses physical positions across controller brands. A Switch Pro Controller or Joy-Con pair exposed as one standard device uses the defaults.
+
+Choose **Start** or **Continue expedition** with the bottom face button. The left stick moves or steers and the right looks around. Hold the right trigger to run or boost. The left trigger activates the current expedition objective, including following the hike, opening the Unidas camera, launching toward a ridge and recording the sky observation. In the field camera, aim with the right stick, zoom with the shoulders and take the photo with the bottom button. Click the left stick to reopen the journal.
+
+In **Tools → Field guide → Game controller**, see all bindings or open the [controller check](controller/index.html). The check displays the raw axes and buttons and can save tuning and an explicit mapping for that controller in this browser. Separate Joy-Cons need a combined device mapping to play as one controller. A disconnect pauses movement. Release held controls and centre the sticks when returning to the game.
+
 ## Itinerary and data
 
 The hike follows the stored direction of `etapa-route-1` from 800 m to 1,800 m along its displayed OSM alignment. Toreadora and Unidas map to lake records 197 and 257 in the bundled terrain revision. The assigned lookout uses prepared terrain viewpoint 20. Summit rock, grass and the game itinerary are illustrated. The full Ruta 1 and its catalogue length are documented separately. [Terrain, routes, imagery and sky sources](DATA-SOURCES.md)

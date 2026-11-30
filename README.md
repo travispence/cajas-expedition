@@ -6,6 +6,8 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It downloads as a PNG. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
+Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective. Open **Tools → Field guide → Game controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
+
 ## Run locally
 
 With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.

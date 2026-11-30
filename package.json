@@ -7,6 +7,6 @@
   },
   "scripts": {
     "start": "node start.mjs",
-    "test": "node --test experiments/flight/validate-expedition.mjs && node experiments/flight/validate-sky.mjs && node experiments/flight/validate-itinerary.mjs"
+    "test": "node --test experiments/flight/validate-expedition.mjs experiments/flight/tests/*.test.mjs && node experiments/flight/validate-sky.mjs && node experiments/flight/validate-itinerary.mjs"
   }
 }

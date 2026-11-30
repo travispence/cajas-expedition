@@ -1,3 +1,6 @@
+import { GamepadInput } from './gamepad-input.js';
+import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
+import { applyControllerSettings, loadControllerSettings } from './controller-settings.js';
 import { createSkyControls } from './sky-controls.js';
 import { createExpedition } from './expedition.js';
 import { makeFieldCamera } from './field-camera.js';
@@ -18,6 +21,9 @@ pilot.speed = preferences.speed;
 pilot.walkPace = preferences.walkPace;
 const keys = new Set();
 const touchKeys = new Set();
+const gamepad = new GamepadInput();
+const padLook = {yaw:0, pitch:0};
+let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, .5, 70000);
 const hemi = new THREE.HemisphereLight(0xc8dcdf, 0x655638, 2.0);
@@ -76,7 +82,7 @@ function isFormTarget(target, code) {
     (['Space','Enter'].includes(code) && target.closest('button,a')));
 }
 function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
-function clearInputs() { keys.clear(); touchKeys.clear(); drag = null; }
+function clearInputs() { keys.clear(); touchKeys.clear(); drag = null; gamepad.rearm(); }
 function active(id, value) {
   const element = $(id);
   if (!element) return;
@@ -131,13 +137,17 @@ function toggleCruise() {
   pilot.cruising = !pilot.cruising;
   if (pilot.cruising && Math.abs(pilot.pitch) > .35) pilot.pitch = -.05;
   updateModeUI();
-  toast(pilot.cruising ? 'W/S pitch · A/D turn · Hold F to flap · Space pause' : 'Flight paused. Drag to look around.');
+  const padFlying = lastPad?.status === 'ready';
+  toast(pilot.cruising
+    ? (padFlying ? 'Left stick to steer · Bottom button to flap · Start to pause' : 'W/S pitch · A/D turn · Hold F to flap · Space pause')
+    : 'Flight paused.');
 }
 function setMode(mode, placing=false) {
   if (!placing && expedition?.active && !expedition.allows(mode)) expedition.leave('Free Explore · Your expedition is saved in the journal.');
   if(skyLook)setSkyLook(null);
   if (!ready || mode === pilot.mode) return;
   const oldMode = pilot.mode;
+  padLook.yaw = padLook.pitch = 0;
   stopFlight();
   if (oldMode === 'orbit') {
     pilot.x = orbit.target.x; pilot.z = orbit.target.z;
@@ -165,11 +175,11 @@ function setMode(mode, placing=false) {
   closePanels();
   if (placing) return;
   if (mode === 'walk') {
-    toast(matchMedia('(pointer: coarse)').matches
+    toast(lastPad?.status === 'ready' ? 'Left stick to walk · Right trigger to run · D-pad to change pace' : matchMedia('(pointer: coarse)').matches
       ? 'Hold an arrow to walk. Hold Run with it to go faster. Adjust pace in Settings.'
       : 'WASD to walk · Shift to run · − / + to change pace');
   } else {
-    toast(mode === 'orbit' ? 'Drag to orbit · Scroll to zoom · Click the map to move' : 'Ready to fly. Press Space to start.');
+    toast(mode === 'orbit' ? 'Drag to orbit · Scroll to zoom · Click the map to move' : lastPad?.status === 'ready' ? 'Ready to fly. Press Start.' : 'Ready to fly. Press Space to start.');
   }
 }
 function dryPoint(x, z) {
@@ -749,6 +759,124 @@ function inputState(){
     pitch:(pressed('KeyW','ArrowUp','forward')?1:0)-(pressed('KeyS','ArrowDown','back')?1:0),
     lift:(pressed('KeyE','up')?1:0)-(pressed('KeyQ','down')?1:0),flap:pressed('KeyF','flap'),boost:pressed('ShiftLeft','ShiftRight','boost')};
 }
+// Dialogs use their existing buttons, so confirming a new run goes through the same save protection.
+function controlJournal(dialog, pressed) {
+  if (pressed.back || pressed.journal) { dialog.close(); return; }
+  const step = Number(pressed.down || pressed.right) - Number(pressed.up || pressed.left);
+  if (!step && !pressed.flap && !pressed.pause) return;
+  const choices = [...dialog.querySelectorAll('.book-actions button')].filter(button => !button.hidden && !button.disabled);
+  if (!choices.length) return;
+  const current = choices.includes(document.activeElement) ? document.activeElement :
+    choices.find(button => button.autofocus) ?? choices[0];
+  if (step) {
+    dialog.dataset.padNav = '';
+    choices[(choices.indexOf(current) + step + choices.length) % choices.length].focus();
+  } else current.click();
+}
+
+function controlOverlay(overlay, pad, dt) {
+  const { pressed } = pad;
+  if (overlay.tagName === 'DIALOG') { controlJournal(overlay, pressed); return; }
+  if (overlay === $('field-camera')) {
+    if (pressed.back || pressed.pause) { fieldCamera.close(); return; }
+    const delta = gamepadLookDelta(pad, dt);
+    if (delta.yaw || delta.pitch) fieldCamera.turn(delta.yaw, delta.pitch);
+    if (pressed.ascend || pressed.descend) fieldCamera.zoom(fieldCamera.fov + (pressed.ascend ? -4 : 4));
+    if (pressed.flap) void fieldCamera.shutter();
+    return;
+  }
+  if (pressed.pause || pressed.back) {
+    closeTools(); closePanels(); clearInputs(); $('tools-toggle').focus({preventScroll:true});
+  } else if (overlay === $('help-panel') && (pressed.up || pressed.down)) {
+    overlay.scrollBy(0, (pressed.up ? -1 : 1) * overlay.clientHeight * .55);
+  }
+}
+
+function openFieldCamera() {
+  if (expedition.active && expedition.diagnostics().next === 'photo') expedition.action();
+  else fieldCamera.open(camera.position.clone(),null);
+}
+
+function controllerLost() {
+  fieldCamera?.cancelCruiseResume();
+  stopFlight('Controller disconnected. Movement paused.');
+}
+
+function pollController(dt, overlay) {
+  if (overlay !== previousPadOverlay) {
+    gamepad.rearm();
+    previousPadOverlay = overlay;
+  }
+  // An idle or blocked API only needs occasional discovery. A connection event wakes it immediately.
+  if (!lastPad?.connected && elapsed < nextPadCheck) return null;
+  const pad = gamepad.update(), device = pad.device;
+  nextPadCheck = pad.connected ? 0 : elapsed + .3;
+  const prior = lastPad?.device;
+  const changed = device?.index !== prior?.index || device?.id !== prior?.id || device?.mapping !== prior?.mapping;
+  const statusChanged = changed || pad.status !== lastPad?.status;
+  const lost = changed && lastPad?.supported;
+  lastPad = pad;
+  if (changed && device) applyControllerSettings(gamepad, loadControllerSettings(device));
+  if (statusChanged) {
+    const hint = {
+      disconnected: 'Connect by USB or Bluetooth, then press and release a button with the game in focus.',
+      unsupported: 'This controller needs a mapping. Open the controller check below to configure it.',
+      suspended: 'Return to the game and centre the sticks to resume.',
+      unavailable: 'Gamepad input is unavailable in this browser.',
+      error: 'The browser could not read the controller. Open the game directly over HTTPS or localhost.',
+      ready: 'Connected · ' + (device?.id || 'Game controller'),
+    };
+    text('controller-status', hint[pad.status] || 'Controller input paused.');
+    $('book-pad-hint').hidden = pad.status !== 'ready';
+  }
+  if (lost) controllerLost();
+  if (changed || pad.status !== 'ready') return null;
+  const { pressed } = pad;
+  if (overlay) { controlOverlay(overlay, pad, dt); return null; }
+  if (pressed.journal) { expedition.openBook(); return null; }
+  if (pressed.objective && expedition.active) { expedition.action(); return null; }
+  if (pressed.pause) {
+    if (skyLook) setSkyLook(null);
+    else if (pilot.mode === 'flight') { toggleCruise(); gamepad.rearm(); }
+    else {
+      $('controller-guide').open = true;
+      togglePanel('help-panel');
+    }
+    return null;
+  }
+  if (!expedition.active && !skyLook && (pressed.left || pressed.right)) {
+    const modes = ['walk','flight','orbit'];
+    setMode(modes[(modes.indexOf(pilot.mode) + (pressed.right ? 1 : modes.length-1)) % modes.length]);
+    return null;
+  }
+  if (pressed.toggleMode) { setMode(pilot.mode === 'walk' ? 'flight' : 'walk'); return null; }
+  if (pressed.back) { openFieldCamera(); return null; }
+  if (pressed.toggleMap) toggleMap();
+  if (pressed.cycleCamera) toggleFlightCamera();
+  if (pressed.resetCamera) {
+    padLook.yaw = padLook.pitch = 0;
+    if (pilot.mode === 'walk' && !skyLook) pilot.pitch = -.03;
+    firstFrame = true;
+  }
+  const delta = gamepadLookDelta(pad, dt);
+  if (skyLook) {
+    skyLook.heading = wrapAngle(skyLook.heading + delta.yaw);
+    skyLook.pitch = clamp(skyLook.pitch + delta.pitch,-.26,1.53);
+  } else if (pilot.mode === 'orbit') {
+    orbit.angle = wrapAngle(orbit.angle - delta.yaw);
+    orbit.tilt = clamp(orbit.tilt - delta.pitch,.14,1.48);
+    const zoom = Number(pad.actions.descend) - Number(pad.actions.ascend);
+    orbit.radius = clamp(orbit.radius * Math.exp(zoom * dt),500,24500);
+  } else if (pilot.mode === 'flight') {
+    padLook.yaw = wrapAngle(padLook.yaw + delta.yaw);
+    padLook.pitch = clamp(padLook.pitch + delta.pitch,-.9,.9);
+  } else {
+    if (pad.move.x || pad.move.y || pad.look.x) expedition.stopFollowing();
+    if (pressed.up || pressed.down) changeWalkPace(pilot.walkPace + (pressed.up ? 1 : -1));
+  }
+  return pad;
+}
+
 function updateCamera(dt){
   if(fieldCamera?.active){fieldCamera.apply();return;}
   if(skyLook){
@@ -773,6 +901,10 @@ function updateCamera(dt){
   }else{
     camera.position.set(pilot.x,pilot.y,pilot.z);
     camera.rotation.order='YXZ';camera.rotation.set(pilot.pitch,-pilot.heading,!motionPref?pilot.bank*.20:0,'YXZ');camera.fov=68;
+  }
+  if (pilot.mode === 'flight' && !skyLook && (padLook.yaw || padLook.pitch)) {
+    camera.rotateY(-padLook.yaw);
+    camera.rotateX(padLook.pitch);
   }
   camera.updateProjectionMatrix();firstFrame=false;
 }
@@ -875,8 +1007,7 @@ function setupControls(){
     }
     if(event.code==='KeyJ' && !event.repeat && !isFormTarget(event.target,event.code)){expedition.openBook();return;}
     if(event.code==='KeyP' && !event.repeat && !isFormTarget(event.target,event.code)){
-      if(expedition.active && expedition.diagnostics().next==='photo')expedition.action();
-      else fieldCamera.open(camera.position.clone(),null);
+      openFieldCamera();
       return;
     }
     if(event.code==='Escape'){
@@ -913,8 +1044,17 @@ function setupControls(){
     keys.add(event.code);
   });
   on(window,'keyup',event=>keys.delete(event.code));
-  on(window,'blur',()=>stopFlight());
-  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended)stopFlight();previousTime=performance.now();});
+  on(window,'blur',()=>{ fieldCamera?.cancelCruiseResume(); stopFlight(); });
+  on(window,'gamepadconnected',()=>{nextPadCheck=0;});
+  on(window,'pageshow',event=>{if (event.persisted) {lastPad=null;nextPadCheck=0;gamepad.rearm();}});
+  on(window,'gamepaddisconnected',event=>{
+    if (lastPad?.supported && lastPad.device.index === event.gamepad?.index) {
+      controllerLost();
+      lastPad = null;
+    }
+  });
+  on(window,'pagehide',event=>{ if (event.persisted) clearInputs(); else gamepad.dispose(); });
+  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){fieldCamera?.cancelCruiseResume();stopFlight();}previousTime=performance.now();});
   on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();});
   on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
   const canvas=renderer.domElement;
@@ -959,6 +1099,7 @@ function setupExpedition(rawRoutes) {
   };
   renderer.domElement.tabIndex=-1;
   fieldCamera=makeFieldCamera({camera,renderer,world,
+    controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
     resume:cruising=>{clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();},
     hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
@@ -1021,12 +1162,15 @@ function animate(time){
   const rawDt=previousTime?(time-previousTime)/1000:1/60;previousTime=time;
   if(suspended)return;
   const dt=Math.min(rawDt,.1);elapsed+=dt;
-  activeInput=inputState();
+  const overlay = $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
+    fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') : document.querySelector('.panel:not([hidden])');
+  const pad = pollController(dt, overlay);
+  activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);
   // Keep the selected hiking pace through slow frames. Substeps protect the
   // hiker at obstacles, and the cap avoids a leap after a long interruption.
   const movementDt=pilot.mode==='walk' ? Math.min(rawDt,.5) : dt;
   const oldX=pilot.x,oldZ=pilot.z;
-  if(fieldCamera?.active || expedition?.inBook || document.querySelector('.panel:not([hidden])') || fieldToolsOpen){pilot.actualSpeed=0;}
+  if(overlay || fieldCamera.active || expedition.inBook){pilot.actualSpeed=0;}
   else if(skyLook) {
     const held=(a,b)=>Number(keys.has(a)||keys.has(b));
     skyLook.heading=wrapAngle(skyLook.heading+(held('ArrowRight','KeyD')-held('ArrowLeft','KeyA'))*dt*.85);
@@ -1144,6 +1288,7 @@ async function init(){
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
       getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkPace:pilot.walkPace,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getSky:()=>({active:sceneAtmosphere==='sky',looking:!!skyLook,...skyControls.diagnostics()}),
       getSources:()=>world.meta.sources

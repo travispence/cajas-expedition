@@ -342,3 +342,12 @@ body[data-journey="active"]:not([data-stargazing="true"]) #sky-watchbar {
 @media (pointer: coarse) {
   body[data-journey="active"]:not([data-stargazing="true"]) #sky-watchbar { bottom: calc(var(--hud-bottom) + 100px); }
 }
+
+#controller-guide { margin: 0 0 16px; }
+#controller-guide .key-list { margin-block: 8px 12px; }
+#controller-guide .key-list div { display: grid; grid-template-columns: 6.3em 1fr; gap: 12px; align-items: baseline; }
+#controller-guide dd { margin: 0; text-align: left; line-height: 1.45; }
+#controller-status { overflow-wrap: anywhere; }
+#controller-guide a { display: inline-block; padding-block: 8px; }
+#controller-status, #book-pad-hint { color: var(--muted); font-size: .85rem; }
+dialog[data-pad-nav] .book-actions button:focus { outline: 2px solid var(--accent); outline-offset: 3px; }

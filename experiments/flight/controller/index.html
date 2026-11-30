@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Cajas · Controller check</title>
+  <link rel="icon" href="../../../studio/icons.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./tester.js"></script>
+</head>
+<body>
+  <main>
+    <header class="page-heading">
+      <a class="eyebrow" href="../">← Back to expedition</a>
+      <h1>Controller check</h1>
+      <p class="lede">Check the connection, feel the sticks, and find the right button mapping before exploring.</p>
+    </header>
+
+    <section class="connection card" aria-labelledby="connection-heading">
+      <div class="section-top">
+        <h2 id="connection-heading">Your controller</h2>
+        <p id="status" class="status" data-state="waiting" role="status">Waiting for input</p>
+      </div>
+      <ol class="steps">
+        <li>Connect the controller by USB or pair it in Bluetooth settings.</li>
+        <li>Click this page, then press a controller button.</li>
+        <li>Release the buttons and centre both sticks to enable input.</li>
+      </ol>
+      <p id="environment-warning" class="notice" role="alert" hidden></p>
+      <noscript><p class="notice">Enable JavaScript to test the controller.</p></noscript>
+      <div class="device-row">
+        <label for="device">Controller <select id="device"><option value="auto">Automatic selection</option></select></label>
+        <div class="device-details"><span class="small-label">Browser mapping</span><strong id="mapping">Not detected</strong><span id="device-name">No controller has been exposed to this page yet.</span></div>
+      </div>
+      <p id="status-detail" class="hint">Serve this package over localhost or HTTPS. Opening the HTML file directly may prevent its JavaScript module from loading.</p>
+    </section>
+
+    <div class="primary-grid">
+      <section class="card" aria-labelledby="sticks-heading">
+        <div class="section-top"><h2 id="sticks-heading">Stick response</h2><span class="section-note">Processed input</span></div>
+        <div class="sticks">
+          <div class="stick">
+            <h3>Move / steer</h3>
+            <div class="stick-plot" aria-hidden="true"><div id="move-deadzone" class="deadzone"></div><div id="move-dot" class="stick-dot"></div></div>
+            <output id="move-values" aria-label="Movement stick X and Y">X 0.00 · Y 0.00</output>
+          </div>
+          <div class="stick">
+            <h3>Look</h3>
+            <div class="stick-plot" aria-hidden="true"><div id="look-deadzone" class="deadzone"></div><div id="look-dot" class="stick-dot"></div></div>
+            <output id="look-values" aria-label="Look stick X and Y">X 0.00 · Y 0.00</output>
+          </div>
+        </div>
+        <p class="hint">Without inversion, pushing up produces negative Y. A light push should produce a small value; a full push should approach 1. The shaded centre shows the raw dead zone.</p>
+        <div class="tuning">
+          <label for="deadzone">Stick dead zone <output id="deadzone-value" for="deadzone">0.16</output><input id="deadzone" type="range" min="0" max="0.45" step="0.01" value="0.16"></label>
+          <label for="look-curve">Look response curve <output id="look-curve-value" for="look-curve">1.35</output><input id="look-curve" type="range" min="1" max="3" step="0.05" value="1.35"></label>
+          <label class="check"><input id="invert-look" type="checkbox"> Invert look Y</label>
+        </div>
+        <p class="hint">Changing these settings requires releasing the controls again. A higher curve gives finer movement near the centre. These settings stay in this page only.</p>
+      </section>
+
+      <section class="card" aria-labelledby="actions-heading">
+        <div class="section-top"><h2 id="actions-heading">Game actions</h2><span class="section-note">Hold to highlight</span></div>
+        <div id="actions" class="actions"><p class="hint">The action list appears when the module loads.</p></div>
+        <div class="last-press"><span class="small-label">Last new press</span><output id="last-press">None yet</output></div>
+        <p class="hint">A held button should produce one new press, then stay highlighted until released. Button names in the game can differ from the letters printed on a controller.</p>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="raw-heading">
+      <div class="section-top"><h2 id="raw-heading">What the browser sees</h2><span id="raw-count" class="section-note">No device</span></div>
+      <div class="raw-grid">
+        <div><h3>Axes</h3><div id="axes" class="axes"><p class="hint">Move a stick to identify its axis indices.</p></div></div>
+        <div><h3>Buttons</h3><div id="buttons" class="buttons"><p class="hint">Press a button to identify its index.</p></div></div>
+      </div>
+      <p class="hint">Raw values remain visible for an unmapped controller. Two Joy-Cons listed as separate devices are not automatically combined by this module.</p>
+    </section>
+
+    <details id="profile-details" class="card profile">
+      <summary>Custom button and axis mapping</summary>
+      <div class="profile-body">
+        <p>If the browser reports <strong>standard</strong>, the default mapping works by physical button position. If it reports <strong>unmapped</strong>, use the raw indices above to configure your controller. Do not assume the template matches it.</p>
+        <p class="hint">Axis bindings use numbers. Set an unused axis or action to <code>null</code>. For an unmapped controller, only explicitly configured bindings are used. Apply the profile to test it, then save it for this controller in the expedition.</p>
+        <label for="profile-json">Mapping profile</label>
+        <textarea id="profile-json" spellcheck="false" rows="19" aria-describedby="profile-help"></textarea>
+        <p id="profile-help" class="hint">For example, change <code>flap</code> to the button index highlighted when you press your preferred flap button. Use <code>invertAxes</code> to reverse an individual raw axis.</p>
+        <div class="profile-buttons"><button id="apply-profile" type="button">Apply profile</button><button id="reset-profile" class="secondary" type="button">Use browser default</button><button id="download-profile" class="secondary" type="button">Download active profile</button></div>
+        <p id="profile-message" role="status">Using the browser’s standard mapping when available.</p>
+      </div>
+    </details>
+
+    <section class="save-settings" aria-label="Expedition controller settings">
+      <button type="button" id="save-settings" disabled>Save for expedition</button>
+      <p id="save-message" class="hint" role="status">Connect a controller to save its tuning and button mapping in this browser.</p>
+    </section>
+    <footer>
+      <a href="../">Return to Cajas Expedition</a>
+    </footer>
+  </main>
+</body>
+</html>

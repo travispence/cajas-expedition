@@ -1,7 +1,7 @@
 import { Vector3 } from '../vendor/three.module.js';
 import { clamp, wrapAngle } from './motion.js';
 
-export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, captured }) {
+export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, captured, controllerReady }) {
   const $ = (id) => document.getElementById(id);
   let view = null,
     busy = false,
@@ -26,7 +26,9 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     $('photo-fov').value = '56';
     $('photo-fov-value').textContent = '56°';
     $('camera-subject').textContent = subject?.name || 'Field camera';
-    $('photo-status').textContent = 'Drag or use the arrow keys to frame the landscape.';
+    $('photo-status').textContent = controllerReady?.()
+      ? 'Right stick to aim · Bottom button to take photo · Right button to go back'
+      : 'Drag or use the arrow keys to frame the landscape.';
     $('field-camera').hidden = false;
     document.body.dataset.photo = 'true';
     $('hud').inert = true;
@@ -138,6 +140,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     turn,
     zoom,
     shutter,
+    cancelCruiseResume() { wasCruising = false; },
     get active() {
       return !!view;
     },
