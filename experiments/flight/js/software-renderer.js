@@ -12,6 +12,21 @@ const rgb = color => {
   const c = color.clone().convertLinearToSRGB();
   return [c.r * 255, c.g * 255, c.b * 255];
 };
+const wildlifeFaceColours = new WeakMap();
+
+function actorFaceColour(material, vertexColours, a, b, c) {
+  const colour = material.color?.clone() ?? new THREE.Color('#d5d4c4');
+  if (material.vertexColors && vertexColours) {
+    colour.multiply(new THREE.Color().setRGB(
+      (vertexColours.getX(a) + vertexColours.getX(b) + vertexColours.getX(c)) / 3,
+      (vertexColours.getY(a) + vertexColours.getY(b) + vertexColours.getY(c)) / 3,
+      (vertexColours.getZ(a) + vertexColours.getZ(b) + vertexColours.getZ(c)) / 3,
+      THREE.LinearSRGBColorSpace,
+    ));
+  }
+  return rgb(colour);
+}
+
 const waterColors = Array.from({length: 256}, (_, i) => {
   let t = clamp((i - 32) / 216, 0, 1);
   t = t * t * (3 - 2 * t);
@@ -679,51 +694,58 @@ export class SoftwareRenderer {
       }
       if (heightAboveGround<90 && this.world.vegetationEnabled) drawTrailGrass(this,camera,m,scaleX,scaleY,shade);
     }
-    const characters = scene.getObjectByName('Player characters');
-    let charactersVisible = Boolean(characters);
-    for (let ancestor = characters; ancestor; ancestor = ancestor.parent) {
-      if (!ancestor.visible) { charactersVisible = false; break; }
-    }
-    if (charactersVisible) {
-      characters.updateWorldMatrix(true, true);
-      const point = new THREE.Vector3();
-      // traverseVisible skips whole hidden character / wing / accessory branches.
-      // This matches Three.js visibility inheritance, rather than testing meshes alone.
-      characters.traverseVisible(mesh => {
+    const actorPoint = new THREE.Vector3();
+    function paintActors(actors, cacheColours = false) {
+      if (!actors) return;
+      for (let ancestor = actors; ancestor; ancestor = ancestor.parent) {
+        if (!ancestor.visible) return;
+      }
+      actors.updateMatrixWorld(true);
+      // traverseVisible skips hidden rigs, wings and accessories.
+      actors.traverseVisible(mesh => {
         if (!mesh.isMesh || mesh.isInstancedMesh || !mesh.geometry?.attributes.position) return;
         const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
-        const points = [];
+        const points = [], views = [];
         for (let i = 0; i < attr.count; i++) {
-          point.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld);
-          points.push([point.x, point.y, point.z]);
+          mesh.getVertexPosition(i, actorPoint).applyMatrix4(mesh.matrixWorld);
+          const vertex = [actorPoint.x, actorPoint.y, actorPoint.z];
+          points.push(vertex);
+          views.push(viewPoint(vertex));
         }
         const count = index ? index.count : attr.count;
         const start = Math.max(0, mesh.geometry.drawRange.start);
         const end = Math.min(count, Number.isFinite(mesh.geometry.drawRange.count) ? start + mesh.geometry.drawRange.count : count);
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         const groups = mesh.geometry.groups;
-        const vertexColors = mesh.geometry.attributes.color;
+        const vertexColours = mesh.geometry.attributes.color;
+        // Teals share immutable materials and geometry. Cache their bind-pose colours
+        // while still shading every face from its current animated surface normal.
+        let colours;
+        if (cacheColours) {
+          colours = wildlifeFaceColours.get(mesh.geometry);
+          if (!colours) {
+            colours = [];
+            wildlifeFaceColours.set(mesh.geometry, colours);
+          }
+        }
         for (let i = start; i + 2 < end; i += 3) {
           const materialIndex = materials.length > 1 ? (groups.find(group => i >= group.start && i < group.start + group.count)?.materialIndex ?? 0) : 0;
           const material = materials[materialIndex];
           if (!material || !material.visible) continue;
-          const ids = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
-          const points3 = ids.map(id => points[id]);
-          const faceColor = material.color?.clone() ?? new THREE.Color('#d5d4c4');
-          if (material.vertexColors && vertexColors) {
-            const color = new THREE.Color();
-            color.setRGB(
-              ids.reduce((total, id) => total + vertexColors.getX(id), 0) / 3,
-              ids.reduce((total, id) => total + vertexColors.getY(id), 0) / 3,
-              ids.reduce((total, id) => total + vertexColors.getZ(id), 0) / 3,
-              THREE.LinearSRGBColorSpace
-            );
-            faceColor.multiply(color);
+          const a = index ? index.getX(i) : i;
+          const b = index ? index.getX(i + 1) : i + 1;
+          const c = index ? index.getX(i + 2) : i + 2;
+          let colour = colours?.[i];
+          if (!colour) {
+            colour = actorFaceColour(material, vertexColours, a, b, c);
+            if (colours) colours[i] = colour;
           }
-          paintFace(points3.map(viewPoint), rgb(faceColor), triangleNormal(...points3));
+          paintFace([views[a], views[b], views[c]], colour, triangleNormal(points[a], points[b], points[c]));
         }
       });
     }
+    paintActors(scene.getObjectByName('Player characters'));
+    paintActors(scene.getObjectByName('Botanical specimens'), true);
     if(night)paintSoftwareSky(this,camera,night);
     ctx.putImageData(this.image, 0, 0);
     this.info.render.calls = 1;

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#152621">
+  <title>Páramo botanical walk · Cajas Expedition</title>
+  <link rel="stylesheet" href="./walk.css">
+</head>
+<body>
+  <main id="landscape" aria-label="Interactive botanical walk"></main>
+  <header>
+    <a href="../index.html" class="back" aria-label="Return to Cajas Expedition">‹ &nbsp; Cajas Expedition</a>
+    <label class="index">Plant index <select id="index" aria-label="Jump to plant" disabled></select></label>
+  </header>
+  <section id="note" aria-live="polite">
+    <p id="location">Toreadora — Unidas</p>
+    <h1 id="name">Páramo botanical walk</h1>
+    <p id="mark">Opening the mountain trail…</p>
+  </section>
+  <nav aria-label="Botanical walk controls" hidden>
+    <button id="prev" aria-label="Previous plant">←</button>
+    <button id="walk">Walk to next plant</button>
+    <button id="next" aria-label="Next plant">→</button>
+    <button id="photo" aria-label="Save photograph" title="Save photograph"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
+  </nav>
+  <div id="lens" hidden aria-label="Camera controls">
+    <button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button>
+  </div>
+  <p id="hint">Drag to orbit · Scroll to zoom</p>
+  <div id="progress" role="progressbar" aria-label="Distance along the trail" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0"><i></i></div>
+  <script type="module" src="./walk.js"></script>
+</body>
+</html>
