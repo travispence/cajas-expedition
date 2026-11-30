@@ -24,6 +24,8 @@ Seeded folds add relief to open slopes. Generated crags, fractured boulders and 
 
 The meshes, textures and plant illustrations draw on highland field photographs and on the branching and rosette models in Prusinkiewicz and Lindenmayer’s *The Algorithmic Beauty of Plants*. The placement of individual plants and stones is artistic.
 
+The Geo Workbench photographs *White-streaked rocks at Laguna Toreadora* and *Rocky path under a red-barked woodland arch* informed the pale seams, exposed slabs and sheltered woodland along the hike. *Blue waters of Lagunas Unidas below the trail* and *Lagunas Unidas from a grassy shore* guided the open tussock slopes, bronze-tipped rosettes and the view across the water. The game draws these features procedurally.
+
 ## Night sky and Andean traditions
 
 The star panorama places 7,008 entries through visual magnitude 6.3 from Hoffleit and Warren’s *Bright Star Catalogue*, fifth revised edition. The observer’s coordinates and mainland Ecuador time determine the sky orientation. [Yale Bright Star Catalogue](https://vizier.cfa.harvard.edu/ftp/cats/V/50/ReadMe) · [USNO sidereal time](https://aa.usno.navy.mil/faq/GAST)

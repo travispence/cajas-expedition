@@ -276,6 +276,10 @@ export function createRockGeometry(form) {
   if (split) {
     block(-0.33, 0.02, 0.68, 1.04, 0.9, 3, -1);
     block(0.56, -0.08, 0.8, 0.82, 0.74, 13, 1);
+  } else if (form === 'pavement') {
+    // Low fractured slabs rise just above the peat, with an offset lip at one end.
+    block(-.14,.04,1.12,.43,.81,81,0);
+    block(.53,-.39,.71,.30,.62,103,0);
   } else if (form === 'shelf') {
     block(0, 0, 1.18, 0.72, 0.87, 18, 0);
     block(0.69, -0.41, 0.67, 0.45, 0.65, 25, 0);

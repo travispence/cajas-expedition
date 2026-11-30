@@ -117,7 +117,7 @@ function makePlantAtlas(forms) {
       green = kind === PLANT.green;
     const rand = seeded(385 + kind * 92),
       blades = [];
-    const count = puya ? 43 : 205;
+    const count = puya ? 51 : 222;
     for (let n = 0; n < count; n++) {
       // Older outer leaves arch farther from the centre. The rosette uses
       // the divergence angle and square-root radius from ABOP, section 4.1.
@@ -125,19 +125,23 @@ function makePlantAtlas(forms) {
         angle = n * GOLDEN_ANGLE + (puya ? 0 : rand() * 0.8);
       const dx = Math.cos(angle),
         dz = Math.sin(angle);
-      const reach = puya ? 0.07 + 0.68 * fraction ** 2 : 0.12 + 0.68 * fraction * (0.3 + 0.7 * rand());
-      const height = puya ? 0.43 + 0.32 * (1 - fraction) : 0.56 + rand() * 0.46 - fraction * 0.12;
-      const root = puya ? fraction * 0.075 : 0.045 + fraction * 0.23;
+      const reach = puya ? 0.07 + 0.68 * fraction ** 2 : 0.10 + 0.67 * fraction * (.48 + .52 * rand());
+      const height = puya ? 0.43 + 0.32 * (1 - fraction) : 0.69 + rand() * .39 - fraction * .25;
+      const root = puya ? fraction * 0.075 : 0.028 + fraction * .18;
       const base = vec(dx * root, 0.018, dz * root);
       const bend = vec(dx * reach * 0.49, height * (puya ? 0.72 : 1.23), dz * reach * 0.49);
-      const tip = vec(dx * reach, height * (1 - fraction * (puya ? 0.7 : 0.81)), dz * reach);
+      const tip = vec(dx * reach, height * (1 - fraction * (puya ? .70 : .92)), dz * reach);
+      if (!puya) {
+        const lean=.08+.14*fraction;
+        bend.x+=lean*.45; tip.x+=lean; tip.z-=lean*.40;
+      }
       blades.push({
         base,
         bend,
         tip,
         width: puya ? 4.2 + rand() * 3.4 : 0.6 + rand() * 1.15,
         tone: rand(),
-        dry: puya ? fraction > 0.88 : rand() < (green ? 0.24 : 0.58),
+        dry: puya ? fraction > .83 : rand() < (green ? .05+.33*fraction : .18+.74*fraction),
       });
     }
     blades.sort((a, b) => (view === 0 ? a.tip.z - b.tip.z : a.tip.x - b.tip.x));
@@ -146,13 +150,13 @@ function makePlantAtlas(forms) {
         [cx, cy] = project(bend, view),
         [tx, ty] = project(tip, view);
       const gradient = ctx.createLinearGradient(x, y, tx, Math.min(y - 1, ty));
-      gradient.addColorStop(0, dry ? '#514331' : '#323d2d');
+      gradient.addColorStop(0, dry ? '#51402d' : '#303b26');
       const light = Math.round(tone * 17);
       gradient.addColorStop(
         0.48,
-        dry ? `hsl(36 25% ${32 + light}%)` : `hsl(${puya ? 108 : 76} 18% ${23 + light}%)`,
+        dry ? `hsl(38 34% ${35 + light}%)` : `hsl(${puya ? 70 : 77} 24% ${24 + light}%)`,
       );
-      gradient.addColorStop(1, dry ? `hsl(41 32% ${49 + light}%)` : puya ? '#89978a' : '#898958');
+      gradient.addColorStop(1, dry ? `hsl(43 43% ${55 + light}%)` : puya ? '#ac7449' : '#999a5a');
       ctx.fillStyle = gradient;
       ctx.beginPath();
       ctx.moveTo(x - width, y);
@@ -448,7 +452,7 @@ function puyaRosette(flowering) {
       a = i * GOLDEN_ANGLE,
       outward = vec(Math.cos(a), 0, Math.sin(a)),
       side = vec(-outward.z, 0, outward.x);
-    const reach = 0.08 + 0.66 * age ** 2,
+    const reach = 0.09 + 0.73 * age ** 2,
       lift = 0.78 - 0.39 * age;
     const foot = outward.clone().multiplyScalar(0.06 * age);
     const bend = outward.clone().multiplyScalar(reach * 0.46);
@@ -457,12 +461,12 @@ function puyaRosette(flowering) {
     tip.y = lift * (1.13 - 0.82 * age ** 2);
     const w = 0.016 + 0.025 * age,
       dry = age > 0.87 && random() > 0.34;
-    const ink = dry ? '#99805c' : age > 0.68 ? '#768371' : '#7f9889';
+    const ink = dry ? '#a27a4f' : age > .66 ? '#828348' : '#7d8b47';
     const root = vertex(foot, dry ? '#62492f' : '#414e43');
     const left = vertex(bend.clone().addScaledVector(side, -w), ink, 0.72);
     const ridge = vertex(bend.clone().add(vec(0, 0.029, 0)), ink, 1.14);
     const right = vertex(bend.clone().addScaledVector(side, w), ink, 0.91);
-    const end = vertex(tip, dry ? '#ae9976' : '#a8ad91');
+    const end = vertex(tip, dry ? '#c19a65' : age>.52?'#b4774d':'#b0a25c');
     indices.push(root, left, ridge, root, ridge, right, left, end, ridge, ridge, end, right);
   }
   if (flowering) {

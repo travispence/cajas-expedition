@@ -1,4 +1,5 @@
 import { paintSoftwareSky } from './night-renderer.js';
+import { PLANT } from './plant-art.js';
 import * as THREE from '../vendor/three.module.js';
 
 // A deliberately simpler compatibility renderer. It samples the supplied DEM,
@@ -40,6 +41,138 @@ function triangleNormal(a, b, c) {
   const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
   const n = Math.hypot(x, y, z) || 1;
   return [x / n, y / n, z / n];
+}
+
+// Small, reusable silhouettes keep the same tussock and rosette sites legible in Canvas.
+const grassColors = [
+  [
+    [46, 46, 34],
+    [100, 90, 53],
+    [133, 122, 77],
+    [173, 151, 94],
+    [190, 168, 106],
+  ],
+  [
+    [44, 50, 32],
+    [84, 91, 51],
+    [108, 115, 59],
+    [141, 137, 76],
+    [162, 150, 87],
+  ],
+  [
+    [57, 49, 37],
+    [90, 93, 59],
+    [119, 117, 69],
+    [149, 113, 72],
+    [175, 128, 76],
+  ],
+];
+const stampSize = 24;
+function grassStamp(variant) {
+  const stamp = new Uint8Array(stampSize * stampSize),
+    rosette = variant === 2;
+  const count = rosette ? 21 : 44;
+  for (let i = 0; i < count; i++) {
+    const angle = i * 2.39996,
+      rank = Math.sqrt((i + 0.5) / count);
+    const spread = Math.cos(angle) * rank;
+    const height = (rosette ? 12 : 20) * (1 - rank * 0.42) + 4 * Math.sin(i * 8.3);
+    const reach = spread * (rosette ? 13 : 11),
+      ink = 2 + (i % 3);
+    for (let j = 0; j <= 24; j++) {
+      const t = j / 24;
+      const x = Math.round(11 + spread * 3 + reach * t + (rosette ? 0 : 2 * t * t));
+      const y = Math.round(22 - height * t * (2 - t * (1 + 0.93 * rank)));
+      if (x < 0 || y < 0 || x >= stampSize || y >= stampSize) continue;
+      const index = y * stampSize + x;
+      stamp[index] = t < 0.22 ? 1 : t > 0.9 ? Math.min(5, ink + 1) : ink;
+      if (rosette && t < 0.74 && x > 0) stamp[index - 1] = ink;
+    }
+  }
+  return stamp;
+}
+const grassStamps = grassColors.map((_, i) => grassStamp(i));
+
+function drawTrailGrass(target, camera, m, sx, sy, shade) {
+  const { width, height, pixels, depth } = target,
+    pos = camera.position;
+  const colors = grassColors.map((ramp) => ramp.map((c) => shade(c, [0, 1, 0], false, 45)));
+  for (const tile of target.world.trailPlantTiles) {
+    if (Math.abs(pos.x - tile.x) > 139 || Math.abs(pos.z - tile.z) > 139) continue;
+    for (const { x, y, z, kind, size, turn } of tile.sites) {
+      const distance = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
+      if (distance < 1 || distance > 90) continue;
+      const inv = 1 / distance;
+      const cx = width / 2 + (m[0] * x + m[4] * y + m[8] * z + m[12]) * sx * inv;
+      const base = height / 2 - (m[1] * x + m[5] * y + m[9] * z + m[13]) * sy * inv;
+      const w = size * 1.45 * sx * inv,
+        h = size * sy * inv;
+      const left = cx - w / 2,
+        top = base - h * 0.93;
+      const x0 = Math.max(0, Math.ceil(left)),
+        x1 = Math.min(width, Math.ceil(left + w));
+      const y0 = Math.max(0, Math.ceil(top)),
+        y1 = Math.min(height, Math.ceil(top + h));
+      if (x0 >= x1 || y0 >= y1) continue;
+      const variant = kind === PLANT.puya ? 2 : kind,
+        stamp = grassStamps[variant],
+        palette = colors[variant];
+      const flip = turn > Math.PI,
+        step = stampSize / w,
+        u0 = (x0 - left) * step;
+      for (let row = y0; row < y1; row++) {
+        const v = Math.floor(((row - top) * stampSize) / h) * stampSize;
+        let at = row * width + x0,
+          u = u0;
+        for (let col = x0; col < x1; col++, at++, u += step) {
+          const ink = stamp[v + (flip ? stampSize - 1 - Math.floor(u) : Math.floor(u))];
+          if (ink && inv > depth[at]) {
+            pixels[at] = palette[ink - 1];
+            depth[at] = inv;
+          }
+        }
+      }
+    }
+  }
+}
+
+// Each stone keeps its transformed corners and normals across frames. The same
+// projection, near-plane clipping and depth test draw both rocks and terrain.
+function boulderBatch(stone) {
+  const position = stone.geometry.attributes.position,
+    point = new THREE.Vector3();
+  const points = [],
+    faces = [],
+    corners = new Map(),
+    indices = [];
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    const key = point.x + ',' + point.y + ',' + point.z;
+    if (!corners.has(key)) {
+      corners.set(key, points.length);
+      points.push(point.applyMatrix4(stone.matrix).toArray());
+    }
+    indices.push(corners.get(key));
+  }
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i],
+      b = indices[i + 1],
+      c = indices[i + 2];
+    const normal = triangleNormal(points[a], points[b], points[c]);
+    const color =
+      stone.form === 'pavement' ? (normal[1] > 0.66 ? [150, 147, 133] : [102, 100, 91]) : [113, 112, 105];
+    faces.push({ a, b, c, normal, color });
+  }
+  return {
+    points,
+    faces,
+    first: 0,
+    end: faces.length,
+    farEnd: faces.length,
+    views: new Float64Array(points.length * 3),
+    screen: new Float64Array(points.length * 3),
+    projectedAt: new Uint32Array(points.length),
+  };
 }
 
 // Perspective-correct lookup in the same shore-distance field used by the GPU.
@@ -221,6 +354,7 @@ export class SoftwareRenderer {
 
   setWorld(world) {
     this.world = world;
+    this.boulderCache = new WeakMap();
     this.points = [];
     this.faces = [];
     // Close terrain and every clipped lake shore use the walking triangles.
@@ -401,7 +535,7 @@ export class SoftwareRenderer {
       m[1] * point[0] + m[5] * point[1] + m[9] * point[2] + m[13],
       m[2] * point[0] + m[6] * point[1] + m[10] * point[2] + m[14],
     ];
-    const view = this.views, screen = this.screen, projectedAt = this.projectedAt;
+    let points = this.points, view = this.views, screen = this.screen, projectedAt = this.projectedAt;
     this.frame = (this.frame + 1) >>> 0;
     if (!this.frame) { projectedAt.fill(0); this.frame = 1; }
     const frame = this.frame;
@@ -409,7 +543,7 @@ export class SoftwareRenderer {
     const project = index => {
       if (projectedAt[index] === frame) return;
       projectedAt[index] = frame;
-      const q = this.points[index], j = index * 3;
+      const q = points[index], j = index * 3;
       const x = m[0] * q[0] + m[4] * q[1] + m[8] * q[2] + m[12];
       const y = m[1] * q[0] + m[5] * q[1] + m[9] * q[2] + m[13];
       const z = m[2] * q[0] + m[6] * q[1] + m[10] * q[2] + m[14];
@@ -491,11 +625,11 @@ export class SoftwareRenderer {
       this.ranges[tier].push(batch);
     }
     const paintBatch = batch => {
-      const distance = batch.distance;
+      const distance = batch.distance, faces = batch.faces ?? this.faces;
       const distant=distance>620 && batch.end<batch.farEnd;
       const start=distant?batch.end:batch.first, end=distant?batch.farEnd:batch.end;
       for(let i=start;i<end;i++) {
-        const face=this.faces[i];
+        const face=faces[i];
         project(face.a); project(face.b); project(face.c);
         const a = face.a * 3, b = face.b * 3, c = face.c * 3;
         const da = -view[a + 2], db = -view[b + 2], dc = -view[c + 2];
@@ -529,18 +663,21 @@ export class SoftwareRenderer {
       }
       hasGeometry = true;
     }
-    // Only walking-distance blocks span enough pixels in the compatibility
-    // view. Reuse the same spatial index and instance transforms as collision.
-    if(camera.position.y-this.world.sampleHeight(camera.position.x,camera.position.z)<180) {
-      const vertex=new THREE.Vector3();
-      for(const stone of this.world.nearbyBoulders(camera.position.x,camera.position.z,140)) {
-        const vertices=stone.geometry.attributes.position;
-        for(let i=0;i<vertices.count;i+=3) {
-          const points=[];
-          for(let j=i;j<i+3;j++)points.push(vertex.fromBufferAttribute(vertices,j).applyMatrix4(stone.matrix).toArray());
-          paintFace(points.map(viewPoint),[113,112,105],triangleNormal(...points));
+    const heightAboveGround=camera.position.y-this.world.sampleHeight(camera.position.x,camera.position.z);
+    if (heightAboveGround<180) {
+      const sphere=new THREE.Sphere();
+      for (const stone of this.world.nearbyBoulders(camera.position.x,camera.position.z,140)) {
+        stone.geometry.boundingBox.getBoundingSphere(sphere).applyMatrix4(stone.matrix);
+        if (!frustum.intersectsSphere(sphere)) continue;
+        let batch=this.boulderCache.get(stone);
+        if (!batch) {
+          batch=boulderBatch(stone);
+          this.boulderCache.set(stone,batch);
         }
+        points=batch.points; view=batch.views; screen=batch.screen; projectedAt=batch.projectedAt;
+        paintBatch(batch);
       }
+      if (heightAboveGround<90 && this.world.vegetationEnabled) drawTrailGrass(this,camera,m,scaleX,scaleY,shade);
     }
     const characters = scene.getObjectByName('Player characters');
     let charactersVisible = Boolean(characters);

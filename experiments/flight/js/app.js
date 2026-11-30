@@ -27,7 +27,7 @@ scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
 let renderer, world, routes, condor, hiker, playerGroup, ready = false, elapsed = 0, previousTime = 0;
-let chase = preferences.chase, labelsOn = preferences.labels, mapOn = true, suspended = false, quality = preferences.quality;
+let chase = preferences.chase, labelsOn = preferences.labels, mapOn = false, suspended = false, quality = preferences.quality;
 let activeInput = {}, walkingFacing = 0, walkingSpeed = 0, lastPilotHeading = 0;
 // Limit the actual framebuffer area as well as DPR on Retina and large displays.
 const autoLevels = [
@@ -91,15 +91,6 @@ function setButtonLabel(id, label) {
   if (span) span.textContent = label;
   else button.textContent = label;
 }
-function placeWalkTouchControls() {
-  const controls = $('touch-controls');
-  if (pilot.mode !== 'walk' || !controls.offsetWidth) return;
-  const actions = controls.querySelector('.touch-height'), map = $('map-container').getBoundingClientRect();
-  const buttons = actions.getBoundingClientRect();
-  const overlapsMap = map.width && buttons.right > map.left && buttons.left < map.right;
-  const bottom = controls.getBoundingClientRect().top + actions.offsetTop + actions.offsetHeight;
-  controls.style.setProperty('--walk-control-offset', `${overlapsMap ? Math.min(0, map.top - 12 - bottom) : 0}px`);
-}
 function updateModeUI() {
   active('mode-flight', pilot.mode === 'flight');
   active('mode-walk', pilot.mode === 'walk');
@@ -123,7 +114,6 @@ function updateModeUI() {
     const button=document.querySelector('[data-touch="'+key+'"]');
     button.textContent=label;button.setAttribute('aria-label',label);
   }
-  placeWalkTouchControls();
 }
 function stopFlight(message) {
   expedition?.stopFollowing();
@@ -300,9 +290,11 @@ function togglePanel(id) {
   const panel = $(id);
   if (!panel) return;
   const show = panel.hidden;
+  closeTools();
   closePanels();
   panel.hidden = !show;
   if (show) {
+    if(mapOn)toggleMap();
     if(id==='sky-panel')skyControls.open();
     stopFlight();
     const first = panel.querySelector('input,button,select');
@@ -312,7 +304,7 @@ function togglePanel(id) {
   trigger?.setAttribute('aria-expanded', String(show));
 }
 function closePanels() {
-  if (document.activeElement?.closest?.('.panel')) document.activeElement.blur();
+  if (document.activeElement?.closest?.('.panel')) $('tools-toggle').focus({preventScroll:true});
   ['places-panel','settings-panel','help-panel','sky-panel'].forEach(id => {if ($(id)) $(id).hidden = true;});
   ['places-toggle','settings-toggle','help-toggle','sky-toggle'].forEach(id => $(id)?.setAttribute('aria-expanded','false'));
 }
@@ -426,7 +418,7 @@ function syncPreferencesUI() {
   text('view-distance-setting',`${(preferences.viewDistance/1000).toFixed(0)} km`);
   text('forest-distance-setting',`${Number((preferences.forestDistance/1000).toFixed(2))} km`);
   text('camera-distance-setting',`${preferences.walkDistance.toFixed(1)} m`);
-  if($('vegetation-toggle'))$('vegetation-toggle').checked=!software&&preferences.vegetation;
+  if($('vegetation-toggle'))$('vegetation-toggle').checked=preferences.vegetation;
   const groundStyle = $('ground-style');
   if (!groundStyle.hasAttribute('aria-busy')) groundStyle.value = world.groundStyle;
   groundStyle.disabled = !world.groundImageryAvailable;
@@ -810,9 +802,6 @@ function changeWalkDistance(value) {
   syncPreferencesUI();savePreferences(preferences);
 }
 function setupControls(){
-  const mapLayout = new ResizeObserver(placeWalkTouchControls);
-  mapLayout.observe($('map-container'));
-  mapLayout.observe($('touch-controls'));
   on($('fly-button'),'click',()=>{toggleCruise();$('fly-button').blur();});
   on($('mode-flight'),'click',()=>{setMode('flight');$('mode-flight').blur();});
   on($('mode-walk'),'click',()=>{setMode('walk');$('mode-walk').blur();});
@@ -830,7 +819,8 @@ function setupControls(){
   document.querySelectorAll('[data-close]').forEach(el=>on(el,'click',()=>closePanels()));
   on($('cinematic-button'),'click',()=>cleanView());
   on($('exit-clean-view'),'click',()=>cleanView(false));
-  on($('map-toggle'),'click',()=>toggleMap());
+  setupFieldTools();
+  on($('map-toggle'),'click',()=>{ toggleMap(); $('map-show-button').focus({preventScroll:true}); });
   on($('map-show-button'),'click',()=>toggleMap());
   for (const source of ['etapa', 'osm']) {
     const input = $(`${source}-routes`), visible = preferences[routePreference[source]];
@@ -873,6 +863,10 @@ function setupControls(){
   on($('labels-toggle'),'change',event=>{labelsOn=event.target.checked;preferences.labels=labelsOn;updateLabels();savePreferences(preferences);});
   on(window,'keydown',event=>{
     if(!ready || expedition?.inBook)return;
+    if (fieldToolsOpen) {
+      if (event.code === 'Escape') { event.preventDefault(); closeTools(); $('tools-toggle').focus({preventScroll:true}); }
+      return;
+    }
     if(fieldCamera?.active){
       if(event.code==='Escape'){event.preventDefault();fieldCamera.close();return;}
       const turns={ArrowLeft:[-.045,0],ArrowRight:[.045,0],ArrowUp:[0,.035],ArrowDown:[0,-.035]};
@@ -886,11 +880,16 @@ function setupControls(){
       return;
     }
     if(event.code==='Escape'){
+      if(mapOn){toggleMap();$('map-show-button').focus({preventScroll:true});return;}
       if(!$('sky-panel').hidden){closePanels();return;}
       if(skyLook){setSkyLook(null);cleanView(false);return;}
       stopFlight('Paused.');closePanels();cleanView(false);return;
     }
     if(document.querySelector('.panel:not([hidden])'))return;
+    if (event.code==='KeyM' && mapOn && $('map-container').contains(event.target)) {
+      if (!event.repeat) { toggleMap(); $('map-show-button').focus({preventScroll:true}); }
+      return;
+    }
     if(isFormTarget(event.target,event.code))return;
     if (['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'].includes(event.code)) expedition?.stopFollowing();
     if(skyLook && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(event.code)){
@@ -916,7 +915,7 @@ function setupControls(){
   on(window,'keyup',event=>keys.delete(event.code));
   on(window,'blur',()=>stopFlight());
   on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended)stopFlight();previousTime=performance.now();});
-  on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();placeWalkTouchControls();});
+  on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();});
   on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
   const canvas=renderer.domElement;
   on(canvas,'contextmenu',event=>event.preventDefault());
@@ -979,8 +978,42 @@ function setupExpedition(rawRoutes) {
     canObserve:()=>skyControls.observingYacana(camera,world),
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
 }
-function toggleMap(){
-  mapOn=!mapOn;if($('map-container'))$('map-container').hidden=!mapOn;if($('map-show-button'))$('map-show-button').hidden=mapOn;active('map-toggle',mapOn);
+let fieldToolsOpen = false;
+function toolsOpen() {
+  const menu = $('tools-popover');
+  return typeof menu.hidePopover === 'function' ? menu.matches(':popover-open') : !menu.hidden;
+}
+function closeTools() {
+  const menu = $('tools-popover');
+  if (!toolsOpen()) return;
+  if (typeof menu.hidePopover === 'function') menu.hidePopover();
+  else menu.hidden = true;
+  fieldToolsOpen = false;
+  $('tools-toggle').setAttribute('aria-expanded','false');
+}
+function setupFieldTools() {
+  const menu = $('tools-popover'), trigger = $('tools-toggle');
+  if (typeof menu.hidePopover === 'function') {
+    on(menu,'toggle',()=>{ fieldToolsOpen = toolsOpen(); trigger.setAttribute('aria-expanded',String(fieldToolsOpen)); });
+  } else {
+    menu.removeAttribute('popover'); menu.hidden = true;
+    on(trigger,'click',()=>{
+      menu.hidden = !menu.hidden;
+      fieldToolsOpen = !menu.hidden;
+      trigger.setAttribute('aria-expanded',String(fieldToolsOpen));
+    });
+    on(document,'pointerdown',event=>{
+      if (!menu.contains(event.target) && !trigger.contains(event.target)) closeTools();
+    });
+  }
+  on(trigger,'click',()=>{ clearInputs(); closePanels(); if (mapOn) toggleMap(); });
+  on(menu,'click',event=>{ if (event.target.closest('button')) closeTools(); });
+}
+function toggleMap() {
+  mapOn = !mapOn;
+  $('map-container').hidden = !mapOn;
+  $('map-show-button').setAttribute('aria-expanded',String(mapOn));
+  if (mapOn) { closePanels(); closeTools(); drawMap(); }
 }
 function animate(time){
   if(!ready)return;
@@ -993,7 +1026,7 @@ function animate(time){
   // hiker at obstacles, and the cap avoids a leap after a long interruption.
   const movementDt=pilot.mode==='walk' ? Math.min(rawDt,.5) : dt;
   const oldX=pilot.x,oldZ=pilot.z;
-  if(fieldCamera?.active || expedition?.inBook || document.querySelector('.panel:not([hidden])')){pilot.actualSpeed=0;}
+  if(fieldCamera?.active || expedition?.inBook || document.querySelector('.panel:not([hidden])') || fieldToolsOpen){pilot.actualSpeed=0;}
   else if(skyLook) {
     const held=(a,b)=>Number(keys.has(a)||keys.has(b));
     skyLook.heading=wrapAngle(skyLook.heading+(held('ArrowRight','KeyD')-held('ArrowLeft','KeyA'))*dt*.85);
@@ -1081,7 +1114,7 @@ async function init(){
     renderer.setWorld?.(world);
     loading(88,'Placing lake names and preparing your map…');
     buildCharacters();populatePlaces();populateRoutes();buildMap();setupControls();syncPreferencesUI();
-    atmosphere(preferences.atmosphere);setQuality(preferences.quality);applyDistances();world.setVegetation(!renderer.isSoftwareRenderer && preferences.vegetation);
+    atmosphere(preferences.atmosphere);setQuality(preferences.quality);applyDistances();world.setVegetation(preferences.vegetation);
     $('scenery-sources').hidden = !world.groundImageryAvailable && !world.landCoverAvailable;
     if (world.groundImageryAvailable) await applyGroundStyle(preferences.groundStyle);
     if (!renderer.isSoftwareRenderer && preferences.workbenchPlants) await applyWorkbenchPlants();
@@ -1103,7 +1136,6 @@ async function init(){
     $('loading-overlay').hidden=true;
     document.body.classList.add('world-ready');
     if (renderer.isSoftwareRenderer) {
-      if($('vegetation-toggle')) { $('vegetation-toggle').disabled=true; $('vegetation-toggle').checked=false; }
       if($('quality-select')) { $('quality-select').value='low'; $('quality-select').disabled=true; }
       if($('forest-distance-slider')) { $('forest-distance-slider').disabled=true; $('forest-distance-slider').title='Forest rendering needs WebGL. View distance is available in this preview.'; }
       const notice=document.createElement('div');notice.className='compatibility-notice';notice.textContent='Canvas preview · software graphics';notice.setAttribute('role','status');$('hud').append(notice);

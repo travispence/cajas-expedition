@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PerspectiveCamera, Scene } from './vendor/three.module.js';
 import { createWorld } from './js/world.js';
+import { makeTrailFootprint } from './js/trail-surface.js';
+import { PLANT } from './js/plant-art.js';
 import { SoftwareRenderer } from './js/software-renderer.js';
 import { createPilot, HIKER_PACE } from './js/motion.js';
 import { AIR, EVENING, HIKE, distance, followHike, makeHike } from './js/expedition-route.js';
@@ -63,6 +65,24 @@ function checkLakeShores() {
   console.log('All 11 mapped islands are dry and raised. Toreadora and Unidas both grade from bank to open water.');
 }
 
+function checkShoreScenery() {
+  const footprint = makeTrailFootprint([...routes.network, ...routes.etapa]);
+  const plants = world.trailPlantTiles.flatMap(tile => tile.sites);
+  for (const plant of plants) {
+    assert(!world.sampleWater(plant.x, plant.z), 'A shore plant is rooted in the lake');
+    assert(!footprint(plant.x, plant.z), 'A shore plant is rooted on the trail');
+  }
+  for (const station of [30, 800]) {
+    const point = hike.at(station);
+    const nearby = plants.filter(site => distance(point, site) < 55);
+    assert(nearby.some(site => site.kind === PLANT.straw) && nearby.some(site => site.kind === PLANT.puya),
+      'The open approach needs both tussocks and rosettes');
+    const stones = world.nearbyBoulders(point.x, point.z, 85);
+    assert([...stones].some(stone => stone.bankStone && stone.form === 'pavement'),
+      'Missing exposed shore slabs beside the hike');
+  }
+}
+
 function checkTrailheadRendering(start, lake) {
   const context = {
     createImageData: (w, h) => ({data:new Uint8ClampedArray(w*h*4)}),
@@ -82,6 +102,10 @@ function checkTrailheadRendering(start, lake) {
     renderer.render(scene,camera,true);
     assert(visible > 0 && visible < renderer.info.render.triangles / 2, 'The trailhead should skip most hidden terrain');
     assert(actual.every((pixel,i)=>pixel===renderer.pixels[i]), 'Occlusion changed the trailhead image');
+    world.setVegetation(false);
+    renderer.render(scene,camera,true);
+    assert(actual.some((pixel,i) => pixel!==renderer.pixels[i]), 'Canvas vegetation control did not change the walking view');
+    world.setVegetation(true);
     console.log(`Canvas trailhead matches all ${actual.length} reference pixels with ${visible} of ${renderer.info.render.triangles} triangles.`);
     renderer.adaptResolution(8, 1.2);
     renderer.setSize(640,400);
@@ -93,6 +117,7 @@ function checkTrailheadRendering(start, lake) {
 }
 try {
   checkLakeShores();
+  checkShoreScenery();
   assert.equal(world.lakes[197].name,'Toreadora');
   assert.equal(world.lakes[257].name,'Unidas');
   assert.equal(hike.end.s,1000);

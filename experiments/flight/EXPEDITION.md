@@ -6,7 +6,7 @@ Open the player, choose **Start expedition**, and walk from Toreadora to Unidas.
 
 Play the [published expedition](https://travispence.github.io/cajas-expedition/) or launch the local copy with `npm start` using Node.js 22 or later. Saved runs stay with the browser and site address where you played.
 
-In Settings, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. Its field camera still exports at full Canvas resolution.
+Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Tools → Settings**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. Its field camera still exports at full Canvas resolution.
 
 ## Controls
 

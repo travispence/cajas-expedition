@@ -25,17 +25,50 @@
     <header class="topbar">
       <a class="brand" href="../" aria-label="Cajas Flight World, back to experiments" title="Back to Cajas experiments">
         <svg class="brand-mark" width="50" height="40" viewBox="0 0 50 40" fill="none" aria-hidden="true"><path d="m3 34 15-26 11 18 8-13 11 21M11 20l7 4 4-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div><div class="brand-name">CAJAS</div><div class="brand-subtitle">Flight World</div></div>
+        <div><div class="brand-name">CAJAS</div><div class="brand-subtitle">Expedition</div></div>
       </a>
-      <nav class="top-actions" aria-label="Explorer tools">
+      <nav class="top-actions" aria-label="Field tools">
+        <button id="map-show-button" class="tool-button" type="button" aria-label="Overview map" aria-controls="map-container" aria-expanded="false" title="Overview map · M"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg><span>Map</span></button>
         <button id="journal-open" class="tool-button" type="button" aria-label="Expedition journal" aria-haspopup="dialog" title="Expedition journal · J"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h12a3 3 0 0 1 3 3v14H6a2 2 0 0 1-2-2V4Zm0 14a3 3 0 0 1 3-2h12M8 4v9l2-1 2 1V4"/></svg><span>Journal</span></button>
-        <button id="places-toggle" class="tool-button" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
-        <button id="sky-toggle" class="tool-button sky-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Sky</span></button>
-        <button id="settings-toggle" class="tool-button icon-button" type="button" aria-label="World settings" aria-controls="settings-panel" aria-expanded="false" title="World settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3v7m0 4v7M12 3v12m0 4v2M19 3v2m0 4v12M2 10h6m1 9h6m1-14h6"/></svg></button>
-        <button id="help-toggle" class="tool-button icon-button" type="button" aria-label="Controls and about this world" aria-controls="help-panel" aria-expanded="false" title="Controls and sources"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 8.8a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1.1-1.5 2.5M12 17h.01"/></svg></button>
-        <button id="fullscreen-toggle" class="tool-button icon-button" type="button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
+        <button id="tools-toggle" class="tool-button" type="button" popovertarget="tools-popover" aria-controls="tools-popover" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Tools</span></button>
       </nav>
     </header>
+
+    <section id="tools-popover" popover="auto" aria-label="Field tools">
+      <div class="field-tools-grid">
+        <button id="places-toggle" class="field-tool" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
+        <button id="sky-toggle" class="field-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Night sky</span></button>
+        <button id="settings-toggle" class="field-tool" type="button" aria-label="World settings" aria-controls="settings-panel" aria-expanded="false" title="World settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3v7m0 4v7M12 3v12m0 4v2M19 3v2m0 4v12M2 10h6m1 9h6m1-14h6"/></svg><span>Settings</span></button>
+        <button id="help-toggle" class="field-tool" type="button" aria-label="Controls and about this world" aria-controls="help-panel" aria-expanded="false" title="Controls and sources"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 8.8a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1.1-1.5 2.5M12 17h.01"/></svg><span>Field guide</span></button>
+      </div>
+      <div class="field-tools-modes">
+        <div class="mode-switch" role="group" aria-label="Explore mode">
+          <button id="mode-flight" class="mode-button active" type="button" aria-pressed="true" title="Fly as a condor"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 11 18-7-7 18-3-8-8-3Z"/><path d="m11 14 5-5"/></svg><span>Fly</span></button>
+          <button id="mode-walk" class="mode-button" type="button" aria-pressed="false" title="Explore behind your hiker"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 5 4 1M12 7l-1 7"/></svg><span>Walk</span></button>
+          <button id="mode-orbit" class="mode-button" type="button" aria-pressed="false" title="Orbit and inspect the landscape"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Orbit</span></button>
+      </div>
+      </div>
+      <div class="field-tools-grid field-tools-view">
+        <button id="cinematic-button" class="field-tool" type="button" aria-label="Hide controls for a clear view" title="Clean view · H"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><path d="M9 12h6"/></svg><span>Clean view</span></button>
+        <button id="fullscreen-toggle" class="field-tool" type="button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>Fullscreen</span></button>
+        <button id="reset-button" class="field-tool" type="button" aria-label="Return to the starting viewpoint" title="Return to start · R"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9a8 8 0 1 1 0 6M4 4v5h5"/></svg><span>Return to start</span></button>
+        <button id="camera-toggle" class="field-tool camera-toggle" type="button" aria-label="Switch between following the condor and first-person flight" title="Switch camera · G"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg><span data-button-label>Condor view</span><kbd>G</kbd></button>
+      </div>
+      <details id="field-readings">
+        <summary>Position &amp; readings</summary>
+        <section class="telemetry" aria-label="Your position">
+      <div class="location-heading"><span class="location-rule"></span><span id="mode-label">CONDOR FLIGHT</span><span id="flight-motion-label" class="flight-motion-label">Paused</span></div>
+      <div id="location-label" class="location-label">Cajas massif</div>
+      <div class="instruments">
+        <div class="instrument"><span class="instrument-label">Altitude</span><div><strong id="altitude-value">—</strong><span class="unit">m</span></div></div>
+        <div class="instrument"><span class="instrument-label">Above ground</span><div><strong id="clearance-value">—</strong><span class="unit">m</span></div></div>
+        <div class="instrument"><span class="instrument-label">Speed</span><div><strong id="speed-value">0</strong><span class="unit">km/h</span></div></div>
+      </div>
+      <div class="position-meta"><span id="coordinates-value">−2.8000°, −79.2500°</span><span id="fps-value" class="fps-value" title="Frames per second"></span></div>
+      <p id="land-cover-value" class="land-cover-value" hidden></p>
+    </section>
+      </details>
+    </section>
 
     <div class="heading-display" aria-label="Heading">
       <div id="compass" class="compass"><span>W</span><i></i><span>N</span><i></i><span>E</span><svg id="compass-needle" viewBox="0 0 16 20" aria-hidden="true"><path d="m8 0 5 13-5-2-5 2Z" fill="currentColor"/></svg></div>
@@ -55,34 +88,9 @@
     </section>
     <div id="journey-marker" aria-hidden="true" hidden><i></i><span></span></div>
 
-    <section class="telemetry" aria-label="Your position">
-      <div class="location-heading"><span class="location-rule"></span><span id="mode-label">CONDOR FLIGHT</span><span id="flight-motion-label" class="flight-motion-label">Paused</span></div>
-      <div id="location-label" class="location-label">Cajas massif</div>
-      <div class="instruments">
-        <div class="instrument"><span class="instrument-label">Altitude</span><div><strong id="altitude-value">—</strong><span class="unit">m</span></div></div>
-        <div class="instrument"><span class="instrument-label">Above ground</span><div><strong id="clearance-value">—</strong><span class="unit">m</span></div></div>
-        <div class="instrument"><span class="instrument-label">Speed</span><div><strong id="speed-value">0</strong><span class="unit">km/h</span></div></div>
-      </div>
-      <div class="position-meta"><span id="coordinates-value">−2.8000°, −79.2500°</span><span id="fps-value" class="fps-value" title="Frames per second"></span></div>
-      <p id="land-cover-value" class="land-cover-value" hidden></p>
-    </section>
+    <div class="flight-command"><button id="fly-button" class="primary-button" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m7 4 9 6-9 6Z"/></svg><span data-button-label>Start flight</span></button></div>
 
-    <button id="camera-toggle" class="camera-toggle glass" type="button" aria-label="Switch between following the condor and first-person flight" title="Switch camera · G"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg><span data-button-label>Condor view</span><kbd>G</kbd></button>
-    <div class="flight-dock glass" aria-label="Movement controls">
-      <div class="mode-switch" role="group" aria-label="Explore mode">
-        <button id="mode-flight" class="mode-button active" type="button" aria-pressed="true" title="Fly as a condor"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 11 18-7-7 18-3-8-8-3Z"/><path d="m11 14 5-5"/></svg><span>Fly</span></button>
-        <button id="mode-walk" class="mode-button" type="button" aria-pressed="false" title="Explore behind your hiker"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 5 4 1M12 7l-1 7"/></svg><span>Walk</span></button>
-        <button id="mode-orbit" class="mode-button" type="button" aria-pressed="false" title="Orbit and inspect the landscape"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Orbit</span></button>
-      </div>
-      <span class="dock-divider" aria-hidden="true"></span>
-      <button id="fly-button" class="primary-button" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m7 4 9 6-9 6Z"/></svg><span data-button-label>Start flight</span></button>
-      <button id="reset-button" class="dock-tool" type="button" aria-label="Return to the starting viewpoint" title="Return to start · R"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9a8 8 0 1 1 0 6M4 4v5h5"/></svg></button>
-      <button id="cinematic-button" class="dock-tool" type="button" aria-label="Hide controls for a clear view" title="Clean view · H"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><path d="M9 12h6"/></svg></button>
-    </div>
-    <div class="flight-hint fly-hint"><span><kbd>Space</kbd> fly / pause</span><span><kbd>F</kbd> flap</span><span><kbd>Shift</kbd> boost</span></div>
-    <div class="flight-hint walk-hint"><span><kbd>W A S D</kbd> move</span><span><kbd>Shift</kbd> run</span><span><kbd>−</kbd> / <kbd>+</kbd> pace</span></div>
-
-    <aside id="map-container" class="map-container glass" aria-label="Overview map">
+    <aside id="map-container" class="map-container glass" aria-label="Overview map" hidden>
       <div class="map-title"><span id="map-label">The massif</span><span class="map-north">N<svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="m4.5 0 4 10-4-2-4 2Z" fill="currentColor"/></svg></span></div>
       <div class="map-view"><canvas id="map-canvas" width="280" height="280" aria-label="Map of terrain, lakes and hiking routes. Click to move to a location." role="img"></canvas><span id="map-heading" class="map-heading" aria-hidden="true"></span></div>
       <div id="route-legend" class="route-legend" role="group" aria-label="Hiking route layers">
@@ -91,7 +99,6 @@
       </div>
       <div class="map-footer"><a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" aria-label="© OpenStreetMap contributors"><span class="attribution-full">© OpenStreetMap</span><span class="attribution-short" aria-hidden="true">© OSM</span></a><button id="map-toggle" type="button" title="Show or hide the map · M" aria-label="Hide map">Hide <kbd>M</kbd></button></div>
     </aside>
-    <button id="map-show-button" class="map-show-button glass" type="button" aria-label="Show overview map" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg>Map</button>
 
     <section id="places-panel" class="panel places-panel" aria-labelledby="places-title" hidden>
       <div class="panel-header"><div><div class="eyebrow">Find your next view</div><h2 id="places-title">Places to explore</h2></div><button class="close-button" data-close="places-panel" type="button" aria-label="Close places"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
