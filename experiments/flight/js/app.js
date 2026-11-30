@@ -1,0 +1,1126 @@
+import { createSkyControls } from './sky-controls.js';
+import { createExpedition } from './expedition.js';
+import { makeFieldCamera } from './field-camera.js';
+import { bearing } from './expedition-route.js';
+import * as THREE from '../vendor/three.module.js';
+import { createWorld } from './world.js';
+import { createPilot, advancePilot, clamp, wrapAngle, HIKER_PACE } from './motion.js';
+import { SoftwareRenderer } from './software-renderer.js';
+import { createCondor, createHiker } from './characters.js';
+import { walkingCamera, condorCamera, resolveTerrainBoom } from './follow-camera.js';
+import { loadPreferences, savePreferences } from './preferences.js';
+import { createRoutes, drawRouteLines } from './routes.js';
+
+const $ = id => document.getElementById(id);
+const preferences = loadPreferences();
+const pilot = createPilot();
+pilot.speed = preferences.speed;
+pilot.walkPace = preferences.walkPace;
+const keys = new Set();
+const touchKeys = new Set();
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, .5, 70000);
+const hemi = new THREE.HemisphereLight(0xc8dcdf, 0x655638, 2.0);
+const sun = new THREE.DirectionalLight(0xffe2b0, 2.3);
+sun.position.set(-6000, 9000, -4000);
+scene.add(hemi, sun);
+const ambient = new THREE.AmbientLight(0xffffff, .15);
+scene.add(ambient);
+let renderer, world, routes, condor, hiker, playerGroup, ready = false, elapsed = 0, previousTime = 0;
+let chase = preferences.chase, labelsOn = preferences.labels, mapOn = true, suspended = false, quality = preferences.quality;
+let activeInput = {}, walkingFacing = 0, walkingSpeed = 0, lastPilotHeading = 0;
+// Limit the actual framebuffer area as well as DPR on Retina and large displays.
+const autoLevels = [
+  { detail: 'low', pixels: 420000, ratio: .80 },
+  { detail: 'low', pixels: 820000, ratio: 1 },
+  { detail: 'medium', pixels: 1400000, ratio: 1.25 },
+  { detail: 'high', pixels: 2100000, ratio: 1.6 },
+];
+let autoLevel = 2, autoCeiling = autoLevels.length - 1, fastSeconds = 0, lastEdgeToast = -10;
+let lastHud = -1, fpsFrameCount = 0, fpsAccum = 0, averageFps = 60;
+let selectedLake = null, selectedRoute = null, toastTimeout, drag = null, firstFrame = true;
+let mapBase, selectedRouteMap, mapScale = 1;
+const routeMaps = {};
+const routePreference = { etapa: 'etapaRoutes', osm: 'osmRoutes' };
+const orbit = {target: new THREE.Vector3(0, 800, 0), angle: .38, tilt: .83, radius: 7000};
+const tmp = new THREE.Vector3(), direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
+const lookTarget = new THREE.Vector3();
+const lakeLabels = [];
+const allListeners = [];
+let skyControls, skyLook=null, expedition, fieldCamera;
+let sceneAtmosphere=preferences.atmosphere, updateFrameCount=0, updateRate=0;
+const motionPref = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function on(el, type, callback, options) {
+  if (!el) return;
+  el.addEventListener(type, callback, options);
+  allListeners.push([el, type, callback, options]);
+}
+function text(id, value) { if ($(id)) $(id).textContent = value; }
+function loading(percent, message) {
+  if ($('loading-progress')) $('loading-progress').value = percent;
+  text('loading-message', message);
+}
+function toast(message, duration = 3200) {
+  const el = $('toast');
+  if (!el) return;
+  clearTimeout(toastTimeout);
+  el.textContent = message;
+  el.hidden = false;
+  el.classList.add('visible', 'is-visible');
+  toastTimeout = setTimeout(() => { el.classList.remove('visible', 'is-visible'); el.hidden = true; }, duration);
+}
+function isFormTarget(target, code) {
+  if (!(target instanceof Element)) return false;
+  return Boolean(target.closest('input, textarea, select, [contenteditable="true"]') ||
+    (['Space','Enter'].includes(code) && target.closest('button,a')));
+}
+function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
+function clearInputs() { keys.clear(); touchKeys.clear(); drag = null; }
+function active(id, value) {
+  const element = $(id);
+  if (!element) return;
+  element.classList.toggle('active', value);
+  element.classList.toggle('is-active', value);
+  element.setAttribute('aria-pressed', String(value));
+}
+function setButtonLabel(id, label) {
+  const button = $(id);
+  if (!button) return;
+  const span = button.querySelector('[data-button-label], .button-label, .control-label, span');
+  if (span) span.textContent = label;
+  else button.textContent = label;
+}
+function placeWalkTouchControls() {
+  const controls = $('touch-controls');
+  if (pilot.mode !== 'walk' || !controls.offsetWidth) return;
+  const actions = controls.querySelector('.touch-height'), map = $('map-container').getBoundingClientRect();
+  const buttons = actions.getBoundingClientRect();
+  const overlapsMap = map.width && buttons.right > map.left && buttons.left < map.right;
+  const bottom = controls.getBoundingClientRect().top + actions.offsetTop + actions.offsetHeight;
+  controls.style.setProperty('--walk-control-offset', `${overlapsMap ? Math.min(0, map.top - 12 - bottom) : 0}px`);
+}
+function updateModeUI() {
+  active('mode-flight', pilot.mode === 'flight');
+  active('mode-walk', pilot.mode === 'walk');
+  active('mode-orbit', pilot.mode === 'orbit');
+  active('fly-button', pilot.cruising);
+  active('camera-toggle', chase);
+  if ($('camera-toggle')) {
+    $('camera-toggle').setAttribute('aria-label', pilot.mode==='walk' ? 'Third-person walking camera' : 'Switch between condor and first-person flight');
+    $('camera-toggle').title=pilot.mode==='walk'?'Drag to orbit your hiker · Scroll to zoom':pilot.mode==='orbit'?'Drag to orbit the terrain':'Switch camera · G';
+    $('camera-toggle').querySelector('kbd').hidden=pilot.mode!=='flight';
+  }
+  text('mode-label', pilot.mode === 'flight' ? (pilot.cruising ? 'IN FLIGHT' : 'FLIGHT · PAUSED') : pilot.mode === 'walk' ? 'ON FOOT' : 'TERRAIN OVERVIEW');
+  setButtonLabel('fly-button', pilot.cruising ? 'Pause flight' : pilot.mode === 'walk' ? 'Take flight' : pilot.mode === 'orbit' ? 'Enter flight' : 'Start flying');
+  setButtonLabel('camera-toggle', pilot.mode === 'walk' ? 'Third-person walking' : chase ? 'First-person view' : 'Condor view');
+  if ($('camera-toggle')) $('camera-toggle').disabled = pilot.mode !== 'flight';
+  if (condor) condor.group.visible = pilot.mode === 'flight' && chase;
+  if (hiker) hiker.group.visible = pilot.mode === 'walk';
+  document.body.dataset.mode = pilot.mode;
+  const walking = pilot.mode === 'walk';
+  for (const [key,label] of [['up',walking?'Look up':'Climb'],['down',walking?'Look down':'Descend']]) {
+    const button=document.querySelector('[data-touch="'+key+'"]');
+    button.textContent=label;button.setAttribute('aria-label',label);
+  }
+  placeWalkTouchControls();
+}
+function stopFlight(message) {
+  expedition?.stopFollowing();
+  pilot.cruising = false;
+  pilot.actualSpeed = 0;
+  clearInputs();
+  if (document.pointerLockElement) document.exitPointerLock?.();
+  updateModeUI();
+  if (message) toast(message);
+}
+function toggleCruise() {
+  if(skyLook)setSkyLook(null);
+  closePanels();
+  if (pilot.mode !== 'flight') setMode('flight');
+  pilot.cruising = !pilot.cruising;
+  if (pilot.cruising && Math.abs(pilot.pitch) > .35) pilot.pitch = -.05;
+  updateModeUI();
+  toast(pilot.cruising ? 'W/S pitch · A/D turn · Hold F to flap · Space pause' : 'Flight paused. Drag to look around.');
+}
+function setMode(mode, placing=false) {
+  if (!placing && expedition?.active && !expedition.allows(mode)) expedition.leave('Free Explore · Your expedition is saved in the journal.');
+  if(skyLook)setSkyLook(null);
+  if (!ready || mode === pilot.mode) return;
+  const oldMode = pilot.mode;
+  stopFlight();
+  if (oldMode === 'orbit') {
+    pilot.x = orbit.target.x; pilot.z = orbit.target.z;
+    pilot.y = world.sampleHeight(pilot.x, pilot.z) + 350;
+    pilot.pitch = -.2;
+  }
+  if (mode === 'walk') {
+    const safe = dryPoint(pilot.x, pilot.z);
+    pilot.x = safe.x; pilot.z = safe.z;
+    pilot.y = world.sampleHeight(pilot.x, pilot.z) + 1.85;
+    pilot.pitch = -.03; pilot.bank = 0;
+  } else if (mode === 'flight') {
+    pilot.y = Math.max(pilot.y, world.sampleHeight(pilot.x, pilot.z) + 90);
+    pilot.pitch = -.08;
+  } else {
+    orbit.target.set(pilot.x, world.sampleHeight(pilot.x, pilot.z), pilot.z);
+    orbit.angle = pilot.heading + Math.PI;
+    orbit.radius = 6800; orbit.tilt = .82;
+  }
+  pilot.mode = mode;
+  walkingFacing = pilot.heading; walkingSpeed = 0; lastPilotHeading = pilot.heading;
+  firstFrame = true;
+  updateModeUI();
+  updateCamera(1); updateHud();
+  closePanels();
+  if (placing) return;
+  if (mode === 'walk') {
+    toast(matchMedia('(pointer: coarse)').matches
+      ? 'Hold an arrow to walk. Hold Run with it to go faster. Adjust pace in Settings.'
+      : 'WASD to walk · Shift to run · − / + to change pace');
+  } else {
+    toast(mode === 'orbit' ? 'Drag to orbit · Scroll to zoom · Click the map to move' : 'Ready to fly. Press Space to start.');
+  }
+}
+function dryPoint(x, z) {
+  const bound = (v, extent) => clamp(v, -extent / 2 + 100, extent / 2 - 100);
+  x = bound(x, world.width); z = bound(z, world.depth);
+  const walkable = (xx, zz) => {
+    if (world.sampleWater(xx, zz)) return false;
+    const dx = (world.sampleHeight(xx + 12, zz) - world.sampleHeight(xx - 12, zz)) / 24;
+    const dz = (world.sampleHeight(xx, zz + 12) - world.sampleHeight(xx, zz - 12)) / 24;
+    return Math.hypot(dx, dz) < 1.1;
+  };
+  if (walkable(x, z)) return {x, z};
+  for (let radius = 25; radius <= 2400; radius += 25) {
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12;
+      const xx = bound(x + Math.cos(a) * radius, world.width), zz = bound(z + Math.sin(a) * radius, world.depth);
+      if (walkable(xx, zz)) return {x: xx, z: zz};
+    }
+  }
+  // The supplied source includes vetted dry shore locations.
+  const p = world.meta.shores[0];
+  const w = world.gridToWorld(p.x, p.y, p.ground);
+  return {x: w.x, z: w.z};
+}
+function chooseView(lake, walking) {
+  const rows = walking ? world.meta.shores : world.meta.views;
+  const matches = rows.filter(p => p.lake === lake.name);
+  if (matches.length) return matches.sort((a,b) => (b.score || 0) - (a.score || 0))[0];
+  if (!walking) {
+    const shores = world.meta.shores.filter(p => p.lake === lake.name);
+    if (shores.length) return shores[0];
+  }
+  return null;
+}
+function jumpToLake(lake, announce = true) {
+  expedition?.leave('Free Explore · Continue your expedition from the journal.');
+  if(skyLook)setSkyLook(null);
+  if (!world || !lake) return;
+  selectedLake = lake;
+  selectRoute(null);
+  stopFlight();
+  const view = chooseView(lake, pilot.mode === 'walk');
+  const margin = 140;
+  const bx = v => clamp(v, -world.width / 2 + margin, world.width / 2 - margin);
+  const bz = v => clamp(v, -world.depth / 2 + margin, world.depth / 2 - margin);
+  if (view) {
+    const p = world.gridToWorld(view.x, view.y, view.ground);
+    pilot.x = bx(p.x); pilot.z = bz(p.z);
+    pilot.heading = view.heading * Math.PI / 180;
+  } else {
+    pilot.x = bx(lake.worldX - 580); pilot.z = bz(lake.worldZ + 680);
+    pilot.heading = Math.atan2(lake.worldX - pilot.x, -(lake.worldZ - pilot.z));
+  }
+  if (pilot.mode === 'walk') {
+    const dry = dryPoint(pilot.x, pilot.z);
+    pilot.x = dry.x; pilot.z = dry.z;
+    pilot.y = world.sampleHeight(pilot.x, pilot.z) + 1.85;
+    pilot.pitch = -.02;
+  } else {
+    const lakeDistance = Math.hypot(lake.worldX - pilot.x, lake.worldZ - pilot.z);
+    pilot.y = Math.max(world.sampleHeight(pilot.x, pilot.z) + 260, lake.worldY + 350);
+    pilot.pitch = -Math.atan2(pilot.y - lake.worldY, Math.max(350, lakeDistance));
+    pilot.pitch = clamp(pilot.pitch, -.62, -.09);
+  }
+  pilot.bank = 0; pilot.actualSpeed = 0; walkingSpeed = 0; walkingFacing = pilot.heading; lastPilotHeading = pilot.heading;
+  orbit.target.set(bx(lake.worldX), lake.worldY, bz(lake.worldZ));
+  orbit.radius = Math.max(2200, Math.sqrt(lake.area) * 4.4);
+  orbit.angle = pilot.heading + Math.PI; orbit.tilt = .85;
+  firstFrame = true;
+  text('location-label', lake.name || 'Unnamed lake');
+  closePanels();
+  updateModeUI();
+  updatePlaceSelection();
+  updateCamera(1); updateHud();
+  if (announce) toast(`${lake.name || 'Unnamed lake'} · ${lakeElevationLabel(lake)}`);
+}
+function reset() {
+  if (!world) return;
+  expedition?.leave('Free Explore · Your route is available in the journal.');
+  pilot.mode = 'flight'; pilot.distance = 0; chase = true; preferences.chase=true; savePreferences(preferences);
+  const start = world.lakes.find(l => l.name === 'Luspa') || world.lakes.find(l => l.name);
+  jumpToLake(start, false);
+  toast('Back over Luspa. Press Space to begin.');
+}
+function jumpToMap(x, z, route = null) {
+  expedition?.leave('Free Explore · Continue your expedition from the journal.');
+  if(skyLook)setSkyLook(null);
+  stopFlight();
+  selectedLake = null;
+  selectRoute(route);
+  if (route) {
+    const margin = 140;
+    x = clamp(x, -world.width / 2 + margin, world.width / 2 - margin);
+    z = clamp(z, -world.depth / 2 + margin, world.depth / 2 - margin);
+    pilot.heading = route.heading;
+    walkingFacing = lastPilotHeading = route.heading;
+    walkingSpeed = 0;
+    orbit.angle = route.heading + Math.PI;
+    orbit.radius = clamp(route.length * .6, 1500, 4800);
+    orbit.tilt = .96;
+    closePanels();
+  }
+  if (pilot.mode === 'orbit') {
+    orbit.target.set(x, world.sampleHeight(x, z), z);
+  } else {
+    const point = pilot.mode === 'walk' ? dryPoint(x, z) : {x,z};
+    pilot.x = point.x; pilot.z = point.z;
+    pilot.y = world.sampleHeight(pilot.x, pilot.z) + (pilot.mode === 'walk' ? 1.85 : 400);
+    pilot.pitch = pilot.mode === 'walk' ? -.04 : route ? -.52 : -.16;
+    firstFrame = true;
+  }
+  text('location-label', route?.name || 'Cajas massif');
+  updatePlaceSelection();
+  updateCamera(1); updateHud();
+  toast(route ? `${route.source === 'etapa' ? 'ETAPA' : 'OSM'} · ${route.name}` : 'Moved to your map location.');
+}
+function togglePanel(id) {
+  const panel = $(id);
+  if (!panel) return;
+  const show = panel.hidden;
+  closePanels();
+  panel.hidden = !show;
+  if (show) {
+    if(id==='sky-panel')skyControls.open();
+    stopFlight();
+    const first = panel.querySelector('input,button,select');
+    first?.focus({preventScroll:true});
+  }
+  const trigger = $({ 'places-panel':'places-toggle', 'settings-panel':'settings-toggle', 'help-panel':'help-toggle', 'sky-panel':'sky-toggle' }[id]);
+  trigger?.setAttribute('aria-expanded', String(show));
+}
+function closePanels() {
+  if (document.activeElement?.closest?.('.panel')) document.activeElement.blur();
+  ['places-panel','settings-panel','help-panel','sky-panel'].forEach(id => {if ($(id)) $(id).hidden = true;});
+  ['places-toggle','settings-toggle','help-toggle','sky-toggle'].forEach(id => $(id)?.setAttribute('aria-expanded','false'));
+}
+function cleanView(value = !document.body.classList.contains('cinematic')) {
+  if (value) document.activeElement?.blur();
+  document.body.classList.toggle('cinematic', value);
+  if ($('hud')) { $('hud').inert=value; $('hud').setAttribute('aria-hidden',String(value)); }
+  active('cinematic-button', value);
+  if ($('exit-clean-view')) $('exit-clean-view').hidden = !value;
+  if (value) { closePanels(); toast('Clean view · Press H to restore controls', 2200); }
+}
+function setSkyLook(dir) {
+  closePanels();
+  stopFlight();
+  if (dir) {
+    const position =
+      pilot.mode === 'orbit' ? camera.position.clone() : new THREE.Vector3(pilot.x, pilot.y, pilot.z);
+    skyLook = {
+      position,
+      heading: Math.atan2(dir.x, -dir.z),
+      pitch: Math.max(0.04, Math.asin(clamp(dir.y, -1, 1)) - 0.17),
+    };
+  } else skyLook = null;
+  if (playerGroup) playerGroup.visible = !skyLook;
+  document.body.dataset.stargazing = String(!!skyLook);
+  text('sky-watch', skyLook ? 'Back to landscape' : 'Look up');
+  firstFrame = true;
+  updateCamera(1);
+  if (ready) updateHud();
+}
+function updateNightLight() {
+  if (!skyControls || !world || sceneAtmosphere !== 'sky') return;
+  const { frame, atlas, guides, light } = skyControls.state();
+  const applied = world.nightSky;
+  if (applied?.frame === frame && applied.atlas === atlas && applied.guides === guides) return;
+  world.setNightSky(frame, atlas, guides, light);
+  scene.fog.color.copy(light.horizon);
+  scene.background.copy(light.horizon);
+  const day = frame.day,
+    moon = frame.moonlight;
+  hemi.color.copy(light.ambient);
+  hemi.groundColor.setHex(0x4f4d59);
+  hemi.intensity = 0.42 + 1.65 * day + 0.25 * moon;
+  ambient.intensity = 0.075 + 0.075 * day + 0.055 * moon;
+  sun.position.copy(frame.sun.y > 0 ? frame.sun : frame.moon).multiplyScalar(10000);
+  sun.color.setHex(frame.sun.y > 0 ? 0xffe2b4 : 0xb8cdef);
+  sun.intensity = frame.sun.y > 0 ? day * 2.2 : moon * 0.46;
+}
+
+function atmosphere(preset, remember=true) {
+  sceneAtmosphere = ['daylight','golden','mist','sky'].includes(preset) ? preset : 'daylight';
+  if (remember) preferences.atmosphere=sceneAtmosphere;
+  if(preset!=='sky' && skyLook)setSkyLook(null);
+  skyControls?.setActive(preset==='sky');
+  ambient.intensity=.15;
+  const themes = {
+    daylight: {fog:0xb4ccd1,sky:0x96b8cd,sun:0xffedcf,ground:0x6e6444,intensity:2.2,hemi:2.05,near:6500,far:24000,position:[-6000,9000,-4000],exposure:1.03},
+    golden: {fog:0xc4b8a4,sky:0xa6b4bb,sun:0xffca84,ground:0x715838,intensity:2.7,hemi:1.6,near:6000,far:22500,position:[-9000,4500,2000],exposure:1.02},
+    mist: {fog:0xb7c6c8,sky:0xb2c4cc,sun:0xe4edf0,ground:0x62705b,intensity:.85,hemi:2.0,near:1300,far:11000,position:[-6000,9000,-4000],exposure:1.06}
+  };
+  const t = themes[preset] || themes.daylight;
+  const distance = preferences.viewDistance;
+  const fogFar = preset === 'mist' ? distance * .62 : preset === 'golden' ? distance * .93 : distance;
+  const fogNear = preset === 'mist' ? fogFar * .12 : fogFar * .34;
+  scene.fog = new THREE.Fog(t.fog, fogNear, fogFar);
+  scene.background = new THREE.Color(t.fog);
+  hemi.color.setHex(t.sky); hemi.groundColor.setHex(t.ground); hemi.intensity = t.hemi;
+  sun.color.setHex(t.sun); sun.intensity = t.intensity; sun.position.set(...t.position);
+  renderer.toneMappingExposure = t.exposure;
+  world?.setAtmosphere?.(preset === 'daylight' || preset === 'sky' ? 'day' : preset);
+  updateNightLight();
+}
+function resizeRenderer() {
+  if (renderer.isSoftwareRenderer) { renderer.setSize(innerWidth, innerHeight); return; }
+  const level = quality === 'low' ? autoLevels[1] : autoLevels[autoLevel];
+  const ratio = quality === 'high' ? Math.min(devicePixelRatio, 2)
+    : Math.min(devicePixelRatio, level.ratio, Math.sqrt(level.pixels / (innerWidth * innerHeight)));
+  renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
+}
+function setQuality(value) {
+  quality = preferences.quality = value;
+  autoLevel = 2; autoCeiling = autoLevels.length - 1; fastSeconds = 0;
+  document.body.classList.toggle('simple-overlays', renderer.isSoftwareRenderer || value === 'low');
+  resizeRenderer();
+  world?.setQuality?.(renderer.isSoftwareRenderer ? 'low' : value === 'auto' ? autoLevels[autoLevel].detail : value);
+}
+function adaptGraphics(fps, seconds) {
+  if (document.hidden) return;
+  if (renderer.isSoftwareRenderer) { renderer.adaptResolution(fps, seconds); return; }
+  if (fps < 32) document.body.classList.add('simple-overlays');
+  if (quality !== 'auto') return;
+  let next = autoLevel;
+  if (fps < 32 && autoLevel > 0) {
+    next = fps < 18 ? 0 : autoLevel - 1;
+    autoCeiling = autoLevel - 1;
+  }
+  fastSeconds = fps >= 54 ? fastSeconds + seconds : 0;
+  if (fastSeconds >= 12 && autoLevel < autoCeiling) next++;
+  if (next === autoLevel) return;
+  const previous = autoLevels[autoLevel];
+  autoLevel = next; fastSeconds = 0;
+  resizeRenderer();
+  if (previous.detail !== autoLevels[next].detail) world.setQuality(autoLevels[next].detail);
+}
+function syncPreferencesUI() {
+  const software=!!renderer?.isSoftwareRenderer;
+  const fields={'speed-slider':preferences.speed,'time-select':sceneAtmosphere,'quality-select':software?'low':preferences.quality,'view-distance-slider':preferences.viewDistance,'forest-distance-slider':preferences.forestDistance,'camera-distance-slider':preferences.walkDistance};
+  for(const [id,value] of Object.entries(fields))if($(id))$(id).value=value;
+  text('speed-setting',`${Math.round(preferences.speed)} m/s`);
+  syncWalkPace();
+  text('view-distance-setting',`${(preferences.viewDistance/1000).toFixed(0)} km`);
+  text('forest-distance-setting',`${Number((preferences.forestDistance/1000).toFixed(2))} km`);
+  text('camera-distance-setting',`${preferences.walkDistance.toFixed(1)} m`);
+  if($('vegetation-toggle'))$('vegetation-toggle').checked=!software&&preferences.vegetation;
+  const groundStyle = $('ground-style');
+  if (!groundStyle.hasAttribute('aria-busy')) groundStyle.value = world.groundStyle;
+  groundStyle.disabled = !world.groundImageryAvailable;
+  const groundStyleNote = $('ground-style-note');
+  groundStyleNote.hidden = world.groundImageryAvailable && world.groundStyle !== 'satellite';
+  if (groundStyleNote.hidden) groundStyleNote.textContent = '';
+  else {
+    groundStyleNote.textContent = software ? 'Ground imagery requires WebGL.'
+      : world.groundImageryAvailable ? '2010 aerial imagery fills gaps in the satellite mosaic.'
+        : 'Local imagery assets are unavailable.';
+  }
+  text('vegetation-source', world.landCoverAvailable ? 'Guided by ESA WorldCover 2021' : 'Guided by the shape of the terrain');
+  const workbenchPlants = $('workbench-plants-toggle');
+  workbenchPlants.checked = !software && preferences.workbenchPlants;
+  workbenchPlants.disabled = software || !preferences.vegetation;
+  text('workbench-plants-note', software ? 'Requires WebGL' : 'Generated plants and Polylepis up close');
+  if($('labels-toggle'))$('labels-toggle').checked=preferences.labels;
+}
+async function applyGroundStyle(style) {
+  const select = $('ground-style');
+  select.setAttribute('aria-busy', 'true');
+  try {
+    const applied = await world.setGroundStyle(style);
+    if (!applied) return;
+    preferences.groundStyle = applied;
+    savePreferences(preferences);
+  } catch (error) {
+    console.warn('Could not load the ground texture.', error);
+    toast('That ground texture could not load. Try again from World settings.');
+  }
+  select.removeAttribute('aria-busy');
+  syncPreferencesUI();
+}
+async function applyWorkbenchPlants() {
+  try {
+    await world.setPlantArtwork(preferences.workbenchPlants);
+  } catch (error) {
+    if (!preferences.workbenchPlants) return;
+    preferences.workbenchPlants = false;
+    savePreferences(preferences);
+    syncPreferencesUI();
+    console.warn('Could not load Workbench plant artwork.', error);
+    toast('Workbench plant artwork could not load. Try the switch again.');
+  }
+}
+function applyDistances() {
+  world?.setRenderDistances?.({viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance});
+  atmosphere(sceneAtmosphere,false);
+  syncPreferencesUI();
+}
+function buildCharacters() {
+  playerGroup=new THREE.Group();playerGroup.name='Player characters';
+  condor=createCondor();hiker=createHiker();
+  playerGroup.add(condor.group,hiker.group);scene.add(playerGroup);
+}
+function updateCharacters(dt) {
+  if(!condor||!hiker)return;
+  condor.group.position.set(pilot.x,pilot.y,pilot.z);
+  condor.group.rotation.set(pilot.pitch,-pilot.heading,pilot.bank,'YXZ');
+  condor.update(dt,elapsed,{cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
+  const ground=world.sampleHeight(pilot.x,pilot.z);
+  hiker.group.position.set(pilot.x,ground,pilot.z);hiker.group.rotation.y=-walkingFacing;
+  hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,running:!!activeInput.boost,reducedMotion:motionPref});
+}
+const searchKey = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function lakeElevationLabel(lake) {
+  return `${Math.round(lake.waterLevel).toLocaleString()} m${lake.waterLevel === lake.level ? '' : ' estimated'}`;
+}
+function populatePlaces() {
+  const named = world.lakes.filter(l => l.name).sort((a,b) => a.name.localeCompare(b.name));
+  const featuredNames = ['Luspa','Toreadora','Mamamag / Taita Chugo','Lagarto Cocha','Oso Huayco','Sunin Cocha Grande'];
+  const featured = $('featured-places');
+  if (featured) {
+    featured.replaceChildren();
+    for (const name of featuredNames) {
+      const lake = named.find(l => l.name === name);
+      if (!lake) continue;
+      const btn = document.createElement('button');
+      btn.type='button';btn.className='featured-place';btn.dataset.lake=String(lake.index);
+      const title=document.createElement('span');title.textContent=lake.name;
+      const meta=document.createElement('small');meta.textContent=`${lakeElevationLabel(lake)} · ${(lake.area/10000).toFixed(1)} ha`;
+      btn.append(title,meta);on(btn,'click',()=>jumpToLake(lake));featured.append(btn);
+    }
+  }
+  function renderList() {
+    const list=$('places-list'); if(!list)return;
+    const query=searchKey($('places-search')?.value||'');
+    const matches=named.filter(l=>searchKey(l.name).includes(query));
+    list.replaceChildren();
+    for(const lake of matches){
+      const btn=document.createElement('button');btn.type='button';btn.className='place-item';btn.dataset.lake=String(lake.index);
+      const label=document.createElement('span');label.className='place-name';label.textContent=lake.name;
+      const detail=document.createElement('small');detail.textContent=`${lakeElevationLabel(lake)} · ${(lake.area/10000).toFixed(1)} ha`;
+      btn.append(label,detail);on(btn,'click',()=>jumpToLake(lake));list.append(btn);
+    }
+    if(!matches.length){const empty=document.createElement('p');empty.className='empty-state';empty.textContent='No lake matches that name. Try a shorter search.';list.append(empty);}
+    text('places-count',`${matches.length} named lakes`);updatePlaceSelection();
+  }
+  on($('places-search'),'input',renderList);renderList();
+  const labelLayer=document.createElement('div');labelLayer.id='lake-label-layer';labelLayer.setAttribute('aria-hidden','true');
+  labelLayer.style.cssText='position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2';
+  $('scene').after(labelLayer);
+  for(const lake of named){
+    if(lake.area<25000 || Math.abs(lake.worldX)>world.width/2-80 || Math.abs(lake.worldZ)>world.depth/2-80)continue;
+    const el=document.createElement('span');el.className='lake-label';el.textContent=lake.name;el.style.display='none';labelLayer.append(el);lakeLabels.push({lake,el});
+  }
+}
+function populateRoutes() {
+  const list = $('routes-list'), search = $('routes-search');
+  const byId = new Map([...routes.etapa, ...routes.osm].map(route => [route.id, route]));
+  function render() {
+    const query = searchKey(search.value);
+    list.replaceChildren();
+    for (const [source, title] of [['etapa', 'ETAPA numbered routes'], ['osm', 'Named OSM routes and trails']]) {
+      const matches = routes[source].filter(route => searchKey([route.name, ...(route.aliases ?? [])].join(' ')).includes(query));
+      if (!matches.length) continue;
+      const heading = document.createElement('h3'); heading.className = 'list-heading';
+      const swatch = document.createElement('i'); swatch.className = `route-swatch ${source}`; swatch.setAttribute('aria-hidden', 'true');
+      heading.append(swatch, title); list.append(heading);
+      for (const route of matches) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'place-item'; button.dataset.route = route.id;
+        if (route.note) button.title = route.note;
+        const name = document.createElement('span'); name.className = 'place-name'; name.textContent = route.name;
+        const detail = document.createElement('small');
+        const label = route.match === 'mapped-section' ? 'Mapped section' : route.match ? 'OSM alignment' : route.kind === 'relation' ? 'OSM route' : 'OSM trail';
+        detail.textContent = `${label} · ${(route.length / 1000).toFixed(1)} km${route.clipped ? ' in this map' : ''}`;
+        button.append(name, detail); list.append(button);
+      }
+    }
+    if (!list.children.length) {
+      const empty = document.createElement('p'); empty.className = 'empty-state'; empty.textContent = 'No routes match that search.'; list.append(empty);
+    }
+    updatePlaceSelection();
+  }
+  for (const type of ['lakes', 'routes']) {
+    on($(`places-${type}-button`), 'click', () => {
+      for (const section of ['lakes', 'routes']) {
+        const visible = section === type;
+        $(`places-${section}`).hidden = !visible;
+        $(`places-${section}-button`).setAttribute('aria-pressed', String(visible));
+      }
+    });
+  }
+  on(list, 'click', event => {
+    const route = byId.get(event.target.closest('[data-route]')?.dataset.route);
+    if (route) {
+      if (!preferences[routePreference[route.source]]) setRouteVisibility(route.source, true);
+      jumpToMap(route.x, route.z, route);
+    }
+  });
+  on(search, 'input', render); render();
+}
+function updatePlaceSelection(){
+  document.querySelectorAll('[data-lake]').forEach(el=>{const selected=selectedLake&&Number(el.dataset.lake)===selectedLake.index;el.classList.toggle('selected',!!selected);el.setAttribute('aria-pressed',String(!!selected));});
+  document.querySelectorAll('[data-route]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.route===selectedRoute?.id)));
+}
+function routeMap(lines, source, selected = false) {
+  const layer = document.createElement('canvas');
+  layer.width = mapBase.width; layer.height = mapBase.height;
+  drawRouteLines(layer.getContext('2d'), lines, world, source, selected);
+  return layer;
+}
+function selectRoute(route) {
+  selectedRoute = route;
+  const visible = route && preferences[routePreference[route.source]];
+  routes.select(visible ? route : null);
+  selectedRouteMap = visible ? routeMap(route.lines, route.source, true) : null;
+}
+function syncRouteLayers() {
+  routes.configure({ etapa: preferences.etapaRoutes, osm: preferences.osmRoutes, guides: preferences.trailGuides });
+}
+function setRouteVisibility(source, visible) {
+  preferences[routePreference[source]] = visible;
+  $(`${source}-routes`).checked = visible;
+  syncRouteLayers();
+  if (selectedRoute?.source === source) selectRoute(selectedRoute);
+  savePreferences(preferences);
+  drawMap();
+}
+function buildMap() {
+  const canvas=$('map-canvas'); if(!canvas)return;
+  // Keep actual DEM aspect, north at the top. The map is shaded relief, not an invented park boundary.
+  const size=560;canvas.width=size;canvas.height=Math.round(size*world.depth/world.width);
+  mapBase=document.createElement('canvas');mapBase.width=canvas.width;mapBase.height=canvas.height;
+  const ctx=mapBase.getContext('2d',{alpha:false});const image=ctx.createImageData(mapBase.width,mapBase.height);
+  const light=new THREE.Vector3(-.5,.7,-.5).normalize();
+  for(let py=0;py<image.height;py++){
+    const z=(py/(image.height-1)-.5)*world.depth;
+    for(let px=0;px<image.width;px++){
+      const x=(px/(image.width-1)-.5)*world.width;
+      const h=world.sampleHeight(x,z)+3000;
+      const dx=(world.sampleHeight(x+40,z)-world.sampleHeight(x-40,z))/80;
+      const dz=(world.sampleHeight(x,z+40)-world.sampleHeight(x,z-40))/80;
+      const normal=new THREE.Vector3(-dx,1,-dz).normalize();
+      const shade=clamp(normal.dot(light)*.40+.58,.3,1);
+      const t=clamp((h-3100)/1400,0,1);const off=(py*image.width+px)*4;
+      const wet=world.sampleWater(x,z);
+      image.data[off]=wet?37:(65+t*73)*shade;
+      image.data[off+1]=wet?107:(92+t*45)*shade;
+      image.data[off+2]=wet?114:(70+t*30)*shade;
+      image.data[off+3]=255;
+    }
+  }
+  ctx.putImageData(image,0,0);
+  const sx=image.width/world.width;
+  // Vector outlines keep small lakes visible beyond the binary mask's resolution.
+  ctx.fillStyle='#377d84';ctx.strokeStyle='#85b7ae';ctx.lineWidth=.65;
+  for(const lake of world.lakes){
+    ctx.beginPath();lake.outline.forEach(([gx,gy],i)=>{
+      const xx=gx/(world.meta.nx-1)*image.width,yy=(1-gy/(world.meta.ny-1))*image.height;
+      if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);
+    });ctx.closePath();ctx.fill();ctx.stroke();
+  }
+  ctx.strokeStyle='rgba(230,235,206,.10)';ctx.lineWidth=1;
+  for(let i=1;i<5;i++){const xx=i*image.width/5,yy=i*image.height/5;ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,image.height);ctx.moveTo(0,yy);ctx.lineTo(image.width,yy);ctx.stroke();}
+  for (const source of ['osm', 'etapa']) routeMaps[source] = routeMap(routes.lines[source], source);
+  mapScale=sx;
+  on(canvas,'click',event=>{
+    if(!ready)return;
+    const rect=canvas.getBoundingClientRect();
+    const x=((event.clientX-rect.left)/rect.width-.5)*world.width;
+    const z=((event.clientY-rect.top)/rect.height-.5)*world.depth;
+    jumpToMap(clamp(x,-world.width/2+140,world.width/2-140),clamp(z,-world.depth/2+140,world.depth/2-140));
+  });
+}
+function drawMap(){
+  const canvas=$('map-canvas');if(!canvas||!mapBase||!mapOn)return;
+  const ctx=canvas.getContext('2d');ctx.drawImage(mapBase,0,0);
+  for (const source of ['osm', 'etapa']) {
+    if (preferences[routePreference[source]]) ctx.drawImage(routeMaps[source], 0, 0);
+  }
+  if (selectedRouteMap) ctx.drawImage(selectedRouteMap, 0, 0);
+  expedition?.drawMap(ctx,world.width,world.depth);
+  const position=pilot.mode==='orbit'?orbit.target:pilot;
+  const px=(position.x/world.width+.5)*canvas.width,py=(position.z/world.depth+.5)*canvas.height;
+  if(selectedLake){
+    const lx=(selectedLake.worldX/world.width+.5)*canvas.width,ly=(selectedLake.worldZ/world.depth+.5)*canvas.height;
+    ctx.strokeStyle='#f1c375';ctx.lineWidth=2;ctx.beginPath();ctx.arc(lx,ly,9,0,Math.PI*2);ctx.stroke();
+  }
+  const h=pilot.mode==='orbit'?orbit.angle+Math.PI:pilot.heading;
+  ctx.save();ctx.translate(px,py);ctx.rotate(h);
+  ctx.fillStyle='rgba(246,222,169,.18)';ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,55,-Math.PI/2-.55,-Math.PI/2+.55);ctx.closePath();ctx.fill();
+  ctx.shadowBlur=10;ctx.shadowColor='rgba(0,0,0,.8)';ctx.fillStyle='#ffe3a6';ctx.strokeStyle='#21352d';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(7,8);ctx.lineTo(0,4);ctx.lineTo(-7,8);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+  ctx.fillStyle='#eef3de';ctx.font='500 19px system-ui';ctx.fillText('N',canvas.width-29,30);
+  ctx.fillStyle='rgba(9,26,25,.75)';ctx.fillRect(15,canvas.height-36,105,24);
+  ctx.strokeStyle='#dde7d7';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(22,canvas.height-20);ctx.lineTo(22+2000*mapScale,canvas.height-20);ctx.stroke();ctx.font='14px system-ui';ctx.fillStyle='#e5eddc';ctx.fillText('2 km',84,canvas.height-16);
+}
+function updateLabels(){
+  const candidates=[];const forward=camera.getWorldDirection(new THREE.Vector3());
+  for(const item of lakeLabels){
+    item.el.style.display='none';
+    if(!labelsOn||document.body.classList.contains('cinematic'))continue;
+    const l=item.lake;tmp.set(l.worldX,l.worldY+14,l.worldZ);
+    const distance=tmp.distanceTo(camera.position);
+    if(distance<110||distance>8500)continue;
+    const to=tmp.clone().sub(camera.position);if(to.dot(forward)<0)continue;
+    // Terrain occlusion by height samples, so labels do not float through nearby ridges.
+    let hidden=false;
+    for(let i=1;i<=12;i++){
+      const t=i/13;const x=camera.position.x+to.x*t,z=camera.position.z+to.z*t,y=camera.position.y+to.y*t;
+      if(world.sampleHeight(x,z)>y+8){hidden=true;break;}
+    }
+    if(hidden)continue;
+    const screen=tmp.clone().project(camera);
+    if(Math.abs(screen.x)>.89||screen.y<-.63||screen.y>.7||screen.z>1)continue;
+    const x=(screen.x*.5+.5)*innerWidth,y=(-screen.y*.5+.5)*innerHeight;
+    candidates.push({...item,x,y,distance});
+  }
+  candidates.sort((a,b)=>(a.lake===selectedLake?-1:0)-(b.lake===selectedLake?-1:0)||a.distance-b.distance);
+  const used=[];
+  for(const item of candidates){
+    if(used.length>=6)break;
+    if(used.some(p=>Math.abs(p.x-item.x)<160&&Math.abs(p.y-item.y)<36))continue;
+    item.el.style.display='block';item.el.style.left=`${item.x}px`;item.el.style.top=`${item.y}px`;
+    item.el.classList.toggle('selected',item.lake===selectedLake);used.push(item);
+  }
+}
+function updateHud(){
+  const position=pilot.mode==='orbit'?camera.position:pilot;
+  const altitude=position.y+3000;
+  const ground=world.sampleHeight(position.x,position.z)+3000;
+  text('altitude-value',Math.round(altitude).toLocaleString());
+  text('clearance-value',Math.max(0,Math.round(altitude-ground)).toLocaleString());
+  text('speed-value',Math.round(pilot.actualSpeed*3.6).toLocaleString());
+  const viewDirection = pilot.mode==='orbit' || skyLook ? camera.getWorldDirection(new THREE.Vector3()) : null;
+  const heading=Math.round(viewDirection ? (Math.atan2(viewDirection.x,-viewDirection.z)*180/Math.PI+360)%360 : angleHeading())%360;
+  text('heading-value',`${String(heading).padStart(3,'0')}°${skyLook?' '+['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(heading/22.5)%16]:''}`);
+  if($('compass-needle'))$('compass-needle').style.transform=`rotate(${-heading}deg)`;
+  const coord=world.worldToGeo(position.x,position.z);
+  const lon=coord.lon??coord.lng??coord.longitude??coord[0];
+  const lat=coord.lat??coord.latitude??coord[1];
+  if(Number.isFinite(lat)&&Number.isFinite(lon))text('coordinates-value',`${Math.abs(lat).toFixed(4)}° S  ${Math.abs(lon).toFixed(4)}° W`);
+  text('fps-value',`${Math.round(averageFps)} fps${renderer.isSoftwareRenderer?' · Canvas':''}`);
+  const landCover = pilot.mode === 'walk' && world.sampleLandCover(position.x, position.z);
+  $('land-cover-value').hidden = !landCover;
+  if (landCover) text('land-cover-value', `${landCover} · WorldCover 2021`);
+  const motion = pilot.mode==='flight' ? condor?.group.userData.motionState : pilot.mode==='walk' ? hiker?.group.userData.motionState : 'Overview';
+  text('flight-motion-label',pilot.mode==='walk' ? `${motion || 'Standing'} · ${pilot.walkPace}×` : motion||'Paused');
+  text('map-heading',`${String(heading).padStart(3,'0')}°`);
+  if(!selectedLake&&!selectedRoute){
+    let nearest=null,d=Infinity;
+    for(const lake of world.lakes){if(!lake.name)continue;const dd=Math.hypot(pilot.x-lake.worldX,pilot.z-lake.worldZ);if(dd<d){d=dd;nearest=lake;}}
+    text('location-label',nearest&&d<1700?`Near ${nearest.name}`:'Cajas massif');
+  }
+  if($('crosshair'))$('crosshair').hidden=pilot.mode!=='flight'||chase;
+  document.body.dataset.ready='true';
+  document.body.dataset.cruising=String(pilot.cruising);
+  if(!skyLook){drawMap();updateLabels();}
+  if(sceneAtmosphere==='sky')skyControls?.update(camera,world);
+  expedition?.refresh();
+}
+function inputState(){
+  const pressed=(...codes)=>codes.some(k=>keys.has(k)||touchKeys.has(k));
+  if(pilot.mode==='walk')return{
+    forward:(pressed('KeyW','forward')?1:0)-(pressed('KeyS','back')?1:0),
+    strafe:(pressed('KeyD','right')?1:0)-(pressed('KeyA','left')?1:0),
+    turn:(pressed('ArrowRight')?1:0)-(pressed('ArrowLeft')?1:0),
+    pitch:(pressed('ArrowUp','up')?1:0)-(pressed('ArrowDown','down')?1:0),boost:pressed('ShiftLeft','ShiftRight','boost')};
+  return{
+    turn:(pressed('KeyD','ArrowRight','right')?1:0)-(pressed('KeyA','ArrowLeft','left')?1:0),
+    pitch:(pressed('KeyW','ArrowUp','forward')?1:0)-(pressed('KeyS','ArrowDown','back')?1:0),
+    lift:(pressed('KeyE','up')?1:0)-(pressed('KeyQ','down')?1:0),flap:pressed('KeyF','flap'),boost:pressed('ShiftLeft','ShiftRight','boost')};
+}
+function updateCamera(dt){
+  if(fieldCamera?.active){fieldCamera.apply();return;}
+  if(skyLook){
+    camera.position.copy(skyLook.position);
+    camera.rotation.order='YXZ';camera.rotation.set(skyLook.pitch,-skyLook.heading,0,'YXZ');
+    camera.fov=72;
+  }else if(pilot.mode==='orbit'){
+    const r=orbit.radius*Math.cos(orbit.tilt);
+    desiredCamera.set(orbit.target.x+Math.sin(orbit.angle)*r,orbit.target.y+Math.sin(orbit.tilt)*orbit.radius,orbit.target.z-Math.cos(orbit.angle)*r);
+    desiredCamera.y=Math.max(desiredCamera.y,world.sampleHeight(desiredCamera.x,desiredCamera.z)+120);
+    camera.position.copy(desiredCamera);camera.up.set(0,1,0);camera.lookAt(orbit.target);camera.fov=60;
+  }else if(pilot.mode==='walk'){
+    const pose=walkingCamera(pilot,world,preferences.walkDistance);
+    if(firstFrame||motionPref)camera.position.copy(pose.position);else camera.position.lerp(pose.position,1-Math.exp(-9*dt));
+    camera.position.copy(resolveTerrainBoom(pose.target,camera.position,world));
+    camera.up.set(0,1,0);camera.lookAt(pose.target);camera.fov=60;
+  }else if(chase){
+    const pose=condorCamera(pilot,world);
+    if(firstFrame||motionPref)camera.position.copy(pose.position);else camera.position.lerp(pose.position,1-Math.exp(-9*dt));
+    camera.position.y=Math.max(camera.position.y,world.sampleHeight(camera.position.x,camera.position.z)+2);
+    camera.up.set(0,1,0);camera.lookAt(pose.target);camera.fov=63;
+  }else{
+    camera.position.set(pilot.x,pilot.y,pilot.z);
+    camera.rotation.order='YXZ';camera.rotation.set(pilot.pitch,-pilot.heading,!motionPref?pilot.bank*.20:0,'YXZ');camera.fov=68;
+  }
+  camera.updateProjectionMatrix();firstFrame=false;
+}
+function toggleFlightCamera() {
+  if(pilot.mode!=='flight')return;
+  chase=!chase;preferences.chase=chase;savePreferences(preferences);firstFrame=true;updateModeUI();
+}
+function syncWalkPace() {
+  const pace = pilot.walkPace,
+    slider = $('walk-pace-slider');
+  const speeds = `${(pace * HIKER_PACE.walk).toFixed(1)} m/s walking · ${(pace * HIKER_PACE.run).toFixed(1)} m/s running`;
+  slider.value = pace;
+  slider.setAttribute('aria-valuetext', `${pace}×, ${speeds}`);
+  text('walk-pace-setting', `${pace}×`);
+  text('walk-pace-speeds', speeds);
+}
+function changeWalkPace(value) {
+  const pace = Math.round(clamp(value, HIKER_PACE.min, HIKER_PACE.max));
+  if (pace === pilot.walkPace) return;
+  pilot.walkPace = preferences.walkPace = pace;
+  syncWalkPace();
+  savePreferences(preferences);
+}
+
+function changeWalkDistance(value) {
+  preferences.walkDistance=Math.round(clamp(value,3,18)*2)/2;
+  syncPreferencesUI();savePreferences(preferences);
+}
+function setupControls(){
+  const mapLayout = new ResizeObserver(placeWalkTouchControls);
+  mapLayout.observe($('map-container'));
+  mapLayout.observe($('touch-controls'));
+  on($('fly-button'),'click',()=>{toggleCruise();$('fly-button').blur();});
+  on($('mode-flight'),'click',()=>{setMode('flight');$('mode-flight').blur();});
+  on($('mode-walk'),'click',()=>{setMode('walk');$('mode-walk').blur();});
+  on($('mode-orbit'),'click',()=>{setMode('orbit');$('mode-orbit').blur();});
+  on($('reset-button'),'click',()=>{reset();$('reset-button').blur();});
+  on($('camera-toggle'),'click',()=>{toggleFlightCamera();$('camera-toggle').blur();});
+  on($('places-toggle'),'click',()=>togglePanel('places-panel'));
+  on($('settings-toggle'),'click',()=>togglePanel('settings-panel'));
+  on($('sky-toggle'),'click',()=>{
+    if(sceneAtmosphere!=='sky'){atmosphere('sky');syncPreferencesUI();savePreferences(preferences);}
+    else void skyControls.load();
+    togglePanel('sky-panel');
+  });
+  on($('help-toggle'),'click',()=>togglePanel('help-panel'));
+  document.querySelectorAll('[data-close]').forEach(el=>on(el,'click',()=>closePanels()));
+  on($('cinematic-button'),'click',()=>cleanView());
+  on($('exit-clean-view'),'click',()=>cleanView(false));
+  on($('map-toggle'),'click',()=>toggleMap());
+  on($('map-show-button'),'click',()=>toggleMap());
+  for (const source of ['etapa', 'osm']) {
+    const input = $(`${source}-routes`), visible = preferences[routePreference[source]];
+    input.checked = visible;
+    on(input, 'change', () => setRouteVisibility(source, input.checked));
+  }
+  const guides = $('trail-guides-toggle');
+  guides.disabled = renderer.isSoftwareRenderer;
+  guides.checked = !guides.disabled && preferences.trailGuides;
+  if (guides.disabled) text('trail-guides-note', 'Requires WebGL');
+  on(guides, 'change', () => {
+    preferences.trailGuides = guides.checked;
+    syncRouteLayers();
+    savePreferences(preferences);
+  });
+  syncRouteLayers();
+  on($('fullscreen-toggle'),'click',async()=>{
+    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{toast('Fullscreen is unavailable here. Open the explorer in its own tab.');}
+  });
+  on(document,'fullscreenchange',()=>{ $('fullscreen-toggle')?.setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen'); });
+  on($('walk-pace-slider'),'input',event=>changeWalkPace(event.target.valueAsNumber));
+  on($('speed-slider'),'input',event=>{pilot.speed=clamp(Number(event.target.value),8,120);preferences.speed=pilot.speed;syncPreferencesUI();savePreferences(preferences);});
+  on($('time-select'),'change',event=>{atmosphere(event.target.value);if(event.target.value==='sky')togglePanel('sky-panel');savePreferences(preferences);});
+  on($('ground-style'), 'change', event => void applyGroundStyle(event.target.value));
+  on($('quality-select'),'change',event=>{setQuality(event.target.value);savePreferences(preferences);});
+  on($('view-distance-slider'),'input',event=>{preferences.viewDistance=clamp(Number(event.target.value),8000,40000);applyDistances();savePreferences(preferences);});
+  on($('forest-distance-slider'),'input',event=>{preferences.forestDistance=clamp(Number(event.target.value),500,5000);applyDistances();savePreferences(preferences);});
+  on($('camera-distance-slider'),'input',event=>changeWalkDistance(Number(event.target.value)));
+  on($('vegetation-toggle'),'change',event=>{
+    preferences.vegetation=event.target.checked;
+    world.setVegetation(preferences.vegetation);
+    syncPreferencesUI();
+    savePreferences(preferences);
+  });
+  on($('workbench-plants-toggle'), 'change', event => {
+    preferences.workbenchPlants = event.target.checked;
+    savePreferences(preferences);
+    void applyWorkbenchPlants();
+  });
+  on($('labels-toggle'),'change',event=>{labelsOn=event.target.checked;preferences.labels=labelsOn;updateLabels();savePreferences(preferences);});
+  on(window,'keydown',event=>{
+    if(!ready || expedition?.inBook)return;
+    if(fieldCamera?.active){
+      if(event.code==='Escape'){event.preventDefault();fieldCamera.close();return;}
+      const turns={ArrowLeft:[-.045,0],ArrowRight:[.045,0],ArrowUp:[0,.035],ArrowDown:[0,-.035]};
+      if(turns[event.code] && event.target!==$('photo-fov')){event.preventDefault();fieldCamera.turn(...turns[event.code]);}
+      return;
+    }
+    if(event.code==='KeyJ' && !event.repeat && !isFormTarget(event.target,event.code)){expedition.openBook();return;}
+    if(event.code==='KeyP' && !event.repeat && !isFormTarget(event.target,event.code)){
+      if(expedition.active && expedition.diagnostics().next==='photo')expedition.action();
+      else fieldCamera.open(camera.position.clone(),null);
+      return;
+    }
+    if(event.code==='Escape'){
+      if(!$('sky-panel').hidden){closePanels();return;}
+      if(skyLook){setSkyLook(null);cleanView(false);return;}
+      stopFlight('Paused.');closePanels();cleanView(false);return;
+    }
+    if(document.querySelector('.panel:not([hidden])'))return;
+    if(isFormTarget(event.target,event.code))return;
+    if (['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'].includes(event.code)) expedition?.stopFollowing();
+    if(skyLook && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(event.code)){
+      event.preventDefault();keys.add(event.code);return;
+    }
+    if(pilot.mode==='walk' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const step=({'-':-1,'_':-1,'=':1,'+':1})[event.key];
+      if(step){event.preventDefault();changeWalkPace(pilot.walkPace+step);return;}
+    }
+    if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyF'].includes(event.code))event.preventDefault();
+    if(!event.repeat){
+      if(event.code==='Space'){toggleCruise();return;}
+      if(event.code==='KeyR'){reset();return;}
+      if(event.code==='KeyM'){toggleMap();return;}
+      if(event.code==='KeyH'){cleanView();return;}
+      if(event.code==='KeyG'&&pilot.mode==='flight'){toggleFlightCamera();return;}
+      if(event.code==='Digit1'){setMode('flight');return;}
+      if(event.code==='Digit2'){setMode('walk');return;}
+      if(event.code==='Digit3'){setMode('orbit');return;}
+    }
+    keys.add(event.code);
+  });
+  on(window,'keyup',event=>keys.delete(event.code));
+  on(window,'blur',()=>stopFlight());
+  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended)stopFlight();previousTime=performance.now();});
+  on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();placeWalkTouchControls();});
+  on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
+  const canvas=renderer.domElement;
+  on(canvas,'contextmenu',event=>event.preventDefault());
+  on(canvas,'pointerdown',event=>{
+    if(!ready)return;closePanels();document.activeElement?.blur();
+    drag={x:event.clientX,y:event.clientY,id:event.pointerId};canvas.setPointerCapture?.(event.pointerId);canvas.style.cursor='grabbing';
+  });
+  on(canvas,'pointermove',event=>{
+    if(!ready)return;
+    const locked=document.pointerLockElement===canvas;
+    if(!drag&&!locked)return;
+    const dx=locked?event.movementX:event.clientX-drag.x,dy=locked?event.movementY:event.clientY-drag.y;
+    if(drag){drag.x=event.clientX;drag.y=event.clientY;}
+    if(fieldCamera?.active)fieldCamera.turn(dx*.003,-dy*.003);
+    else if(skyLook){skyLook.heading=wrapAngle(skyLook.heading+dx*.003);skyLook.pitch=clamp(skyLook.pitch-dy*.003,-.26,1.53);}
+    else if(pilot.mode==='orbit'){orbit.angle-=dx*.004;orbit.tilt=clamp(orbit.tilt+dy*.003,.14,1.48);}
+    else{pilot.heading=wrapAngle(pilot.heading+dx*.003);pilot.pitch=clamp(pilot.pitch-dy*.003,pilot.mode==='walk'?-.95:-1.2,pilot.mode==='walk'?.32:1.2);}
+  });
+  on(canvas,'pointerup',event=>{drag=null;canvas.style.cursor='grab';try{canvas.releasePointerCapture?.(event.pointerId);}catch{}});
+  on(canvas,'pointercancel',()=>{drag=null;canvas.style.cursor='grab';});
+  on(canvas,'dblclick',async()=>{if(pilot.mode==='orbit'||fieldCamera?.active)return;try{await canvas.requestPointerLock?.();}catch{toast('Drag to look around.');}});
+  on(document,'pointerlockchange',()=>{if(!document.pointerLockElement){clearInputs();pilot.cruising=false;updateModeUI();}});
+  on(canvas,'wheel',event=>{event.preventDefault();if(fieldCamera?.active)fieldCamera.zoom(fieldCamera.fov+event.deltaY*.04);else if(pilot.mode==='orbit')orbit.radius=clamp(orbit.radius*Math.exp(event.deltaY*.001),500,24500);else if(pilot.mode==='walk')changeWalkDistance(preferences.walkDistance+event.deltaY*.012);else{pilot.speed=clamp(pilot.speed-event.deltaY*.025,8,120);preferences.speed=pilot.speed;syncPreferencesUI();savePreferences(preferences);}},{passive:false});
+  document.querySelectorAll('[data-touch]').forEach(btn=>{
+    const key=btn.dataset.touch;
+    on(btn,'pointerdown',event=>{event.preventDefault();if(key!=='boost')expedition?.stopFollowing();touchKeys.add(key);btn.classList.add('pressed');btn.setPointerCapture?.(event.pointerId);});
+    const release=()=>{touchKeys.delete(key);btn.classList.remove('pressed');};
+    on(btn,'pointerup',release);on(btn,'pointercancel',release);on(btn,'lostpointercapture',release);
+  });
+}
+function setupExpedition(rawRoutes) {
+  const place = pose => {
+    stopFlight();
+    if (skyLook) setSkyLook(null);
+    setMode(pose.mode,true);
+    Object.assign(pilot,{x:pose.x,y:pose.y,z:pose.z,heading:pose.heading,pitch:pose.pitch,bank:0,cruising:false,actualSpeed:0});
+    selectedLake=null; selectRoute(null); walkingFacing=lastPilotHeading=pilot.heading; walkingSpeed=0;
+    clearTimeout(toastTimeout); $('toast').hidden=true;
+    firstFrame=true; updateModeUI();updateCharacters(0);updateCamera(1);updateHud();
+    renderer.domElement.focus({preventScroll:true});
+  };
+  renderer.domElement.tabIndex=-1;
+  fieldCamera=makeFieldCamera({camera,renderer,world,
+    pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
+    resume:cruising=>{clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();},
+    hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
+    draw:()=>{world.update(0,elapsed,camera,motionPref);renderer.render(scene,camera,true);},
+    captured:(name,subject)=>expedition.photographed(name,subject)});
+  expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place,notice:toast,
+    showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject),
+    launch:target=>{
+      setMode('flight',true);
+      pilot.heading=bearing(pilot,target);
+      pilot.pitch=clamp(Math.atan2(world.sampleHeight(target.x,target.z)+130-pilot.y,Math.max(50,Math.hypot(target.x-pilot.x,target.z-pilot.z))),-.25,.35);
+      pilot.cruising=true;firstFrame=true;updateModeUI();
+    },
+    night:ms=>{atmosphere('sky',false);skyControls.visitEvening(ms);syncPreferencesUI();updateNightLight();},
+    leaveNight:()=>{if(skyLook)setSkyLook(null);skyControls.restoreViewer();atmosphere(preferences.atmosphere,false);syncPreferencesUI();},
+    skyState:()=>skyControls.diagnostics(),
+    canObserve:()=>skyControls.observingYacana(camera,world),
+    sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
+}
+function toggleMap(){
+  mapOn=!mapOn;if($('map-container'))$('map-container').hidden=!mapOn;if($('map-show-button'))$('map-show-button').hidden=mapOn;active('map-toggle',mapOn);
+}
+function animate(time){
+  if(!ready)return;
+  requestAnimationFrame(animate);
+  const rawDt=previousTime?(time-previousTime)/1000:1/60;previousTime=time;
+  if(suspended)return;
+  const dt=Math.min(rawDt,.1);elapsed+=dt;
+  activeInput=inputState();
+  // Keep the selected hiking pace through slow frames. Substeps protect the
+  // hiker at obstacles, and the cap avoids a leap after a long interruption.
+  const movementDt=pilot.mode==='walk' ? Math.min(rawDt,.5) : dt;
+  const oldX=pilot.x,oldZ=pilot.z;
+  if(fieldCamera?.active || expedition?.inBook || document.querySelector('.panel:not([hidden])')){pilot.actualSpeed=0;}
+  else if(skyLook) {
+    const held=(a,b)=>Number(keys.has(a)||keys.has(b));
+    skyLook.heading=wrapAngle(skyLook.heading+(held('ArrowRight','KeyD')-held('ArrowLeft','KeyA'))*dt*.85);
+    skyLook.pitch=clamp(skyLook.pitch+(held('ArrowUp','KeyW')-held('ArrowDown','KeyS'))*dt*.68,-.26,1.53);
+    pilot.actualSpeed=0;
+  }else if(pilot.mode!=='orbit'){
+    const wasCruising=pilot.cruising;
+    const steps=Math.max(1,Math.ceil(movementDt/.04));
+    let edge=false,protectedGround=false,walkingBlocked=false;
+    for(let i=0;i<steps;i++){
+      if(!expedition?.guided(movementDt/steps,activeInput.boost)) advancePilot(pilot,activeInput,movementDt/steps,world);
+      edge||=pilot.edge;protectedGround||=pilot.protected;walkingBlocked||=pilot.walkingBlocked;
+    }
+    pilot.edge=edge;pilot.protected=protectedGround;pilot.walkingBlocked=walkingBlocked;
+    if(oldX!==pilot.x || oldZ!==pilot.z)expedition?.moved();
+    if(wasCruising!==pilot.cruising)updateModeUI();
+    if(pilot.edge&&elapsed-lastEdgeToast>5){toast('Edge of the supplied terrain. Turn around or choose a lake.');lastEdgeToast=elapsed;}
+    if(pilot.walkingBlocked&&elapsed-lastEdgeToast>5){toast('Water or steep ground ahead. Choose a shore or take flight.');lastEdgeToast=elapsed;}
+  }else pilot.actualSpeed=0;
+  walkingSpeed=pilot.mode==='walk'&&movementDt>0?Math.hypot(pilot.x-oldX,pilot.z-oldZ)/movementDt:0;
+  if(walkingSpeed>.02){const facing=Math.atan2(pilot.x-oldX,-(pilot.z-oldZ));walkingFacing=wrapAngle(walkingFacing+wrapAngle(facing-walkingFacing)*(1-Math.exp(-12*dt)));}
+  if(pilot.mode==='flight'&&!activeInput.turn&&dt>0){const turnRate=wrapAngle(pilot.heading-lastPilotHeading)/dt;if(Math.abs(turnRate)>.04)pilot.bank+=(clamp(-turnRate*.35,-.45,.45)-pilot.bank)*(1-Math.exp(-7*dt));}
+  lastPilotHeading=pilot.heading;
+  updateCharacters(dt);
+  updateCamera(movementDt);
+  updateNightLight();
+  const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
+  world.update(dt,elapsed,camera,motionPref,walkingCameraClearance);
+  const drawn=renderer.render(scene,camera);
+  if(drawn!==false)fpsFrameCount++;
+  updateFrameCount++;fpsAccum+=rawDt;
+  if(fpsAccum>=1.2){
+    averageFps=fpsFrameCount/fpsAccum;updateRate=updateFrameCount/fpsAccum;
+    adaptGraphics(averageFps,fpsAccum);
+    fpsFrameCount=0;updateFrameCount=0;fpsAccum=0;
+  }
+  if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
+}
+async function init(){
+  try{
+    loading(6,'Preparing your Cajas expedition…');
+    try {
+      renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance',alpha:false,failIfMajorPerformanceCaveat:true});
+      // Some drivers accept the performance-caveat flag even when WebGL runs
+      // entirely on the CPU. The local adapter check precedes scene loading.
+      const gl=renderer.getContext(), info=gl.getExtension('WEBGL_debug_renderer_info');
+      const adapter=info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      if (/swiftshader|llvmpipe|softpipe|lavapipe|software rasterizer|basic render driver/i.test(adapter)) {
+        renderer.dispose(); renderer.forceContextLoss();
+        renderer=new SoftwareRenderer();
+      }
+    } catch (graphicsError) {
+      console.warn('WebGL unavailable. Using the low-detail Canvas preview.', graphicsError.message);
+      renderer=new SoftwareRenderer();
+    }
+    if(renderer.isSoftwareRenderer){
+      document.body.dataset.renderer='software';
+      document.body.classList.add('simple-overlays');
+    }
+    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    resizeRenderer();
+    renderer.domElement.id='world-canvas';renderer.domElement.setAttribute('aria-label','Three-dimensional Cajas terrain. Drag to look, use the flight controls, or select a lake or route.');
+    renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor='grab';
+    $('scene').append(renderer.domElement);
+    on(renderer.domElement,'webglcontextlost',event=>{event.preventDefault();suspended=true;stopFlight();toast('Graphics paused. Waiting for the browser to restore the scene…',20000);});
+    on(renderer.domElement,'webglcontextrestored',()=>{suspended=false;previousTime=performance.now();toast('Graphics restored. Ready to explore.');});
+    atmosphere(preferences.atmosphere);
+    loading(15,'Reading the real Cajas elevation model…');
+    const trailData = fetch(new URL('../data/routes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Hiking routes: ${r.status}`); return r.json(); });
+    const [loadedWorld, routeData] = await Promise.all([
+      createWorld(scene,{trailData,withGroundImagery:!renderer.isSoftwareRenderer,withPlantTextures:!renderer.isSoftwareRenderer,onProgress:(a,b)=>{
+        if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
+        else if(typeof a==='string')loading(60,a);
+      }}),
+      trailData,
+    ]);
+    world = loadedWorld;
+    skyControls=createSkyControls({preferences,reduced:motionPref,software:!!renderer.isSoftwareRenderer,
+      observer:()=>{const pos=skyLook?.position||(pilot.mode==='orbit'?camera.position:pilot);return world.worldToGeo(pos.x,pos.z);},
+      save:()=>savePreferences(preferences),look:setSkyLook,isLooking:()=>!!skyLook,
+      leave:()=>{atmosphere('daylight');syncPreferencesUI();savePreferences(preferences);closePanels();}});
+    if(skyControls.direct)preferences.atmosphere='sky';
+    routes = createRoutes(world, routeData, !renderer.isSoftwareRenderer);
+    scene.add(routes.group);
+    renderer.setWorld?.(world);
+    loading(88,'Placing lake names and preparing your map…');
+    buildCharacters();populatePlaces();populateRoutes();buildMap();setupControls();syncPreferencesUI();
+    atmosphere(preferences.atmosphere);setQuality(preferences.quality);applyDistances();world.setVegetation(!renderer.isSoftwareRenderer && preferences.vegetation);
+    $('scenery-sources').hidden = !world.groundImageryAvailable && !world.landCoverAvailable;
+    if (world.groundImageryAvailable) await applyGroundStyle(preferences.groundStyle);
+    if (!renderer.isSoftwareRenderer && preferences.workbenchPlants) await applyWorkbenchPlants();
+    ready=true;
+    setupExpedition(routeData);
+    const entryBook=!skyControls.direct && !new URLSearchParams(location.search).has('explore');
+    if(entryBook) expedition.preview();
+    else jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
+    clearTimeout(toastTimeout);if($('toast'))$('toast').hidden=true;
+    if(skyControls.direct)skyControls.aimSky();
+    updateCharacters(0);updateCamera(1);updateNightLight();world.update(0,0,camera,motionPref);
+    if(!renderer.isSoftwareRenderer&&renderer.compileAsync){
+      loading(94,'Preparing woodland and character details…');
+      condor.group.visible=true;hiker.group.visible=true;
+      await renderer.compileAsync(scene,camera);updateModeUI();
+    }
+    renderer.render(scene,camera);updateHud();
+    loading(100,'Ready for takeoff');
+    $('loading-overlay').hidden=true;
+    document.body.classList.add('world-ready');
+    if (renderer.isSoftwareRenderer) {
+      if($('vegetation-toggle')) { $('vegetation-toggle').disabled=true; $('vegetation-toggle').checked=false; }
+      if($('quality-select')) { $('quality-select').value='low'; $('quality-select').disabled=true; }
+      if($('forest-distance-slider')) { $('forest-distance-slider').disabled=true; $('forest-distance-slider').title='Forest rendering needs WebGL. View distance is available in this preview.'; }
+      const notice=document.createElement('div');notice.className='compatibility-notice';notice.textContent='Canvas preview · software graphics';notice.setAttribute('role','status');$('hud').append(notice);
+      if(!skyLook)toast('Canvas preview. Hardware graphics enable detailed plants and water.',6500);
+    }
+    // Read-only diagnostics are useful when verifying supplied terrain and capture output.
+    Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
+      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkPace:pilot.walkPace,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
+      getSky:()=>({active:sceneAtmosphere==='sky',looking:!!skyLook,...skyControls.diagnostics()}),
+      getSources:()=>world.meta.sources
+    }),configurable:false});
+    if(entryBook) expedition.openBook();
+    requestAnimationFrame(animate);
+  }catch(error){
+    console.error('Cajas explorer failed to start:',error);
+    if($('loading-overlay'))$('loading-overlay').hidden=true;
+    const el=$('fatal-error');if(el){el.hidden=false;el.replaceChildren();
+      const title=document.createElement('h2');title.textContent='The world could not start';
+      const message=document.createElement('p');message.textContent=`Check that hardware acceleration and WebGL 2 are enabled, then reload. ${error.message}`;
+      const reload=document.createElement('button');reload.textContent='Try again';reload.addEventListener('click',()=>location.reload());el.append(title,message,reload);
+    }
+  }
+}
+init();

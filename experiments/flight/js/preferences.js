@@ -1,0 +1,49 @@
+import { GROUND_STYLES } from './scenery.js';
+import { SKY_FIGURES, SKY_RATES } from './night-sky.js';
+import { HIKER_PACE } from './motion.js';
+
+const KEY = 'cajas-explorer-preferences-v2';
+const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
+export const DEFAULT_PREFERENCES = Object.freeze({
+  quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
+  sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
+  walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, workbenchPlants: false, labels: true, chase: true,
+  etapaRoutes: true, osmRoutes: true, trailGuides: false,
+});
+export function sanitizePreferences(input = {}) {
+  const value = input && typeof input === 'object' ? input : {};
+  const sky=value.sky??{};
+  const validInstant=Number.isFinite(sky.instant) && Math.abs(sky.instant)<=8.64e15 && new Date(sky.instant).getUTCFullYear()>=1 && new Date(sky.instant).getUTCFullYear()<=9999;
+  return {
+    sky: {
+      source:sky.source==='live'?'live':sky.source==='custom'&&validInstant?'custom':'tonight',
+      instant:validInstant?sky.instant:null, rate:SKY_RATES.includes(sky.rate)?sky.rate:null,
+      guides:sky.guides!==false, figure:SKY_FIGURES.some(f=>f.id===sky.figure)?sky.figure:'mayu',
+    },
+    quality: ['auto','high','low'].includes(value.quality) ? value.quality : 'auto',
+    atmosphere: ['daylight','golden','mist','sky'].includes(value.atmosphere) ? value.atmosphere : 'daylight',
+    groundStyle: GROUND_STYLES.includes(value.groundStyle) ? value.groundStyle : 'aerial',
+    viewDistance: bound(value.viewDistance, 28000, 8000, 40000),
+    forestDistance: bound(value.forestDistance, 2000, 500, 5000),
+    walkDistance: bound(value.walkDistance, 7, 3, 18),
+    walkPace: Math.round(bound(value.walkPace ?? HIKER_PACE.initial, HIKER_PACE.initial, HIKER_PACE.min, HIKER_PACE.max)),
+    speed: bound(value.speed, 24, 8, 120),
+    vegetation: typeof value.vegetation === 'boolean' ? value.vegetation : true,
+    workbenchPlants: value.workbenchPlants === true,
+    labels: typeof value.labels === 'boolean' ? value.labels : true,
+    chase: typeof value.chase === 'boolean' ? value.chase : true,
+    etapaRoutes: value.etapaRoutes !== false,
+    osmRoutes: value.osmRoutes !== false,
+    trailGuides: value.trailGuides === true,
+  };
+}
+export function loadPreferences(storage) {
+  try {
+    const store = storage ?? localStorage;
+    return sanitizePreferences(JSON.parse(store.getItem(KEY) || '{}'));
+  } catch { return {...DEFAULT_PREFERENCES}; }
+}
+export function savePreferences(value, storage) {
+  try { (storage ?? localStorage).setItem(KEY, JSON.stringify(sanitizePreferences(value))); return true; }
+  catch { return false; }
+}

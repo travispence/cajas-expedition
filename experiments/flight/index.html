@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#132a26">
+  <meta name="description" content="An explorable Three.js world of the Cajas massif, built from real elevation data and mapped lakes. Soar as a condor, explore the shores on foot, and find a new perspective.">
+  <title>Cajas · A world to explore</title>
+  <link rel="icon" href="../../studio/icons.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="scene" aria-label="Interactive three-dimensional landscape of the Cajas massif"></div>
+
+  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+    <svg class="loading-mark" width="84" height="62" viewBox="0 0 84 62" fill="none" aria-hidden="true"><path d="M5 52 29 12l17 28 12-20 22 32M19 29l10 7 7-12" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M18 58h48" stroke="currentColor" stroke-opacity=".35"/></svg>
+    <div class="loading-title">CAJAS</div>
+    <p id="loading-message">Preparing your world…</p>
+    <progress id="loading-progress" max="100" value="0" aria-label="Loading landscape">0%</progress>
+    <p class="loading-caption">Real terrain. A little room to wander.</p>
+  </div>
+  <section id="fatal-error" class="fatal-error" role="alert" hidden></section>
+
+  <div id="hud">
+    <header class="topbar">
+      <a class="brand" href="../" aria-label="Cajas Flight World, back to experiments" title="Back to Cajas experiments">
+        <svg class="brand-mark" width="50" height="40" viewBox="0 0 50 40" fill="none" aria-hidden="true"><path d="m3 34 15-26 11 18 8-13 11 21M11 20l7 4 4-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div><div class="brand-name">CAJAS</div><div class="brand-subtitle">Flight World</div></div>
+      </a>
+      <nav class="top-actions" aria-label="Explorer tools">
+        <button id="journal-open" class="tool-button" type="button" aria-label="Expedition journal" aria-haspopup="dialog" title="Expedition journal · J"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h12a3 3 0 0 1 3 3v14H6a2 2 0 0 1-2-2V4Zm0 14a3 3 0 0 1 3-2h12M8 4v9l2-1 2 1V4"/></svg><span>Journal</span></button>
+        <button id="places-toggle" class="tool-button" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
+        <button id="sky-toggle" class="tool-button sky-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Sky</span></button>
+        <button id="settings-toggle" class="tool-button icon-button" type="button" aria-label="World settings" aria-controls="settings-panel" aria-expanded="false" title="World settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3v7m0 4v7M12 3v12m0 4v2M19 3v2m0 4v12M2 10h6m1 9h6m1-14h6"/></svg></button>
+        <button id="help-toggle" class="tool-button icon-button" type="button" aria-label="Controls and about this world" aria-controls="help-panel" aria-expanded="false" title="Controls and sources"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 8.8a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1.1-1.5 2.5M12 17h.01"/></svg></button>
+        <button id="fullscreen-toggle" class="tool-button icon-button" type="button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
+      </nav>
+    </header>
+
+    <div class="heading-display" aria-label="Heading">
+      <div id="compass" class="compass"><span>W</span><i></i><span>N</span><i></i><span>E</span><svg id="compass-needle" viewBox="0 0 16 20" aria-hidden="true"><path d="m8 0 5 13-5-2-5 2Z" fill="currentColor"/></svg></div>
+      <div id="heading-value" class="heading-value">000° N</div>
+    </div>
+
+    <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i><span></span></div>
+    <div id="world-labels" class="world-labels" aria-hidden="true"></div>
+
+    <div id="sky-labels" aria-hidden="true"></div>
+    <div id="sky-watchbar" class="glass" hidden><time id="sky-clock"></time><button type="button" id="sky-watch">Look up</button></div>
+    <section id="journey-strip" aria-label="Current expedition objective" hidden>
+      <div class="journey-line"><span id="journey-step"></span><span id="journey-distance"></span></div>
+      <h2 id="journey-title" aria-live="polite"></h2>
+      <p id="journey-hint"></p>
+      <button type="button" id="journey-action" class="field-action"></button>
+    </section>
+    <div id="journey-marker" aria-hidden="true" hidden><i></i><span></span></div>
+
+    <section class="telemetry" aria-label="Your position">
+      <div class="location-heading"><span class="location-rule"></span><span id="mode-label">CONDOR FLIGHT</span><span id="flight-motion-label" class="flight-motion-label">Paused</span></div>
+      <div id="location-label" class="location-label">Cajas massif</div>
+      <div class="instruments">
+        <div class="instrument"><span class="instrument-label">Altitude</span><div><strong id="altitude-value">—</strong><span class="unit">m</span></div></div>
+        <div class="instrument"><span class="instrument-label">Above ground</span><div><strong id="clearance-value">—</strong><span class="unit">m</span></div></div>
+        <div class="instrument"><span class="instrument-label">Speed</span><div><strong id="speed-value">0</strong><span class="unit">km/h</span></div></div>
+      </div>
+      <div class="position-meta"><span id="coordinates-value">−2.8000°, −79.2500°</span><span id="fps-value" class="fps-value" title="Frames per second"></span></div>
+      <p id="land-cover-value" class="land-cover-value" hidden></p>
+    </section>
+
+    <button id="camera-toggle" class="camera-toggle glass" type="button" aria-label="Switch between following the condor and first-person flight" title="Switch camera · G"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg><span data-button-label>Condor view</span><kbd>G</kbd></button>
+    <div class="flight-dock glass" aria-label="Movement controls">
+      <div class="mode-switch" role="group" aria-label="Explore mode">
+        <button id="mode-flight" class="mode-button active" type="button" aria-pressed="true" title="Fly as a condor"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 11 18-7-7 18-3-8-8-3Z"/><path d="m11 14 5-5"/></svg><span>Fly</span></button>
+        <button id="mode-walk" class="mode-button" type="button" aria-pressed="false" title="Explore behind your hiker"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 5 4 1M12 7l-1 7"/></svg><span>Walk</span></button>
+        <button id="mode-orbit" class="mode-button" type="button" aria-pressed="false" title="Orbit and inspect the landscape"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Orbit</span></button>
+      </div>
+      <span class="dock-divider" aria-hidden="true"></span>
+      <button id="fly-button" class="primary-button" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m7 4 9 6-9 6Z"/></svg><span data-button-label>Start flight</span></button>
+      <button id="reset-button" class="dock-tool" type="button" aria-label="Return to the starting viewpoint" title="Return to start · R"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9a8 8 0 1 1 0 6M4 4v5h5"/></svg></button>
+      <button id="cinematic-button" class="dock-tool" type="button" aria-label="Hide controls for a clear view" title="Clean view · H"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><path d="M9 12h6"/></svg></button>
+    </div>
+    <div class="flight-hint fly-hint"><span><kbd>Space</kbd> fly / pause</span><span><kbd>F</kbd> flap</span><span><kbd>Shift</kbd> boost</span></div>
+    <div class="flight-hint walk-hint"><span><kbd>W A S D</kbd> move</span><span><kbd>Shift</kbd> run</span><span><kbd>−</kbd> / <kbd>+</kbd> pace</span></div>
+
+    <aside id="map-container" class="map-container glass" aria-label="Overview map">
+      <div class="map-title"><span id="map-label">The massif</span><span class="map-north">N<svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="m4.5 0 4 10-4-2-4 2Z" fill="currentColor"/></svg></span></div>
+      <div class="map-view"><canvas id="map-canvas" width="280" height="280" aria-label="Map of terrain, lakes and hiking routes. Click to move to a location." role="img"></canvas><span id="map-heading" class="map-heading" aria-hidden="true"></span></div>
+      <div id="route-legend" class="route-legend" role="group" aria-label="Hiking route layers">
+        <label class="route-switch" for="etapa-routes"><input id="etapa-routes" type="checkbox" aria-label="Show ETAPA routes" checked><span>ETAPA</span><i class="route-swatch etapa" aria-hidden="true"></i></label>
+        <label class="route-switch" for="osm-routes"><input id="osm-routes" type="checkbox" aria-label="Show OSM trails" checked><span>OSM</span><i class="route-swatch osm" aria-hidden="true"></i></label>
+      </div>
+      <div class="map-footer"><a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" aria-label="© OpenStreetMap contributors"><span class="attribution-full">© OpenStreetMap</span><span class="attribution-short" aria-hidden="true">© OSM</span></a><button id="map-toggle" type="button" title="Show or hide the map · M" aria-label="Hide map">Hide <kbd>M</kbd></button></div>
+    </aside>
+    <button id="map-show-button" class="map-show-button glass" type="button" aria-label="Show overview map" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg>Map</button>
+
+    <section id="places-panel" class="panel places-panel" aria-labelledby="places-title" hidden>
+      <div class="panel-header"><div><div class="eyebrow">Find your next view</div><h2 id="places-title">Places to explore</h2></div><button class="close-button" data-close="places-panel" type="button" aria-label="Close places"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <div class="places-sections" role="group" aria-label="Find places by type">
+        <button id="places-lakes-button" type="button" aria-pressed="true" aria-controls="places-lakes">Lakes</button>
+        <button id="places-routes-button" type="button" aria-pressed="false" aria-controls="places-routes">Routes</button>
+      </div>
+      <div id="places-lakes">
+        <label class="search-field"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="places-search" type="search" placeholder="Search the lakes…" autocomplete="off" aria-label="Search named lakes"></label>
+        <div id="featured-places" class="featured-places"></div>
+        <div class="list-heading">Lake directory <span id="places-count">117 named lakes</span></div>
+        <div id="places-list" class="places-list" aria-label="Named lakes"></div>
+        <p class="panel-note">Choose a lake to move to a viewpoint nearby.</p>
+      </div>
+      <div id="places-routes" hidden>
+        <label class="search-field"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="routes-search" type="search" placeholder="Search by name or route number…" autocomplete="off" aria-label="Search hiking routes"></label>
+        <div id="routes-list" class="places-list route-list" aria-label="Hiking routes"></div>
+        <p class="panel-note route-sources"><a href="https://www.etapa.net.ec/gestion-ambiental/parque-nacional-cajas/visitar-el-pnc/rutas/" target="_blank" rel="noopener noreferrer">ETAPA catalogue</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
+      </div>
+    </section>
+
+    <section id="sky-panel" class="panel sky-panel" aria-labelledby="sky-title" hidden>
+      <div class="panel-header"><div><div class="eyebrow">Cajas · Ecuador</div><h2 id="sky-title">Andean night sky</h2></div><button class="close-button" data-close="sky-panel" type="button" aria-label="Close sky settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <div class="sky-tabs" role="tablist" aria-label="Sky settings">
+        <button id="sky-tab-time" type="button" role="tab" aria-controls="sky-time-pane" aria-selected="true">Time</button>
+        <button id="sky-tab-guide" type="button" role="tab" aria-controls="sky-guide-pane" aria-selected="false" tabindex="-1">Andean guide</button>
+      </div>
+      <div id="sky-time-pane" role="tabpanel" aria-labelledby="sky-tab-time">
+      <form id="sky-date-form" aria-label="Set sky time">
+        <label for="sky-date">Date and time in Cajas</label>
+        <div class="sky-date-entry"><input id="sky-date" name="local-time" type="datetime-local" required step="60" min="0001-01-01T00:00" max="9999-12-31T23:59" aria-describedby="sky-zone"><button type="submit">Set</button></div>
+        <div class="sky-presets"><button type="button" id="sky-tonight">Tonight at 21:00</button><button type="button" id="sky-now">Live now</button></div>
+        <small id="sky-zone">Mainland Ecuador time</small>
+      </form>
+      <div class="setting-row"><label for="sky-rate">Time passing</label><select id="sky-rate"><option value="0">Paused</option><option value="1">Real time</option><option value="60">1 minute per second</option><option value="600">10 minutes per second</option></select></div>
+      <button id="sky-view-time" class="primary-button" type="button">Watch this sky</button>
+      </div>
+      <div class="sky-guide" id="sky-guide-pane" role="tabpanel" aria-labelledby="sky-tab-guide" hidden>
+        <label for="sky-figure">Choose a sky figure</label><select id="sky-figure"></select>
+        <p id="sky-story"></p><a id="sky-source" target="_blank" rel="noopener noreferrer"></a>
+        <label class="toggle-row" for="sky-guides"><span>Show outlines and names</span><input type="checkbox" id="sky-guides" checked><span class="toggle-track" aria-hidden="true"></span></label>
+        <p id="sky-visibility"></p>
+        <button type="button" class="primary-button" id="sky-find">Look toward figure</button>
+      </div>
+      <p id="sky-error" role="status" hidden></p>
+      <button type="button" id="sky-leave">Return to daylight</button>
+    </section>
+
+    <section id="settings-panel" class="panel settings-panel" aria-labelledby="settings-title" hidden>
+      <div class="panel-header"><div><div class="eyebrow">Make it your own</div><h2 id="settings-title">The world</h2></div><button class="close-button" data-close="settings-panel" type="button" aria-label="Close settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <div class="setting-row"><label for="ground-style">Ground texture</label><select id="ground-style" aria-describedby="ground-style-note"><option value="aerial">Aerial imagery · 2010</option><option value="satellite">Sentinel-2 · 2025–26</option><option value="illustrated">Illustrated terrain</option></select><p id="ground-style-note" class="setting-help" hidden></p></div>
+      <label class="toggle-row" for="vegetation-toggle"><span>Plants &amp; woodland<small id="vegetation-source">Guided by the shape of the terrain</small></span><input id="vegetation-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+      <label class="toggle-row" for="workbench-plants-toggle"><span>Workbench plant artwork<small id="workbench-plants-note">Generated plants and Polylepis up close</small></span><input id="workbench-plants-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+      <label class="toggle-row" for="trail-guides-toggle"><span>Route color guides<small id="trail-guides-note">Gold ETAPA and cyan OSM in the 3D scene</small></span><input id="trail-guides-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+      <div class="setting-row range-setting flight-speed-row"><label for="speed-slider">Cruising speed</label><output id="speed-setting" for="speed-slider">24 m/s</output><input id="speed-slider" type="range" min="8" max="120" step="2" value="24"><div class="range-captions"><span>Take your time</span><span>Cover ground</span></div></div>
+      <div class="setting-row range-setting hiker-pace-row">
+        <label for="walk-pace-slider">Hiker pace</label><output id="walk-pace-setting" for="walk-pace-slider">2×</output>
+        <input id="walk-pace-slider" type="range" min="1" max="12" step="1" value="2">
+        <p class="setting-help" id="walk-pace-speeds">3.3 m/s walking · 8.3 m/s running</p>
+      </div>
+      <div class="setting-row"><label for="time-select">Light &amp; atmosphere</label><select id="time-select"><option value="daylight">Highland daylight</option><option value="golden">Golden hour</option><option value="mist">Mountain mist</option><option value="sky">Andean night sky</option></select></div>
+      <div class="setting-row"><label for="quality-select">Rendering quality</label><select id="quality-select"><option value="auto">Automatic</option><option value="high">High detail</option><option value="low">Performance</option></select></div>
+      <div class="setting-divider"><h3>Distance &amp; detail</h3></div>
+      <div class="setting-row range-setting"><label for="view-distance-slider">View distance</label><output id="view-distance-setting" for="view-distance-slider">28 km</output><input id="view-distance-slider" type="range" min="8000" max="40000" step="2000" value="28000" aria-describedby="view-distance-help"><div class="range-captions"><span>8 km</span><span>40 km</span></div><p id="view-distance-help" class="setting-help">How far the landscape remains visible. The supplied terrain still covers the same 20 km area.</p></div>
+      <div class="setting-row range-setting"><label for="forest-distance-slider">Forest detail distance</label><output id="forest-distance-setting" for="forest-distance-slider">2 km</output><input id="forest-distance-slider" type="range" min="500" max="5000" step="250" value="2000" aria-describedby="forest-distance-help"><div class="range-captions"><span>0.5 km</span><span>5 km</span></div><p id="forest-distance-help" class="setting-help">Keep detailed woodland farther ahead. Higher distances use more graphics power.</p></div>
+      <div class="setting-row range-setting"><label for="camera-distance-slider">Walking camera distance</label><output id="camera-distance-setting" for="camera-distance-slider">7 m</output><input id="camera-distance-slider" type="range" min="3" max="18" step="0.5" value="7" aria-describedby="camera-distance-help"><div class="range-captions"><span>Close</span><span>Wide</span></div><p id="camera-distance-help" class="setting-help">Follow your hiker from behind. Scroll while walking to adjust this distance.</p></div>
+      <label class="toggle-row" for="labels-toggle"><span>Lake labels<small>Keep your bearings as you fly</small></span><input id="labels-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+      <p class="panel-note">The landscape keeps its real proportions. One world unit is one metre.</p>
+    </section>
+
+    <section id="help-panel" class="panel help-panel" aria-labelledby="help-title" hidden>
+      <div class="panel-header"><div><div class="eyebrow">A little field guide</div><h2 id="help-title">Explore your way</h2></div><button class="close-button" data-close="help-panel" type="button" aria-label="Close guide"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <p class="help-lede">Soar as a condor, walk along a shore with your hiker, or pull back to see how the landscape fits together.</p>
+      <div class="help-modes"><h3>Fly as a condor</h3><p>Start flight to move forward. The condor alternates broad-winged soaring with occasional flaps. Hold <kbd>F</kbd> to flap, or <kbd>Shift</kbd> to boost. Use <kbd>W</kbd> / <kbd>S</kbd> to pitch up / down and <kbd>A</kbd> / <kbd>D</kbd> to turn. Arrow keys work too. Drag to look around.</p><h3>Walk in third person</h3><p>Move your hiker with <kbd>W A S D</kbd>. Hold <kbd>Shift</kbd> or the touch Run button to run. Adjust your pace with <kbd>−</kbd> / <kbd>+</kbd> or the Hiker pace slider in Settings. Use the arrow keys or drag to look around. Scroll to bring the following camera closer or farther away.</p><h3>Orbit</h3><p>Drag to turn around the landscape and scroll to move closer or farther away.</p></div>
+      <dl class="key-list"><div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Descend / climb</dd></div><div><dt><kbd>F</kbd></dt><dd>Hold to flap while flying</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Boost / run</dd></div><div><dt><kbd>Space</kbd></dt><dd>Cruise / pause</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Stop and release controls</dd></div><div><dt><kbd>G</kbd></dt><dd>Condor camera / first person</dd></div><div><dt><kbd>R</kbd></dt><dd>Return to the starting view</dd></div><div><dt><kbd>M</kbd> / <kbd>H</kbd></dt><dd>Toggle map / clean view</dd></div></dl>
+      <p class="help-tip">Open <strong>Journal</strong> (J) for your expedition, or the <strong>Field camera</strong> (P) for a photograph. Use <strong>Places</strong> to find a lake or hiking route, or click the overview map to move anywhere in the landscape. The map legend switches the two route layers on and off. Turn on <strong>Route color guides</strong> in World settings to see the gold and cyan lines in the 3D scene.</p>
+      <details class="source-details"><summary>About this landscape &amp; its sources</summary><div>
+        <p>This world uses the supplied <strong>Cajas DEM explorer</strong> dataset: a roughly <strong>20 × 20 km crop of the Cajas massif</strong>, sampled on a <strong>40 m grid</strong>, with <strong>307 mapped lakes</strong> and <strong>117 named lakes</strong>.</p>
+        <p>The crop covers part of the national park and the surrounding massif. The 40 m grid supplies the mountain shapes. Rolling grassland, summit rock and individual plants are procedurally modeled.</p>
+        <ul><li>Elevation: <a href="https://doi.org/10.5069/G9028PQB" target="_blank" rel="noopener noreferrer">Copernicus GLO-30 via OpenTopography</a>, retrieved January 3, 2026, and resampled onto the 40 m game grid.</li><li>Lake outlines: IGM <em>Lagos y Lagunas</em>, via the ETAPA public map; captured August 23, 2026.</li><li>Lake levels and names: Mosquera et al., <a href="https://doi.org/10.5061/dryad.sn058" target="_blank" rel="noopener noreferrer">Cajas Massif lakes inventory and morphometry</a> (2017), CC0, with the supplied Cajas toponymy crosswalk.</li></ul>
+        <ul id="scenery-sources" hidden><li>Modified 2010 orthophotography from <a href="https://cuencaendatos.cuenca.gob.ec/dataset/geoportal-catastro1" target="_blank" rel="noopener noreferrer">Municipio de Cuenca · Catastro</a> under <a href="https://creativecommons.org/licenses/by-nc/2.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 2.0</a>.</li><li>Contains modified <a href="https://dataspace.copernicus.eu/terms-and-conditions" target="_blank" rel="noopener noreferrer">Copernicus Sentinel data</a> (2025–2026).</li><li>Vegetation is guided by <a href="https://doi.org/10.5281/zenodo.7254221" target="_blank" rel="noopener noreferrer">ESA WorldCover 2021</a>. © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.</li></ul>
+        <p><a href="https://github.com/travispence/cajas-expedition/blob/main/experiments/flight/DATA-SOURCES.md" target="_blank" rel="noopener noreferrer">Full credits and data licenses</a>. Made for exploration and perspective. Use appropriate maps for a trip in the park.</p>
+      </div></details>
+    </section>
+
+    <div id="touch-controls" class="touch-controls" aria-label="Touch movement controls">
+      <div class="touch-pad"><button type="button" data-touch="forward" class="touch-forward" aria-label="Move or steer forward"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 13 5-6 5 6"/></svg></button><button type="button" data-touch="left" class="touch-left" aria-label="Move or steer left"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m13 5-6 5 6 5"/></svg></button><button type="button" data-touch="back" class="touch-back" aria-label="Move or steer backward"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7 5 6 5-6"/></svg></button><button type="button" data-touch="right" class="touch-right" aria-label="Move or steer right"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 5 6 5-6 5"/></svg></button></div>
+      <div class="touch-height"><button type="button" data-touch="flap" class="touch-flap" aria-label="Hold to flap the condor’s wings">Flap</button><button type="button" data-touch="boost" class="touch-run" aria-label="Hold to run">Run</button><button type="button" data-touch="up" aria-label="Climb">Climb</button><button type="button" data-touch="down" aria-label="Descend">Descend</button></div>
+    </div>
+  </div>
+
+  <button id="exit-clean-view" class="exit-cinematic glass" type="button" hidden>Show controls <kbd>H</kbd></button>
+  <dialog id="journey-book" aria-labelledby="book-title">
+    <form method="dialog" class="book-close"><button type="submit" aria-label="Close journal">×</button></form>
+    <p class="book-kicker">Cajas field journal</p>
+    <h1 id="book-title">From the shore to the sky</h1>
+    <p id="book-description">Walk from Toreadora to Unidas, photograph the lake, then take flight above the trail.</p>
+    <div id="book-itinerary">1 km on foot <span>·</span> 2.8 km by condor <span>·</span> Evening sky</div>
+    <ol id="book-entries" hidden></ol>
+    <p id="book-status" role="status" hidden></p>
+    <div class="book-actions">
+      <button type="button" id="book-continue" class="book-primary" hidden>Continue expedition</button>
+      <button type="button" id="book-start" class="book-primary">Start expedition</button>
+      <button type="button" id="book-recover" hidden>Return to checkpoint</button>
+      <button type="button" id="book-free">Free Explore</button>
+    </div>
+  </dialog>
+  <dialog id="journey-restart" aria-labelledby="restart-title">
+    <h1 id="restart-title">Start this expedition again?</h1>
+    <p id="restart-detail">Your discoveries stay in the field journal.</p>
+    <form method="dialog" class="book-actions"><button autofocus value="cancel">Keep current run</button><button value="start" class="book-primary">Start again</button></form>
+  </dialog>
+  <section id="field-camera" aria-label="Field camera" hidden>
+    <div class="camera-frame" aria-hidden="true"></div>
+    <div class="camera-tools">
+      <span id="camera-subject">Unidas</span>
+      <label>Field of view <input type="range" min="32" max="78" value="56" id="photo-fov"><output id="photo-fov-value" for="photo-fov">56°</output></label>
+      <button type="button" id="photo-shutter" class="book-primary">Take photo</button>
+      <button type="button" id="photo-back">Back</button>
+      <p id="photo-status" role="status">Drag or use the arrow keys to frame the lake.</p>
+    </div>
+  </section>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><div class="noscript">This world needs JavaScript enabled to render its terrain and controls.</div></noscript>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "grid": [
+    501,
+    498
+  ],
+  "bounds": [
+    -79.34,
+    -2.89,
+    -79.16012301786809,
+    -2.7102108994881258
+  ],
+  "imagery": {
+    "size": [
+      2048,
+      2048
+    ],
+    "aerialCoveredPercent": 100.0,
+    "coveredPercent": 100.0,
+    "satelliteCoveredPercent": 89.7
+  },
+  "cover": {
+    "source": "ESA WorldCover 2021 v200",
+    "tile": "ESA_WorldCover_10m_2021_v200_S03W081_Map.tif",
+    "dominantCellsByClass": {
+      "1": 15695,
+      "3": 217232,
+      "4": 6267,
+      "5": 531,
+      "6": 293,
+      "7": 2940,
+      "8": 470,
+      "9": 6070
+    },
+    "classifiedPercent": 100.0
+  }
+}

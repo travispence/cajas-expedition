@@ -1,0 +1,519 @@
+import { paintSoftwareSky } from './night-renderer.js';
+import * as THREE from '../vendor/three.module.js';
+
+// A deliberately simpler compatibility renderer. It samples the supplied DEM,
+// projects the real clipped lake meshes, and uses the same Three.js camera.
+// It also serves browsers that can only execute WebGL on the CPU.
+const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
+const depthRanges = [500, 1250, 3125, 7800, 19500, Infinity];
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const rgb = color => {
+  const c = color.clone().convertLinearToSRGB();
+  return [c.r * 255, c.g * 255, c.b * 255];
+};
+const packed = color => (255 << 24) | (clamp(Math.round(color[2]), 0, 255) << 16) | (clamp(Math.round(color[1]), 0, 255) << 8) | clamp(Math.round(color[0]), 0, 255);
+
+function clipNear(points, near) {
+  const result = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    const inA = -a[2] >= near, inB = -b[2] >= near;
+    if (inA) result.push(a);
+    if (inA !== inB) {
+      const t = (-near - a[2]) / (b[2] - a[2]);
+      result.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, -near]);
+    }
+  }
+  return result;
+}
+
+function triangleNormal(a, b, c) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+  const n = Math.hypot(x, y, z) || 1;
+  return [x / n, y / n, z / n];
+}
+
+// Scan-convert into a reciprocal-depth buffer. Projected vertices are shared
+// by adjacent faces; the inner loops allocate nothing, even on a clipped row.
+function rasterTriangle(target, vertices, a, b, c, color) {
+  if (vertices[a + 1] > vertices[b + 1]) [a, b] = [b, a];
+  if (vertices[b + 1] > vertices[c + 1]) [b, c] = [c, b];
+  if (vertices[a + 1] > vertices[b + 1]) [a, b] = [b, a];
+  const ax = vertices[a], ay = vertices[a + 1], az = vertices[a + 2];
+  const bx = vertices[b], by = vertices[b + 1], bz = vertices[b + 2];
+  const cx = vertices[c], cy = vertices[c + 1], cz = vertices[c + 2];
+  const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+  if (Math.abs(area) < .08) return;
+  const first = Math.max(0, Math.ceil(ay - .5));
+  const last = Math.min(target.height - 1, Math.floor(cy - .5));
+  if (last < first) return;
+  const dzX = ((bz - az) * (cy - ay) - (cz - az) * (by - ay)) / area;
+  const dzY = ((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / area;
+  const longSlope = (cx - ax) / (cy - ay);
+  const upperSlope = by > ay ? (bx - ax) / (by - ay) : 0;
+  const lowerSlope = cy > by ? (cx - bx) / (cy - by) : 0;
+  const { pixels, depth, width } = target;
+  for (let y = first; y <= last; y++) {
+    const sy = y + .5;
+    if (sy >= cy) break;
+    const outer = ax + (sy - ay) * longSlope;
+    const inner = sy < by ? ax + (sy - ay) * upperSlope : bx + (sy - by) * lowerSlope;
+    const start = Math.max(0, Math.ceil(Math.min(outer, inner) - .5));
+    const end = Math.min(width - 1, Math.floor(Math.max(outer, inner) - .5));
+    let iz = az + dzX * (start + .5 - ax) + dzY * (sy - ay);
+    let offset = y * width + start;
+    for (let x = start; x <= end; x++, offset++, iz += dzX) {
+      if (iz > depth[offset]) {
+        depth[offset] = iz;
+        pixels[offset] = color;
+      }
+    }
+  }
+  target.info.render.triangles++;
+}
+
+// A tile is an occluder only if every pixel in it has already been covered.
+// Its farthest depth makes the rejection conservative, including at skylines.
+class DepthTiles {
+  constructor(width, height) {
+    this.width = width; this.height = height;
+    this.columns = Math.ceil(width / 8);
+    this.minimum = new Float32Array(this.columns * Math.ceil(height / 8));
+  }
+
+  capture(depth) {
+    const { width, height, minimum } = this;
+    let tile = 0;
+    for (let y = 0; y < height; y += 8) {
+      for (let x = 0; x < width; x += 8) {
+        let farthest = Infinity;
+        const last = Math.min(width, x + 8);
+        for (let row = y; farthest && row < height && row < y + 8; row++) {
+          const offset = row * width;
+          for (let col = x; col < last; col++) farthest = Math.min(farthest, depth[offset + col]);
+        }
+        minimum[tile++] = farthest;
+      }
+    }
+  }
+
+  hides(sphere, viewMatrix, scaleX, scaleY) {
+    const { x, y, z } = sphere.center, m = viewMatrix, r = sphere.radius;
+    const distance = -(m[2]*x + m[6]*y + m[10]*z + m[14]);
+    if (distance <= r) return false;
+    const invNear = 1 / (distance - r);
+    const u = (m[0]*x + m[4]*y + m[8]*z + m[12]) / distance;
+    const v = (m[1]*x + m[5]*y + m[9]*z + m[13]) / distance;
+    const sx = this.width / 2 + u * scaleX, sy = this.height / 2 - v * scaleY;
+    const rx = scaleX * r * (1 + Math.abs(u)) * invNear;
+    const ry = scaleY * r * (1 + Math.abs(v)) * invNear;
+    const left = Math.max(0, Math.floor((sx - rx) / 8)), right = Math.min(this.columns - 1, Math.floor((sx + rx) / 8));
+    const top = Math.max(0, Math.floor((sy - ry) / 8)), bottom = Math.min(Math.ceil(this.height / 8) - 1, Math.floor((sy + ry) / 8));
+    for (let row = top; row <= bottom; row++) {
+      const offset = row * this.columns;
+      for (let col = left; col <= right; col++) if (this.minimum[offset + col] <= invNear) return false;
+    }
+    return true;
+  }
+}
+
+export class SoftwareRenderer {
+  constructor(canvas = document.createElement('canvas')) {
+    this.domElement = canvas;
+    this.context = this.domElement.getContext('2d', { alpha: false });
+    if (!this.context) throw new Error('This browser cannot create a drawing canvas.');
+    this.isSoftwareRenderer = true;
+    this.info = { render: { triangles: 0, calls: 0 } };
+    this.outputColorSpace = THREE.SRGBColorSpace;
+    this.toneMapping = THREE.NoToneMapping;
+    this.toneMappingExposure = 1;
+    this.lastRender = -Infinity;
+    this.points = [];
+    this.faces = [];
+    this.frame = 0;
+    this.ranges = depthRanges.map(() => []);
+    this.renderScale = 1;
+    this.slowSeconds = 0;
+    this.fastSeconds = 0;
+    this.width = 1;
+    this.height = 1;
+  }
+
+  setPixelRatio() {
+    // Supersampling makes a CPU renderer slower without improving its DEM detail.
+  }
+
+  setSize(width, height) {
+    this.displayWidth = width;
+    this.displayHeight = height;
+    this.domElement.style.width = `${width}px`;
+    this.domElement.style.height = `${height}px`;
+    this.resizeBuffer(this.renderScale);
+  }
+
+  adaptResolution(fps, seconds) {
+    this.slowSeconds = fps < 28 ? this.slowSeconds + seconds : 0;
+    this.fastSeconds = fps > 50 ? this.fastSeconds + seconds : 0;
+    if (this.slowSeconds >= 2.3 || fps < 12) {
+      this.renderScale = Math.max(.65, this.renderScale * clamp(Math.sqrt(fps / 35), .70, .90));
+      this.slowSeconds = 0;
+    } else if (this.fastSeconds >= 15) {
+      this.renderScale = Math.min(1, this.renderScale + .10);
+      this.fastSeconds = 0;
+    }
+  }
+
+  resizeBuffer(detail) {
+    const scale = Math.min(1, 640 / this.displayWidth, 420 / this.displayHeight) * detail;
+    const width = Math.max(1, Math.round(this.displayWidth * scale));
+    const height = Math.max(1, Math.round(this.displayHeight * scale));
+    if (width === this.width && height === this.height && this.image) return;
+    this.width = this.domElement.width = width;
+    this.height = this.domElement.height = height;
+    this.image = this.context.createImageData(this.width, this.height);
+    this.pixels = new Uint32Array(this.image.data.buffer);
+    this.depth = new Float32Array(this.width * this.height);
+    this.depthTiles = new DepthTiles(this.width, this.height);
+    this.background = new Uint32Array(this.width * this.height);
+    this.backgroundKey = '';
+    this.lastRender = -Infinity;
+  }
+
+  setWorld(world) {
+    this.world = world;
+    this.points = [];
+    this.faces = [];
+    // Close terrain and every clipped lake shore use the walking triangles.
+    // Distant dry blocks share the same perimeter with a simpler interior.
+    this.batches=[];
+    const point=new THREE.Vector3(), bounds=new THREE.Box3();
+    let firstFace=0;
+    const finishBatch=(nearEnd=this.faces.length)=>{
+      if(firstFace===this.faces.length)return;
+      bounds.makeEmpty();
+      for(let i=firstFace;i<this.faces.length;i++) {
+        const f=this.faces[i];
+        bounds.expandByPoint(point.fromArray(this.points[f.a]));
+        bounds.expandByPoint(point.fromArray(this.points[f.b]));
+        bounds.expandByPoint(point.fromArray(this.points[f.c]));
+      }
+      this.batches.push({first:firstFace,end:nearEnd,farEnd:this.faces.length,sphere:bounds.getBoundingSphere(new THREE.Sphere())});
+      firstFace=this.faces.length;
+    };
+    const stride = 5, columns = world.meta.nx, rows = world.meta.ny;
+    const blocksX = Math.ceil((columns - 1) / stride), blocksY = Math.ceil((rows - 1) / stride);
+    const halfColumns = 2 * columns - 1,
+      cache = new Int32Array(halfColumns * (2 * rows - 1));
+    cache.fill(-1);
+    const pointAt = (gx, gy, altitude, hill = false) => {
+      const cacheable = (hill || altitude === undefined) && Number.isInteger(gx * 2) && Number.isInteger(gy * 2),
+        key = gy * 2 * halfColumns + gx * 2;
+      if (cacheable && cache[key] !== -1) return cache[key];
+      const x = gx * world.meta.cell - world.width / 2;
+      const z = world.depth / 2 - gy * world.meta.cell;
+      const h = altitude === undefined ? world.sampleBase(x, z) : altitude - world.baseElevation;
+      const index = this.points.length;
+      this.points.push([x, h, z]);
+      if (cacheable) cache[key] = index;
+      return index;
+    };
+    const addTerrain = (a, b, c) => {
+      const p = this.points[a],
+        q = this.points[b],
+        r = this.points[c];
+      const normal = triangleNormal(p, q, r);
+      const color = world.sampleGroundColor((p[0] + q[0] + r[0]) / 3, (p[2] + q[2] + r[2]) / 3);
+      this.faces.push({ a, b, c, normal, color, water: false });
+    };
+    const addPatch = ({ land, hill }) => {
+      for (let i = 0; i < land.length; i += 9) {
+        addTerrain(
+          pointAt(land[i], land[i + 1], land[i + 2], hill),
+          pointAt(land[i + 3], land[i + 4], land[i + 5], hill),
+          pointAt(land[i + 6], land[i + 7], land[i + 8], hill),
+        );
+      }
+    };
+    const edgePoints = (ring, x, y, dx, dy, count) => {
+      for (let k = 0; k < count; k++) {
+        const gx = x + k * dx,
+          gy = y + k * dy,
+          corner = pointAt(gx, gy);
+        ring.push(corner);
+        const mid = pointAt(gx + dx * 0.5, gy + dy * 0.5),
+          next = pointAt(gx + dx, gy + dy);
+        // A midpoint on a straight edge adds no silhouette or seam detail.
+        if (Math.abs(this.points[mid][1] - (this.points[corner][1] + this.points[next][1]) * 0.5) > 0.01) ring.push(mid);
+      }
+    };
+    for (let by = 0; by < blocksY; by++)
+      for (let bx = 0; bx < blocksX; bx++) {
+        const sx = bx * stride,
+          sy = by * stride,
+          ex = Math.min(sx + stride, columns - 1),
+          ey = Math.min(sy + stride, rows - 1);
+        let hasShore = false;
+        for (let gy = sy; gy < ey; gy++)
+          for (let gx = sx; gx < ex; gx++) {
+            const first = world.terrainPatch(gx, gy, 0),
+              second = world.terrainPatch(gx, gy, 1);
+            if (first) addPatch(first);
+            else addTerrain(pointAt(gx, gy), pointAt(gx + 1, gy), pointAt(gx, gy + 1));
+            if (second) addPatch(second);
+            else addTerrain(pointAt(gx + 1, gy), pointAt(gx + 1, gy + 1), pointAt(gx, gy + 1));
+            hasShore ||= Boolean((first && !first.hill) || (second && !second.hill));
+          }
+        const nearEnd = this.faces.length;
+        if (!hasShore) {
+          const ring = [],
+            center = pointAt((sx + ex) / 2, (sy + ey) / 2);
+          edgePoints(ring, sx, sy, 1, 0, ex - sx);
+          edgePoints(ring, ex, sy, 0, 1, ey - sy);
+          edgePoints(ring, ex, ey, -1, 0, ex - sx);
+          edgePoints(ring, sx, ey, 0, -1, ey - sy);
+          for (let i = 0; i < ring.length; i++) addTerrain(center, ring[i], ring[(i + 1) % ring.length]);
+        }
+        finishBatch(nearEnd);
+      }
+
+    // WebGL batches whole mountain ranges and lake basins. The CPU renderer
+    // needs smaller bounds so a nearby ridge can hide individual outcrops.
+    const surfaceTiles = new Map();
+    const addToTile = face => {
+      const [x, , z] = this.points[face.a];
+      const key = `${Math.floor(x / 320)},${Math.floor(z / 320)}`;
+      if (!surfaceTiles.has(key)) surfaceTiles.set(key, []);
+      surfaceTiles.get(key).push(face);
+    };
+    // Reuse the indexed ledges directly. Each corner is projected once.
+    for (const mesh of world.summitGroup.children) {
+      const positions=mesh.geometry.attributes.position.array,indices=mesh.geometry.index.array,offset=this.points.length;
+      for(let i=0;i<positions.length;i+=3)this.points.push([positions[i],positions[i+1],positions[i+2]]);
+      for(let i=0;i<indices.length;i+=3) {
+        const a=offset+indices[i],b=offset+indices[i+1],c=offset+indices[i+2];
+        addToTile({a,b,c,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color:[100,99,95],water:false});
+      }
+    }
+    // These are the same triangulated, boundary-clipped polygons as WebGL uses.
+    world.waterGroup.updateMatrixWorld(true);
+    world.waterGroup.traverse(mesh => {
+      if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
+      const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
+      const offset = this.points.length;
+      for (let i = 0; i < attr.count; i++) {
+        point.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld);
+        this.points.push([point.x, point.y, point.z]);
+      }
+      const count = index ? index.count : attr.count;
+      for (let i = 0; i + 2 < count; i += 3) {
+        const ids = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+        const a = offset + ids[0], b = offset + ids[1], c = offset + ids[2];
+        addToTile({ a, b, c, normal: [0, 1, 0], color: [35, 100, 108], water: true });
+      }
+    });
+    for (const faces of surfaceTiles.values()) {
+      for (const face of faces) this.faces.push(face);
+      finishBatch();
+    }
+    this.views = new Float64Array(this.points.length * 3);
+    this.screen = new Float64Array(this.views.length);
+    this.projectedAt = new Uint32Array(this.points.length);
+    this.frame = 0;
+    this.lastRender = -Infinity;
+  }
+
+  render(scene, camera, force = false) {
+    const now = performance.now();
+    if (!force && now - this.lastRender < 1000 / 60 - 1) return false;
+    // A shutter press always receives the full image even on a slower device.
+    this.resizeBuffer(force ? 1 : this.renderScale);
+    this.lastRender = now;
+    const ctx = this.context, width = this.width, height = this.height;
+    const fogColor = scene.fog?.color ? rgb(scene.fog.color) : [181, 205, 210];
+    const night=this.world?.nightSky;
+    const key = fogColor.join(',');
+    if (!night && key !== this.backgroundKey) {
+      for (let y = 0; y < height; y++) {
+        const t = y / height;
+        const color = t < .58 ? mix(mix(fogColor, [66, 112, 144], .65), fogColor, t / .58) : mix(fogColor, mix(fogColor, [100, 119, 106], .25), (t - .58) / .42);
+        this.background.fill(packed(color), y * width, (y + 1) * width);
+      }
+      this.backgroundKey = key;
+    }
+    this.pixels.set(this.background); this.depth.fill(0);
+    if (!this.world) return;
+    camera.updateMatrixWorld(true);
+    const m = camera.matrixWorldInverse.elements, p = camera.projectionMatrix.elements;
+    const viewDistance = this.world.getRenderSettings?.().viewDistance ?? scene.fog?.far ?? 28000;
+    const near = Math.max(camera.near, .1), far = Math.min(camera.far, viewDistance);
+    const halfW = width / 2, halfH = height / 2;
+    const lightObject = scene.children.find(object => object.isDirectionalLight);
+    const light = lightObject ? lightObject.position.clone().normalize() : new THREE.Vector3(-.5, .7, -.5).normalize();
+    const viewPoint = point => [
+      m[0] * point[0] + m[4] * point[1] + m[8] * point[2] + m[12],
+      m[1] * point[0] + m[5] * point[1] + m[9] * point[2] + m[13],
+      m[2] * point[0] + m[6] * point[1] + m[10] * point[2] + m[14],
+    ];
+    const view = this.views, screen = this.screen, projectedAt = this.projectedAt;
+    this.frame = (this.frame + 1) >>> 0;
+    if (!this.frame) { projectedAt.fill(0); this.frame = 1; }
+    const frame = this.frame;
+    const scaleX = halfW * p[0], scaleY = halfH * p[5];
+    const project = index => {
+      if (projectedAt[index] === frame) return;
+      projectedAt[index] = frame;
+      const q = this.points[index], j = index * 3;
+      const x = m[0] * q[0] + m[4] * q[1] + m[8] * q[2] + m[12];
+      const y = m[1] * q[0] + m[5] * q[1] + m[9] * q[2] + m[13];
+      const z = m[2] * q[0] + m[6] * q[1] + m[10] * q[2] + m[14];
+      view[j] = x; view[j + 1] = y; view[j + 2] = z;
+      if (-z >= near) {
+        const inv = -1 / z;
+        screen[j] = halfW + x * scaleX * inv;
+        screen[j + 1] = halfH - y * scaleY * inv;
+        screen[j + 2] = inv;
+      }
+    };
+    const fogNear = scene.fog?.near ?? 6000, fogFar = scene.fog?.far ?? 24000;
+    const daylight = night?.frame.day ?? 1;
+    const brightness = night ? .20 + .10 * night.frame.moonlight + .80 * daylight : 1;
+    const redLight = brightness * (1 - .22 * (1 - daylight));
+    const blueLight = brightness * (1 + .22 * (1 - daylight));
+    const shade = (color, normal, water, distance) => {
+      const sunlight = water ? 1 : .57 + .55 * clamp(normal[0] * light.x + normal[1] * light.y + normal[2] * light.z, 0, 1);
+      let fog = clamp((distance - fogNear) / (fogFar - fogNear), 0, 1);
+      fog = fog * fog * (3 - 2 * fog);
+      if (water) fog += (1 - fog) * clamp(distance / 11000, .13, .55);
+      const strength = sunlight * (1 - fog);
+      const r = clamp(Math.round(color[0] * strength * redLight + fogColor[0] * fog), 0, 255);
+      const g = clamp(Math.round(color[1] * strength * brightness + fogColor[1] * fog), 0, 255);
+      const b = clamp(Math.round(color[2] * strength * blueLight + fogColor[2] * fog), 0, 255);
+      return (255 << 24) | (b << 16) | (g << 8) | r;
+    };
+    const clippedScreen = new Float64Array(12);
+    // Only moving objects and faces crossing the near plane need fresh vertices.
+    const paintFace = (vertices, color, normal, water = false) => {
+      if (vertices.every(v => -v[2] < near) || vertices.every(v => -v[2] > far)) return;
+      const clipped = vertices.some(v => -v[2] < near) ? clipNear(vertices, near) : vertices;
+      if (clipped.length < 3) return;
+      let distance = 0;
+      for (let i = 0; i < clipped.length; i++) {
+        const [x, y, z] = clipped[i], j = i * 3, inv = -1 / z;
+        distance -= z;
+        clippedScreen[j] = halfW + x * scaleX * inv;
+        clippedScreen[j + 1] = halfH - y * scaleY * inv;
+        clippedScreen[j + 2] = inv;
+      }
+      const fill = shade(color, normal, water, distance / clipped.length);
+      for (let i = 1; i < clipped.length - 1; i++) rasterTriangle(this, clippedScreen, 0, i * 3, (i + 1) * 3, fill);
+    };
+    this.info.render.triangles = 0;
+    const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for (const range of this.ranges) range.length = 0;
+    for(const batch of this.batches) {
+      if(!frustum.intersectsSphere(batch.sphere))continue;
+      batch.distance=camera.position.distanceTo(batch.sphere.center)-batch.sphere.radius;
+      if(batch.distance>far)continue;
+      let tier=0;
+      while(batch.distance>depthRanges[tier]) tier++;
+      this.ranges[tier].push(batch);
+    }
+    const paintBatch = batch => {
+      const distance = batch.distance;
+      const distant=distance>620 && batch.end<batch.farEnd;
+      const start=distant?batch.end:batch.first, end=distant?batch.farEnd:batch.end;
+      for(let i=start;i<end;i++) {
+        const face=this.faces[i];
+        project(face.a); project(face.b); project(face.c);
+        const a = face.a * 3, b = face.b * 3, c = face.c * 3;
+        const da = -view[a + 2], db = -view[b + 2], dc = -view[c + 2];
+        if (Math.max(da, db, dc) < near || Math.min(da, db, dc) > far) continue;
+        if (Math.min(da, db, dc) < near) {
+          paintFace([[view[a], view[a + 1], -da], [view[b], view[b + 1], -db], [view[c], view[c + 1], -dc]], face.color, face.normal, face.water);
+          continue;
+        }
+        if (Math.max(screen[a], screen[b], screen[c]) < 0 || Math.min(screen[a], screen[b], screen[c]) >= width ||
+            Math.max(screen[a + 1], screen[b + 1], screen[c + 1]) < 0 || Math.min(screen[a + 1], screen[b + 1], screen[c + 1]) >= height) continue;
+        rasterTriangle(this, screen, a, b, c, shade(face.color, face.normal, face.water, (da + db + dc) / 3));
+      }
+    };
+    let hasGeometry = false;
+    for (const range of this.ranges) {
+      if (!range.length) continue;
+      if (hasGeometry) this.depthTiles.capture(this.depth);
+      for (const batch of range) {
+        if (!hasGeometry || !this.depthTiles.hides(batch.sphere, m, scaleX, scaleY)) paintBatch(batch);
+      }
+      hasGeometry = true;
+    }
+    // Only walking-distance blocks span enough pixels in the compatibility
+    // view. Reuse the same spatial index and instance transforms as collision.
+    if(camera.position.y-this.world.sampleHeight(camera.position.x,camera.position.z)<180) {
+      const vertex=new THREE.Vector3();
+      for(const stone of this.world.nearbyBoulders(camera.position.x,camera.position.z,140)) {
+        const vertices=stone.geometry.attributes.position;
+        for(let i=0;i<vertices.count;i+=3) {
+          const points=[];
+          for(let j=i;j<i+3;j++)points.push(vertex.fromBufferAttribute(vertices,j).applyMatrix4(stone.matrix).toArray());
+          paintFace(points.map(viewPoint),[113,112,105],triangleNormal(...points));
+        }
+      }
+    }
+    const characters = scene.getObjectByName('Player characters');
+    let charactersVisible = Boolean(characters);
+    for (let ancestor = characters; ancestor; ancestor = ancestor.parent) {
+      if (!ancestor.visible) { charactersVisible = false; break; }
+    }
+    if (charactersVisible) {
+      characters.updateWorldMatrix(true, true);
+      const point = new THREE.Vector3();
+      // traverseVisible skips whole hidden character / wing / accessory branches.
+      // This matches Three.js visibility inheritance, rather than testing meshes alone.
+      characters.traverseVisible(mesh => {
+        if (!mesh.isMesh || mesh.isInstancedMesh || !mesh.geometry?.attributes.position) return;
+        const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
+        const points = [];
+        for (let i = 0; i < attr.count; i++) {
+          point.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld);
+          points.push([point.x, point.y, point.z]);
+        }
+        const count = index ? index.count : attr.count;
+        const start = Math.max(0, mesh.geometry.drawRange.start);
+        const end = Math.min(count, Number.isFinite(mesh.geometry.drawRange.count) ? start + mesh.geometry.drawRange.count : count);
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const groups = mesh.geometry.groups;
+        const vertexColors = mesh.geometry.attributes.color;
+        for (let i = start; i + 2 < end; i += 3) {
+          const materialIndex = materials.length > 1 ? (groups.find(group => i >= group.start && i < group.start + group.count)?.materialIndex ?? 0) : 0;
+          const material = materials[materialIndex];
+          if (!material || !material.visible) continue;
+          const ids = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+          const points3 = ids.map(id => points[id]);
+          const faceColor = material.color?.clone() ?? new THREE.Color('#d5d4c4');
+          if (material.vertexColors && vertexColors) {
+            const color = new THREE.Color();
+            color.setRGB(
+              ids.reduce((total, id) => total + vertexColors.getX(id), 0) / 3,
+              ids.reduce((total, id) => total + vertexColors.getY(id), 0) / 3,
+              ids.reduce((total, id) => total + vertexColors.getZ(id), 0) / 3,
+              THREE.LinearSRGBColorSpace
+            );
+            faceColor.multiply(color);
+          }
+          paintFace(points3.map(viewPoint), rgb(faceColor), triangleNormal(...points3));
+        }
+      });
+    }
+    if(night)paintSoftwareSky(this,camera,night);
+    ctx.putImageData(this.image, 0, 0);
+    this.info.render.calls = 1;
+    return true;
+  }
+
+  dispose() {
+    this.points = []; this.faces = []; this.views = this.screen = this.projectedAt = null;
+    this.batches = []; this.ranges = []; this.world = null;
+  }
+}

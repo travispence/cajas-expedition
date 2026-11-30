@@ -1,0 +1,15 @@
+# Cajas Expedition
+
+Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograph the water, then take flight as a condor. The expedition ends at an eastern lookout with a dated observation of Yacana, the dark llama in the Milky Way.
+
+**[Play Cajas Expedition](https://travispence.github.io/cajas-expedition/)**
+
+Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It downloads as a PNG. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
+
+## Run locally
+
+With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.
+
+GitHub Pages serves the static files from the root of `main`. The game uses WebGL when hardware acceleration is available and a Canvas terrain renderer on software graphics.
+
+[Controls and itinerary](experiments/flight/EXPEDITION.md) · [Scenery, cultural references and asset licenses](experiments/flight/DATA-SOURCES.md)
