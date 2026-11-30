@@ -2,6 +2,7 @@ import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
 import * as THREE from '../vendor/three.module.js';
 import { createLandscapePlants, loadPlantArtwork, PLANT, treeHabit } from './plant-art.js';
 import { COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, woodlandSuitability } from './scenery.js';
+import { createLakeSurface } from './lake-surface.js';
 import { fitShorelines } from './shoreline.js';
 import { makeTrailFootprint } from './trail-surface.js';
 
@@ -92,58 +93,6 @@ function makeSky() {
   return { mesh, uniforms };
 }
 
-function makeWaterMaterial() {
-  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uDeep: { value: new THREE.Color('#154b4c') },
-    uSky: { value: new THREE.Color('#adccd0') }, uSun: { value: new THREE.Vector3(-.53, .69, -.49).normalize() },
-    uSunStrength: { value: 1 },
-  }]);
-  return new THREE.ShaderMaterial({
-    uniforms, fog: true, side: THREE.DoubleSide,
-    // A depth bias keeps flat lake cells stable at kilometre-scale viewing
-    // distances without altering the physical DEM or walking surface.
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    vertexShader: `
-      varying vec3 vWorld; varying float vDistance;
-      #include <fog_pars_vertex>
-      void main(){
-        vec4 world=modelMatrix*vec4(position,1.0); vWorld=world.xyz;
-        vec4 mvPosition=viewMatrix*world;
-        vDistance=length(mvPosition.xyz); gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vWorld; varying float vDistance;
-      uniform float uTime,uSunStrength; uniform vec3 uDeep,uSky,uSun;
-      #include <fog_pars_fragment>
-      ${noiseGLSL}
-      void main(){
-        float detail=1.0-smoothstep(1400.0,6500.0,vDistance);
-        vec2 uv=vWorld.xz;
-        float drift=n2(uv*.024)*3.5, wave=uv.x*.13+uv.y*.21+drift+uTime*.7;
-        float r1=sin(wave)*(1.0-smoothstep(.4,2.6,fwidth(wave)));
-        float r2=sin(uv.x*.173-uv.y*.097+drift+uTime*1.2);
-        vec3 N=normalize(vec3((r1*.032+r2*.013)*detail,1.0,(r1*.021-r2*.018)*detail));
-        vec3 V=normalize(cameraPosition-vWorld);
-        float fresnel=pow(1.0-clamp(dot(N,V),0.0,1.0),3.4);
-        vec3 col=mix(uDeep,uSky,.13+fresnel*.53);
-        float patches=n2(uv*.002+uTime*.0008);
-        col*=.91+patches*.15;
-        vec3 H=normalize(V+uSun);
-        float sun=pow(max(dot(N,H),0.0),190.0)*uSunStrength;
-        col+=vec3(1.0,.89,.65)*sun*.86;
-        float shimmer=pow(max(0.0,sin(uv.x*.11+uv.y*.27+uTime*1.3)),24.0);
-        col+=uSky*shimmer*.012*detail*(1.0-smoothstep(130.0,740.0,vDistance));
-        gl_FragColor=vec4(col,1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }
-    `,
-  });
-}
-
 function bufferedMesh(geometry, material, capacity, name) {
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = name;
@@ -155,10 +104,11 @@ function bufferedMesh(geometry, material, capacity, name) {
 
 export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withPlantTextures = typeof document !== 'undefined', trailData } = {}) {
   onProgress(8, 'Reading the real terrain');
-  const [meta, buffer, shoreData, trails] = await Promise.all([
+  const [meta, buffer, shoreData, lakeBuffer, trails] = await Promise.all([
     fetch(new URL('../data/terrain.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Terrain metadata: ${r.status}`); return r.json(); }),
     fetch(new URL('../data/terrain.bin', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Terrain data: ${r.status}`); return r.arrayBuffer(); }),
     fetch(new URL('../data/shorelines.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Lake shore data: ${r.status}`); return r.json(); }),
+    fetch(new URL('../data/lake-surface.bin', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Lake surface data: ${r.status}`); return r.arrayBuffer(); }),
     trailData,
   ]);
   const { nx, ny, cell } = meta, width = (nx - 1) * cell, depth = (ny - 1) * cell;
@@ -481,17 +431,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const p = gridToWorld(lake.x, lake.y, waterLevel);
     return { ...lake, index, waterLevel, worldX: p.x, worldY: p.y, worldZ: p.z };
   });
-  const waterPositions = new Float32Array(shore.waterTriangles.length);
-  for (let i = 0; i < waterPositions.length; i += 3) {
-    const [x, y, h] = [shore.waterTriangles[i], shore.waterTriangles[i + 1], shore.waterTriangles[i + 2]];
-    waterPositions[i] = x * cell - width / 2;
-    waterPositions[i + 1] = h - BASE;
-    waterPositions[i + 2] = depth / 2 - y * cell;
-  }
-  const waterGeometry = new THREE.BufferGeometry();
-  waterGeometry.setAttribute('position', new THREE.BufferAttribute(waterPositions, 3));
-  const waterMaterial = makeWaterMaterial(), lakeMesh = new THREE.Mesh(waterGeometry,waterMaterial);
-  lakeMesh.name = '307 real lake outlines, clipped to the DEM'; lakeMesh.renderOrder = 1; waterGroup.add(lakeMesh);
+  const lakeMesh = createLakeSurface(shore, shoreData.surface, lakeBuffer, meta, BASE, noiseGLSL);
+  const waterMaterial = lakeMesh.material;
+  waterGroup.add(lakeMesh);
 
   onProgress(60, 'Preparing woodland across the whole landscape');
   // The resident woodland carries the landscape at every height. Its two
@@ -1314,6 +1256,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(disposed)return;disposed=true;
     artwork?.dispose();
     groundTexture.value?.dispose();
+    waterMaterial.uniforms.uBanks.value.dispose();
+    waterMaterial.uniforms.uRidges.value.dispose();
     habitatTexture.dispose();floorTexture.dispose();surfaces.turf?.dispose();surfaces.stone?.dispose();plants.texture?.dispose();
     const geometries=new Set(),materials=new Set();
     for(const group of [terrainGroup,vegetationGroup,waterGroup,sky.mesh]) {

@@ -52,13 +52,13 @@ export function fitShorelines(data, meta, heights, mask) {
   for (const [i, height, wet] of data.nodes) {
     heights[i] = height; mask[i] = wet;
   }
-  const patches = new Map(), waterTriangles = [];
+  const patches = new Map(), waterTriangles = [], waterLake = [];
   for (const [key, dry, ...wet] of data.patches) {
     const land = [], water = [];
     let waterHeight;
     for (const rings of dry) triangulate(rings, land);
     for (const [lake, polygons] of wet) {
-      const height = data.levels[lake];
+      const height = data.levels[lake], first = water.length;
       if (polygons) {
         for (const rings of polygons) triangulate(rings, water, height);
       } else {
@@ -67,6 +67,7 @@ export function fitShorelines(data, meta, heights, mask) {
         else water.push(x, y, height, x + 1, y, height, x, y + 1, height);
         waterHeight = height;
       }
+      for (let i = first; i < water.length; i += 9) waterLake.push(lake);
     }
     for (const coordinate of water) waterTriangles.push(coordinate);
     patches.set(key, { land, water, waterHeight });
@@ -84,5 +85,5 @@ export function fitShorelines(data, meta, heights, mask) {
     const patch = patchAt(gx, gy, side);
     if (patch) return patch.waterHeight ?? interpolate(patch.water, x, y) ?? interpolate(patch.land, x, y);
   }
-  return { patchAt, waterAt, heightAt, waterTriangles, levels: data.levels };
+  return { patchAt, waterAt, heightAt, waterTriangles, waterLake, levels: data.levels };
 }

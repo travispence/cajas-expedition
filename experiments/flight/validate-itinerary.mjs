@@ -11,6 +11,7 @@ import { figureDirection, parseSkyDate, SKY_FIGURES, skyAt } from './js/night-sk
 const file = (name) => new URL(name, import.meta.url);
 const assets = new Map([
   ['terrain.json', file('./data/terrain.json')],
+  ['lake-surface.bin', file('./data/lake-surface.bin')],
   ['terrain.bin', file('./data/terrain.bin')],
   ['shorelines.json', file('./data/shorelines.json')],
   ['scenery.json', file('./data/scenery.json')],
@@ -26,6 +27,41 @@ const routes = JSON.parse(await readFile(file('./data/routes.json')));
 const hike = makeHike(routes);
 const scene = new Scene();
 const world = await createWorld(scene, {trailData:routes,withPlantTextures:false});
+
+// Survey rings include islands too small for the original 40 m walking grid.
+const islandChecks = [
+  [186, 225.381, 229.341], [197, 321.326, 310.237], [198, 302.658, 308.651],
+  [299, 158.100, 154.446], [299, 160.494, 152.096],
+  [301, 328.474, 167.955], [301, 321.992, 162.910], [301, 324.237, 171.151],
+  [301, 314.855, 182.655], [301, 310.454, 180.992], [301, 322.586, 163.899],
+];
+function checkLakeShores() {
+  assert.equal(world.lakes.reduce((n, lake) => n + (lake.islands?.length || 0), 0), islandChecks.length);
+  for (const [lake, gx, gy] of islandChecks) {
+    const p = world.gridToWorld(gx, gy, 0);
+    assert(!world.sampleWater(p.x, p.z), 'An IGM island was filled with water');
+    assert(world.sampleHeight(p.x, p.z) > world.lakes[lake].worldY + .3, 'An island crown is underwater');
+  }
+  const mesh = world.waterGroup.children[0], position = mesh.geometry.attributes.position;
+  const uv = mesh.geometry.attributes.lakeUv, atlas = mesh.material.uniforms.uBanks.value.image;
+  const samples = [
+    [197, 319.105, 301.426, 'bank'], [197, 323.060, 303.680, 'open'],
+    [257, 339.207, 324.762, 'bank'], [257, 339.500, 326.050, 'open'],
+  ];
+  for (const [lake, gx, gy, kind] of samples) {
+    const p = world.gridToWorld(gx, gy, 0);
+    assert(world.sampleWater(p.x, p.z), 'The water surface missed a mapped point');
+    // Mapping is affine within a lake. Recover the sample from a vertex as both renderers do.
+    let i = 0;
+    while (i < uv.count && Math.floor(uv.getZ(i) * world.lakes.length) !== lake) i += 3;
+    assert(i < uv.count);
+    const x = Math.round(uv.getX(i) * atlas.width - .5 + (p.x - position.getX(i)) / 5);
+    const y = Math.round(uv.getY(i) * atlas.height - .5 - (p.z - position.getZ(i)) / 5);
+    const shade = atlas.data[y * atlas.width + x];
+    assert(kind === 'bank' ? shade < 80 : shade >= 248, 'Lake appearance disagrees with its mapped bank');
+  }
+  console.log('All 11 mapped islands are dry and raised. Toreadora and Unidas both grade from bank to open water.');
+}
 
 function checkTrailheadRendering(start, lake) {
   const context = {
@@ -56,6 +92,7 @@ function checkTrailheadRendering(start, lake) {
   } finally { renderer.dispose(); }
 }
 try {
+  checkLakeShores();
   assert.equal(world.lakes[197].name,'Toreadora');
   assert.equal(world.lakes[257].name,'Unidas');
   assert.equal(hike.end.s,1000);

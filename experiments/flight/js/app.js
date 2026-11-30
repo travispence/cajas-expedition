@@ -636,10 +636,15 @@ function buildMap() {
   // Vector outlines keep small lakes visible beyond the binary mask's resolution.
   ctx.fillStyle='#377d84';ctx.strokeStyle='#85b7ae';ctx.lineWidth=.65;
   for(const lake of world.lakes){
-    ctx.beginPath();lake.outline.forEach(([gx,gy],i)=>{
-      const xx=gx/(world.meta.nx-1)*image.width,yy=(1-gy/(world.meta.ny-1))*image.height;
-      if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);
-    });ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();
+    for (const ring of [lake.outline, ...(lake.islands || [])]) {
+      ring.forEach(([gx,gy],i)=>{
+        const xx=gx/(world.meta.nx-1)*image.width,yy=(1-gy/(world.meta.ny-1))*image.height;
+        if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);
+      });
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');ctx.stroke();
   }
   ctx.strokeStyle='rgba(230,235,206,.10)';ctx.lineWidth=1;
   for(let i=1;i<5;i++){const xx=i*image.width/5,yy=i*image.height/5;ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,image.height);ctx.moveTo(0,yy);ctx.lineTo(image.width,yy);ctx.stroke();}

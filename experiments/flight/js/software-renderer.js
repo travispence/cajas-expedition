@@ -11,6 +11,11 @@ const rgb = color => {
   const c = color.clone().convertLinearToSRGB();
   return [c.r * 255, c.g * 255, c.b * 255];
 };
+const waterColors = Array.from({length: 256}, (_, i) => {
+  let t = clamp((i - 32) / 216, 0, 1);
+  t = t * t * (3 - 2 * t);
+  return [96 - 60*t, 110 - 38*t, 85 - 2*t];
+});
 const packed = color => (255 << 24) | (clamp(Math.round(color[2]), 0, 255) << 16) | (clamp(Math.round(color[1]), 0, 255) << 8) | clamp(Math.round(color[0]), 0, 255);
 
 function clipNear(points, near) {
@@ -21,7 +26,9 @@ function clipNear(points, near) {
     if (inA) result.push(a);
     if (inA !== inB) {
       const t = (-near - a[2]) / (b[2] - a[2]);
-      result.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, -near]);
+      const hit = a.map((v, i) => v + (b[i] - v) * t);
+      hit[2] = -near;
+      result.push(hit);
     }
   }
   return result;
@@ -35,9 +42,23 @@ function triangleNormal(a, b, c) {
   return [x / n, y / n, z / n];
 }
 
+// Perspective-correct lookup in the same shore-distance field used by the GPU.
+function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
+  const {pixels, depth} = target, {atlas, width, palette} = water;
+  for (let i = start; i <= end; i++, iz += dz, u += du, v += dv) {
+    if (iz <= depth[i]) continue;
+    const x = u / iz, y = v / iz, ix = Math.floor(x), iy = Math.floor(y);
+    const j = iy * width + ix, fx = x - ix, fy = y - iy;
+    const low = atlas[j] + (atlas[j + 1] - atlas[j]) * fx;
+    const high = atlas[j + width] + (atlas[j + width + 1] - atlas[j + width]) * fx;
+    pixels[i] = palette[Math.round(low + (high - low) * fy)];
+    depth[i] = iz;
+  }
+}
+
 // Scan-convert into a reciprocal-depth buffer. Projected vertices are shared
 // by adjacent faces; the inner loops allocate nothing, even on a clipped row.
-function rasterTriangle(target, vertices, a, b, c, color) {
+function rasterTriangle(target, vertices, a, b, c, color, water) {
   if (vertices[a + 1] > vertices[b + 1]) [a, b] = [b, a];
   if (vertices[b + 1] > vertices[c + 1]) [b, c] = [c, b];
   if (vertices[a + 1] > vertices[b + 1]) [a, b] = [b, a];
@@ -54,6 +75,17 @@ function rasterTriangle(target, vertices, a, b, c, color) {
   const longSlope = (cx - ax) / (cy - ay);
   const upperSlope = by > ay ? (bx - ax) / (by - ay) : 0;
   const lowerSlope = cy > by ? (cx - bx) / (cy - by) : 0;
+  let ua, va, duX, duY, dvX, dvY;
+  if (water) {
+    const coords = water.coords, i = a - water.offset, j = b - water.offset, k = c - water.offset;
+    ua = coords[i] * az; va = coords[i + 1] * az;
+    const ub = coords[j] * bz - ua, uc = coords[k] * cz - ua;
+    const vb = coords[j + 1] * bz - va, vc = coords[k + 1] * cz - va;
+    duX = (ub * (cy - ay) - uc * (by - ay)) / area;
+    duY = ((bx - ax) * uc - (cx - ax) * ub) / area;
+    dvX = (vb * (cy - ay) - vc * (by - ay)) / area;
+    dvY = ((bx - ax) * vc - (cx - ax) * vb) / area;
+  }
   const { pixels, depth, width } = target;
   for (let y = first; y <= last; y++) {
     const sy = y + .5;
@@ -64,6 +96,12 @@ function rasterTriangle(target, vertices, a, b, c, color) {
     const end = Math.min(width - 1, Math.floor(Math.max(outer, inner) - .5));
     let iz = az + dzX * (start + .5 - ax) + dzY * (sy - ay);
     let offset = y * width + start;
+    if (water) {
+      const u = ua + duX * (start + .5 - ax) + duY * (sy - ay);
+      const v = va + dvX * (start + .5 - ax) + dvY * (sy - ay);
+      drawWaterSpan(target, water, offset, y * width + end, iz, dzX, u, duX, v, dvX);
+      continue;
+    }
     for (let x = start; x <= end; x++, offset++, iz += dzX) {
       if (iz > depth[offset]) {
         depth[offset] = iz;
@@ -302,6 +340,13 @@ export class SoftwareRenderer {
       if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
       const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
       const offset = this.points.length;
+      const atlas = mesh.material.uniforms.uBanks.value.image;
+      const coords = mesh.geometry.attributes.lakeUv.array.slice();
+      for (let j = 0; j < coords.length; j += 3) {
+        coords[j] = coords[j] * atlas.width - .5;
+        coords[j + 1] = coords[j + 1] * atlas.height - .5;
+      }
+      this.waterSurface = { atlas: atlas.data, width: atlas.width, coords, offset: offset * 3 };
       for (let i = 0; i < attr.count; i++) {
         point.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld);
         this.points.push([point.x, point.y, point.z]);
@@ -310,7 +355,7 @@ export class SoftwareRenderer {
       for (let i = 0; i + 2 < count; i += 3) {
         const ids = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
         const a = offset + ids[0], b = offset + ids[1], c = offset + ids[2];
-        addToTile({ a, b, c, normal: [0, 1, 0], color: [35, 100, 108], water: true });
+        addToTile({ a, b, c, normal: [0, 1, 0], color: null, water: true });
       }
     });
     for (const faces of surfaceTiles.values()) {
@@ -392,7 +437,27 @@ export class SoftwareRenderer {
       const b = clamp(Math.round(color[2] * strength * blueLight + fogColor[2] * fog), 0, 255);
       return (255 << 24) | (b << 16) | (g << 8) | r;
     };
+    const water = this.waterSurface;
+    const lighting = [key, fogNear, fogFar, brightness, daylight].join('/');
+    if (lighting !== this.waterLighting) {
+      this.waterLighting = lighting;
+      this.waterPalettes = [];
+    }
+    const palettes = this.waterPalettes;
+    const paletteAt = distance => {
+      // Nearby faces share a palette at the same fog distance. All entries include the current sky light.
+      const key = Math.min(64, Math.floor(distance / 256));
+      if (!palettes[key]) {
+        const palette = new Uint32Array(256), light = [0,1,0];
+        for (let i = 0; i < palette.length; i++) {
+          palette[i] = shade(waterColors[i], light, true, key * 256);
+        }
+        palettes[key] = palette;
+      }
+      return palettes[key];
+    };
     const clippedScreen = new Float64Array(12);
+    const clippedWater = { ...water, coords: new Float32Array(12), offset: 0 };
     // Only moving objects and faces crossing the near plane need fresh vertices.
     const paintFace = (vertices, color, normal, water = false) => {
       if (vertices.every(v => -v[2] < near) || vertices.every(v => -v[2] > far)) return;
@@ -405,9 +470,14 @@ export class SoftwareRenderer {
         clippedScreen[j] = halfW + x * scaleX * inv;
         clippedScreen[j + 1] = halfH - y * scaleY * inv;
         clippedScreen[j + 2] = inv;
+        if (water) { clippedWater.coords[j] = clipped[i][3]; clippedWater.coords[j + 1] = clipped[i][4]; }
       }
-      const fill = shade(color, normal, water, distance / clipped.length);
-      for (let i = 1; i < clipped.length - 1; i++) rasterTriangle(this, clippedScreen, 0, i * 3, (i + 1) * 3, fill);
+      const average = distance / clipped.length;
+      const fill = water ? 0 : shade(color, normal, false, average);
+      if (water) clippedWater.palette = paletteAt(average);
+      for (let i = 1; i < clipped.length - 1; i++) {
+        rasterTriangle(this, clippedScreen, 0, i * 3, (i + 1) * 3, fill, water && clippedWater);
+      }
     };
     this.info.render.triangles = 0;
     const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -431,12 +501,23 @@ export class SoftwareRenderer {
         const da = -view[a + 2], db = -view[b + 2], dc = -view[c + 2];
         if (Math.max(da, db, dc) < near || Math.min(da, db, dc) > far) continue;
         if (Math.min(da, db, dc) < near) {
-          paintFace([[view[a], view[a + 1], -da], [view[b], view[b + 1], -db], [view[c], view[c + 1], -dc]], face.color, face.normal, face.water);
+          const corners = [a,b,c].map(j => {
+            const v = [view[j], view[j + 1], view[j + 2]];
+            if (face.water) v.push(water.coords[j - water.offset], water.coords[j - water.offset + 1]);
+            return v;
+          });
+          paintFace(corners, face.color, face.normal, face.water);
           continue;
         }
         if (Math.max(screen[a], screen[b], screen[c]) < 0 || Math.min(screen[a], screen[b], screen[c]) >= width ||
             Math.max(screen[a + 1], screen[b + 1], screen[c + 1]) < 0 || Math.min(screen[a + 1], screen[b + 1], screen[c + 1]) >= height) continue;
-        rasterTriangle(this, screen, a, b, c, shade(face.color, face.normal, face.water, (da + db + dc) / 3));
+        const average = (da + db + dc) / 3;
+        if (face.water) {
+          water.palette = paletteAt(average);
+          rasterTriangle(this, screen, a, b, c, 0, water);
+        } else {
+          rasterTriangle(this, screen, a, b, c, shade(face.color, face.normal, false, average));
+        }
       }
     };
     let hasGeometry = false;
@@ -514,6 +595,6 @@ export class SoftwareRenderer {
 
   dispose() {
     this.points = []; this.faces = []; this.views = this.screen = this.projectedAt = null;
-    this.batches = []; this.ranges = []; this.world = null;
+    this.batches = []; this.ranges = []; this.world = this.waterSurface = this.waterPalettes = null;
   }
 }
