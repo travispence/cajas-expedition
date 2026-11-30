@@ -87,8 +87,8 @@
         <p class="hint">Axis bindings use numbers. Set an unused axis or action to <code>null</code>. For an unmapped controller, only explicitly configured bindings are used. Apply the profile to test it, then save it for this controller in the expedition.</p>
         <label for="profile-json">Mapping profile</label>
         <textarea id="profile-json" spellcheck="false" rows="19" aria-describedby="profile-help"></textarea>
-        <p id="profile-help" class="hint">For example, change <code>flap</code> to the button index highlighted when you press your preferred flap button. Use <code>invertAxes</code> to reverse an individual raw axis.</p>
-        <div class="profile-buttons"><button id="apply-profile" type="button">Apply profile</button><button id="reset-profile" class="secondary" type="button">Use browser default</button><button id="download-profile" class="secondary" type="button">Download active profile</button></div>
+        <p id="profile-help" class="hint">Set <code>flap</code> to the button index that lights up for your chosen button. Use <code>buttonAxes</code> for triggers reported as axes and <code>invertAxes</code> to reverse a stick axis.</p>
+        <div class="profile-buttons"><button id="apply-profile" type="button">Apply profile</button><button id="reset-profile" class="secondary" type="button">Use automatic mapping</button><button id="download-profile" class="secondary" type="button">Download active profile</button></div>
         <p id="profile-message" role="status">Using the browser’s standard mapping when available.</p>
       </div>
     </details>

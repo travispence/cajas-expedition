@@ -1,4 +1,4 @@
-import { GamepadInput } from './gamepad-input.js';
+import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
 import { applyControllerSettings, loadControllerSettings } from './controller-settings.js';
@@ -824,7 +824,7 @@ function pollController(dt, overlay) {
       disconnected: 'Connect by USB or Bluetooth, then press and release a button with the game in focus.',
       unsupported: 'This controller needs a mapping. Open the controller check below to configure it.',
       centering: 'Release the buttons and centre both sticks for half a second.',
-      unstable: 'Conflicting controller readings. Release the controls. If it keeps happening, try direct USB input in desktop Chrome.',
+      unstable: unstableInputHelp,
       suspended: 'Return to the game and centre the sticks to resume.',
       unavailable: 'Gamepad input is unavailable in this browser.',
       error: 'The browser could not read the controller. Open the game directly over HTTPS or localhost.',

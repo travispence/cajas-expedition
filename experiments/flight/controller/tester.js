@@ -1,4 +1,4 @@
-import { GamepadInput, DEFAULT_PROFILE, ACTIONS } from '../js/gamepad-input.js';
+import { GamepadInput, DEFAULT_PROFILE, ACTIONS, defaultProfileFor, unstableInputHelp } from '../js/gamepad-input.js';
 import { bindControllerSource, DIRECT_SLOT } from '../js/switch-pro.js';
 import { loadControllerSettings, saveControllerSettings, applyControllerSettings } from '../js/controller-settings.js';
 
@@ -20,7 +20,7 @@ const statusNames = {
 const statusHelp = {
   ready: 'Release buttons and centre both sticks to enable input. Then move the sticks or press a button.',
   centering: 'Release all buttons and centre both sticks for half a second.',
-  unstable: 'The controller reported opposing D-pad directions together. Release the controls. If the signal keeps jumping, try direct USB input in desktop Chrome.',
+  unstable: unstableInputHelp,
   disconnected: 'Click this page, then press a controller button. If nothing appears, check your Bluetooth connection and try a current desktop browser.',
   unsupported: 'The browser has no standard mapping for this controller. Raw readings are available below; configure the explicit indices in Custom mapping.',
   suspended: 'Click this page to resume, then release the buttons and centre both sticks. Background input is intentionally ignored.',
@@ -42,6 +42,7 @@ let buttonNodes = [];
 let rememberedPress = 'None yet';
 let lastDeviceKey = null;
 let currentDevice = null;
+let builtInProfile = null;
 let rejectedSample = null;
 
 const actionNodes = new Map();
@@ -181,9 +182,10 @@ function drawRaw(raw) {
 function tick(time) {
   const frame = input.update();
   currentDevice = frame.device;
-  const deviceKey = currentDevice ? JSON.stringify([currentDevice.index, currentDevice.id, currentDevice.mapping]) : null;
+  const deviceKey = currentDevice ? JSON.stringify([currentDevice.index, currentDevice.id, currentDevice.mapping, frame.raw.axes.length, frame.raw.buttons.length]) : null;
   if (deviceKey !== lastDeviceKey) {
     lastDeviceKey = deviceKey;
+    builtInProfile = currentDevice ? defaultProfileFor({ ...currentDevice, ...frame.raw }) : null;
     rejectedSample = null;
     $('connect-steps').hidden = !!currentDevice;
     rememberedPress = 'None yet';
@@ -195,8 +197,8 @@ function tick(time) {
       $('deadzone').value = input.deadZone;
       $('look-curve').value = input.lookCurve;
       $('invert-look').checked = input.invertLookY;
-      $('profile-json').value = JSON.stringify(profile ?? DEFAULT_PROFILE,null,2);
-      profileMessage(profile ? 'Using the saved profile.' : 'Using the browser mapping.');
+      $('profile-json').value = JSON.stringify(profile ?? builtInProfile ?? DEFAULT_PROFILE, null, 2);
+      profileMessage(profile ? 'Using the saved profile.' : builtInProfile ? 'Using automatic mapping.' : 'Choose bindings for this controller.');
       showTuning();
     }
   }
@@ -209,7 +211,8 @@ function tick(time) {
     if (frame.status === 'unstable') rememberedPress = 'None since pause';
     previousStatus = status;
   }
-  $('mapping').textContent = frame.device ? (frame.device.mapping || 'unmapped') + (profile ? ' · manual profile' : '') : 'Not detected';
+  const mapping = frame.device?.mapping || (builtInProfile ? 'macOS compatibility layout' : 'unmapped');
+  $('mapping').textContent = frame.device ? mapping + (profile ? ' · manual profile' : '') : 'Not detected';
   $('device-name').textContent = frame.device?.id || 'No controller has been exposed to this page yet.';
   drawStick('move', frame.move);
   drawStick('look', frame.look);
@@ -256,11 +259,11 @@ $('apply-profile').addEventListener('click', () => {
 $('reset-profile').addEventListener('click', () => {
   input.setProfile(null);
   profile = null;
-  $('profile-json').value = JSON.stringify(DEFAULT_PROFILE, null, 2);
-  profileMessage('Using the browser’s standard mapping when available. Release the controls to resume.');
+  $('profile-json').value = JSON.stringify(builtInProfile ?? DEFAULT_PROFILE, null, 2);
+  profileMessage(builtInProfile ? 'Automatic mapping restored. Release the controls to resume.' : 'Choose bindings for this controller.');
 });
 $('download-profile').addEventListener('click', () => {
-  const activeProfile = profile ?? DEFAULT_PROFILE;
+  const activeProfile = profile ?? builtInProfile ?? DEFAULT_PROFILE;
   const blob = new Blob([JSON.stringify(activeProfile, null, 2) + '\n'], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -270,7 +273,7 @@ $('download-profile').addEventListener('click', () => {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  profileMessage(profile ? 'Downloaded the active manual profile.' : 'Downloaded the standard profile template. Verify the indices before using it with an unmapped controller.');
+  profileMessage(profile || builtInProfile ? 'Downloaded the active controller profile.' : 'Downloaded the standard template. Check the indices for this controller.');
 });
 
 $('save-settings').addEventListener('click', () => {

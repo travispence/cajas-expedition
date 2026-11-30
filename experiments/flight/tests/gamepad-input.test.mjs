@@ -304,6 +304,80 @@ test('automatic selection stays stable when another controller appears', () => {
   h.input.dispose();
 });
 
+function macPad(index = 1) {
+  const controller = pad({ index, id: `045e-028e-GamePad-${index}`, mapping: '', axes: [0, 0, 0, 0, 0, 0] });
+  controller.buttons.length = 15;
+  return controller;
+}
+
+test('Firefox follows the Mac compatibility controller when the wired Switch also reports phantom buttons', () => {
+  const noisy = pad({ id: '057e-2009-Pro Controller', axes: [.68, 0, 0, 0] });
+  for (const button of [1, 2, 3, 4, 5, 6, 7]) press(noisy, button);
+  const compatible = macPad();
+  const h = rig([noisy]);
+  h.input.update();
+  h.sample([noisy, compatible]);
+  const resting = h.input.update();
+  assert.equal(resting.device.id, compatible.id);
+  assert.equal(resting.status, 'ready');
+  assert.deepEqual([resting.raw.axes.length, resting.raw.buttons.length], [6, 15]);
+  neutral(resting);
+  compatible.axes[1] = -1;
+  press(compatible, 11);
+  const step = h.input.update();
+  assert.equal(step.move.y, -1);
+  assert.deepEqual(Object.keys(step.pressed).filter(k => step.pressed[k]), ['flap']);
+  h.input.selectDevice(noisy.index);
+  assert.equal(h.input.update().device.id, noisy.id);
+  h.input.dispose();
+});
+
+test('the Firefox Mac layout maps individual actions and both trigger axes without phantom presses', () => {
+  const controller = macPad();
+  const { input } = rig([controller]);
+  neutral(input.update());
+  const byButton = ['up', 'down', 'left', 'right', 'pause', 'toggleMap', 'journal', 'resetCamera',
+    'descend', 'ascend', null, 'flap', 'back', 'cycleCamera', 'toggleMode'];
+  for (const [index, action] of byButton.entries()) {
+    press(controller, index);
+    const frame = input.update();
+    assert.deepEqual(Object.keys(frame.pressed).filter(key => frame.pressed[key]), action ? [action] : []);
+    press(controller, index, 0);
+    neutral(input.update());
+  }
+  for (const [axis, action] of [[4, 'objective'], [5, 'boost']]) {
+    controller.axes[axis] = -1;
+    neutral(input.update());
+    controller.axes[axis] = 1;
+    const frame = input.update();
+    assert.deepEqual(Object.keys(frame.pressed).filter(key => frame.pressed[key]), [action]);
+    assert.equal(input.update().pressed[action], false);
+    controller.axes[axis] = -1;
+    assert.equal(input.update().released[action], true);
+  }
+  input.setProfile({ buttons: { boost: 10, objective: null } });
+  input.update();
+  controller.axes[4] = controller.axes[5] = 1;
+  neutral(input.update());
+  press(controller, 10);
+  assert.equal(input.update().pressed.boost, true);
+  input.dispose();
+});
+
+test('automatic preference for a Mac compatibility pad preserves other controllers and rejects unknown layouts', () => {
+  const other = pad({ id: 'Another standard controller' });
+  const compat = macPad();
+  const h = rig([other]);
+  h.input.update();
+  h.sample([compat, other]);
+  assert.equal(h.input.update().device.id, other.id);
+  for (const impostor of [{ ...compat, id: '045e-028e-Xbox 360' }, { ...compat, buttons: [] }]) {
+    h.sample([impostor]);
+    assert.equal(h.input.update().status, 'unsupported');
+  }
+  h.input.dispose();
+});
+
 test('a replacement device in the same index cannot inherit held input', () => {
   const h = rig([pad({ id: 'First' })]);
   h.input.update();

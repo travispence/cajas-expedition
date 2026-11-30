@@ -3,7 +3,7 @@
  *
  * Browser-standard mappings use PHYSICAL button positions, not printed letters.
  * Nintendo labels can differ from another controller's labels at those positions.
- * A nonstandard controller is left neutral until you supply an explicit profile.
+ * Known layouts have built-in profiles. Unknown layouts require an explicit profile.
  * Two separate Joy-Cons are not automatically combined by this module.
  *
  * Poll update() once per frame. Its vectors are dimensionless; multiply camera
@@ -31,6 +31,29 @@ export const DEFAULT_PROFILE = Object.freeze({
   }),
 });
 
+// Firefox exposes Apple's per-app Xbox 360 emulation as six axes and fifteen
+// buttons. The D-pad comes first, the face buttons last, and both triggers are axes.
+const macCompatibilityProfile = Object.freeze({
+  axes: DEFAULT_PROFILE.axes,
+  buttons: Object.freeze({
+    flap: 11, ascend: 9, descend: 8, toggleMode: 14, toggleMap: 5,
+    cycleCamera: 13, pause: 4, resetCamera: 7, back: 12, journal: 6,
+    up: 0, down: 1, left: 2, right: 3,
+  }),
+  buttonAxes: Object.freeze({ boost: 5, objective: 4 }),
+  invertAxes: DEFAULT_PROFILE.invertAxes,
+});
+
+function isMacCompatibilityPad(pad) {
+  return pad.mapping === '' && pad.axes.length === 6 && pad.buttons.length === 15
+    && /^045e-028e-GamePad-\d+$/i.test(pad.id);
+}
+
+export function defaultProfileFor(pad) {
+  if (pad.mapping === 'standard') return DEFAULT_PROFILE;
+  return isMacCompatibilityPad(pad) ? macCompatibilityProfile : null;
+}
+
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -39,6 +62,7 @@ const vector = () => ({ x: 0, y: 0 });
 const identity = pad => `${pad.index}\u0000${pad.id}\u0000${pad.mapping}`;
 const switchPro = id => /057e.*2009|Nintendo Switch Pro Controller|^Pro Controller(?:$| \(| Extended Gamepad)/i.test(id);
 const neutralTimeMs = 500;
+export const unstableInputHelp = 'Conflicting controller readings. Release the controls. In Firefox on Mac, enable “Increase controller compatibility” for Firefox in Game Controllers settings. In desktop Chrome, try direct USB input.';
 
 function numericOption(value, fallback, low, high) {
   return clamp(finite(value, fallback), low, high);
@@ -57,8 +81,8 @@ function copyProfile(profile) {
   if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
     throw new TypeError('A controller profile must be an object or null.');
   }
-  const result = { axes: {}, buttons: {}, invertAxes: {} };
-  for (const [group, names] of [['axes', AXES], ['buttons', ACTIONS]]) {
+  const result = { axes: {}, buttons: {}, buttonAxes: {}, invertAxes: {} };
+  for (const [group, names] of [['axes', AXES], ['buttons', ACTIONS], ['buttonAxes', ACTIONS]]) {
     const source = profile[group] ?? {};
     if (typeof source !== 'object' || Array.isArray(source)) {
       throw new TypeError(`Profile ${group} must be an object.`);
@@ -86,12 +110,18 @@ function copyProfile(profile) {
   return result;
 }
 
-function resolveProfile(isStandard, custom) {
-  const base = isStandard ? DEFAULT_PROFILE : { axes: {}, buttons: {}, invertAxes: {} };
+function resolveProfile(base, custom) {
+  if (!custom) return base;
+  if (!base) return custom;
+  const buttonAxes = { ...base.buttonAxes, ...custom.buttonAxes };
+  for (const action of Object.keys(custom.buttons)) {
+    if (!own(custom.buttonAxes, action)) delete buttonAxes[action];
+  }
   return {
-    axes: { ...base.axes, ...custom?.axes },
-    buttons: { ...base.buttons, ...custom?.buttons },
-    invertAxes: { ...base.invertAxes, ...custom?.invertAxes },
+    axes: { ...base.axes, ...custom.axes },
+    buttons: { ...base.buttons, ...custom.buttons },
+    buttonAxes,
+    invertAxes: { ...base.invertAxes, ...custom.invertAxes },
   };
 }
 
@@ -214,8 +244,8 @@ export class GamepadInput {
   }
 
   /**
-   * Standard pads merge partial overrides with DEFAULT_PROFILE.
-   * Nonstandard pads use ONLY the supplied bindings. null restores auto mapping.
+   * Known layouts merge partial overrides with their built-in profile.
+   * Unknown layouts use only the supplied bindings. null restores auto mapping.
    * Explicit null bindings disable an axis/action. Profiles are copied, not held
    * by reference. Call this again after editing a mapping in your settings UI.
    */
@@ -244,10 +274,17 @@ export class GamepadInput {
     if (this._selectedIndex !== null) {
       return this._devices.find(pad => pad.index === this._selectedIndex) ?? null;
     }
-    return this._devices.find(pad => identity(pad) === this._activeIdentity)
-      ?? this._devices.find(pad => pad.mapping === 'standard')
+    const active = this._devices.find(pad => identity(pad) === this._activeIdentity)
+      ?? this._devices.find(pad => defaultProfileFor(pad))
       ?? this._devices[0]
       ?? null;
+    if (active && /^057e-2009-/i.test(active.id)) {
+      // The original Switch entry can emit phantom input even at rest. Prefer
+      // its usable counterpart if there's a single unambiguous virtual pad.
+      const compatible = this._devices.filter(isMacCompatibilityPad);
+      if (compatible.length === 1) return compatible[0];
+    }
+    return active;
   }
 
   _snapshot({ pad = null, supported = false, status, move = vector(), look = vector(),
@@ -295,10 +332,12 @@ export class GamepadInput {
     if (!pad) return this._snapshot({ status: 'disconnected' });
 
     const isStandard = pad.mapping === 'standard';
-    const profile = resolveProfile(isStandard, this._profile);
-    const supported = isStandard || (this._profile !== null && (
+    const builtIn = defaultProfileFor(pad);
+    const profile = resolveProfile(builtIn, this._profile);
+    const supported = !!builtIn || (profile !== null && (
       Object.values(profile.axes).some(value => value !== null)
       || Object.values(profile.buttons).some(value => value !== null)
+      || Object.values(profile.buttonAxes).some(value => value !== null)
     ));
     if (!supported) return this._snapshot({ pad, status: 'unsupported' });
 
@@ -352,7 +391,10 @@ export class GamepadInput {
     const actions = emptyActions();
     for (const action of ACTIONS) {
       const index = profile.buttons[action];
-      const down = index == null ? false : pad.pressed[index] ?? false;
+      const axis = profile.buttonAxes?.[action];
+      // Firefox starts an untouched trigger at zero. Subsequent reports span
+      // -1 (released) to +1 (fully down), with zero at half travel.
+      const down = axis != null ? pad.axes[axis] > 0.05 : !!pad.pressed[index];
       if (this._blockedActions.has(action)) {
         if (!down) this._blockedActions.delete(action);
       } else {
