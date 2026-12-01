@@ -18,4 +18,20 @@ With Node.js 22 or later, run `npm start` and open [the local player](http://127
 
 GitHub Pages serves the static files from the root of `main`. The game uses WebGL when hardware acceleration is available and a Canvas terrain renderer on software graphics.
 
+## Rebuild the studio artwork
+
+Taller del Páramo supplies the botanical models, plant illustrations and Andean teal animations. The player serves its own copies. [Taller del Páramo](https://github.com/travispence/taller-del-paramo)
+
+For authoring, install Git, ImageMagick 7 (`magick`) and Python with NumPy. With Python 3.12, the following commands set up a local environment and rebuild the assets from the project root.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install numpy==2.3.5
+npm run build:studio-assets
+```
+
+The build fetches the pinned public studio revision into a temporary directory. It copies the 18 botanical walk models, seven SVG plant illustrations and studio icon, checks the generator against each approved plant, bakes the 18 alternate models and their shared texture atlas and placement data, and generates the close, flock and Canvas teal models. The completed files go into the existing player paths. [Pinned studio source](https://github.com/travispence/taller-del-paramo/tree/48d1203547de6a6bff50ae16e4fa2548635089a0)
+
+To check the committed assets byte for byte, run `npm run build:studio-assets -- --check`. For offline work, pass the path to a Taller checkout, for example `npm run build:studio-assets -- --check ../taller-del-paramo`. Set `PYTHON` to use another interpreter with NumPy. The separately rigged bear-feeding Puya, audio recordings and survey-derived terrain have their own sources in the game credits.
+
 [Controls and itinerary](experiments/flight/EXPEDITION.md) · [Scenery, cultural references and asset licenses](experiments/flight/DATA-SOURCES.md)

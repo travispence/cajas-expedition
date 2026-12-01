@@ -1,25 +1,17 @@
-// Usage: node tools/build-wild-flora.mjs /path/to/svg-builder
-// Requires ImageMagick at authoring time. The player only reads the prepared files.
+// Rebuild the wild variants from the approved botanical walk models.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const studio = process.argv[2];
-if (!studio) throw Error('Supply the SVG Workbench checkout.');
-const source = file => pathToFileURL(path.resolve(studio,'scripts',file)).href;
-const {growPlant,plantSettings} = await import(source('plant_lsystem3d_plants.mjs'));
-const {toGLB} = await import(source('plant_lsystem3d.mjs'));
-const {LSYSTEM_PLANTS} = await import(source('plant_lsystem3d_svg.mjs'));
-const {plants} = await import(new URL('../experiments/flight/botanical/plants.js',import.meta.url));
-const out = path.join(root,'experiments/flight/data/flora');
-await fs.mkdir(out,{recursive:true});
-const forms=[], cell=128, columns=6, rows=Math.ceil(plants.length*2/columns);
-const width=columns*cell, height=rows*cell;
-const pixels=Buffer.alloc(width*height*4);
-const rad=Math.PI/180;
-function bake(mesh, tile) {
+import { plants } from '../experiments/flight/botanical/plants.js';
+
+const cell = 128;
+const columns = 6;
+const rad = Math.PI / 180;
+
+function bake(mesh, tile, pixels) {
+  const width = columns * cell;
   const projected=[], indices=mesh.idx;
   let side=.001;
   for(let i=0;i<mesh.pos.length;i+=3) {
@@ -52,25 +44,45 @@ function bake(mesh, tile) {
   }
   return +side.toFixed(5);
 }
-for(const {id} of plants) {
-  const plant=LSYSTEM_PLANTS.find(p=>p.id===id);
-  const folder=path.join(root,'examples/plants',id);
-  const canonical=await fs.readFile(path.join(folder,'model.glb'));
-  const info=JSON.parse(canonical.toString('utf8',20,20+canonical.readUInt32LE(12)));
-  const settings=plantSettings(plant.model, info.meshes[0].extras?.settings);
-  for(const variant of [0,1]) {
-    const seed=variant ? (settings.seed+3793)%100000 : settings.seed;
-    const mesh=growPlant(plant.model,{...settings,seed});
-    // Prevent the distant silhouette from being baked from a different source revision.
-    if(!variant) {
-      const rebuilt=Buffer.from(toGLB(mesh,{name:id,extras:info.meshes[0].extras}));
-      if (!canonical.equals(rebuilt)) throw Error('Workbench source differs from the approved model: '+id);
-    } else {
-      await fs.writeFile(path.join(out,id+'.glb'),toGLB(mesh,{name:id,extras:{seed,units:'metres'}}));
+
+export async function buildWildFlora(studio, plantDirectory, out) {
+  const source = file => pathToFileURL(path.join(studio, 'scripts', file)).href;
+  const { growPlant, plantSettings } = await import(source('plant_lsystem3d_plants.mjs'));
+  const { toGLB } = await import(source('plant_lsystem3d.mjs'));
+  const { LSYSTEM_PLANTS } = await import(source('plant_lsystem3d_svg.mjs'));
+  await fs.mkdir(out, { recursive: true });
+  const forms = [];
+  const rows = Math.ceil(plants.length * 2 / columns);
+  const width = columns * cell;
+  const height = rows * cell;
+  const pixels = Buffer.alloc(width * height * 4);
+  for(const {id} of plants) {
+    const plant=LSYSTEM_PLANTS.find(p=>p.id===id);
+    if (!plant) throw new Error(`No Taller del Páramo growth model for ${id}.`);
+    const folder=path.join(plantDirectory,id);
+    const canonical=await fs.readFile(path.join(folder,'model.glb'));
+    const info=JSON.parse(canonical.toString('utf8',20,20+canonical.readUInt32LE(12)));
+    const settings=plantSettings(plant.model, info.meshes[0].extras?.settings);
+    for(const variant of [0,1]) {
+      const seed=variant ? (settings.seed+3793)%100000 : settings.seed;
+      const mesh=growPlant(plant.model,{...settings,seed});
+      // Prevent the distant silhouette from being baked from a different source revision.
+      if(!variant) {
+        const rebuilt=Buffer.from(toGLB(mesh,{name:id,extras:info.meshes[0].extras}));
+        if (!canonical.equals(rebuilt)) throw Error('Taller del Páramo source differs from the approved model: '+id);
+      } else {
+        await fs.writeFile(path.join(out,id+'.glb'),toGLB(mesh,{name:id,extras:{seed,units:'metres'}}));
+      }
+      forms.push({id,variant,seed,side:bake(mesh,forms.length,pixels),triangles:mesh.idx.length/3});
     }
-    forms.push({id,variant,seed,side:bake(mesh,forms.length),triangles:mesh.idx.length/3});
   }
+  execFileSync('magick',['-size',width+'x'+height,'-depth','8','rgba:-','-define','webp:lossless=true',path.join(out,'plants.webp')],{input:pixels});
+  await fs.writeFile(path.join(out,'forms.json'),JSON.stringify({cell,columns,rows,forms})+'\n');
+  console.log(forms.length+' plant forms');
 }
-execFileSync('magick',['-size',width+'x'+height,'-depth','8','rgba:-','-define','webp:lossless=true',path.join(out,'plants.webp')],{input:pixels});
-await fs.writeFile(path.join(out,'forms.json'),JSON.stringify({cell,columns,rows,forms})+'\n');
-console.log(forms.length+' plant forms');
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const studio = path.resolve(process.argv[2] ?? path.join(root, '../taller-del-paramo'));
+  await buildWildFlora(studio, path.join(root, 'examples/plants'), path.join(root, 'experiments/flight/data/flora'));
+}

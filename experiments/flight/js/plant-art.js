@@ -667,11 +667,11 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
     };
   }
 
-  const base = pool('Workbench plant artwork', [
+  const base = pool('Taller del Páramo plant artwork', [
     ...groundPlants.map(id => [id, 'ground-art', 2400]),
     ...trees.map(id => [id, 'tree-art', 1500]),
   ]);
-  const infill = pool('Nearby Workbench plants', [
+  const infill = pool('Nearby Taller del Páramo plants', [
     ...['paramo-tussock','paramo-cushion','puya-rosette','gynoxys-shrub'].map(id => [id, 'grass-infill', capacity.grass]),
     ...trees.map(id => [id, 'tree-infill', capacity.trees]),
   ]);

@@ -32,7 +32,7 @@ def download():
             continue
         for attempt in range(4):
             try:
-                request = urllib.request.Request(item['url'], headers={'User-Agent': 'svg-workbench-audio-build/1.0'})
+                request = urllib.request.Request(item['url'], headers={'User-Agent': 'cajas-expedition-audio-build/1.0'})
                 with urllib.request.urlopen(request, timeout=90) as response:
                     data = response.read()
                 break

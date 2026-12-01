@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
-const port = Number(process.env.SVG_WORKBENCH_PORT || 8794);
+const port = Number(process.env.CAJAS_PORT || process.env.SVG_WORKBENCH_PORT || 8794);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid player port.');
 const files = new Set(JSON.parse(await readFile(new URL('./files.json', import.meta.url), 'utf8')));
 const types = {

@@ -667,8 +667,8 @@ async function applyWorkbenchPlants() {
     preferences.workbenchPlants = false;
     savePreferences(preferences);
     syncPreferencesUI();
-    console.warn('Could not load Workbench plant artwork.', error);
-    toast('Workbench plant artwork could not load. Try the switch again.');
+    console.warn('Could not load Taller del Páramo plant artwork.', error);
+    toast('Taller del Páramo plant artwork could not load. Try the switch again.');
   }
 }
 function applyDistances() {

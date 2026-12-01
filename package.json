@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node start.mjs",
     "test": "node --test experiments/flight/validate-expedition.mjs experiments/flight/tests/*.test.mjs && node experiments/flight/validate-sky.mjs && node experiments/flight/validate-itinerary.mjs",
-    "test:wildlife": "node experiments/flight/validate-wildlife.mjs && node experiments/flight/validate-audio.mjs && node experiments/flight/validate-fauna.mjs"
+    "test:wildlife": "node experiments/flight/validate-wildlife.mjs && node experiments/flight/validate-audio.mjs && node experiments/flight/validate-fauna.mjs",
+    "build:studio-assets": "node tools/build-studio-assets.mjs"
   }
 }
