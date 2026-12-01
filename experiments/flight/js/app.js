@@ -1671,9 +1671,10 @@ async function init(){
     }
     const erosion=world.field?.drainage?.report.erosion;
     let bend=params.get('watch')==='riverbend' ? erosion : null;
+    if(params.get('watch')==='confluence')bend={example:[5762.3,2834],direction:[.26,-.96]};
     if(params.get('watch')==='gravelbar'){
       // Look across a broad inside bar from its open bank.
-      bend={example:[5860.30,2905.04],direction:[-.707,-.707]};
+      bend={example:[5866.9,2897.4],direction:[-.707,-.707]};
     }
     if(params.get('watch')==='llaviucu'){
       const reach=world.field?.drainage?.report.contourAudit?.llaviucu.reach;
@@ -1692,7 +1693,7 @@ async function init(){
       // The steep wall at Llaviucu is best viewed from the opposite, lower bank.
       const banks=[-1,1].map(side=>dryPoint(x-8*dx+side*11*dz,z-8*dz-side*11*dx));
       banks.sort((a,b)=>world.sampleHeight(a.x,a.z)-world.sampleHeight(b.x,b.z));
-      const bank=params.get('watch')==='llaviucu'?banks[0]:banks[1];
+      const bank=params.get('watch')==='gravelbar' ? dryPoint(5855.4,2912.1) : params.get('watch')==='llaviucu' ? banks[0] : banks[1];
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
         heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.17});
     }

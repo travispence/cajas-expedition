@@ -1,3 +1,4 @@
+import { cutMeadowBank, makeBankFringe } from './meadow-bank.js';
 import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams } from './field-landscape.js';
 import { createWildFlora } from './wild-flora.js';
 import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
@@ -142,7 +143,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const relief=new Map(field?.drainage?.bedCuts);
   for(const [node,offset] of field?.drainage?.contourOffsets ?? [])relief.set(node,(relief.get(node)||0)+offset);
   const beds = streambedSurface(meta, [...relief], originalGrid, (x,y)=>Boolean(hills.pattern(x,y)), shore.patchAt);
-  const terrainPatch = (x,y,side) => beds?.patchAt(x,y,side) ?? shore.patchAt(x,y,side) ?? hills.patchAt(x,y,side);
+  let meadowBank=null;
+  const terrainPatch = (x,y,side) => meadowBank?.patchAt(x,y,side) ?? beds?.patchAt(x,y,side) ?? shore.patchAt(x,y,side) ?? hills.patchAt(x,y,side);
   const trailGroups = trails ? [...trails.network, ...trails.etapa] : [];
   const onTrail = makeTrailFootprint(trailGroups);
   const nearTrail = makeTrailFootprint(trailGroups, 17);
@@ -150,7 +152,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   terrainGroup.name = '40 m Cajas elevation surface'; vegetationGroup.name = 'Illustrative páramo vegetation'; waterGroup.name = 'IGM lake polygons';
   scene.add(terrainGroup, vegetationGroup, waterGroup);
   function sampleGrid(gx, gy) {
-    return originalGrid(gx,gy) - (beds?.depthAt(gx,gy) || 0);
+    return bedGrid(gx,gy)-(meadowBank?.depthAt(gx,gy)||0);
+  }
+  function bedGrid(gx,gy) {
+    return originalGrid(gx,gy)-(beds?.depthAt(gx,gy)||0);
   }
   function originalGrid(gx, gy) {
     gx = clamp(gx, 0, nx - 1); gy = clamp(gy, 0, ny - 1);
@@ -179,6 +184,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const gridToWorld = (gx, gy, altitude = sampleGrid(gx, gy)) => new THREE.Vector3(gx * cell - width / 2, altitude - BASE, depth / 2 - gy * cell);
   const worldToGeo = (x, z) => ({ lon: meta.bounds[0] + (x + width / 2) / meta.metresPerDegree[0], lat: meta.bounds[1] + (depth / 2 - z) / meta.metresPerDegree[1] });
 
+  const lakeMesh = createLakeSurface(shore, shoreData.surface, lakeBuffer, meta, BASE, noiseGLSL);
+  const waterMaterial = lakeMesh.material;
+  const streams = field ? makeStreams(field, sampleBase, sampleWater, noise, waterMaterial.uniforms, noiseGLSL,
+    beds && ((x,z)=>beds.has(Math.floor((x+width/2)/cell),Math.floor((depth/2-z)/cell)))) : null;
+  meadowBank=cutMeadowBank(streams?.cutbank,meta,bedGrid,BASE,(x,y)=>Boolean(hills.pattern(x,y)));
+  const bankFringe=meadowBank && makeBankFringe(streams.cutbank,sampleBase,hash);
+  if(bankFringe)vegetationGroup.add(bankFringe);
   const slopes = new Float32Array(heights.length), forests = new Float32Array(heights.length), zones = new Uint8Array(heights.length);
   const habitat = new Uint8Array(heights.length * 4);
   const colors = new Float32Array(heights.length * 3), normals = new Float32Array(heights.length * 3);
@@ -371,6 +383,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       vec2 floorUv=(p-uFloorCenter)/${floorSpan.toFixed(1)}+.5;
       float rootShade=texture2D(uFloor,clamp(floorUv,0.0,1.0)).r*uFloorVisible;
       rootShade*=1.0-smoothstep(.33,.49,max(abs(floorUv.x-.5),abs(floorUv.y-.5)));
+      // The newly exposed turf wall at the trial bend.
+      if(${meadowBank ? 'true' : 'false'} && distance(p,vec2(5860.3,2905.04))<29.) {
+        float face=1.-smoothstep(.54,.85,normalize(vSlopeNormal).y);
+        ground=mix(ground,vec3(.056,.033,.018)*(.72+.49*tuft),face);
+      }
       diffuseColor.rgb=ground*mix(vec3(1.0),vec3(.39,.34,.29),rootShade);
     `);
   };
@@ -427,8 +444,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
             if (!patch.bed) patchNormals.push(u * normals[a * 3 + k] + v * normals[b * 3 + k] + w * normals[c * 3 + k]);
           }
           if (patch.bed) {
-            const dx=(sampleGrid(x+.025,y)-sampleGrid(x-.025,y))/(.05*cell);
-            const dz=(sampleGrid(x,y-.025)-sampleGrid(x,y+.025))/(.05*cell);
+            const e=meadowBank?.has(gx,gy) ? .004 : .025;
+            const dx=(sampleGrid(x+e,y)-sampleGrid(x-e,y))/(2*e*cell);
+            const dz=(sampleGrid(x,y-e)-sampleGrid(x,y+e))/(2*e*cell);
             const length=Math.hypot(dx,1,dz);
             patchNormals.push(-dx/length,1/length,-dz/length);
           }
@@ -437,9 +455,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
         const a = y * vx + x, b = a + 1, c = a + vx, d = c + 1;
         const gx = sx + x, gy = sy + y, ga = gy * nx + gx;
-        if (beds?.has(gx,gy)) {
-          addPatch(beds.patchAt(gx,gy,0),gx,gy,0,ga,ga+1,ga+nx);
-          addPatch(beds.patchAt(gx,gy,1),gx,gy,1,ga+1,ga+nx+1,ga+nx);
+        if (meadowBank?.has(gx,gy) || beds?.has(gx,gy)) {
+          addPatch(terrainPatch(gx,gy,0),gx,gy,0,ga,ga+1,ga+nx);
+          addPatch(terrainPatch(gx,gy,1),gx,gy,1,ga+1,ga+nx+1,ga+nx);
           continue;
         }
         const pattern = hills.pattern(gx,gy);
@@ -490,10 +508,6 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const p = gridToWorld(lake.x, lake.y, waterLevel);
     return { ...lake, index, waterLevel, worldX: p.x, worldY: p.y, worldZ: p.z };
   });
-  const lakeMesh = createLakeSurface(shore, shoreData.surface, lakeBuffer, meta, BASE, noiseGLSL);
-  const waterMaterial = lakeMesh.material;
-  const streams = field ? makeStreams(field, sampleBase, sampleWater, noise, waterMaterial.uniforms, noiseGLSL,
-    beds && ((x,z)=>beds.has(Math.floor((x+width/2)/cell),Math.floor((depth/2-z)/cell)))) : null;
   const streamMesh = streams?.mesh;
   if (streamMesh) terrainGroup.add(streamMesh);
   const wetBed = (x,z) => sampleWater(x,z) || Boolean(streams?.contains(x,z));
@@ -1540,7 +1554,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   onProgress(90, 'The Cajas world is ready');
   await yieldFrame();
   return {
-    field,localZone,streams,streamMesh,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
+    field,localZone,streams,streamMesh,bankFringe,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     summitGroup,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,

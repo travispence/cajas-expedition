@@ -821,15 +821,22 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover) 
 // Sparse depths in centimetres on an eighth-cell lattice. Each affected cell
 // replaces its original land triangles in both renderers and in ground queries.
 export const BED_DIVISIONS = 8;
-export function streambedSurface(meta, nodes, originalHeight, hillCell, shorePatch) {
+export function streambedSurface(meta, nodes, originalHeight, hillCell, shorePatch, subdivisions=BED_DIVISIONS) {
   if (!nodes?.length) return null;
-  const n = BED_DIVISIONS, columns = (meta.nx - 1) * n + 1;
+  const n = subdivisions, columns = (meta.nx - 1) * n + 1;
   const depths = new Map(nodes), cells = new Map();
   for (const [key] of nodes) {
     const u = key % columns, v = Math.floor(key / columns);
     for (const x of new Set([Math.floor((u-1)/n), Math.floor(u/n)]))
       for (const y of new Set([Math.floor((v-1)/n), Math.floor(v/n)]))
         cells.set(y * meta.nx + x, null);
+  }
+  // Fine local cuts need dense triangles only in the five-metre squares they touch.
+  const stride=n/BED_DIVISIONS, refined=new Set();
+  if(stride>1) for(const [key] of nodes) {
+    const u=key%columns,v=Math.floor(key/columns);
+    for(const i of [u-1,u])for(const j of [v-1,v])
+      refined.add(Math.floor(j/stride)*columns+Math.floor(i/stride));
   }
   const depth = (u,v) => (depths.get(v*columns+u) || 0)/100;
   const has = (x,y) => cells.has(y*meta.nx+x);
@@ -884,11 +891,16 @@ export function streambedSurface(meta, nodes, originalHeight, hillCell, shorePat
         const gx=x+i/n, gy=y+j/n;
         return [gx,gy,originalHeight(gx,gy)-depth(x*n+i,y*n+j)];
       };
-      for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
-        const sw=vertex(i,j), se=vertex(i+1,j), nw=vertex(i,j+1), ne=vertex(i+1,j+1);
-        const below=pair[Number(i+j>=n)].land, above=pair[Number(i+j+1>=n)].land;
+      function square(i,j,step) {
+        const sw=vertex(i,j), se=vertex(i+step,j), nw=vertex(i,j+step), ne=vertex(i+step,j+step);
+        const below=pair[Number(i+j>=n)].land, above=pair[Number(i+j+step>=n)].land;
         if (flipped(x,y,i,j)) { below.push(...sw,...se,...ne); above.push(...sw,...ne,...nw); }
         else { below.push(...sw,...se,...nw); above.push(...se,...ne,...nw); }
+      }
+      for(let j=0;j<n;j+=stride)for(let i=0;i<n;i+=stride) {
+        const dense=stride>1 && refined.has((y*n+j)/stride*columns+(x*n+i)/stride);
+        if(dense)for(let v=j;v<j+stride;v++)for(let u=i;u<i+stride;u++)square(u,v,1);
+        else square(i,j,stride);
       }
       for(const s of [0,1]) {
         const shore=shorePatch?.(x,y,s);

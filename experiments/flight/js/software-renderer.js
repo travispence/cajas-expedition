@@ -442,7 +442,9 @@ export class SoftwareRenderer {
         q = this.points[b],
         r = this.points[c];
       const normal = triangleNormal(p, q, r);
-      const color = world.sampleGroundColor((p[0] + q[0] + r[0]) / 3, (p[2] + q[2] + r[2]) / 3);
+      const x=(p[0]+q[0]+r[0])/3,z=(p[2]+q[2]+r[2])/3;
+      const exposed=world.bankFringe && normal[1]<.78 && Math.abs(x-5860.3)<26 && Math.abs(z-2905.04)<24;
+      const color=exposed ? [65,47,33] : world.sampleGroundColor(x,z);
       this.faces.push({ a, b, c, normal, color, water: false });
     };
     const addPatch = ({ land, hill }) => {
@@ -506,8 +508,8 @@ export class SoftwareRenderer {
       surfaceTiles.get(key).push(face);
     };
     // Reuse the indexed ledges directly. Each corner is projected once.
-    for (const mesh of [...world.summitGroup.children, ...(world.streamMesh ? [world.streamMesh] : [])]) {
-      const {current,flowing,wetSide} = mesh.geometry.attributes;
+    for (const mesh of [...world.summitGroup.children, ...(world.bankFringe ? [world.bankFringe] : []), ...(world.streamMesh ? [world.streamMesh] : [])]) {
+      const {current,flowing,wetSide,margin} = mesh.geometry.attributes;
       const pool = [63,65,57], riffle = [105,144,143], whitewater = [176,194,187], rock = [100,99,95];
       const positions=mesh.geometry.attributes.position.array,indices=mesh.geometry.index.array,offset=this.points.length;
       if (current) this.streamSurface=streamTexture(current,wetSide,offset);
@@ -515,8 +517,10 @@ export class SoftwareRenderer {
       for(let i=0;i<indices.length;i+=3) {
         const a=offset+indices[i],b=offset+indices[i+1],c=offset+indices[i+2];
         const rough = current ? (current.getZ(indices[i])+current.getZ(indices[i+1])+current.getZ(indices[i+2]))/3 : 0;
-        const color = current ? (rough>.64 ? whitewater : rough>.22 ? riffle : pool) : rock;
-        addToTile({a,b,c,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),stream:current ? Math.round(rough*7) : undefined,water:false});
+        const fringe=mesh===world.bankFringe;
+        const bank=margin && (margin.getX(indices[i])+margin.getX(indices[i+1])+margin.getX(indices[i+2]))>.001;
+        const color = fringe ? mesh.userData.colors[indices[i]] : bank ? [95,82,65] : current ? (rough>.64 ? whitewater : rough>.22 ? riffle : pool) : rock;
+        addToTile({a,b,c,fringe,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),stream:current && !bank ? Math.round(rough*7) : undefined,water:false});
       }
     }
     // These are the same triangulated, boundary-clipped polygons as WebGL uses.
@@ -696,6 +700,7 @@ export class SoftwareRenderer {
       const start=distant?batch.end:batch.first, end=distant?batch.farEnd:batch.end;
       for(let i=start;i<end;i++) {
         const face=faces[i];
+        if(face.fringe && !this.world.vegetationEnabled)continue;
         project(face.a); project(face.b); project(face.c);
         const a = face.a * 3, b = face.b * 3, c = face.c * 3;
         const da = -view[a + 2], db = -view[b + 2], dc = -view[c + 2];

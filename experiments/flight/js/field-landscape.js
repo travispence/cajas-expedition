@@ -1,3 +1,4 @@
+import { joinStreamTriangles } from './stream-junctions.js';
 import { makeTrailFootprint } from './trail-surface.js';
 import * as THREE from '../vendor/three.module.js';
 
@@ -79,12 +80,19 @@ export function streamPath(line, width, ground, noise) {
 
 export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell) {
   const positions = [], currents = [], wetSides = [], flowing = [], indices = [], ledges = [];
-  const widthBands = new Map();
+  const margin=[], bankIndices=[], widenedRows=new Set();
+  const bankGrades=[];
+  const widthBands = new Map(), cutbank = [];
   // Conservative wet footprint. The extra metre accommodates overhanging blades.
   function reserve(a, b, halfWidth) {
     const width = Math.ceil(2*halfWidth) + 2;
     if (!widthBands.has(width)) widthBands.set(width, {width, lines:[]});
     widthBands.get(width).lines.push([a,b]);
+  }
+  function bankRun(drop,grade) {
+    if(drop<=.045)return 0;
+    const hillside=Math.max(0,Math.min(1,(grade-.08)/.2));
+    return Math.min(1.2,drop*(.62+2.4*hillside));
   }
   function reach(line, halfWidth, index) {
     const prepared = field.drainage;
@@ -95,29 +103,94 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     const stations = [0];
     for (let i=1;i<points.length;i++)
       stations.push(stations[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+    // Only the meadow bend featured in the gravel-bar walking view.
+    const bendIndex=points.findIndex(([x,z])=>Math.abs(x-5860.30)<.1 && Math.abs(z-2905.04)<.1);
     let upstream=0, downstream=0, bar=0;
-    function section(x,z,sx,sz,width,height,foam,station=along) {
+    function section(x,z,sx,sz,width,height,foam,grade,station=along) {
       const last=previous;
-      if (last && inCarvedCell && (inCarvedCell(x,z) || inCarvedCell(...last.point))) {
-        const steps=Math.ceil(Math.hypot(x-last.point[0],z-last.point[1])/1.25);
+      if (last) {
+        const carved=inCarvedCell && (inCarvedCell(x,z) || inCarvedCell(...last.point));
+        const crossGrade=Math.abs(ground(x+sx,z+sz)-ground(x-sx,z-sz))/2;
+        const hillside=Math.max(grade,crossGrade,bankGrades[last.first/5])>.12;
+        const dx=x-last.point[0],dz=z-last.point[1],length=Math.hypot(dx,dz);
+        const spacing=carved ? 1.25 : hillside ? 4 : Infinity;
+        const steps=Math.ceil(length/spacing);
+        // Use the cross-section tangents to round steep turns between surveyed
+        // stations. Keep the curve in a narrow corridor around the fitted bed.
+        const limit=carved ? .22 : Math.min(.9,.45*last.width,.45*width);
+        const curved=hillside && !widenedRows.has(last.first+1) && bendIndex<0 && foam<.65 && last.foam<.65;
+        const normalX=length ? -dz/length : 0,normalZ=length ? dx/length : 0;
+        const startBend=length*(-last.sz*normalX+last.sx*normalZ);
+        const endBend=length*(-sz*normalX+sx*normalZ);
+        const scale=curved ? Math.min(1,4*limit/(Math.abs(startBend)+Math.abs(endBend)||1)) : 0;
         for(let j=1;j<steps;j++) {
           const t=j/steps, mix=(a,b)=>a+(b-a)*t;
-          addSection(mix(last.point[0],x),mix(last.point[1],z),mix(last.sx,sx),mix(last.sz,sz),
-            mix(last.width,width),mix(last.height,height),mix(last.foam,foam),mix(last.station,station),mix(last.bar,bar));
+          const offset=scale*t*(1-t)*((1-t)*startBend-t*endBend);
+          addSection(mix(last.point[0],x)+normalX*offset,mix(last.point[1],z)+normalZ*offset,mix(last.sx,sx),mix(last.sz,sz),
+            mix(last.width,width),mix(last.height,height),mix(last.foam,foam),mix(last.station,station),mix(last.bar,bar),grade);
         }
       }
-      addSection(x,z,sx,sz,width,height,foam,station,bar);
+      addSection(x,z,sx,sz,width,height,foam,station,bar,grade);
     }
-    function addSection(x,z,sx,sz,width,height,foam,station,bar) {
+    function addSection(x,z,sx,sz,width,height,foam,station,bar,grade) {
+      const normalLength=Math.hypot(sx,sz);
+      if(normalLength>.0001) { sx/=normalLength; sz/=normalLength; }
       const first = positions.length/3;
+      const distance=bendIndex<0 ? Infinity : Math.abs(station-stations[bendIndex]);
+      const retreat=distance<21 ? 6.9*Math.cos(distance*Math.PI/42)**2 : 0;
+      const bed=retreat ? ground(x-sx*width,z-sz*width) : 0;
+      if (retreat) {
+        widenedRows.add(first+1);
+        cutbank.push({x:x-sx*(width+retreat),z:z-sz*(width+retreat),nx:-sx,nz:-sz,bed,retreat,station});
+      }
+      const centerBed=ground(x,z);
+      const crossSlope=Math.abs(ground(x+sx,z+sz)-ground(x-sx,z-sz))/2;
+      bankGrades.push(Math.max(grade,crossSlope));
+      const depth=height-Math.min(.075,crossSlope*.13);
+      const level=centerBed+depth;
+      const banks=[];
       for (const side of [-1,0,1]) {
-        const xx = x+side*sx*width, zz = z+side*sz*width;
-        positions.push(xx,ground(xx,zz)+height,zz);
+        const cut=side===-1 && retreat>0;
+        const span=width+(cut ? retreat : 0);
+        const nx=side*sx,nz=side*sz;
+        let edge=span;
+        // Stop at rising ground or at a hanging edge on a cross-slope. The
+        // meadow trial already has a fitted toe on its excavated side.
+        if(side && !cut) {
+          let last=0;
+          for(let k=1;k<=4;k++) {
+            const d=span*k/4, diff=ground(x+nx*d,z+nz*d)-level;
+            if(diff>-.035 || diff< -depth-.12) {
+              let lo=last,hi=d;
+              for(let j=0;j<5;j++) {
+                const mid=(lo+hi)/2,h=ground(x+nx*mid,z+nz*mid)-level;
+                if(h>-.035 || h< -depth-.12)hi=mid;else lo=mid;
+              }
+              edge=lo;break;
+            }
+            last=d;
+          }
+        }
+        const xx=x+nx*edge, zz=z+nz*edge;
+        positions.push(xx,level,zz);
+        if(side)banks.push({x:xx,z:zz,nx,nz,cut});
         currents.push(side,station,foam);
         // +/-1 is the wetted edge. Beyond it the same terrain ribbon shows gravel.
         wetSides.push(side/(1-Math.max(0,side*bar)));
-        flowing.push(1);
+        flowing.push(1);margin.push(0);
       }
+      // A short strip of damp substrate joins the waterline to the lower bank.
+      // Put all bank faces after the water in the union so a tributary always
+      // takes precedence over a bank apron at its mouth.
+      const apron=banks.map((p,j)=>{
+        const side=j===0?-1:1, id=positions.length/3;
+        const drop=level-ground(p.x,p.z);
+        const run=p.cut ? 0 : bankRun(drop,bankGrades[first/5]);
+        const xx=p.x+p.nx*run,zz=p.z+p.nz*run;
+        positions.push(xx,run ? ground(xx,zz)-.012 : level,zz);
+        currents.push(side,station,0);wetSides.push(side);flowing.push(0);margin.push(1);
+        return id;
+      });
       if (previous) {
         // The river is drawn on terrain triangles. Withhold visible current
         // across a rising centre seam, including the approach to an illustrated lip.
@@ -129,9 +202,14 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
           const a=previous.first+j, b=first+j;
           indices.push(a,b,a+1, a+1,b,b+1);
         }
-        reserve(previous.point,[x,z],Math.max(width,previous.width));
+        for(let j=0;j<2;j++) {
+          const a=previous.first+2*j,b=first+2*j,c=previous.apron[j],d=apron[j];
+          bankIndices.push(a,b,c,c,b,d);
+        }
+        // Shift the wet footprint toward the cut without clearing the gravel bank.
+        reserve(previous.wetCenter,[x-sx*retreat/2,z-sz*retreat/2],Math.max(width+retreat/2,previous.wetWidth));
       }
-      previous = {first,point:[x,z],width,sx,sz,height,foam,station,bar,y:positions[3*(first+1)+1]};
+      previous = {first,apron,wetCenter:[x-sx*retreat/2,z-sz*retreat/2],wetWidth:width+retreat/2,point:[x,z],width,sx,sz,height,foam,station,bar,y:positions[3*(first+1)+1]};
     }
     for (let i=0;i<points.length;i++) {
       const [x,z]=points[i], [ax,az]=points[Math.max(0,i-1)], [bx,bz]=points[Math.min(points.length-1,i+1)];
@@ -163,35 +241,155 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       const lip=grade>.13 && stepLength>2 && along-lastLedge>65 && noise(x/23,z/23)>.54;
       if (lip) {
         const rise=Math.min(.82,.24+grade*.72);
-        section(x,z,tz,-tx,width,.12+rise,.68);
+        section(x,z,tz,-tx,width,.12+rise,.68,Math.abs(grade));
         const run=Math.min(.8,stepLength*.3), downX=(bx-x)/stepLength, downZ=(bz-z)/stepLength;
-        section(x+downX*run,z+downZ*run,tz,-tx,width*1.06,.13,1,along+run);
+        section(x+downX*run,z+downZ*run,tz,-tx,width*1.06,.13,1,Math.abs(grade),along+run);
         ledges.push({x,z,tx,tz,width,rise});
         lastLedge=along;
-      } else section(x,z,tz,-tx,width,.13,rough);
+      } else section(x,z,tz,-tx,width,.13,rough,Math.abs(grade));
     }
   }
-  field.rivers.forEach((river,i)=>reach(river.line, river.name.startsWith('Río') ? 3.1 : 1.9,i));
-  field.channels.forEach((line,i)=>reach(line,1.05,i+field.rivers.length));
+  const lines=[...field.rivers.map(r=>r.line),...field.channels];
+  const visited=new Set();
+  function addReach(i) {
+    if(visited.has(i))return;
+    visited.add(i);
+    const outlet=field.drainage?.outlets[i];
+    if(outlet?.type==='stream' && Number.isInteger(outlet.target))addReach(outlet.target);
+    const river=field.rivers[i];
+    reach(lines[i],river ? (river.name.startsWith('Río') ? 3.1 : 1.9) : 1.05,i);
+  }
+  lines.forEach((_,i)=>addReach(i));
 
+  const sections=positions.length/15;
+  // Fit a gradual contraction on either side of a constriction. An isolated
+  // flat terrain sample should not open a wide triangular bay on a steep run.
+  function bankWidth(center,side) {
+    const c=3*center,e=3*(center+side);
+    return Math.hypot(positions[e]-positions[c],positions[e+2]-positions[c+2]);
+  }
+  function narrowBank(center,side,width) {
+    const c=3*center,e=3*(center+side);
+    const dx=positions[e]-positions[c],dz=positions[e+2]-positions[c+2],span=Math.hypot(dx,dz);
+    if(span<=width || (side===-1 && widenedRows.has(center)))return;
+    const nx=dx/span,nz=dz/span;
+    const xx=positions[c]+nx*width,zz=positions[c+2]+nz*width;
+    positions[e]=xx;positions[e+2]=zz;
+    const outer=3*(center+(side===-1?2:3)),level=positions[c+1];
+    const drop=level-ground(xx,zz),run=bankRun(drop,bankGrades[(center-1)/5]);
+    positions[outer]=xx+nx*run;positions[outer+2]=zz+nz*run;
+    positions[outer+1]=run ? ground(positions[outer],positions[outer+2])-.012 : level;
+  }
+  function taper(from,to) {
+    const dx=positions[3*to]-positions[3*from],dz=positions[3*to+2]-positions[3*from+2];
+    const allowance=.4*Math.hypot(dx,dz);
+    for(const side of [-1,1])narrowBank(to,side,bankWidth(from,side)+allowance);
+  }
+  for(let i=0;i<indices.length;i+=12)taper(indices[i]+1,indices[i+1]+1);
+  for(let i=indices.length-12;i>=0;i-=12)taper(indices[i+1]+1,indices[i]+1);
+
+  // Round width peaks within the fitted shoreline. Measure on each side in
+  // metres so short stations at cascades do not disproportionately pull a bank.
+  // Read each width before changing its neighbours to keep both directions alike.
+  for(const side of [-1,1]) {
+    const widths=Float32Array.from({length:sections},(_,row)=>bankWidth(5*row+1,side));
+    for(let i=12;i<indices.length;i+=12) {
+      const a=indices[i-12]+1,b=indices[i]+1,c=indices[i+1]+1;
+      if(indices[i-11]+1!==b || widenedRows.has(b) || currents[3*b+2]>=.65)continue;
+      const strength=Math.min(1,(bankGrades[(b-1)/5]-.08)/.16);
+      if(strength<=0)continue;
+      const before=currents[3*b+1]-currents[3*a+1],after=currents[3*c+1]-currents[3*b+1];
+      if(before<=0 || after<=0)continue;
+      const left=widths[(a-1)/5],mid=widths[(b-1)/5],right=widths[(c-1)/5];
+      const chord=(left*after+right*before)/(before+after);
+      if(chord<mid)narrowBank(b,side,mid+.65*strength*(chord-mid));
+    }
+  }
+
+  // Give the exposed downhill bank a rounded shoulder and a soft toe where
+  // it meets the hillside. Share shoulder vertices between adjacent faces.
+  const shoulders=new Map(),roundedBanks=[];
+  function shoulder(edge,toe) {
+    if(shoulders.has(edge))return shoulders.get(edge);
+    const row=Math.floor(edge/5);
+    if(bankGrades[row]<.12 || positions[3*edge+1]-positions[3*toe+1]<.09)return toe;
+    const mix=(k,t)=>positions[3*edge+k]*(1-t)+positions[3*toe+k]*t;
+    const id=positions.length/3,x=mix(0,.58),z=mix(2,.58);
+    const y=Math.max(ground(x,z),mix(1,.78));
+    positions.push(x,y,z);
+    currents.push(currents[3*edge],currents[3*edge+1],0);
+    wetSides.push(wetSides[toe]);flowing.push(0);margin.push(.58);
+    shoulders.set(edge,id);
+    return id;
+  }
+  for(let i=0;i<bankIndices.length;i+=6) {
+    const a=bankIndices[i],b=bankIndices[i+1],c=bankIndices[i+2],d=bankIndices[i+5];
+    const u=shoulder(a,c),v=shoulder(b,d);
+    roundedBanks.push(a,b,u,u,b,v);
+    if(u!==c)roundedBanks.push(c,u,v);
+    if(v!==d)roundedBanks.push(c,v,d);
+  }
+
+  // At a shared mouth the old banks are submerged. Fade their gravel and
+  // dark rim together on both sheets using distance in world coordinates.
+  const mouths=new Map(),binSize=24;
+  for(const [i,outlet] of (field.drainage?.outlets??[]).entries()) {
+    if(outlet.type!=='stream')continue;
+    const [x,z]=lines[i].at(-1);
+    for(let u=Math.floor((x-12)/binSize);u<=Math.floor((x+12)/binSize);u++)
+      for(let v=Math.floor((z-12)/binSize);v<=Math.floor((z+12)/binSize);v++) {
+        const key=u+65536*v;
+        if(!mouths.has(key))mouths.set(key,[]);
+        mouths.get(key).push([x,z]);
+      }
+  }
+  const junction=[];
+  for(let i=0;i<positions.length;i+=3) {
+    const x=positions[i],z=positions[i+2];
+    const sites=mouths.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize));
+    let blend=0;
+    if(sites)for(const [a,b] of sites)blend=Math.max(blend,Math.min(1,(12-Math.hypot(x-a,z-b))/6));
+    junction.push(blend);
+    wetSides[i/3]*=1-blend;
+  }
+  // Use the positions that both renderers can actually represent.
+  for(let i=0;i<positions.length;i++)positions[i]=Math.fround(positions[i]);
+  const joined=joinStreamTriangles(positions,indices.concat(roundedBanks),(a,b,t)=>{
+    const id=positions.length/3;
+    for(const attr of [positions,currents])for(let k=0;k<3;k++)
+      attr.push(attr[3*a+k]+t*(attr[3*b+k]-attr[3*a+k]));
+    for(const attr of [wetSides,margin,flowing,junction])attr.push(attr[a]+t*(attr[b]-attr[a]));
+    return id;
+  });
+  // A welded mouth can expose a locally rising edge even when its original
+  // row descended. Apply the same current rule to those final triangles.
+  for(let i=0;i<joined.length;i+=3)for(let k=0;k<3;k++) {
+    const a=joined[i+k],b=joined[i+(k+1)%3];
+    if(margin[a] || margin[b])continue;
+    const [lo,hi]=currents[3*a+1]<currents[3*b+1] ? [a,b] : [b,a];
+    if(currents[3*hi+1]>currents[3*lo+1]+.00001 && positions[3*hi+1]>positions[3*lo+1]+.02)
+      flowing[lo]=flowing[hi]=0;
+  }
   const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('junction',new THREE.Float32BufferAttribute(junction,1));
+  geometry.setAttribute('margin',new THREE.Float32BufferAttribute(margin,1));
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('wetSide',new THREE.Float32BufferAttribute(wetSides,1));
-  geometry.setAttribute('flowing',new THREE.Uint8BufferAttribute(flowing,1));
+  geometry.setAttribute('flowing',new THREE.Float32BufferAttribute(flowing,1));
   geometry.setAttribute('current',new THREE.Float32BufferAttribute(currents,3));
-  geometry.setIndex(indices);
+  geometry.setIndex(joined);
   const material=new THREE.ShaderMaterial({
-    side:THREE.DoubleSide, fog:true, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1,
+    side:THREE.DoubleSide, fog:true, polygonOffset:true, polygonOffsetFactor:0, polygonOffsetUnits:-1,
     uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime:lakeUniforms.uTime,
       uDeep:lakeUniforms.uDeep, uSky:lakeUniforms.uSky},
     vertexShader:`
-      attribute float flowing,wetSide;
+      attribute float flowing,wetSide,margin,junction;
       attribute vec3 current;
-      varying float motion,wet;
+      varying float motion,wet,shore,mouth;
       varying vec3 stream, world;
       #include <fog_pars_vertex>
       void main() {
-        motion=flowing; wet=wetSide; stream=current; world=(modelMatrix*vec4(position,1.)).xyz;
+        mouth=junction; shore=margin; motion=flowing; wet=wetSide; stream=current; world=(modelMatrix*vec4(position,1.)).xyz;
         vec4 mvPosition=viewMatrix*vec4(world,1.);
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
@@ -199,7 +397,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     fragmentShader:`
       uniform float uTime;
       uniform vec3 uDeep,uSky;
-      varying float motion,wet;
+      varying float motion,wet,shore,mouth;
       varying vec3 stream,world;
       #include <fog_pars_fragment>
       ${noiseGLSL}
@@ -207,8 +405,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         vec2 p=world.xz;
         float d=distance(cameraPosition,world);
         float detail=1.-smoothstep(.10,1.2,length(fwidth(p)));
-        float bank=abs(stream.x)+.15*(n2(p*1.5)-.5)+.055*(n2(p*5.)-.5);
-        if (bank>1.) discard;
+
         float wetEdge=abs(wet)+.09*(n2(p*1.5)-.5);
         float rim=smoothstep(.61,1.,wetEdge);
         float drift=n2(vec2(stream.x*3.7,stream.y*.45-uTime*.32));
@@ -216,6 +413,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         float stillDrift=n2(vec2(stream.x*3.7,stream.y*.45));
         float still=n2(vec2(stream.x*14.+stillDrift*2.,stream.y*2.1));
         drift=mix(stillDrift,drift,motion); riffle=mix(still,riffle,motion);
+        riffle=mix(riffle,n2(p*.85),mouth);
         float glint=smoothstep(.68,.88,riffle)*detail;
         float fresnel=pow(1.-clamp(abs(cameraPosition.y-world.y)/max(d,.1),0.,1.),2.);
         vec3 bottom=uSky*vec3(.155,.085,.047);
@@ -232,7 +430,8 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         vec3 surface=mix(water,uSky*.95,foam);
         vec3 gravel=uSky*vec3(.52,.44,.34)*(.82+.38*(stones-.35)*detail);
         float dry=smoothstep(.98,1.08,wetEdge);
-        gl_FragColor=vec4(mix(surface,gravel,dry),1.);
+        vec3 earth=mix(uSky*vec3(.23,.19,.12),uSky*vec3(.32,.28,.16),n2(p*.7));
+        gl_FragColor=vec4(mix(mix(surface,gravel,dry),earth,smoothstep(0.,.65,shore)),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -240,7 +439,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   });
   const mesh=new THREE.Mesh(geometry,material);
   mesh.name='Mapped watercourses';
-  return {mesh, ledges, contains:makeTrailFootprint([...widthBands.values()])};
+  return {mesh, sections, ledges, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
 }
 
 // Synthesize a quiet loop locally; enable audio only from a player gesture.

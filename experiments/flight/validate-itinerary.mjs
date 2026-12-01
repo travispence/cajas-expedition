@@ -49,6 +49,19 @@ for(const {peak:[x,z],before,after:residual} of carving.ranked) {
   const hit=ray.intersectObjects(world.terrainGroup.children.filter(mesh=>mesh.name.startsWith('Terrain ')),false)[0];
   assert(hit && Math.abs(hit.point.y-world.sampleBase(x,z))<.012,'Terrain mesh disagrees with the carved bed at '+[x,z]);
 }
+// The meadow trial cuts into the outside slope. Both the walk surface and
+// rendered terrain should meet the river at its foot and the turf at its lip.
+const cutbank=world.streams.cutbank.reduce((a,b)=>a.retreat>b.retreat?a:b);
+const bankHeight=offset=>{
+  const x=cutbank.x+offset*cutbank.nx,z=cutbank.z+offset*cutbank.nz;
+  ray.set(new Vector3(x,3000,z),down);
+  const hit=ray.intersectObjects(world.terrainGroup.children.filter(m=>m.name.startsWith('Terrain ')),false)[0];
+  assert(hit && Math.abs(hit.point.y-world.sampleBase(x,z))<.016);
+  return hit.point.y;
+};
+assert(Math.abs(bankHeight(-1)-cutbank.bed)<.04);
+assert(bankHeight(.55)-cutbank.bed>.65);
+assert(world.bankFringe.geometry.index.count>0);
 // Repeat the generator's audit on the loaded player surface, including the
 // exact same two-metre sampling through each junction and local crest.
 assert(detourAudit.adverseOver1m<prior.adverseOver1m);
@@ -98,11 +111,18 @@ assert(drainage.contourOffsets.length>0);
 
 const {position: streamPosition,flowing} = world.streamMesh.geometry.attributes;
 const connections = world.streamMesh.geometry.index.array;
-for(let i=0;i<connections.length;i+=12) {
-  const from=connections[i]+1,to=connections[i+1]+1;
-  if(streamPosition.getY(to)>streamPosition.getY(from)+.021) {
+// Original rows retain three water vertices and two dry-bank vertices.
+for(let i=0;i<world.streams.sections*5;i+=5) {
+  assert.equal(streamPosition.getY(i),streamPosition.getY(i+1));
+  assert.equal(streamPosition.getY(i+2),streamPosition.getY(i+1));
+}
+const station=world.streamMesh.geometry.attributes.current;
+for(let i=0;i<connections.length;i+=3)for(let k=0;k<3;k++) {
+  const a=connections[i+k],b=connections[i+(k+1)%3];
+  if(station.getX(a)!==0 || station.getX(b)!==0)continue;
+  const [from,to]=station.getY(a)<station.getY(b)?[a,b]:[b,a];
+  if(station.getY(to)>station.getY(from) && streamPosition.getY(to)>streamPosition.getY(from)+.021)
     assert.equal(flowing.getX(from)+flowing.getX(to),0,'Current animates across an uphill seam');
-  }
 }
 const flow = world.streamMesh.geometry.attributes.current;
 assert(flow.count === world.streamMesh.geometry.attributes.position.count);
