@@ -312,10 +312,8 @@ export function createExpedition({
         })
       ) {
         notice('Photograph saved · Unidas added to your journal.');
-        return;
       }
     }
-    notice('Photograph downloaded.');
   }
   function moved() {
     if (!active) return;

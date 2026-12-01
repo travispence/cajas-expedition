@@ -1,0 +1,129 @@
+import { PHOTO_LIMIT, deletePhoto, listPhotos } from './photo-storage.js';
+
+const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export function makePhotoGallery() {
+  const $ = id => document.getElementById(id);
+  const dialog = $('photo-gallery');
+  const confirm = $('gallery-confirm');
+  const grid = $('gallery-grid');
+  const detail = $('gallery-detail');
+  const status = $('gallery-status');
+  let photos = [], index = -1, loadVersion = 0;
+  let previewUrl;
+  const thumbnails = [];
+
+  function releaseImages() {
+    for (const url of thumbnails) URL.revokeObjectURL(url);
+    thumbnails.length = 0;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    $('gallery-image').removeAttribute('src');
+  }
+
+  function showGrid(focusId) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    $('gallery-image').removeAttribute('src');
+    index = -1;
+    detail.hidden = true;
+    grid.hidden = false;
+    $('gallery-count').textContent = photos.length + ' of ' + PHOTO_LIMIT + ' photos · This browser';
+    status.textContent = photos.length === 0 ? 'Your gallery is empty. Take a photo with the field camera.' :
+      photos.length === PHOTO_LIMIT ? 'Gallery full. Open a photo to delete it and make room.' : '';
+    if (focusId != null) (grid.querySelector('[data-id="' + focusId + '"]') || grid.querySelector('button') || $('gallery-close')).focus();
+  }
+
+  function showPhoto(next, focus = false) {
+    const photo = photos[next];
+    if (!photo) return;
+    index = next;
+    grid.hidden = true;
+    detail.hidden = false;
+    status.textContent = '';
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(photo.blob);
+    const image = $('gallery-image');
+    image.alt = 'Expedition photograph · ' + photo.place;
+    image.src = previewUrl;
+    $('gallery-place').textContent = photo.place;
+    $('gallery-date').textContent = dateLabel.format(photo.takenAt) + ' · ' + photo.zoom.toLocaleString(undefined, {maximumFractionDigits: 1}) + '× zoom';
+    $('gallery-position').textContent = (index + 1) + ' / ' + photos.length;
+    $('gallery-previous').disabled = index === 0;
+    $('gallery-next').disabled = index === photos.length - 1;
+    if (focus) $('gallery-all').focus();
+  }
+
+  async function refresh(focusId) {
+    const version = ++loadVersion;
+    try {
+      const rows = await listPhotos();
+      if (!dialog.open || version !== loadVersion) return;
+      releaseImages();
+      photos = rows;
+      grid.replaceChildren(...rows.map((photo, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.id = photo.id;
+        const image = document.createElement('img');
+        const url = URL.createObjectURL(photo.thumbnail);
+        thumbnails.push(url);
+        image.src = url;
+        image.alt = '';
+        image.loading = 'lazy';
+        const name = document.createElement('strong');
+        name.textContent = photo.place;
+        const date = document.createElement('time');
+        date.dateTime = new Date(photo.takenAt).toISOString();
+        date.textContent = dateLabel.format(photo.takenAt);
+        button.append(image, name, date);
+        button.addEventListener('click', () => showPhoto(i, true));
+        return button;
+      }));
+      showGrid(focusId);
+    } catch {
+      if (dialog.open && version === loadVersion) status.textContent = 'Gallery storage is unavailable. Allow site storage in this browser and reopen the gallery.';
+    }
+  }
+
+  function open() {
+    if (dialog.open) return;
+    detail.hidden = true;
+    grid.hidden = false;
+    $('gallery-count').textContent = 'This browser';
+    status.textContent = 'Loading photos…';
+    dialog.showModal();
+    void refresh();
+  }
+
+  $('gallery-all').addEventListener('click', () => showGrid(photos[index]?.id));
+  $('gallery-previous').addEventListener('click', () => showPhoto(index - 1));
+  $('gallery-next').addEventListener('click', () => showPhoto(index + 1));
+  dialog.addEventListener('keydown', event => {
+    if (index < 0 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    showPhoto(index + (event.key === 'ArrowLeft' ? -1 : 1));
+  });
+  $('gallery-delete').addEventListener('click', () => confirm.showModal());
+  confirm.addEventListener('close', async () => {
+    const remove = confirm.returnValue === 'delete';
+    confirm.returnValue = '';
+    if (!remove || index < 0) return;
+    const id = photos[index].id;
+    const nextId = photos[index + 1]?.id ?? photos[index - 1]?.id ?? id;
+    try {
+      await deletePhoto(id);
+      if (dialog.open) await refresh(nextId);
+    } catch {
+      if (dialog.open) status.textContent = 'Could not delete this photo. Try again.';
+    }
+  });
+  dialog.addEventListener('close', () => {
+    loadVersion++;
+    releaseImages();
+    photos = [];
+    index = -1;
+    grid.replaceChildren();
+  });
+  return { open };
+}

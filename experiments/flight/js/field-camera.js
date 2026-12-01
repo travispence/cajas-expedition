@@ -1,3 +1,4 @@
+import { PHOTO_LIMIT, photoCount, savePhoto } from './photo-storage.js';
 import { Vector3 } from '../vendor/three.module.js';
 import { clamp, wrapAngle } from './motion.js';
 
@@ -21,6 +22,30 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     invoker,
     wasCruising;
   const projected = new Vector3();
+  let countVersion = 0;
+
+  async function refreshCount() {
+    if (!view) return;
+    const version = ++countVersion;
+    try {
+      const count = await photoCount();
+      if (!view || version !== countVersion) return;
+      $('camera-count').textContent = count + '/' + PHOTO_LIMIT;
+      if (count === PHOTO_LIMIT) showError('Gallery full. Delete a photo to make room.');
+      else if (status.dataset.error !== undefined) showHint();
+    } catch {
+      if (view && version === countVersion) showError('Allow site storage in this browser to save photos.');
+    }
+  }
+
+  function showHint() {
+    delete status.dataset.error;
+    status.textContent = controllerReady?.()
+      ? 'Right stick to aim · Shoulders to zoom · Bottom button to shoot'
+      : matchMedia('(pointer: coarse)').matches
+        ? 'Tap to aim · Drag to pan · Pinch to zoom'
+        : 'Click to aim · Drag to pan · C to shoot';
+  }
 
   function open(position, subject, { zoom = 1, requireSubject = false } = {}) {
     if (view || busy) return;
@@ -38,12 +63,10 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       requireSubject,
     };
     $('camera-subject').textContent = subject?.name || 'Field camera';
-    delete status.dataset.error;
-    status.textContent = controllerReady?.()
-      ? 'Right stick to aim · Shoulders to zoom'
-      : matchMedia('(pointer: coarse)').matches
-        ? 'Drag to aim · Pinch to zoom'
-        : 'Drag to aim · Scroll or press + / − to zoom';
+    view.opening = { heading: view.heading, pitch: view.pitch, zoom: view.zoom };
+    $('camera-count').textContent = '';
+    showHint();
+    void refreshCount();
     overlay.hidden = false;
     document.body.dataset.photo = 'true';
     $('hud').inert = true;
@@ -82,6 +105,23 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     if (!view || busy) return;
     view.heading = wrapAngle(view.heading + dx / view.zoom);
     view.pitch = clamp(view.pitch + dy / view.zoom, -1.42, 1.42);
+    apply();
+  }
+  function resetFraming() {
+    if (!view || busy) return;
+    Object.assign(view, view.opening);
+    syncZoomControls();
+    apply();
+  }
+  function aimAt(clientX, clientY) {
+    if (!view || busy) return;
+    const rect = frame.getBoundingClientRect();
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+    const canvas = source.getBoundingClientRect();
+    projected.set((clientX - canvas.left) / canvas.width * 2 - 1, 1 - (clientY - canvas.top) / canvas.height * 2, .5);
+    projected.unproject(camera).sub(view.position).normalize();
+    view.heading = Math.atan2(projected.x, -projected.z);
+    view.pitch = clamp(Math.asin(projected.y), -1.42, 1.42);
     apply();
   }
   function syncZoomControls() {
@@ -150,8 +190,12 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       return;
     }
     busy = true;
-    $('photo-shutter').disabled = true;
-    let success = false;
+    $('photo-shutter').setAttribute('aria-disabled', 'true');
+    $('camera-gallery').disabled = true;
+    const objectiveShot = view.requireSubject;
+    let savedFileName;
+    delete status.dataset.error;
+    status.textContent = 'Saving photo…';
     try {
       draw();
       // Copy during the draw. WebGL may clear its default drawing buffer before the next callback.
@@ -162,32 +206,56 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       copy.width = Math.round((x + width) * source.width) - left;
       copy.height = Math.round((y + height) * source.height) - top;
       copy.getContext('2d').drawImage(source, left, top, copy.width, copy.height, 0, 0, copy.width, copy.height);
-      const blob = await new Promise((resolve) => copy.toBlob(resolve, 'image/png'));
-      if (!blob?.size) throw new Error('Empty image');
-      const fileName =
-        'Cajas-' +
-        (view.subject?.name || 'landscape') +
-        '-' +
-        new Date().toISOString().replace(/[:.]/g, '-') +
-        '.png';
-      const url = URL.createObjectURL(blob),
-        link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      captured(fileName, view.subject);
-      success = true;
-    } catch {
-      showError('The photograph could not be saved. Try the shutter again.');
+      const thumb = document.createElement('canvas');
+      const scale = Math.min(1, 300 / Math.max(copy.width, copy.height));
+      thumb.width = Math.max(1, Math.round(copy.width * scale));
+      thumb.height = Math.max(1, Math.round(copy.height * scale));
+      thumb.getContext('2d').drawImage(copy, 0, 0, thumb.width, thumb.height);
+      const [blob, thumbnail] = await Promise.all([
+        new Promise(resolve => copy.toBlob(resolve, 'image/png')),
+        new Promise(resolve => thumb.toBlob(resolve, 'image/jpeg', .8)),
+      ]);
+      if (!blob?.size || !thumbnail?.size) throw new Error('Empty image');
+      const takenAt = Date.now();
+      const fileName = 'Cajas-' + (view.subject?.name || 'landscape') + '-' +
+        new Date(takenAt).toISOString().replace(/[:.]/g, '-') + '.png';
+      const count = await savePhoto({
+        blob, thumbnail, takenAt, fileName, zoom: view.zoom,
+        place: view.subject?.name || $('location-label').textContent || 'Cajas massif',
+      });
+      countVersion++;
+      $('camera-count').textContent = count + '/' + PHOTO_LIMIT;
+      savedFileName = fileName;
+      status.textContent = count === PHOTO_LIMIT
+        ? 'Photo saved. Gallery full · Delete a photo to make room.'
+        : 'Photo saved to your gallery.';
+    } catch (error) {
+      if (error.name === 'GalleryFullError') {
+        $('camera-count').textContent = PHOTO_LIMIT + '/' + PHOTO_LIMIT;
+        showError('Gallery full. Delete a photo to make room.');
+      } else if (error.name === 'QuotaExceededError') {
+        showError('Browser storage is full. Free up space or delete a photo and try again.');
+      } else {
+        showError('Could not save the photo. Check browser storage and try again.');
+      }
     } finally {
       busy = false;
-      $('photo-shutter').disabled = false;
-      if (success) close();
+      $('photo-shutter').setAttribute('aria-disabled', 'false');
+      $('camera-gallery').disabled = false;
+    }
+    if (savedFileName) {
+      captured(savedFileName, view.subject);
+      if (objectiveShot) close();
     }
   }
+  $('photo-reset').addEventListener('click', resetFraming);
+  $('photo-gallery').addEventListener('close', refreshCount);
+  const tools = overlay.querySelector('.camera-tools');
+  new ResizeObserver(() => {
+    if (!view) return;
+    const bottomSpace = overlay.getBoundingClientRect().bottom - tools.getBoundingClientRect().top;
+    overlay.style.setProperty('--camera-clearance', (2 * (bottomSpace + 10)) + 'px');
+  }).observe(tools);
   new ResizeObserver(updateFrame).observe(frame);
   slider.addEventListener('input', () => setZoom(MAX_ZOOM ** (slider.valueAsNumber / 100)));
   zoomOut.addEventListener('click', () => stepZoom(-1));
@@ -203,6 +271,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     apply,
     turn,
     zoomBy,
+    aimAt,
+    resetFraming,
     stepZoom,
     shutter,
     cancelCruiseResume() { wasCruising = false; },

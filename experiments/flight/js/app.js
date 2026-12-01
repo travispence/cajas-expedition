@@ -1,4 +1,5 @@
 import { showControlGuide } from './control-guide.js';
+import { makePhotoGallery } from './photo-gallery.js';
 import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
@@ -992,8 +993,8 @@ function controlJournal(dialog, pressed) {
   if (pressed.back || pressed.journal) { dialog.close(); return; }
   const step = Number(pressed.down || pressed.right) - Number(pressed.up || pressed.left);
   if (!step && !pressed.flap && !pressed.pause) return;
-  const selector = dialog.id === 'field-print' ? 'button' : '.book-actions button';
-  const choices = [...dialog.querySelectorAll(selector)].filter(button => !button.hidden && !button.disabled);
+  const selector = ['field-print','photo-gallery','gallery-confirm'].includes(dialog.id) ? 'button' : '.book-actions button';
+  const choices = [...dialog.querySelectorAll(selector)].filter(button => button.getClientRects().length && !button.disabled);
   if (!choices.length) return;
   const current = choices.includes(document.activeElement) ? document.activeElement :
     choices.find(button => button.autofocus) ?? choices[0];
@@ -1008,6 +1009,8 @@ function controlOverlay(overlay, pad, dt) {
   if (overlay.tagName === 'DIALOG') { controlJournal(overlay, pressed); return; }
   if (overlay === $('field-camera')) {
     if (pressed.back || pressed.pause) { fieldCamera.close(); return; }
+    if (pressed.journal) { $('camera-gallery').click(); return; }
+    if (pressed.resetCamera) fieldCamera.resetFraming();
     const delta = gamepadLookDelta(pad, dt);
     if (delta.yaw || delta.pitch) fieldCamera.turn(delta.yaw, delta.pitch);
     if (pressed.ascend || pressed.descend) fieldCamera.stepZoom(pressed.ascend ? 1 : -1);
@@ -1293,13 +1296,21 @@ function setupControls(){
   on(window, 'pointerdown', unlockWildlifeCalls, { passive: true });
   on(window, 'keydown', unlockWildlifeCalls);
   on(window,'keydown',event=>{
-    if(!ready || expedition?.inBook || $('field-print').open)return;
+    if(!ready || expedition?.inBook || $('field-print').open || $('photo-gallery').open)return;
     if (fieldToolsOpen) {
       if (event.code === 'Escape') { event.preventDefault(); closeTools(); $('tools-toggle').focus({preventScroll:true}); }
       return;
     }
     if(fieldCamera?.active){
       if(event.code==='Escape'){event.preventDefault();fieldCamera.close();return;}
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && ['KeyR', 'KeyC'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) {
+          if (event.code === 'KeyR') fieldCamera.resetFraming();
+          else void fieldCamera.shutter();
+        }
+        return;
+      }
       if(!event.ctrlKey && !event.metaKey && !event.altKey && ['+', '=', '-'].includes(event.key)){
         event.preventDefault();
         fieldCamera.stepZoom(event.key==='-' ? -1 : 1);
@@ -1393,6 +1404,7 @@ function setupControls(){
   on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
   const canvas=renderer.domElement;
   const cameraTouches = new Map();
+  let aimTap = null;
   function pinchDistance() {
     const [first, second] = cameraTouches.values();
     return second ? Math.hypot(second.x - first.x, second.y - first.y) : 0;
@@ -1402,10 +1414,12 @@ function setupControls(){
     if(!ready)return;closePanels();document.activeElement?.blur();
     const point = {x:event.clientX,y:event.clientY,id:event.pointerId};
     if (fieldCamera?.active && event.pointerType === 'touch') cameraTouches.set(event.pointerId, point);
+    aimTap = fieldCamera?.active && event.button === 0 && event.isPrimary && cameraTouches.size < 2 ? { ...point } : null;
     drag=point;canvas.setPointerCapture?.(event.pointerId);canvas.style.cursor='grabbing';
   });
   on(canvas,'pointermove',event=>{
     if(!ready)return;
+    if (aimTap && Math.hypot(event.clientX - aimTap.x, event.clientY - aimTap.y) > 6) aimTap = null;
     if (cameraTouches.size > 1 && cameraTouches.has(event.pointerId)) {
       const previous = pinchDistance();
       const point = cameraTouches.get(event.pointerId);
@@ -1426,6 +1440,10 @@ function setupControls(){
     else{pilot.heading=wrapAngle(pilot.heading+dx*.003);pilot.pitch=clamp(pilot.pitch-dy*.003,pilot.mode==='walk'?-.95:-1.2,pilot.mode==='walk'?.32:1.2);}
   });
   function endDrag(event) {
+    if (event.pointerId === aimTap?.id) {
+      if (event.type === 'pointerup') fieldCamera.aimAt(event.clientX, event.clientY);
+      aimTap = null;
+    }
     if (cameraTouches.delete(event.pointerId)) drag = cameraTouches.values().next().value ?? null;
     else if (drag?.id === event.pointerId) drag = null;
     if (!drag) canvas.style.cursor = 'grab';
@@ -1510,6 +1528,14 @@ function watchTeals() {
 }
 function setupExpedition(rawRoutes) {
   renderer.domElement.tabIndex=-1;
+  const gallery = makePhotoGallery();
+  on($('camera-gallery'), 'click', gallery.open);
+  on($('book-gallery'), 'click', gallery.open);
+  on($('tools-gallery'), 'click', () => {
+    closeTools();
+    clearInputs();
+    gallery.open();
+  });
   fieldCamera=makeFieldCamera({camera,renderer,world,
     controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
@@ -1576,7 +1602,8 @@ function animate(time){
   const rawDt=previousTime?(time-previousTime)/1000:1/60;previousTime=time;
   if(suspended)return;
   const dt=Math.min(rawDt,.1);elapsed+=dt;
-  const overlay = $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
+  const overlay = $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
+    $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
     fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') : document.querySelector('.panel:not([hidden])');
   const pad = pollController(dt, overlay);
   activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);

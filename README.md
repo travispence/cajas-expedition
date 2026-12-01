@@ -4,7 +4,7 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 **[Play Cajas Expedition](https://travispence.github.io/cajas-expedition/)**
 
-Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It downloads as a PNG. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
+Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
 Switch between **Walk**, **Fly** and **Orbit** from the bottom bar. **Camera** opens the viewfinder. **Controls** shows bindings for the current view on keyboard, touch or controller.
 
