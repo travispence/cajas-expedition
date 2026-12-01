@@ -1,3 +1,4 @@
+import { loadPlantGeometry } from '../js/plant-geometry.js';
 import * as THREE from '../vendor/three.module.js';
 import { createWorld } from '../js/world.js';
 import { SoftwareRenderer } from '../js/software-renderer.js';
@@ -21,30 +22,6 @@ const clamp = THREE.MathUtils.clamp;
 let world, hike, renderer, stops, onTrail, current = 0, along = 0, journey = null;
 let yaw = 0, tilt = .19, zoom = 1, elapsed = 0, last = 0, dirty = true, drag;
 const target = new THREE.Vector3(), eye = new THREE.Vector3();
-
-// Workbench's static L-system export uses one indexed primitive, Y-up metres and
-// normalized linear vertex colours. Keep that precision through the decoder.
-async function loadMesh(id) {
-  const response = await fetch(new URL('../../../examples/plants/' + id + '/model.glb', import.meta.url));
-  if (!response.ok) throw new Error('Missing model for ' + id);
-  const data = await response.arrayBuffer(), header = new DataView(data);
-  if (header.getUint32(0, true) !== 0x46546c67 || header.getUint32(4, true) !== 2) throw new Error('Invalid plant file');
-  const length = header.getUint32(12, true);
-  const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, length)));
-  function attribute(index) {
-    const a = gltf.accessors[index], v = gltf.bufferViews[a.bufferView];
-    const Type = {5126:Float32Array, 5125:Uint32Array, 5123:Uint16Array, 5121:Uint8Array}[a.componentType];
-    const size = {VEC3:3,VEC4:4,SCALAR:1}[a.type];
-    return new THREE.BufferAttribute(new Type(data, 28 + length + (v.byteOffset || 0) + (a.byteOffset || 0), a.count * size), size, !!a.normalized);
-  }
-  const p = gltf.meshes[0].primitives[0], geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', attribute(p.attributes.POSITION));
-  geometry.setAttribute('color', attribute(p.attributes.COLOR_0));
-  geometry.setIndex(attribute(p.indices));
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return new THREE.Mesh(geometry, material);
-}
 
 function site(plant) {
   const p = hike.at(plant.metres), ahead = hike.at(plant.metres + 1);
@@ -73,7 +50,8 @@ function setRoot(mesh,x,z,short) {
   }
 }
 function prepare(stop) {
-  if (!stop.loading) stop.loading = loadMesh(stop.id).then(mesh => {
+  if (!stop.loading) stop.loading = loadPlantGeometry(new URL('../../../examples/plants/'+stop.id+'/model.glb',import.meta.url)).then(geometry => {
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = stop.name;
     const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3());
     setRoot(mesh,stop.x,stop.z,size.y<.25);

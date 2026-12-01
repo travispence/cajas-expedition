@@ -3,12 +3,13 @@ import { SKY_FIGURES, SKY_RATES } from './night-sky.js';
 import { HIKER_PACE } from './motion.js';
 
 const KEY = 'cajas-explorer-preferences-v2';
+const TEAL_COUNTS = [2, 8, 16, 32];
 const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 export const DEFAULT_PREFERENCES = Object.freeze({
   quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
   walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, workbenchPlants: false, labels: true, chase: true,
-  etapaRoutes: true, osmRoutes: true, trailGuides: false,
+  etapaRoutes: true, osmRoutes: true, trailGuides: false, streamSounds: false, wildlifeCalls: true, tealCount: 8,
 });
 export function sanitizePreferences(input = {}) {
   const value = input && typeof input === 'object' ? input : {};
@@ -35,6 +36,9 @@ export function sanitizePreferences(input = {}) {
     etapaRoutes: value.etapaRoutes !== false,
     osmRoutes: value.osmRoutes !== false,
     trailGuides: value.trailGuides === true,
+    streamSounds: value.streamSounds === true,
+    wildlifeCalls: value.wildlifeCalls !== false,
+    tealCount: TEAL_COUNTS.includes(value.tealCount) ? value.tealCount : DEFAULT_PREFERENCES.tealCount,
   };
 }
 export function loadPreferences(storage) {

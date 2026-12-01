@@ -6,12 +6,12 @@ Open the player, choose **Start expedition**, and walk from Toreadora to Unidas.
 
 Play the [published expedition](https://travispence.github.io/cajas-expedition/) or launch the local copy with `npm start` using Node.js 22 or later. Saved runs stay with the browser and site address where you played.
 
-Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Tools → Settings**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. Its field camera still exports at full Canvas resolution.
+Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Tools → Settings**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. The field camera saves the framed area at full Canvas resolution.
 
 ## Controls
 
 - **Walk** with WASD. Drag to look around and hold Shift to run. The minus and plus keys adjust pace. **Follow trail** walks the same ground and follows its bends. Use **Stop walking** or a direction key to take over.
-- **Photograph Unidas** from the marked overlook. Open the field camera, drag or use the arrow keys to compose, and adjust the field of view. **Take photo** downloads a PNG and records its filename, position, light and scene time. Escape or **Back** leaves the camera. P also opens the camera while exploring.
+- **Photograph Unidas** from the marked overlook. Open the field camera and drag or use the arrow keys to aim. Zoom from 1× to 12× with the slider, presets, +/− buttons or keys, mouse wheel, or a two-finger pinch. **Take photo** downloads the framed image as a PNG and records its filename, position, light and scene time. Escape or **Back** leaves the camera. P also opens the camera while exploring.
 - **Take flight** and cross the ridge and eastern lookout markers in order. The objective button aims the condor toward the next marker. WASD steers, F flaps, Shift boosts, and Space pauses or resumes.
 - **Land** at the eastern lookout to visit 15 June 2026 at 20:30 in mainland Ecuador. Look at Yacana and choose **Record Yacana**. The guide draws on Quechua accounts from Peru. The Sky panel includes the source and independent date controls.
 - **Journal** or J opens your discoveries. **Continue expedition** restores your last saved position after a reload. **Return to checkpoint** returns to the current objective's safe starting place. Map travel and Free Explore let you leave and come back. The PNG lives in your downloads. The browser stores journal metadata and progress separately from your graphics and pace settings.
@@ -24,6 +24,16 @@ Choose **Start** or **Continue expedition** with the bottom face button. The lef
 
 In **Tools → Field guide → Game controller**, see all bindings or open the [controller check](controller/index.html). The check displays the raw axes and buttons and can save tuning and an explicit mapping for that controller in this browser. Separate Joy-Cons need a combined device mapping to play as one controller. A disconnect pauses movement. Release held controls and centre the sticks when returning to the game.
 
+## Lagoon wildlife
+
+Choose **Tools → Watch teals** for a close view at Toreadora. Choose **Back** to walk along the bank. Flocks paddle along the lagoons, and incoming birds approach and land in small groups. Walk within about 10 metres and nearby birds take off. When the water clears again they can return. Set **Teals per lagoon** to 2, 8, 16, or 32 in **Tools → Settings**. Use **Wildlife calls** to mute the recording.
+
 ## Itinerary and data
 
 The hike follows the stored direction of `etapa-route-1` from 800 m to 1,800 m along its displayed OSM alignment. Toreadora and Unidas map to lake records 197 and 257 in the bundled terrain revision. The assigned lookout uses prepared terrain viewpoint 20. Summit rock, grass and the game itinerary are illustrated. The full Ruta 1 and its catalogue length are documented separately. [Terrain, routes, imagery and sky sources](DATA-SOURCES.md)
+
+## Field discoveries
+
+Look for a gold glint on the landscape or a gold dot on the overview map. Walk within 35 m and choose **View field photograph** (V). A site with nearby photographs lets you browse them together. Close the photograph to return to your position.
+
+Follow the water uphill from a trail crossing to see how the channel bends and narrows. Steeper reaches have rock steps and broken whitewater. [Start on a cascade bank](./?watch=cascade) or [visit a stream fading into mapped wetland](./?watch=wetland). Enable **Stream sounds at trail crossings** in Settings to hear moving water as you approach on foot. Open **Tools → Position & readings** to identify the habitat and geology underfoot. The Toreadora and Unidas journal entries include surveyed lake depths as you reach each stop.

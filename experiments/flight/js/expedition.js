@@ -203,6 +203,13 @@ export function createExpedition({
     for (const entry of progress?.journal || []) {
       const li = document.createElement('li');
       li.textContent = STOPS[entry.id];
+      if (entry.id === 'toreadora' || entry.id === 'unidas') {
+        const fact = document.createElement('small');
+        fact.textContent = entry.id === 'toreadora'
+          ? '29.2 m at its deepest · about 2.19 million m³ of water.'
+          : '10.2 m at its deepest · about a third of Toreadora’s depth.';
+        li.append(fact);
+      }
       if (entry.id === 'photo' || entry.id === 'sky') {
         const small = document.createElement('small');
         const date = skyTimeLabel.format(new Date(entry.sceneTime));

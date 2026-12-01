@@ -1,3 +1,4 @@
+import { drawWildFlora } from './wild-flora.js';
 import { paintSoftwareSky } from './night-renderer.js';
 import { PLANT } from './plant-art.js';
 import * as THREE from '../vendor/three.module.js';
@@ -190,11 +191,41 @@ function boulderBatch(stone) {
   };
 }
 
+// A wrapping ripple texture for the lightweight renderer. The lake atlas
+// below uses clamped rectangles instead, so only the stream needs a moving offset.
+function streamTexture(attr, wetSide, offset) {
+  const width=128, atlas=new Uint8Array(width*width);
+  for (let y=0;y<width;y++) for (let x=0;x<width;x++) {
+    const u=2*Math.PI*x/width, v=2*Math.PI*y/width;
+    const wave=Math.sin(4*v+2*Math.sin(3*u+v)+Math.sin(u-5*v));
+    const broken=.5+.5*Math.cos(3*u-2*v+1.7*Math.sin(2*u+4*v));
+    atlas[y*width+x]=Math.round(255*(.15+.82*broken*Math.max(0,wave)**2));
+  }
+  const coords=attr.array.slice();
+  for(let i=0;i<coords.length;i+=3) {
+    coords[i]=(wetSide.getX(i/3)+1)*60;
+    coords[i+1]*=14;
+  }
+  return {atlas,width,coords,offset:offset*3,wrap:true,scroll:0};
+}
+
 // Perspective-correct lookup in the same shore-distance field used by the GPU.
 function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
   const {pixels, depth} = target, {atlas, width, palette} = water;
   for (let i = start; i <= end; i++, iz += dz, u += du, v += dv) {
     if (iz <= depth[i]) continue;
+    if (water.wrap) {
+      const across=u/iz, along=v/iz, ix=Math.floor(across)&127;
+      if (across < -1 || across > 121) {
+        const grain=(Math.imul(Math.floor(across*3),31)^Math.imul(Math.floor(along*1.7),71))&31;
+        pixels[i]=water.gravel[grain];
+      } else {
+        const iy=Math.floor(along-water.scroll)&127;
+        pixels[i]=palette[atlas[iy*width+ix]];
+      }
+      depth[i]=iz;
+      continue;
+    }
     const x = u / iz, y = v / iz, ix = Math.floor(x), iy = Math.floor(y);
     const j = iy * width + ix, fx = x - ix, fy = y - iy;
     const low = atlas[j] + (atlas[j + 1] - atlas[j]) * fx;
@@ -475,12 +506,17 @@ export class SoftwareRenderer {
       surfaceTiles.get(key).push(face);
     };
     // Reuse the indexed ledges directly. Each corner is projected once.
-    for (const mesh of world.summitGroup.children) {
+    for (const mesh of [...world.summitGroup.children, ...(world.streamMesh ? [world.streamMesh] : [])]) {
+      const {current,flowing,wetSide} = mesh.geometry.attributes;
+      const pool = [63,65,57], riffle = [105,144,143], whitewater = [176,194,187], rock = [100,99,95];
       const positions=mesh.geometry.attributes.position.array,indices=mesh.geometry.index.array,offset=this.points.length;
+      if (current) this.streamSurface=streamTexture(current,wetSide,offset);
       for(let i=0;i<positions.length;i+=3)this.points.push([positions[i],positions[i+1],positions[i+2]]);
       for(let i=0;i<indices.length;i+=3) {
         const a=offset+indices[i],b=offset+indices[i+1],c=offset+indices[i+2];
-        addToTile({a,b,c,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color:[100,99,95],water:false});
+        const rough = current ? (current.getZ(indices[i])+current.getZ(indices[i+1])+current.getZ(indices[i+2]))/3 : 0;
+        const color = current ? (rough>.64 ? whitewater : rough>.22 ? riffle : pool) : rock;
+        addToTile({a,b,c,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),stream:current ? Math.round(rough*7) : undefined,water:false});
       }
     }
     // These are the same triangulated, boundary-clipped polygons as WebGL uses.
@@ -605,10 +641,21 @@ export class SoftwareRenderer {
       }
       return palettes[key];
     };
+    const stream=this.streamSurface;
+    const streamScroll=stream ? this.world.streamMesh.material.uniforms.uTime.value*9 : 0;
+    if (this.streamLighting!==lighting) {
+      this.streamLighting=lighting;
+      if (stream) stream.gravel=Uint32Array.from({length:32},(_,i)=>
+        shade(mix([121,111,94],[165,151,125],i/31),[0,1,0],true,60));
+      this.streamPalettes=Array.from({length:8},(_,strength)=>Uint32Array.from({length:256},(_,i)=>{
+        const t=.035+(i/255)*(.10+.79*strength/7);
+        return shade(mix([51,55,49],[194,205,198],t),[0,1,0],true,60);
+      }));
+    }
     const clippedScreen = new Float64Array(12);
     const clippedWater = { ...water, coords: new Float32Array(12), offset: 0 };
     // Only moving objects and faces crossing the near plane need fresh vertices.
-    const paintFace = (vertices, color, normal, water = false) => {
+    const paintFace = (vertices, color, normal, surface = null) => {
       if (vertices.every(v => -v[2] < near) || vertices.every(v => -v[2] > far)) return;
       const clipped = vertices.some(v => -v[2] < near) ? clipNear(vertices, near) : vertices;
       if (clipped.length < 3) return;
@@ -619,13 +666,17 @@ export class SoftwareRenderer {
         clippedScreen[j] = halfW + x * scaleX * inv;
         clippedScreen[j + 1] = halfH - y * scaleY * inv;
         clippedScreen[j + 2] = inv;
-        if (water) { clippedWater.coords[j] = clipped[i][3]; clippedWater.coords[j + 1] = clipped[i][4]; }
+        if (surface) { clippedWater.coords[j] = clipped[i][3]; clippedWater.coords[j + 1] = clipped[i][4]; }
       }
       const average = distance / clipped.length;
-      const fill = water ? 0 : shade(color, normal, false, average);
-      if (water) clippedWater.palette = paletteAt(average);
+      const fill = surface ? 0 : shade(color, normal, false, average);
+      if (surface) {
+        clippedWater.atlas=surface.atlas; clippedWater.width=surface.width;
+        clippedWater.gravel=surface.gravel; clippedWater.wrap=surface.wrap; clippedWater.scroll=surface.scroll;
+        clippedWater.palette=surface.wrap ? surface.palette : paletteAt(average);
+      }
       for (let i = 1; i < clipped.length - 1; i++) {
-        rasterTriangle(this, clippedScreen, 0, i * 3, (i + 1) * 3, fill, water && clippedWater);
+        rasterTriangle(this, clippedScreen, 0, i * 3, (i + 1) * 3, fill, surface && clippedWater);
       }
     };
     this.info.render.triangles = 0;
@@ -649,21 +700,27 @@ export class SoftwareRenderer {
         const a = face.a * 3, b = face.b * 3, c = face.c * 3;
         const da = -view[a + 2], db = -view[b + 2], dc = -view[c + 2];
         if (Math.max(da, db, dc) < near || Math.min(da, db, dc) > far) continue;
+        const texturedStream=face.stream!==undefined && Math.min(da,db,dc)<150;
+        const surface=face.water ? water : texturedStream ? stream : null;
+        if (texturedStream) {
+          stream.palette=this.streamPalettes[face.stream];
+          stream.scroll=face.still ? 0 : streamScroll;
+        }
         if (Math.min(da, db, dc) < near) {
           const corners = [a,b,c].map(j => {
             const v = [view[j], view[j + 1], view[j + 2]];
-            if (face.water) v.push(water.coords[j - water.offset], water.coords[j - water.offset + 1]);
+            if (surface) v.push(surface.coords[j - surface.offset], surface.coords[j - surface.offset + 1]);
             return v;
           });
-          paintFace(corners, face.color, face.normal, face.water);
+          paintFace(corners, face.color, face.normal, surface);
           continue;
         }
         if (Math.max(screen[a], screen[b], screen[c]) < 0 || Math.min(screen[a], screen[b], screen[c]) >= width ||
             Math.max(screen[a + 1], screen[b + 1], screen[c + 1]) < 0 || Math.min(screen[a + 1], screen[b + 1], screen[c + 1]) >= height) continue;
         const average = (da + db + dc) / 3;
-        if (face.water) {
-          water.palette = paletteAt(average);
-          rasterTriangle(this, screen, a, b, c, 0, water);
+        if (surface) {
+          if (face.water) water.palette = paletteAt(average);
+          rasterTriangle(this, screen, a, b, c, 0, surface);
         } else {
           rasterTriangle(this, screen, a, b, c, shade(face.color, face.normal, false, average));
         }
@@ -694,6 +751,7 @@ export class SoftwareRenderer {
       }
       if (heightAboveGround<90 && this.world.vegetationEnabled) drawTrailGrass(this,camera,m,scaleX,scaleY,shade);
     }
+    drawWildFlora(this,camera,m,scaleX,scaleY,shade);
     const actorPoint = new THREE.Vector3();
     function paintActors(actors, cacheColours = false) {
       if (!actors) return;
@@ -745,6 +803,7 @@ export class SoftwareRenderer {
       });
     }
     paintActors(scene.getObjectByName('Player characters'));
+    paintActors(scene.getObjectByName('Lagoon wildlife'), true);
     paintActors(scene.getObjectByName('Botanical specimens'), true);
     if(night)paintSoftwareSky(this,camera,night);
     ctx.putImageData(this.image, 0, 0);

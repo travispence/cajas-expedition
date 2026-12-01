@@ -22,6 +22,8 @@
   <section id="fatal-error" class="fatal-error" role="alert" hidden></section>
 
   <div id="hud">
+    <i id="photo-mote" aria-hidden="true" hidden></i>
+    <button id="field-photo-open" class="tool-button" aria-haspopup="dialog" type="button" hidden>View field photograph <kbd>V</kbd></button>
     <header class="topbar">
       <a class="brand" href="../" aria-label="Cajas Flight World, back to experiments" title="Back to Cajas experiments">
         <svg class="brand-mark" width="50" height="40" viewBox="0 0 50 40" fill="none" aria-hidden="true"><path d="m3 34 15-26 11 18 8-13 11 21M11 20l7 4 4-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -49,6 +51,7 @@
       </div>
       </div>
       <div class="field-tools-grid field-tools-view">
+        <button id="watch-teals" class="field-tool" type="button" aria-controls="field-camera"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 15c3 3 10 3 14 0 2-1 2-3 2-5l4-1-4-1c-1-4-6-4-7 0l-1 4-8 3Z"/><path d="M3 21h15"/><circle cx="16" cy="8" r=".6" fill="currentColor" stroke="none"/></svg><span>Watch teals</span></button>
         <button id="cinematic-button" class="field-tool" type="button" aria-label="Hide controls for a clear view" title="Clean view · H"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><path d="M9 12h6"/></svg><span>Clean view</span></button>
         <button id="fullscreen-toggle" class="field-tool" type="button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>Fullscreen</span></button>
         <button id="reset-button" class="field-tool" type="button" aria-label="Return to the starting viewpoint" title="Return to start · R"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9a8 8 0 1 1 0 6M4 4v5h5"/></svg><span>Return to start</span></button>
@@ -66,6 +69,7 @@
       </div>
       <div class="position-meta"><span id="coordinates-value">−2.8000°, −79.2500°</span><span id="fps-value" class="fps-value" title="Frames per second"></span></div>
       <p id="land-cover-value" class="land-cover-value" hidden></p>
+        <div class="field-reading" id="field-zone"></div><div class="field-reading" id="field-survey"></div>
     </section>
       </details>
     </section>
@@ -97,6 +101,7 @@
         <label class="route-switch" for="etapa-routes"><input id="etapa-routes" type="checkbox" aria-label="Show ETAPA routes" checked><span>ETAPA</span><i class="route-swatch etapa" aria-hidden="true"></i></label>
         <label class="route-switch" for="osm-routes"><input id="osm-routes" type="checkbox" aria-label="Show OSM trails" checked><span>OSM</span><i class="route-swatch osm" aria-hidden="true"></i></label>
       </div>
+      <p class="field-map-key"><i></i> Photo site <b></b> Watercourse</p>
       <div class="map-footer"><a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" aria-label="© OpenStreetMap contributors"><span class="attribution-full">© OpenStreetMap</span><span class="attribution-short" aria-hidden="true">© OSM</span></a><button id="map-toggle" type="button" title="Show or hide the map · M" aria-label="Hide map">Hide <kbd>M</kbd></button></div>
     </aside>
 
@@ -161,6 +166,17 @@
       </div>
       <div class="setting-row"><label for="time-select">Light &amp; atmosphere</label><select id="time-select"><option value="daylight">Highland daylight</option><option value="golden">Golden hour</option><option value="mist">Mountain mist</option><option value="sky">Andean night sky</option></select></div>
       <div class="setting-row"><label for="quality-select">Rendering quality</label><select id="quality-select"><option value="auto">Automatic</option><option value="high">High detail</option><option value="low">Performance</option></select></div>
+      <div class="setting-row">
+        <label for="teal-count">Teals per lagoon</label>
+        <select id="teal-count" name="tealCount">
+          <option value="2">2 · Pair</option>
+          <option value="8" selected>8 · Small flock</option>
+          <option value="16">16 · Large flock</option>
+          <option value="32">32 · Crowded lagoon</option>
+        </select>
+      </div>
+      <label class="toggle-row" for="stream-sounds"><span>Stream sounds at trail crossings</span><input id="stream-sounds" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+      <label class="toggle-row" for="wildlife-calls-toggle"><span>Wildlife calls</span><input id="wildlife-calls-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
       <div class="setting-divider"><h3>Distance &amp; detail</h3></div>
       <div class="setting-row range-setting"><label for="view-distance-slider">View distance</label><output id="view-distance-setting" for="view-distance-slider">28 km</output><input id="view-distance-slider" type="range" min="8000" max="40000" step="2000" value="28000" aria-describedby="view-distance-help"><div class="range-captions"><span>8 km</span><span>40 km</span></div><p id="view-distance-help" class="setting-help">How far the landscape remains visible. The supplied terrain still covers the same 20 km area.</p></div>
       <div class="setting-row range-setting"><label for="forest-distance-slider">Forest detail distance</label><output id="forest-distance-setting" for="forest-distance-slider">2 km</output><input id="forest-distance-slider" type="range" min="500" max="5000" step="250" value="2000" aria-describedby="forest-distance-help"><div class="range-captions"><span>0.5 km</span><span>5 km</span></div><p id="forest-distance-help" class="setting-help">Keep detailed woodland farther ahead. Higher distances use more graphics power.</p></div>
@@ -191,6 +207,7 @@
       </details>
       <div class="help-modes"><h3>Fly as a condor</h3><p>Start flight to move forward. The condor alternates broad-winged soaring with occasional flaps. Hold <kbd>F</kbd> to flap, or <kbd>Shift</kbd> to boost. Use <kbd>W</kbd> / <kbd>S</kbd> to pitch up / down and <kbd>A</kbd> / <kbd>D</kbd> to turn. Arrow keys work too. Drag to look around.</p><h3>Walk in third person</h3><p>Move your hiker with <kbd>W A S D</kbd>. Hold <kbd>Shift</kbd> or the touch Run button to run. Adjust your pace with <kbd>−</kbd> / <kbd>+</kbd> or the Hiker pace slider in Settings. Use the arrow keys or drag to look around. Scroll to bring the following camera closer or farther away.</p><h3>Orbit</h3><p>Drag to turn around the landscape and scroll to move closer or farther away.</p></div>
       <dl class="key-list"><div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Descend / climb</dd></div><div><dt><kbd>F</kbd></dt><dd>Hold to flap while flying</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Boost / run</dd></div><div><dt><kbd>Space</kbd></dt><dd>Cruise / pause</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Stop and release controls</dd></div><div><dt><kbd>G</kbd></dt><dd>Condor camera / first person</dd></div><div><dt><kbd>R</kbd></dt><dd>Return to the starting view</dd></div><div><dt><kbd>M</kbd> / <kbd>H</kbd></dt><dd>Toggle map / clean view</dd></div></dl>
+      <p class="help-tip">Gold dots on the map mark places where field photographs were taken. Walk toward a glint and choose <strong>View field photograph</strong> (V, or the controller’s back action). Teal lines trace mapped watercourses.</p>
       <p class="help-tip">Open <strong>Journal</strong> (J) for your expedition, or the <strong>Field camera</strong> (P) for a photograph. Use <strong>Places</strong> to find a lake or hiking route, or click the overview map to move anywhere in the landscape. The map legend switches the two route layers on and off. Turn on <strong>Route color guides</strong> in World settings to see the gold and cyan lines in the 3D scene.</p>
       <details class="source-details"><summary>About this landscape &amp; its sources</summary><div>
         <p>This world uses the supplied <strong>Cajas DEM explorer</strong> dataset: a roughly <strong>20 × 20 km crop of the Cajas massif</strong>, sampled on a <strong>40 m grid</strong>, with <strong>307 mapped lakes</strong> and <strong>117 named lakes</strong>.</p>
@@ -225,19 +242,47 @@
       <a href="./botanical/index.html" style="align-self:center;color:inherit;padding:.5em">Botanical walk</a>
     </div>
   </dialog>
+  <dialog id="field-print" aria-labelledby="field-print-title">
+    <form method="dialog" class="book-close"><button autofocus aria-label="Close photograph">×</button></form>
+    <img id="field-print-image" alt="">
+    <div class="print-caption">
+      <h1 id="field-print-title"></h1><p id="field-print-credit"></p>
+      <div class="book-actions"><button id="print-prev" type="button">Previous</button><span id="print-position"></span><button id="print-next" type="button">Next</button></div>
+    </div>
+  </dialog>
   <dialog id="journey-restart" aria-labelledby="restart-title">
     <h1 id="restart-title">Start this expedition again?</h1>
     <p id="restart-detail">Your discoveries stay in the field journal.</p>
     <form method="dialog" class="book-actions"><button autofocus value="cancel">Keep current run</button><button value="start" class="book-primary">Start again</button></form>
   </dialog>
   <section id="field-camera" aria-label="Field camera" hidden>
-    <div class="camera-frame" aria-hidden="true"></div>
+    <div class="camera-frame" id="photo-frame" aria-hidden="true">
+      <span class="camera-reticle"></span>
+    </div>
+    <div class="camera-header">
+      <button type="button" id="photo-back"><span aria-hidden="true">‹</span> Back</button>
+      <span id="camera-subject">Field camera</span>
+    </div>
     <div class="camera-tools">
-      <span id="camera-subject">Unidas</span>
-      <label>Field of view <input type="range" min="32" max="78" value="56" id="photo-fov"><output id="photo-fov-value" for="photo-fov">56°</output></label>
-      <button type="button" id="photo-shutter" class="book-primary">Take photo</button>
-      <button type="button" id="photo-back">Back</button>
-      <p id="photo-status" role="status">Drag or use the arrow keys to frame the lake.</p>
+      <div class="camera-zoom">
+        <div class="camera-zoom-label">
+          <label for="photo-zoom">Zoom</label>
+          <span id="photo-zoom-value" aria-hidden="true">1×</span>
+        </div>
+        <div class="camera-zoom-track">
+          <button type="button" id="photo-zoom-out" aria-label="Zoom out">−</button>
+          <input type="range" id="photo-zoom" min="0" max="100" step="1" value="0" aria-valuetext="1 times">
+          <button type="button" id="photo-zoom-in" aria-label="Zoom in">+</button>
+        </div>
+        <div class="camera-presets" role="group" aria-label="Zoom presets">
+          <button type="button" data-photo-zoom="1" aria-pressed="true">1×</button>
+          <button type="button" data-photo-zoom="3" aria-pressed="false">3×</button>
+          <button type="button" data-photo-zoom="6" aria-pressed="false">6×</button>
+          <button type="button" data-photo-zoom="12" aria-pressed="false">12×</button>
+        </div>
+      </div>
+      <button type="button" id="photo-shutter"><span aria-hidden="true"></span>Take photo</button>
+      <p id="photo-status" role="status"></p>
     </div>
   </section>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

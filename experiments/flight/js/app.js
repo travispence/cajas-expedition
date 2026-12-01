@@ -7,7 +7,10 @@ import { createExpedition } from './expedition.js';
 import { makeFieldCamera } from './field-camera.js';
 import { bearing } from './expedition-route.js';
 import * as THREE from '../vendor/three.module.js';
+import { makeFieldPhotos, drawFieldMap } from './field-photos.js';
+import { nearbyRiver, streamAmbience } from './field-landscape.js';
 import { createWorld } from './world.js';
+import { createLagoonWildlife } from './lagoon-wildlife.js';
 import { createPilot, advancePilot, clamp, wrapAngle, HIKER_PACE } from './motion.js';
 import { SoftwareRenderer } from './software-renderer.js';
 import { createCondor, createHiker } from './characters.js';
@@ -33,7 +36,7 @@ sun.position.set(-6000, 9000, -4000);
 scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
-let renderer, world, routes, condor, hiker, playerGroup, ready = false, elapsed = 0, previousTime = 0;
+let renderer, world, routes, condor, hiker, playerGroup, lagoonWildlife, ready = false, elapsed = 0, previousTime = 0;
 let chase = preferences.chase, labelsOn = preferences.labels, mapOn = false, suspended = false, quality = preferences.quality;
 let activeInput = {}, walkingFacing = 0, walkingSpeed = 0, lastPilotHeading = 0;
 // Limit the actual framebuffer area as well as DPR on Retina and large displays.
@@ -54,7 +57,8 @@ const tmp = new THREE.Vector3(), direction = new THREE.Vector3(), desiredCamera 
 const lookTarget = new THREE.Vector3();
 const lakeLabels = [];
 const allListeners = [];
-let skyControls, skyLook=null, expedition, fieldCamera;
+const brook = streamAmbience();
+let fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera;
 let sceneAtmosphere=preferences.atmosphere, updateFrameCount=0, updateRate=0;
 const motionPref = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -447,6 +451,9 @@ function syncPreferencesUI() {
   workbenchPlants.disabled = software || !preferences.vegetation;
   text('workbench-plants-note', software ? 'Requires WebGL' : 'Generated plants and Polylepis up close');
   if($('labels-toggle'))$('labels-toggle').checked=preferences.labels;
+  $('stream-sounds').checked = preferences.streamSounds;
+  $('wildlife-calls-toggle').checked = preferences.wildlifeCalls;
+  $('teal-count').value = preferences.tealCount;
 }
 async function applyGroundStyle(style) {
   const select = $('ground-style');
@@ -649,6 +656,7 @@ function buildMap() {
     }
     ctx.fill('evenodd');ctx.stroke();
   }
+  drawFieldMap(ctx, world.field, world);
   ctx.strokeStyle='rgba(230,235,206,.10)';ctx.lineWidth=1;
   for(let i=1;i<5;i++){const xx=i*image.width/5,yy=i*image.height/5;ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,image.height);ctx.moveTo(0,yy);ctx.lineTo(image.width,yy);ctx.stroke();}
   for (const source of ['osm', 'etapa']) routeMaps[source] = routeMap(routes.lines[source], source);
@@ -658,6 +666,13 @@ function buildMap() {
     const rect=canvas.getBoundingClientRect();
     const x=((event.clientX-rect.left)/rect.width-.5)*world.width;
     const z=((event.clientY-rect.top)/rect.height-.5)*world.depth;
+    const snap = 3.5 * world.width / rect.width;
+    let closest = null, best = snap;
+    for (const photo of world.field.photos) {
+      const d = Math.hypot(x-photo.x,z-photo.z);
+      if (d < best) { closest = photo; best = d; }
+    }
+    if (closest) { jumpToMap(closest.x, closest.z); return; }
     jumpToMap(clamp(x,-world.width/2+140,world.width/2-140),clamp(z,-world.depth/2+140,world.depth/2-140));
   });
 }
@@ -730,6 +745,21 @@ function updateHud(){
   const lat=coord.lat??coord.latitude??coord[1];
   if(Number.isFinite(lat)&&Number.isFinite(lon))text('coordinates-value',`${Math.abs(lat).toFixed(4)}° S  ${Math.abs(lon).toFixed(4)}° W`);
   text('fps-value',`${Math.round(averageFps)} fps${renderer.isSoftwareRenderer?' · Canvas':''}`);
+  const walking = pilot.mode === 'walk';
+  const hidden = skyLook || expedition?.inBook || fieldCamera?.active || fieldToolsOpen ||
+    document.querySelector('dialog[open], .panel:not([hidden])') || document.body.classList.contains('cinematic');
+  fieldPhotos?.update(!hidden);
+  if (preferences.streamSounds && walking && !hidden && !document.hidden) {
+    let nearest = 30;
+    for (const [x,z] of world.field.crossings) nearest = Math.min(nearest, Math.hypot(pilot.x-x,pilot.z-z));
+    brook.level(.44 * (1 - nearest / 30) ** 2);
+  } else brook.level(0);
+  const zone = walking && world.localZone(position.x, position.z);
+  const river = walking && fieldToolsOpen && $('field-readings').open
+    ? nearbyRiver(world.field.rivers, position.x, position.z) : '';
+  text('field-zone', [zone, river].filter(Boolean).join(' · '));
+  const spot = walking && world.field.spotHeights.find(([x,z]) => Math.hypot(position.x-x,position.z-z) < 40);
+  text('field-survey', spot ? 'Nearby IGM spot height · ' + spot[2] + ' m' : '');
   const landCover = pilot.mode === 'walk' && world.sampleLandCover(position.x, position.z);
   $('land-cover-value').hidden = !landCover;
   if (landCover) text('land-cover-value', `${landCover} · WorldCover 2021`);
@@ -765,7 +795,8 @@ function controlJournal(dialog, pressed) {
   if (pressed.back || pressed.journal) { dialog.close(); return; }
   const step = Number(pressed.down || pressed.right) - Number(pressed.up || pressed.left);
   if (!step && !pressed.flap && !pressed.pause) return;
-  const choices = [...dialog.querySelectorAll('.book-actions button')].filter(button => !button.hidden && !button.disabled);
+  const selector = dialog.id === 'field-print' ? 'button' : '.book-actions button';
+  const choices = [...dialog.querySelectorAll(selector)].filter(button => !button.hidden && !button.disabled);
   if (!choices.length) return;
   const current = choices.includes(document.activeElement) ? document.activeElement :
     choices.find(button => button.autofocus) ?? choices[0];
@@ -782,7 +813,7 @@ function controlOverlay(overlay, pad, dt) {
     if (pressed.back || pressed.pause) { fieldCamera.close(); return; }
     const delta = gamepadLookDelta(pad, dt);
     if (delta.yaw || delta.pitch) fieldCamera.turn(delta.yaw, delta.pitch);
-    if (pressed.ascend || pressed.descend) fieldCamera.zoom(fieldCamera.fov + (pressed.ascend ? -4 : 4));
+    if (pressed.ascend || pressed.descend) fieldCamera.stepZoom(pressed.ascend ? 1 : -1);
     if (pressed.flap) void fieldCamera.shutter();
     return;
   }
@@ -856,6 +887,7 @@ function pollController(dt, overlay) {
     return null;
   }
   if (pressed.toggleMode) { setMode(pilot.mode === 'walk' ? 'flight' : 'walk'); return null; }
+  if (pressed.back && fieldPhotos.view()) return null;
   if (pressed.back) { openFieldCamera(); return null; }
   if (pressed.toggleMap) toggleMap();
   if (pressed.cycleCamera) toggleFlightCamera();
@@ -947,6 +979,7 @@ function setupControls(){
   on($('reset-button'),'click',()=>{reset();$('reset-button').blur();});
   on($('camera-toggle'),'click',()=>{toggleFlightCamera();$('camera-toggle').blur();});
   on($('places-toggle'),'click',()=>togglePanel('places-panel'));
+  on($('watch-teals'), 'click', watchTeals);
   on($('settings-toggle'),'click',()=>togglePanel('settings-panel'));
   on($('sky-toggle'),'click',()=>{
     if(sceneAtmosphere!=='sky'){atmosphere('sky');syncPreferencesUI();savePreferences(preferences);}
@@ -999,16 +1032,44 @@ function setupControls(){
     void applyWorkbenchPlants();
   });
   on($('labels-toggle'),'change',event=>{labelsOn=event.target.checked;preferences.labels=labelsOn;updateLabels();savePreferences(preferences);});
+  on($('teal-count'), 'change', event => {
+    preferences.tealCount = Number(event.target.value);
+    lagoonWildlife.setDensity(preferences.tealCount);
+    savePreferences(preferences);
+  });
+  on($('wildlife-calls-toggle'), 'change', event => {
+    preferences.wildlifeCalls = event.target.checked;
+    lagoonWildlife.setCalls(preferences.wildlifeCalls);
+    if (preferences.wildlifeCalls) lagoonWildlife.unlockCalls();
+    savePreferences(preferences);
+  });
+  on($('stream-sounds'), 'change', event => {
+    preferences.streamSounds = event.target.checked;
+    if (preferences.streamSounds) brook.unlock(); else brook.level(0);
+    savePreferences(preferences);
+  });
+  const unlockWildlifeCalls = event => {
+    if (!event.isTrusted) return;
+    lagoonWildlife.unlockCalls();
+    if (preferences.streamSounds) brook.unlock();
+  };
+  on(window, 'pointerdown', unlockWildlifeCalls, { passive: true });
+  on(window, 'keydown', unlockWildlifeCalls);
   on(window,'keydown',event=>{
-    if(!ready || expedition?.inBook)return;
+    if(!ready || expedition?.inBook || $('field-print').open)return;
     if (fieldToolsOpen) {
       if (event.code === 'Escape') { event.preventDefault(); closeTools(); $('tools-toggle').focus({preventScroll:true}); }
       return;
     }
     if(fieldCamera?.active){
       if(event.code==='Escape'){event.preventDefault();fieldCamera.close();return;}
+      if(!event.ctrlKey && !event.metaKey && !event.altKey && ['+', '=', '-'].includes(event.key)){
+        event.preventDefault();
+        fieldCamera.stepZoom(event.key==='-' ? -1 : 1);
+        return;
+      }
       const turns={ArrowLeft:[-.045,0],ArrowRight:[.045,0],ArrowUp:[0,.035],ArrowDown:[0,-.035]};
-      if(turns[event.code] && event.target!==$('photo-fov')){event.preventDefault();fieldCamera.turn(...turns[event.code]);}
+      if(turns[event.code] && event.target!==$('photo-zoom')){event.preventDefault();fieldCamera.turn(...turns[event.code]);}
       return;
     }
     if(event.code==='KeyJ' && !event.repeat && !isFormTarget(event.target,event.code)){expedition.openBook();return;}
@@ -1028,6 +1089,7 @@ function setupControls(){
       return;
     }
     if(isFormTarget(event.target,event.code))return;
+    if (event.code === 'KeyV' && !event.repeat && fieldPhotos.view()) { event.preventDefault(); return; }
     if (['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'].includes(event.code)) expedition?.stopFollowing();
     if(skyLook && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(event.code)){
       event.preventDefault();keys.add(event.code);return;
@@ -1060,19 +1122,35 @@ function setupControls(){
     }
   });
   on(window,'pagehide',event=>{ if (event.persisted) clearInputs(); else gamepad.dispose(); });
-  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){fieldCamera?.cancelCruiseResume();stopFlight();}previousTime=performance.now();});
+  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){fieldCamera?.cancelCruiseResume();stopFlight();lagoonWildlife.quiet();brook.level(0);}previousTime=performance.now();});
   on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();});
   on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
   const canvas=renderer.domElement;
+  const cameraTouches = new Map();
+  function pinchDistance() {
+    const [first, second] = cameraTouches.values();
+    return second ? Math.hypot(second.x - first.x, second.y - first.y) : 0;
+  }
   on(canvas,'contextmenu',event=>event.preventDefault());
   on(canvas,'pointerdown',event=>{
     if(!ready)return;closePanels();document.activeElement?.blur();
-    drag={x:event.clientX,y:event.clientY,id:event.pointerId};canvas.setPointerCapture?.(event.pointerId);canvas.style.cursor='grabbing';
+    const point = {x:event.clientX,y:event.clientY,id:event.pointerId};
+    if (fieldCamera?.active && event.pointerType === 'touch') cameraTouches.set(event.pointerId, point);
+    drag=point;canvas.setPointerCapture?.(event.pointerId);canvas.style.cursor='grabbing';
   });
   on(canvas,'pointermove',event=>{
     if(!ready)return;
+    if (cameraTouches.size > 1 && cameraTouches.has(event.pointerId)) {
+      const previous = pinchDistance();
+      const point = cameraTouches.get(event.pointerId);
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const distance = pinchDistance();
+      if (fieldCamera?.active && previous > 0 && distance > 0) fieldCamera.zoomBy(distance / previous);
+      return;
+    }
     const locked=document.pointerLockElement===canvas;
-    if(!drag&&!locked)return;
+    if(!locked && drag?.id!==event.pointerId)return;
     const dx=locked?event.movementX:event.clientX-drag.x,dy=locked?event.movementY:event.clientY-drag.y;
     if(drag){drag.x=event.clientX;drag.y=event.clientY;}
     if(fieldCamera?.active)fieldCamera.turn(dx*.003,-dy*.003);
@@ -1080,11 +1158,30 @@ function setupControls(){
     else if(pilot.mode==='orbit'){orbit.angle-=dx*.004;orbit.tilt=clamp(orbit.tilt+dy*.003,.14,1.48);}
     else{pilot.heading=wrapAngle(pilot.heading+dx*.003);pilot.pitch=clamp(pilot.pitch-dy*.003,pilot.mode==='walk'?-.95:-1.2,pilot.mode==='walk'?.32:1.2);}
   });
-  on(canvas,'pointerup',event=>{drag=null;canvas.style.cursor='grab';try{canvas.releasePointerCapture?.(event.pointerId);}catch{}});
-  on(canvas,'pointercancel',()=>{drag=null;canvas.style.cursor='grab';});
+  function endDrag(event) {
+    if (cameraTouches.delete(event.pointerId)) drag = cameraTouches.values().next().value ?? null;
+    else if (drag?.id === event.pointerId) drag = null;
+    if (!drag) canvas.style.cursor = 'grab';
+  }
+  on(canvas,'lostpointercapture',endDrag);
+  on(canvas,'pointerup',endDrag);
+  on(canvas,'pointercancel',endDrag);
   on(canvas,'dblclick',async()=>{if(pilot.mode==='orbit'||fieldCamera?.active)return;try{await canvas.requestPointerLock?.();}catch{toast('Drag to look around.');}});
   on(document,'pointerlockchange',()=>{if(!document.pointerLockElement){clearInputs();pilot.cruising=false;updateModeUI();}});
-  on(canvas,'wheel',event=>{event.preventDefault();if(fieldCamera?.active)fieldCamera.zoom(fieldCamera.fov+event.deltaY*.04);else if(pilot.mode==='orbit')orbit.radius=clamp(orbit.radius*Math.exp(event.deltaY*.001),500,24500);else if(pilot.mode==='walk')changeWalkDistance(preferences.walkDistance+event.deltaY*.012);else{pilot.speed=clamp(pilot.speed-event.deltaY*.025,8,120);preferences.speed=pilot.speed;syncPreferencesUI();savePreferences(preferences);}},{passive:false});
+  on(canvas,'wheel',event=>{
+    event.preventDefault();
+    if(fieldCamera?.active){
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+      fieldCamera.zoomBy(Math.exp(-event.deltaY * unit * .0018));
+    }else if(pilot.mode==='orbit'){
+      orbit.radius=clamp(orbit.radius*Math.exp(event.deltaY*.001),500,24500);
+    }else if(pilot.mode==='walk'){
+      changeWalkDistance(preferences.walkDistance+event.deltaY*.012);
+    }else{
+      pilot.speed=clamp(pilot.speed-event.deltaY*.025,8,120);
+      preferences.speed=pilot.speed;syncPreferencesUI();savePreferences(preferences);
+    }
+  },{passive:false});
   document.querySelectorAll('[data-touch]').forEach(btn=>{
     const key=btn.dataset.touch;
     on(btn,'pointerdown',event=>{event.preventDefault();if(key!=='boost')expedition?.stopFollowing();touchKeys.add(key);btn.classList.add('pressed');btn.setPointerCapture?.(event.pointerId);});
@@ -1092,17 +1189,57 @@ function setupControls(){
     on(btn,'pointerup',release);on(btn,'pointercancel',release);on(btn,'lostpointercapture',release);
   });
 }
+function placePilot(pose) {
+  stopFlight();
+  if (skyLook) setSkyLook(null);
+  setMode(pose.mode,true);
+  Object.assign(pilot,{x:pose.x,y:pose.y,z:pose.z,heading:pose.heading,pitch:pose.pitch,bank:0,cruising:false,actualSpeed:0});
+  selectedLake=null; selectRoute(null); walkingFacing=lastPilotHeading=pilot.heading; walkingSpeed=0;
+  clearTimeout(toastTimeout); $('toast').hidden=true;
+  firstFrame=true; updateModeUI();updateCharacters(0);updateCamera(1);updateHud();
+  renderer.domElement.focus({preventScroll:true});
+}
+function visitWetlandOutlet() {
+  // Choose the nearest inferred wetland outlet to the expedition trailhead.
+  const drainage=world.field.drainage, lake=world.lakes[197];
+  if (!drainage) return false;
+  const candidates=drainage.lines.filter((_,i)=>{
+    const outlet=drainage.outlets[i];
+    return outlet.type==='wetland' && outlet.from!==undefined;
+  });
+  const distance=line=>Math.hypot(line.at(-1)[0]-lake.worldX,line.at(-1)[1]-lake.worldZ);
+  const line=candidates.sort((a,b)=>distance(a)-distance(b))[0];
+  if(!line)return false;
+  const [x,z]=line.at(-1), upstream=line.findLast(p=>Math.hypot(p[0]-x,p[1]-z)>12);
+  if(!upstream)return false;
+  const dx=upstream[0]-x,dz=upstream[1]-z,len=Math.hypot(dx,dz);
+  const bank=dryPoint(x+(dx*8+dz*4)/len,z+(dz*8-dx*4)/len);
+  placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
+    heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.12});
+  return true;
+}
+function watchTeals() {
+  const observation = lagoonWildlife.prepareObservation(elapsed);
+  closeTools();
+  if (!observation) {
+    toast('The Toreadora viewing spot is unavailable.');
+    return false;
+  }
+  const { position, subject } = observation;
+  expedition.leave();
+  if (mapOn) toggleMap();
+  closePanels();
+  if (sceneAtmosphere === 'sky') atmosphere('daylight', false);
+  const heading = Math.atan2(subject.x - position.x, position.z - subject.z);
+  const pitch = Math.atan2(subject.y - position.y, Math.hypot(subject.x - position.x, subject.z - position.z));
+  placePilot({ x: position.x, y: position.y, z: position.z, heading, pitch, mode: 'walk' });
+  $('tools-toggle').focus({ preventScroll: true });
+  // Lift the camera over the shoreline tussocks while the hiker stays on the bank.
+  const cameraPosition = position.clone().add(new THREE.Vector3(0, 2.6, 0));
+  fieldCamera.open(cameraPosition, subject, { zoom: innerWidth < innerHeight ? 2 : 3 });
+  return true;
+}
 function setupExpedition(rawRoutes) {
-  const place = pose => {
-    stopFlight();
-    if (skyLook) setSkyLook(null);
-    setMode(pose.mode,true);
-    Object.assign(pilot,{x:pose.x,y:pose.y,z:pose.z,heading:pose.heading,pitch:pose.pitch,bank:0,cruising:false,actualSpeed:0});
-    selectedLake=null; selectRoute(null); walkingFacing=lastPilotHeading=pilot.heading; walkingSpeed=0;
-    clearTimeout(toastTimeout); $('toast').hidden=true;
-    firstFrame=true; updateModeUI();updateCharacters(0);updateCamera(1);updateHud();
-    renderer.domElement.focus({preventScroll:true});
-  };
   renderer.domElement.tabIndex=-1;
   fieldCamera=makeFieldCamera({camera,renderer,world,
     controllerReady:()=>lastPad?.status==='ready',
@@ -1111,8 +1248,8 @@ function setupExpedition(rawRoutes) {
     hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
     draw:()=>{world.update(0,elapsed,camera,motionPref);renderer.render(scene,camera,true);},
     captured:(name,subject)=>expedition.photographed(name,subject)});
-  expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place,notice:toast,
-    showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject),
+  expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
+    showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject,{requireSubject:true}),
     launch:target=>{
       setMode('flight',true);
       pilot.heading=bearing(pilot,target);
@@ -1168,7 +1305,7 @@ function animate(time){
   const rawDt=previousTime?(time-previousTime)/1000:1/60;previousTime=time;
   if(suspended)return;
   const dt=Math.min(rawDt,.1);elapsed+=dt;
-  const overlay = $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
+  const overlay = $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
     fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') : document.querySelector('.panel:not([hidden])');
   const pad = pollController(dt, overlay);
   activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);
@@ -1205,6 +1342,7 @@ function animate(time){
   updateNightLight();
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
   world.update(dt,elapsed,camera,motionPref,walkingCameraClearance);
+  lagoonWildlife.update(dt, elapsed, pilot, pilot.mode !== 'orbit' && !skyLook && !expedition?.inBook);
   const drawn=renderer.render(scene,camera);
   if(drawn!==false)fpsFrameCount++;
   updateFrameCount++;fpsAccum+=rawDt;
@@ -1247,13 +1385,15 @@ async function init(){
     loading(15,'Reading the real Cajas elevation model…');
     const trailData = fetch(new URL('../data/routes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Hiking routes: ${r.status}`); return r.json(); });
     const [loadedWorld, routeData] = await Promise.all([
-      createWorld(scene,{trailData,withGroundImagery:!renderer.isSoftwareRenderer,withPlantTextures:!renderer.isSoftwareRenderer,onProgress:(a,b)=>{
+      createWorld(scene,{trailData,withWildFlora:true,withFieldSites:true,withGroundImagery:!renderer.isSoftwareRenderer,withPlantTextures:!renderer.isSoftwareRenderer,onProgress:(a,b)=>{
         if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
         else if(typeof a==='string')loading(60,a);
       }}),
       trailData,
     ]);
     world = loadedWorld;
+    lagoonWildlife = createLagoonWildlife(scene, camera, world, { software: Boolean(renderer.isSoftwareRenderer), density: preferences.tealCount });
+    lagoonWildlife.setCalls(preferences.wildlifeCalls);
     skyControls=createSkyControls({preferences,reduced:motionPref,software:!!renderer.isSoftwareRenderer,
       observer:()=>{const pos=skyLook?.position||(pilot.mode==='orbit'?camera.position:pilot);return world.worldToGeo(pos.x,pos.z);},
       save:()=>savePreferences(preferences),look:setSkyLook,isLooking:()=>!!skyLook,
@@ -1270,9 +1410,57 @@ async function init(){
     if (!renderer.isSoftwareRenderer && preferences.workbenchPlants) await applyWorkbenchPlants();
     ready=true;
     setupExpedition(routeData);
-    const entryBook=!skyControls.direct && !new URLSearchParams(location.search).has('explore');
-    if(entryBook) expedition.preview();
-    else jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
+    fieldPhotos = makeFieldPhotos(world.field, world, pilot, camera, stopFlight);
+    const params = new URLSearchParams(location.search);
+    const watchingTeals = !skyControls.direct && params.get('watch') === 'teals' && watchTeals();
+    const atCascade = !skyControls.direct && params.get('watch') === 'cascade';
+    if (atCascade) {
+      // A walkable bank below a modeled rock step in this terrain revision.
+      const x=3978.66, z=-5815.38;
+      placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:-2.9213,pitch:.03});
+    }
+    const atWetland = !skyControls.direct && params.get('watch') === 'wetland' && visitWetlandOutlet();
+    const cut = world.field?.drainage?.report.carving?.ranked.find(r=>r.after<r.before);
+    const atBed = !skyControls.direct && params.get('watch') === 'streambed' && cut;
+    if (atBed) {
+      const course=world.field.drainage.lines[cut.reach];
+      const distance=p=>Math.hypot(p[0]-cut.peak[0],p[1]-cut.peak[1]);
+      const [x,z]=course.reduce((a,b)=>distance(a)<distance(b)?a:b);
+      const bank=dryPoint(x-14,z+15);
+      placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
+        heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.16});
+    }
+    const erosion=world.field?.drainage?.report.erosion;
+    let bend=params.get('watch')==='riverbend' ? erosion : null;
+    if(params.get('watch')==='gravelbar'){
+      // Look across a broad inside bar from its open bank.
+      bend={example:[5860.30,2905.04],direction:[-.707,-.707]};
+    }
+    if(params.get('watch')==='llaviucu'){
+      const reach=world.field?.drainage?.report.contourAudit?.llaviucu.reach;
+      const course=world.field?.drainage?.lines[reach];
+      if(course){
+        const [sx,sz]=course[0], i=course.findIndex(([x,z])=>Math.hypot(x-sx,z-sz)>170 && !world.sampleWater(x,z));
+        if(i>0 && i+1<course.length){
+          const [x,z]=course[i], [tx,tz]=course[i+1], length=Math.hypot(tx-x,tz-z)||1;
+          bend={example:[x,z],direction:[(tx-x)/length,(tz-z)/length]};
+        }
+      }
+    }
+    const atBend=!skyControls.direct && bend?.example;
+    if(atBend){
+      const [x,z]=bend.example, [dx,dz]=bend.direction;
+      // The steep wall at Llaviucu is best viewed from the opposite, lower bank.
+      const banks=[-1,1].map(side=>dryPoint(x-8*dx+side*11*dz,z-8*dz-side*11*dx));
+      banks.sort((a,b)=>world.sampleHeight(a.x,a.z)-world.sampleHeight(b.x,b.z));
+      const bank=params.get('watch')==='llaviucu'?banks[0]:banks[1];
+      placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
+        heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.17});
+    }
+    const watching = watchingTeals || atCascade || atWetland || atBed || atBend;
+    const entryBook = !watching && !skyControls.direct && !params.has('explore');
+    if (entryBook) expedition.preview();
+    else if (!watching) jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
     clearTimeout(toastTimeout);if($('toast'))$('toast').hidden=true;
     if(skyControls.direct)skyControls.aimSky();
     updateCharacters(0);updateCamera(1);updateNightLight();world.update(0,0,camera,motionPref);
@@ -1296,6 +1484,7 @@ async function init(){
       getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkPace:pilot.walkPace,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
+      getWildlife:()=>lagoonWildlife.diagnostics(),
       getSky:()=>({active:sceneAtmosphere==='sky',looking:!!skyLook,...skyControls.diagnostics()}),
       getSources:()=>world.meta.sources
     }),configurable:false});

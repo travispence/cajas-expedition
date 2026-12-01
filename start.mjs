@@ -12,6 +12,7 @@ const types = {
   json: 'application/json',
   bin: 'application/octet-stream',
   glb: 'model/gltf-binary',
+  mp3: 'audio/mpeg',
   webp: 'image/webp',
   svg: 'image/svg+xml',
   md: 'text/plain; charset=utf-8',

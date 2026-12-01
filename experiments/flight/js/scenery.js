@@ -809,3 +809,86 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover) 
   }
   return { at, elevation, sample, pattern, patchAt };
 }
+
+// Sparse depths in centimetres on an eighth-cell lattice. Each affected cell
+// replaces its original land triangles in both renderers and in ground queries.
+export const BED_DIVISIONS = 8;
+export function streambedSurface(meta, nodes, originalHeight, hillCell, shorePatch) {
+  if (!nodes?.length) return null;
+  const n = BED_DIVISIONS, columns = (meta.nx - 1) * n + 1;
+  const depths = new Map(nodes), cells = new Map();
+  for (const [key] of nodes) {
+    const u = key % columns, v = Math.floor(key / columns);
+    for (const x of new Set([Math.floor((u-1)/n), Math.floor(u/n)]))
+      for (const y of new Set([Math.floor((v-1)/n), Math.floor(v/n)]))
+        cells.set(y * meta.nx + x, null);
+  }
+  const depth = (u,v) => (depths.get(v*columns+u) || 0)/100;
+  const has = (x,y) => cells.has(y*meta.nx+x);
+  // The hill fan has a SW-to-NE diagonal as well as the source DEM diagonal.
+  const flipped = (x,y,i,j) => i === j && hillCell(x,y);
+  function depthAt(gx,gy) {
+    const x=Math.floor(gx), y=Math.floor(gy);
+    if (!has(x,y)) return 0;
+    const u=Math.floor(gx*n), v=Math.floor(gy*n), a=gx*n-u, b=gy*n-v;
+    const sw=depth(u,v), se=depth(u+1,v), nw=depth(u,v+1), ne=depth(u+1,v+1);
+    if (flipped(x,y,u%n,v%n)) return a>=b ? sw+(se-sw)*a+(ne-se)*b : sw+(ne-nw)*a+(nw-sw)*b;
+    return a+b<=1 ? sw+(se-sw)*a+(nw-sw)*b : ne+(nw-ne)*(1-a)+(se-ne)*(1-b);
+  }
+  // Clip fitted shore land against the same depth triangles. New vertices
+  // interpolate the source shore plane and the incision independently.
+  function clippedShore(shore,x,y) {
+    const land=[];
+    function clip(poly,distance) {
+      const out=[];
+      for(let i=0;i<poly.length;i++) {
+        const a=poly[i], b=poly[(i+1)%poly.length], da=distance(a), db=distance(b);
+        if(da>=0)out.push(a);
+        if((da<0 && db>0)||(da>0 && db<0)) {
+          const t=da/(da-db);out.push(a.map((v,k)=>v+t*(b[k]-v)));
+        }
+      }
+      return out;
+    }
+    for(let k=0;k<shore.land.length;k+=9) {
+      const tri=[0,3,6].map(a=>shore.land.slice(k+a,k+a+3));
+      const u=tri.map(p=>p[0]), v=tri.map(p=>p[1]);
+      for(let j=Math.floor((Math.min(...v)-y)*n);j<Math.ceil((Math.max(...v)-y)*n);j++)
+        for(let i=Math.floor((Math.min(...u)-x)*n);i<Math.ceil((Math.max(...u)-x)*n);i++) {
+          const left=x+i/n,bottom=y+j/n;
+          const tile=clip(clip(clip(clip(tri,p=>p[0]-left),p=>left+1/n-p[0]),p=>p[1]-bottom),p=>bottom+1/n-p[1]);
+          for(const sign of [1,-1]) {
+            const poly=clip(tile,p=>sign*(left+bottom+1/n-p[0]-p[1]));
+            for(let m=1;m+1<poly.length;m++)for(const [gx,gy,h] of [poly[0],poly[m],poly[m+1]])
+              land.push(gx,gy,h-depthAt(gx,gy));
+          }
+        }
+    }
+    return {...shore,land,bed:true};
+  }
+  function patchAt(x,y,side) {
+    if (!has(x,y)) return;
+    const key=y*meta.nx+x;
+    let pair=cells.get(key);
+    if (!pair) {
+      pair=[{land:[],bed:true},{land:[],bed:true}];
+      const vertex=(i,j)=>{
+        const gx=x+i/n, gy=y+j/n;
+        return [gx,gy,originalHeight(gx,gy)-depth(x*n+i,y*n+j)];
+      };
+      for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
+        const sw=vertex(i,j), se=vertex(i+1,j), nw=vertex(i,j+1), ne=vertex(i+1,j+1);
+        const below=pair[Number(i+j>=n)].land, above=pair[Number(i+j+1>=n)].land;
+        if (flipped(x,y,i,j)) { below.push(...sw,...se,...ne); above.push(...sw,...ne,...nw); }
+        else { below.push(...sw,...se,...nw); above.push(...se,...ne,...nw); }
+      }
+      for(const s of [0,1]) {
+        const shore=shorePatch?.(x,y,s);
+        if(shore)pair[s]=clippedShore(shore,x,y);
+      }
+      cells.set(key,pair);
+    }
+    return pair[side];
+  }
+  return {has, depthAt, patchAt};
+}

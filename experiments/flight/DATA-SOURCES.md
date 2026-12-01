@@ -24,7 +24,15 @@ Seeded folds add relief to open slopes. Generated crags, fractured boulders and 
 
 The meshes, textures and plant illustrations draw on highland field photographs and on the branching and rosette models in Prusinkiewicz and Lindenmayer’s *The Algorithmic Beauty of Plants*. The placement of individual plants and stones is artistic.
 
+The ordinary expedition scatters the botanical walk’s 18 plants in seeded patches across open páramo, meadow, wet ground, scrub and woodland. Each plant has two growth forms from the SVG Workbench L-system. The terrain determines where patches can grow. The species associations and individual placements are illustrative. The botanical walk keeps its curated specimens.
+
+To regenerate the alternate meshes and the shared distance artwork, run `node tools/build-wild-flora.mjs /path/to/svg-builder` from the expedition checkout with ImageMagick installed. The tool checks the original form against the approved GLB before writing its partner. The player loads the prepared assets locally.
+
 The Geo Workbench photographs *White-streaked rocks at Laguna Toreadora* and *Rocky path under a red-barked woodland arch* informed the pale seams, exposed slabs and sheltered woodland along the hike. *Blue waters of Lagunas Unidas below the trail* and *Lagunas Unidas from a grassy shore* guided the open tussock slopes, bronze-tipped rosettes and the view across the water. The game draws these features procedurally.
+
+## Lagoon wildlife
+
+Andean teal (*Anas andium*) use illustrative patrols on six lakes. The swim loops and landing approaches are checked against the fitted water polygons and terrain. The water-landing animation is an artistic approximation informed by mallard braking and touchdown observations. [Whitehead and Socha](https://pubmed.ncbi.nlm.nih.gov/36807532/) The mesh and motion were made in SVG Workbench from field-photo references. The recorded call is XC76269 by Ian Davies, recorded at Cajas National Park, Azuay, on December 30, 2010. The original recording is included unchanged under CC BY-NC-ND 2.5. [Recording](https://xeno-canto.org/76269) · [Audio license](https://creativecommons.org/licenses/by-nc-nd/2.5/)
 
 ## Night sky and Andean traditions
 
@@ -33,3 +41,46 @@ The star panorama places 7,008 entries through visual magnitude 6.3 from Hofflei
 Mayu, Yacana and Yutu draw on Inka and Quechua accounts from Peru. The Pleiades entry draws on observations from Peru and Bolivia. The Southern Cross entry draws on Claudia Cartuche Flores’s work on floral offerings in Saraguro, Ecuador. Each in-game figure names its regional source. The stellar mist and cultural outlines are illustrations. [Smithsonian](https://americanindian.si.edu/inkaroad/ancestors/creationstories/milky-way.html) · [Gullberg and colleagues](https://adsabs.harvard.edu/pdf/2020JAHH...23..390G) · [Orlove, Chiang and Cane](https://ocp.ldeo.columbia.edu/res/div/ocp/pub/cane/OrloveEtAl2000.pdf) · [Cartuche Flores](https://ojs.ehu.eus/index.php/ausart/article/download/11997/11694)
 
 The vendored Three.js runtime is distributed under its [MIT licence](vendor/THREE-LICENSE.txt). The data and artwork retain their respective terms.
+
+## Field photographs, streams and mapped zones
+
+The field photographs are © Travis Pence, all rights reserved. The player bundles 58 metadata-stripped Senderos previews of lakes, woodland, trails and waterfalls with camera GPS inside the terrain. The gold glint marks the catalogued camera position. GPS uncertainty, shoreline fitting and the 40 m terrain can displace the apparent shore. Photographs open on foot within 35 m. Nearby photographs share a viewer.
+
+ETAPA/IGM river centrelines (August 2026 capture) and the 2012 Cuenca stream network supply the watercourses. For municipal reaches intersecting a bundled trail, the player retains the full reach inside the terrain crop, omitting overlaps within 6 m of the primary IGM line. Minor streams have a finer stroke on the overview map. The higher endpoint of each source reach sets its initial flow direction. The prepared drainage network below supplies the displayed paths, trail crossings and outlet positions. Local downslope sections can carry short rock steps, whitewater and boulders. The wet channel and a narrow margin exclude plant roots. Width, depth shading, cascades, rock placement and synthesized crossing sounds are illustrative. The data establish mapped intersections, without confirming a ford, bridge or current flow.
+
+### Drainage fit and descent audit
+
+The source centreline coordinates remain in the field dataset alongside the fitted lines. The fitter samples the simulator’s draped channel bed at intervals of at most 2 m. It adjusts paths sideways within 40 m of the source course and tries up to 80 m for persistent climbs. It holds source endpoints, nearby junctions and shoreline control points in place during fitting. An inferred extension can join a lower receiving stream, a fitted lake shore, or a cell classified as **herbaceous wetland** by ESA WorldCover. The search limit is 85 m; new connections can cross at most 0.15 m of local terrain rise. Receiver chains are checked for cycles. Width tapers at wetland outlets, and the player suppresses moving current on rising centre seams in both renderers.
+
+| Audit measure | Source course | Initial routing | Crest cuts | Wider detours | Detours and eroded banks | Contour refinement |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reaches with an overall uphill trend | 0 | 0 | 0 | 0 | 0 | 0 |
+| Reaches with a local rise over 1 m | 241 | 182 | 182 | 99 | 81 | 46 |
+| Largest local rise from a preceding low point | 40.7 m | 25.5 m | 21.6 m | 19.2 m | 19.2 m | 16.2 m |
+| Total uphill travel, summed vertically | 5,079.2 m | 2,763.0 m | 2,716.6 m | 1,407.3 m | 1,352.1 m | 980.8 m |
+
+The first carving pass ranked the 32 worst remaining rises. It lowered 20 of their maximum climbs, including Quebrada Osohuaycu from 25.5 m to 21.5 m. Cuts are capped at 4 m, taper through the banks and avoid lake water, junction endpoints and inferred connections. Each proposed cut must also preserve or improve the largest rise and total uphill distance on neighbouring reaches. The sparse 5 m bed grid modifies the simulator terrain used for walking and rendering. The original elevation file is retained. [Inspect the Osohuaycu crest](./?watch=streambed).
+
+The wider search tested all 182 reaches that still rose by at least 1 m after the crest cuts, starting with the worst. It retained detours on 176 reaches. Local searches can pass up to 200 m from the previous course. They hold endpoints and joining tributaries in place, and can follow connected lake water around a peninsula or cross the same lake shore at a lower point. An accepted route must reduce total ascent without increasing its maximum rise. Trail crossings are computed again on the resulting lines.
+
+On 77 reaches the second terrain pass cut a shallow trough and graded its banks. Incision depends on channel width, uphill travel along the bed, and the elevation difference across the hillside. It tapers into the ground, protects fitted lake water and drainage connections, and keeps the combined cut within 4 m of the original simulated ground. This is an offline terrain adjustment for the simulator. Both renderers and the walking surface use the same revised triangles. The check found 292 reaches strictly below 1 m, including 101 newly below the threshold. [Visit the eroded channel on Río Patul](./?watch=riverbend).
+
+The next pass tested all 81 reaches still above 1 m. At the start of Río Llaviucu, the Mamamag / Taita Chugo water plane is 3,543 m. The old course climbed to 3,562.2 m after 218 m of travel. On a 5 m sampling grid, the lowest pass between the outlet and the downstream valley in a 2.2 × 1.75 km local window was also about 3,562.2 m. The coarse surface had lost the low passage. In the archived Cuenca contours, the 3,545 m line passes about 22 m from the old crest. A route fitted to that terrain reduces the initial outlet rise to 0.30 m. The maximum across the full river is 0.77 m at the standard sampling interval and 0.80 m at 0.1 m spacing. [Inspect the Río Llaviucu outlet](./?watch=llaviucu).
+
+The contour refinement uses a bounded extract of the local `curvas_nivel_5m(1).gpkg` layer (5 m contour interval, EPSG:32717, elevation field `elevacion`, archived SHA-256 `eaf0ed89138aae195d2936ccad4cb95f996a0dfebaaa6238cd04c72a91747b3e`). `tools/build-channel-contours.py` triangulates the contours and samples them at 5 m spacing. `tools/data/channel-contours.bin` contains the source elevations for the problem areas. Pass the GeoPackage path to that script to refresh the same extract. The drainage builder uses lower ground supported by this surface in narrow corridors and tapers the adjustments into the existing hillside. It records the source-based changes separately in `contourOffsets`. The 4 m cap applies to modeled erosion on top of that terrain. Contour interpolation is an estimate between measured lines.
+
+The final check placed 35 additional reaches strictly below 1 m, bringing the total to 327 of 373. The worst remaining climb is 16.2 m on Río Cajas. Reaches and their inferred connectors retain their downhill endpoint checks. Tributaries share the revised ground at confluences.
+
+The initial routing pass adjusted 250 of the 373 reaches and added 151 inferred extensions. Of those extensions, 128 join another stream, 20 enter a lake and 3 enter mapped wetland. Including existing contacts, 11 reaches end directly in mapped wetlands. The procedure left 83 outlet ends unresolved. Following every connection to its ultimate destination, 89 reaches feed a lake, 15 feed a wetland, 72 drain to the terrain boundary and 197 lead to an unresolved end. These figures describe this terrain revision and map coverage. The game’s 40 m terrain includes illustrative relief, and the inferred links and wetland termini have no field verification.
+
+Run `node tools/build-drainage.mjs --check` to repeat the fit, verify the joins and reproduce the audit against the bundled assets. The drainage member of `data/field/sites.json` records each reach’s receiver, where its inferred extension begins, and the aggregate report.
+
+### Field habitats
+
+The 2014 ecosystem classes from MAATE and the IIGE geological units are sampled on the same 40 m grid as the landscape. Five ecosystem classes guide vegetation, together with the existing WorldCover, slope and wet-ground rules. Geological units guide exposed-ground colours and boulder forms. Individual plants and rocks are illustrative. Position readings include nearby IGM 1:50,000 spot heights where available. The game keeps the source terrain elevations. The retained ecosystem and vector extracts have unverified redistribution terms.
+
+Maximum depth and volume for Toreadora (CJ-003) and Unidas (CJ-022) come from the Cajas NP Bathymetry Survey sheet in the Mosquera et al. workbook cited above. They describe each lake as a whole.
+
+Rebuild field assets with Python, Rasterio, Shapely 2 and Node.js. Run
+`python3 tools/build-field-sites.py WORKBENCH SENDEROS_ASSETS SOURCE_REFERENCES`
+where SENDEROS_ASSETS is the Android app’s main assets directory. Add newly generated asset paths to the local server allowlist in files.json.

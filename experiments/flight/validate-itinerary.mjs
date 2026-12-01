@@ -1,7 +1,7 @@
 // Exercise this expedition against the same prepared ground and controller used by the browser.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { PerspectiveCamera, Scene } from './vendor/three.module.js';
+import { PerspectiveCamera, Raycaster, Scene, Vector3 } from './vendor/three.module.js';
 import { createWorld } from './js/world.js';
 import { makeTrailFootprint } from './js/trail-surface.js';
 import { PLANT } from './js/plant-art.js';
@@ -12,6 +12,8 @@ import { figureDirection, parseSkyDate, SKY_FIGURES, skyAt } from './js/night-sk
 
 const file = (name) => new URL(name, import.meta.url);
 const assets = new Map([
+  ['sites.json', file('./data/field/sites.json')],
+  ['zones.bin', file('./data/field/zones.bin')],
   ['terrain.json', file('./data/terrain.json')],
   ['lake-surface.bin', file('./data/lake-surface.bin')],
   ['terrain.bin', file('./data/terrain.bin')],
@@ -28,7 +30,107 @@ globalThis.fetch = async (url) => {
 const routes = JSON.parse(await readFile(file('./data/routes.json')));
 const hike = makeHike(routes);
 const scene = new Scene();
-const world = await createWorld(scene, {trailData:routes,withPlantTextures:false});
+const world = await createWorld(scene, {trailData:routes,withPlantTextures:false,withFieldSites:true});
+
+// Sources share the same south-to-north DEM grid and north-negative world Z.
+assert(world.streamMesh.geometry.index.count > 0);
+const drainage = world.field.drainage;
+assert(drainage.report.inferred > 0 && drainage.report.after.netUphill === 0);
+assert(drainage.report.after.totalAscentM < drainage.report.before.totalAscentM);
+assert(drainage.report.after.adverseOver1m < drainage.report.before.adverseOver1m);
+const {carving,routed,after,erosion,prior,detourAudit} = drainage.report;
+assert(after.worstAdverseM < routed.worstAdverseM && after.totalAscentM < routed.totalAscentM);
+assert(carving.ranked.every(r=>r.after<=r.before));
+assert(drainage.bedCuts.every(([,cm])=>cm>0 && cm<=carving.maxDepthM*100));
+const ray=new Raycaster(), down=new Vector3(0,-1,0);
+for(const {peak:[x,z],before,after:residual} of carving.ranked) {
+  if(residual>=before)continue;
+  ray.set(new Vector3(x,3000,z),down);
+  const hit=ray.intersectObjects(world.terrainGroup.children.filter(mesh=>mesh.name.startsWith('Terrain ')),false)[0];
+  assert(hit && Math.abs(hit.point.y-world.sampleBase(x,z))<.012,'Terrain mesh disagrees with the carved bed at '+[x,z]);
+}
+// Repeat the generator's audit on the loaded player surface, including the
+// exact same two-metre sampling through each junction and local crest.
+assert(detourAudit.adverseOver1m<prior.adverseOver1m);
+assert(erosion.example && erosion.reaches.includes(erosion.exampleReach));
+assert(drainage.report.rerouted.includes(erosion.exampleReach));
+const [bendX,bendZ]=erosion.example;
+ray.set(new Vector3(bendX,3000,bendZ),down);
+const groundHit=ray.intersectObjects(world.terrainGroup.children.filter(mesh=>mesh.name.startsWith('Terrain ')),false)[0];
+assert(groundHit && Math.abs(groundHit.point.y-world.sampleBase(bendX,bendZ))<.012);
+let worst=0,uphillMetres=0,overOne=0,underOne=0;
+for (const [i,outlet] of drainage.outlets.entries()) {
+  const line=drainage.lines[i], end=line.at(-1);
+  assert(world.sampleBase(...end) <= world.sampleBase(...line[0]) + .02);
+  let low=world.sampleBase(...line[0]),previous=low,rise=0;
+  for(let k=1;k<line.length;k++) {
+    const [x,z]=line[k-1], dx=line[k][0]-x, dz=line[k][1]-z, steps=Math.ceil(Math.hypot(dx,dz)/2);
+    for(let j=1;j<=steps;j++) {
+      const h=world.sampleBase(x+dx*j/steps,z+dz*j/steps);
+      low=Math.min(low,h);rise=Math.max(rise,h-low);uphillMetres+=Math.max(0,h-previous);previous=h;
+    }
+  }
+  if(i===drainage.report.contourAudit.llaviucu.reach){
+    assert(Math.abs(rise-drainage.report.contourAudit.llaviucu.after)<.001);
+    let minimum=Infinity,climb=0;
+    for(let k=1;k<line.length;k++){
+      const [x,z]=line[k-1],dx=line[k][0]-x,dz=line[k][1]-z,n=Math.ceil(Math.hypot(dx,dz)/.1);
+      for(let j=0;j<=n;j++){
+        const h=world.sampleBase(x+dx*j/n,z+dz*j/n);
+        minimum=Math.min(minimum,h);climb=Math.max(climb,h-minimum);
+      }
+    }
+    assert(climb<1,'A local rise on Río Llaviucu exceeds 1 m between audit stations');
+  }
+  worst=Math.max(worst,rise);if(rise>1)overOne++;if(rise<1)underOne++;
+  if(outlet.type==='wetland')assert.equal(world.sampleLandCover(...end),'Herbaceous wetland');
+  if(outlet.type==='lake')assert(world.sampleWater(...end));
+}
+assert.equal(Math.round(10*worst)/10,after.worstAdverseM);
+assert.equal(Math.round(10*uphillMetres)/10,after.totalAscentM);
+assert.equal(overOne,after.adverseOver1m);
+const audit=drainage.report.contourAudit;
+assert.equal(underOne,audit.underOne);
+assert.equal(underOne-erosion.underOne,audit.newlyUnderOne);
+assert(audit.llaviucu.after<1 && audit.llaviucu.upperRise<1);
+assert.equal(world.field.rivers[audit.llaviucu.reach].name,'Río Llaviucu');
+assert(drainage.contourOffsets.length>0);
+
+const {position: streamPosition,flowing} = world.streamMesh.geometry.attributes;
+const connections = world.streamMesh.geometry.index.array;
+for(let i=0;i<connections.length;i+=12) {
+  const from=connections[i]+1,to=connections[i+1]+1;
+  if(streamPosition.getY(to)>streamPosition.getY(from)+.021) {
+    assert.equal(flowing.getX(from)+flowing.getX(to),0,'Current animates across an uphill seam');
+  }
+}
+const flow = world.streamMesh.geometry.attributes.current;
+assert(flow.count === world.streamMesh.geometry.attributes.position.count);
+assert(world.streams.ledges.length > 0);
+for (const ledge of world.streams.ledges) {
+  assert(world.streams.contains(ledge.x,ledge.z), 'Cascade outside its wet footprint');
+  assert(ledge.rise > 0 && ledge.rise < 1);
+}
+assert(Math.max(...world.streams.ledges.map(s => s.width)) > 2 * Math.min(...world.streams.ledges.map(s => s.width)));
+assert(world.field.crossings.length > 0 && world.field.spotHeights.length > 0);
+const shorePhoto = world.field.photos.find(photo => photo.title === 'Lagunas Unidas from a grassy shore');
+assert(shorePhoto && world.localZone(shorePhoto.x,shorePhoto.z).includes('Páramo'));
+const location = world.worldToGeo(shorePhoto.x,shorePhoto.z);
+assert(Math.abs(location.lon + 79.2195) < .00001 && Math.abs(location.lat + 2.7713) < .00001);
+for (const photo of world.field.photos) {
+  let accessible = false;
+  for (let r = 0; r <= 35 && !accessible; r += 5) {
+    for (let direction = 0; direction < 16; direction++) {
+      const angle = direction * Math.PI / 8;
+      const x = photo.x + r*Math.cos(angle), z = photo.z + r*Math.sin(angle);
+      if (!world.sampleWater(x,z) && Math.hypot(
+        (world.sampleHeight(x+1,z)-world.sampleHeight(x-1,z))/2,
+        (world.sampleHeight(x,z+1)-world.sampleHeight(x,z-1))/2) < 1.1) { accessible = true; break; }
+    }
+  }
+  assert(accessible, 'No reachable ground at ' + photo.title);
+  assert((await readFile(file('./data/field/' + photo.file))).subarray(8,12).toString() === 'WEBP');
+}
 
 // Survey rings include islands too small for the original 40 m walking grid.
 const islandChecks = [
@@ -69,6 +171,7 @@ function checkShoreScenery() {
   const footprint = makeTrailFootprint([...routes.network, ...routes.etapa]);
   const plants = world.trailPlantTiles.flatMap(tile => tile.sites);
   for (const plant of plants) {
+    assert(!world.streams.contains(plant.x, plant.z), 'A trail plant is rooted in the streambed');
     assert(!world.sampleWater(plant.x, plant.z), 'A shore plant is rooted in the lake');
     assert(!footprint(plant.x, plant.z), 'A shore plant is rooted on the trail');
   }
