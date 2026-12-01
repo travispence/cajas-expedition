@@ -17,12 +17,17 @@
     <p id="location">Toreadora — Unidas</p>
     <h1 id="name">Páramo botanical walk</h1>
     <p id="mark">Opening the mountain trail…</p>
+    <div id="record-tools" hidden>
+      <button id="record" type="button" disabled>Record plant</button>
+      <a id="open-notebook" href="../index.html?notebook=" hidden>Open field notebook</a>
+      <span id="record-status" role="status"></span>
+    </div>
   </section>
   <nav aria-label="Botanical walk controls" hidden>
     <button id="prev" aria-label="Previous plant">←</button>
     <button id="walk">Walk to next plant</button>
     <button id="next" aria-label="Next plant">→</button>
-    <button id="photo" aria-label="Save photograph" title="Save photograph"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
+    <button id="photo" aria-label="Download PNG photograph" title="Download PNG photograph"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
   </nav>
   <div id="lens" hidden aria-label="Camera controls">
     <button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button>

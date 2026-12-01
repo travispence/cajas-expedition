@@ -108,6 +108,7 @@ export function createFauna(scene, world, options = {}) {
     if (a.removed || a.pending !== visual) { visual.dispose(); return false; }
     a.pending = null; a.loadingProvider = null; a.loadError = null;
     const old = a.visual;
+    if (a.meal) { brain.abandonFood(a, ctx(), 'model changed'); brain.enter(a, 'idle', ctx()); }
     old.stopAction?.();
     group.add(visual.object);
     a.visual = visual; a.providerId = providerId; a.providerConfig = config; a.acting = null;
@@ -119,6 +120,7 @@ export function createFauna(scene, world, options = {}) {
 
   function remove(a) {
     if (!a || a.removed) return;
+    if (a.meal) brain.abandonFood(a, ctx(), 'bear removed');
     a.removed = true;
     food.releaseAll(a.id);
     a.pending?.dispose(); a.visual.dispose();
@@ -131,9 +133,18 @@ export function createFauna(scene, world, options = {}) {
   async function reset() {
     const specs = animals.filter(a => a.source === 'lab').map(a => ({ ...a.spawnSpec, provider: a.providerId === 'placeholder' ? undefined : a.providerId, herdKey: a.herdKey }));
     removeAll('lab');
+    for (const a of animals) if (a.plant) {
+      brain.abandonFood(a, ctx(), 'patch reset'); brain.enter(a, 'idle', ctx());
+    }
     food.reset();
     const herds = {};
-    for (const s of specs) { const herd = s.herdKey ? (herds[s.herdKey] ??= []) : null; const r = await spawn(s.speciesId, { ...s, herd }); if (r.animal) r.animal.herdKey = s.herdKey; }
+    for (const s of specs) {
+      const herd = s.herdKey ? (herds[s.herdKey] ??= []) : null;
+      const { animal } = await spawn(s.speciesId, { ...s, herd });
+      if (!animal) continue;
+      animal.herdKey = s.herdKey;
+      animal.resumeFeeding = s.seekPuya;
+    }
   }
 
   function findWater(x, z, radius, profile) {
@@ -185,21 +196,36 @@ export function createFauna(scene, world, options = {}) {
     }
     return { site, animals: results, warning: skipped ? `${skipped} animal(s) not added: the population cap is ${cap}.` : null };
   }
+  async function prepareBearPatch(provider = defaultProvider('bear')) {
+    if (providersFor('bear')[provider]?.species !== 'spectacled-bear') return food.add;
+    const { loadFloweringPuya, startMeal } = await import('./bear-puya/field.js');
+    const createFlower = await loadFloweringPuya();
+    return (x, z, opts) => food.addFlower(x, z, createFlower(), startMeal, opts);
+  }
   async function presetBearPuya(from, heading, { bears = 1 } = {}) {
     // Beyond the bear's alert distance from the hiker; Follow brings the camera close.
     const site = findSite(from, heading, { distance: 34, radius: 10 });
     if (!site) return { error: 'No open ground ahead. Turn toward flatter páramo and try again.' };
+    if (animals.filter(a => a.source === 'lab').length >= cap) return { error: 'Population cap reached. Remove an animal or raise the cap.' };
+    let addPlant;
+    try { addPlant = await prepareBearPatch(); }
+    catch (error) { return { error: 'Could not load the flowering puya: ' + error.message }; }
     const patch = [];
     for (let i = 0; i < 6 && patch.length < 5; i++) {
       const spot = i === 0 ? site : findNear(site.x, site.z, 5, { maxSlope: .45 });
-      if (spot && patch.every(p => Math.hypot(p.x - spot.x, p.z - spot.z) > 2.2)) patch.push(food.add(spot.x, spot.z));
+      if (spot && patch.every(p => Math.hypot(p.x - spot.x, p.z - spot.z) > 2.2)) patch.push(addPlant(spot.x, spot.z));
     }
     const out = [];
     for (let b = 0; b < bears; b++) {
       // Bears start on the far side of the patch, walking toward it and the hiker.
       const h = heading + (b ? 1.1 : -.35), start = findNear(site.x + Math.sin(h) * 13, site.z - Math.cos(h) * 13, 4, FAUNA.bear) ?? site;
-      const r = await spawn('bear', { x: start.x, z: start.z, heading: headingTo(site.x - start.x, site.z - start.z), home: { x: site.x, z: site.z, r: 18 }, wait: true, herdKey: 'bears' });
+      const r = await spawn('bear', { x: start.x, z: start.z, heading: headingTo(site.x - start.x, site.z - start.z), home: { x: site.x, z: site.z, r: 18 }, wait: true, seekPuya: true, herdKey: 'bears' });
       if (r.animal) out.push(r.animal);
+    }
+    if (!out.length || out.every(a => a.loadError)) {
+      for (const a of out) remove(a);
+      for (const p of patch) food.remove(p);
+      return { error: 'The bear could not be placed. Try an open patch of ground again.' };
     }
     // Start the demonstration straight away rather than waiting for chance.
     for (const a of out) brain.request(a, 'feed', ctx());
@@ -224,9 +250,16 @@ export function createFauna(scene, world, options = {}) {
             const r = await spawn(entry.species, { x: spot.x, z: spot.z, herd, provider: entry.provider, source: 'roster', home: { x: entry.at[0], z: entry.at[1], r: entry.radius ?? 25 } });
             if (r.animal) r.animal.rosterKey = entry.id;
           }
-          if (entry.puya) for (let i = 0; i < entry.puya; i++) { const s = findNear(entry.at[0], entry.at[1], 8, { maxSlope: .45 }); if (s) food.add(s.x, s.z, { id: `${entry.id}-puya-${i}` }); }
-          entry.spawning = false;
-        })();
+          if (entry.puya) {
+            const addPlant = await prepareBearPatch(entry.provider);
+            if (!herd.some(a => !a.removed)) return;
+            for (let i = 0; i < entry.puya; i++) {
+              const s = findNear(entry.at[0], entry.at[1], 8, { maxSlope: .45 });
+              if (s) addPlant(s.x, s.z, { id: `${entry.id}-puya-${i}`, origin: 'Field' });
+            }
+          }
+        })().catch(error => console.warn('Could not place wildlife at ' + entry.id, error))
+          .finally(() => { entry.spawning = false; });
       } else if (d > (entry.despawnBeyond ?? 650) && live.length) {
         for (const a of live) remove(a);
         for (const p of food.plants) if (p.id.startsWith(`${entry.id}-puya`)) food.remove(p);
@@ -255,13 +288,22 @@ export function createFauna(scene, world, options = {}) {
     for (const a of [...animals]) {
       if (a.removed) continue;
       // Hold still while a self-moving model loads, so it appears where we are.
-      if (a.pending?.ownsLocomotion && a.state !== 'flee') { a.visual.setGait?.(0); a.visual.update(step); continue; }
+      if (a.pending?.ownsLocomotion && a.state !== 'flee') {
+        if (!a.meal) { a.visual.setGait?.(0); a.visual.update(step); }
+        else food.renew(a.plant, a.id);
+        continue;
+      }
+      if (step > 0 && a.resumeFeeding) {
+        a.resumeFeeding = false;
+        brain.request(a, 'feed', c);
+      }
       a.think -= step;
       if (a.think <= 0 && step > 0) { a.think = brain.THINK_INTERVAL * a.vary.timing; brain.think(a, c); }
-      if (step > 0) brain.step(a, step, c);
+      const animated = step > 0 && brain.step(a, step, c);
       const far = cam ? Math.hypot(a.x - cam.x, a.y - cam.y, a.z - cam.z) > VISIBLE : false;
       a.visual.object.visible = !far;
       // Distant animals still behave but skip most of their animation work.
+      if (animated || a.meal) continue;
       if (!far) a.visual.update(step);
       else if ((a.farClock = (a.farClock ?? 0) + step) > .25) { a.visual.update(a.farClock); a.farClock = 0; }
     }
@@ -310,8 +352,8 @@ export function createFauna(scene, world, options = {}) {
   const actionLabels = { idle: 'Stand', walk: 'Walk', run: 'Run', graze: 'Graze', feed: 'Feed', sniff: 'Sniff', manipulate: 'Paw at plant', alert: 'Alert', rest: 'Rest' };
   const watch = {
     alive: a => !!a && !a.removed && animals.includes(a),
-    describe: a => ({ species: { id: a.speciesId, name: a.profile.name, local: a.profile.local || a.profile.name, latin: a.profile.latin }, activity: brain.STATE_LABELS[a.state] ?? a.state }),
-    viewing: a => ({ standOff: a.profile.alert.enter * 1.15, camera: Math.max(4, a.profile.body * 3), height: a.profile.body * .45 }),
+    describe: a => ({ species: { id: a.speciesId, name: a.profile.name, local: a.profile.local || a.profile.name, latin: a.profile.latin }, activity: a.meal?.state.label ?? brain.STATE_LABELS[a.state] ?? a.state }),
+    viewing: a => ({ standOff: a.profile.alert.enter * 1.15, camera: a.speciesId === 'bear' ? 3.35 : Math.max(4, a.profile.body * 3), height: a.profile.body * .45 }),
     behaviours: a => {
       if (!watch.alive(a)) return [];
       const list = [{ id: 'auto', label: 'Automatic' }];
@@ -339,10 +381,10 @@ export function createFauna(scene, world, options = {}) {
       animals: animals.map(a => ({
         id: a.id, species: a.speciesId, provider: a.providerId, loading: a.loadingProvider, error: a.loadError, state: a.state, source: a.source,
         x: +a.x.toFixed(1), z: +a.z.toFixed(1), speed: +a.speed.toFixed(2), plant: a.plant?.id ?? null,
-        contact: a.contact, contactDistance: a.contactDistance === undefined ? null : +a.contactDistance.toFixed(2), observer: Number.isFinite(a.observerDistance) ? +a.observerDistance.toFixed(1) : null,
+        feedingPhase: a.meal?.state.phase ?? null, contact: a.contact, contactDistance: a.contactDistance === undefined ? null : +a.contactDistance.toFixed(2), observer: Number.isFinite(a.observerDistance) ? +a.observerDistance.toFixed(1) : null,
         capabilities: a.visual.capabilities, temporary: !!(a.providerConfig?.temporary ?? a.visual.config?.temporary), log: a.feedLog?.slice(-4),
       })),
-      plants: food.plants.map(p => ({ id: p.id, food: +p.food.toFixed(2), condition: p.condition, reservedBy: p.reservedBy })),
+      plants: food.plants.map(p => ({ id: p.id, food: +p.food.toFixed(2), condition: p.condition, broken: p.flower?.detached ?? false, reservedBy: p.reservedBy })),
       vertices, triangles, updateMs: +lastUpdateMs.toFixed(2), paused, timeScale, calm, cap, quality,
     };
   }

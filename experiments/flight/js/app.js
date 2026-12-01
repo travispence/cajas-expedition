@@ -1,5 +1,7 @@
 import { showControlGuide } from './control-guide.js';
 import { makePhotoGallery } from './photo-gallery.js';
+import { makeWildlifeNotebook } from './wildlife-notebook.js';
+import { fieldSubjects, identifySubjects } from './photo-wildlife.js';
 import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
@@ -65,7 +67,7 @@ const lookTarget = new THREE.Vector3();
 const lakeLabels = [];
 const allListeners = [];
 const brook = streamAmbience();
-let fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera;
+let fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera, tealCameraObserver;
 let sceneAtmosphere=preferences.atmosphere, updateFrameCount=0, updateRate=0;
 const motionPref = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -201,9 +203,14 @@ function startWatch(target, place = false, source = watch?.source ?? wildlife) {
     const facing = Math.atan2(target.x - pilot.x, -(target.z - pilot.z));
     pilot.heading = lastPilotHeading = walkingFacing = facing; walkingSpeed = 0;
   }
-  watch = { target, view, source, chase: watch?.chase ?? true, yaw: .55, pitch: target.isSoarer ? .12 : .2, distance: view.camera, actions: '' };
+  watch = { target, view, source, chase: watch?.chase ?? true, yaw: target.speciesId === 'bear' ? 2.05 : .55, pitch: target.speciesId === 'bear' ? .38 : target.isSoarer ? .12 : .2, distance: view.camera, actions: '' };
   source.pin(target);
   document.body.classList.add('watching');
+  const bear = target.speciesId === 'bear';
+  $('watch-bar').classList.toggle('bear-watch', bear);
+  $('watch-extra').hidden = bear;
+  $('watch-more').setAttribute('aria-expanded', 'false');
+  if (bear) $('toast').hidden = true;
   $('watch-bar').hidden = false;
   firstFrame = true;
   renderWatchBar();
@@ -911,6 +918,16 @@ function updateLabels(){
     item.el.classList.toggle('selected',item.lake===selectedLake);used.push(item);
   }
 }
+function nearbyLakeLabel(point) {
+  let closest, distance = 1700;
+  for (const lake of world.lakes) {
+    if (!lake.name) continue;
+    const metres = Math.hypot(point.x - lake.worldX, point.z - lake.worldZ);
+    if (metres < distance) { distance = metres; closest = lake; }
+  }
+  return closest ? 'Near ' + closest.name : 'Cajas massif';
+}
+
 function updateHud(){
   const position=pilot.mode==='orbit'?camera.position:pilot;
   const altitude=position.y+3000;
@@ -965,9 +982,7 @@ function updateHud(){
   text('flight-motion-label',pilot.mode==='walk' ? `${motion || 'Standing'} · ${pilot.walkPace}×` : motion||'Paused');
   text('map-heading',`${String(heading).padStart(3,'0')}°`);
   if(!selectedLake&&!selectedRoute){
-    let nearest=null,d=Infinity;
-    for(const lake of world.lakes){if(!lake.name)continue;const dd=Math.hypot(pilot.x-lake.worldX,pilot.z-lake.worldZ);if(dd<d){d=dd;nearest=lake;}}
-    text('location-label',nearest&&d<1700?`Near ${nearest.name}`:'Cajas massif');
+    text('location-label', nearbyLakeLabel(pilot));
   }
   if($('crosshair'))$('crosshair').hidden=pilot.mode!=='flight'||chase;
   document.body.dataset.ready='true';
@@ -991,9 +1006,15 @@ function inputState(){
 // Dialogs use their existing buttons, so confirming a new run goes through the same save protection.
 function controlJournal(dialog, pressed) {
   if (pressed.back || pressed.journal) { dialog.close(); return; }
+  if (dialog.id === 'wildlife-notebook' && document.activeElement === $('notebook-species') && (pressed.right || pressed.left)) {
+    const select = $('notebook-species');
+    select.selectedIndex = (select.selectedIndex + (pressed.right ? 1 : -1) + select.length) % select.length;
+    select.dispatchEvent(new Event('change'));
+    return;
+  }
   const step = Number(pressed.down || pressed.right) - Number(pressed.up || pressed.left);
   if (!step && !pressed.flap && !pressed.pause) return;
-  const selector = ['field-print','photo-gallery','gallery-confirm'].includes(dialog.id) ? 'button' : '.book-actions button';
+  const selector = dialog.id === 'wildlife-notebook' ? 'button,select,textarea' : ['field-print','photo-gallery','gallery-confirm'].includes(dialog.id) ? 'button' : '.book-actions button';
   const choices = [...dialog.querySelectorAll(selector)].filter(button => button.getClientRects().length && !button.disabled);
   if (!choices.length) return;
   const current = choices.includes(document.activeElement) ? document.activeElement :
@@ -1025,8 +1046,7 @@ function controlOverlay(overlay, pad, dt) {
 }
 
 function openFieldCamera() {
-  if (expedition.active && expedition.diagnostics().next === 'photo') expedition.action();
-  else fieldCamera.open(camera.position.clone(),null);
+  if (!expedition.openObjectiveCamera()) fieldCamera.open(camera.position.clone(),null);
 }
 
 function controllerLost(message = 'Controller disconnected. Movement paused.') {
@@ -1259,6 +1279,12 @@ function setupControls(){
   on($('wildlife-label'),'click',()=>{ if(nearestBird?.bird) startWatch(nearestBird.bird,false); });
   on($('birds-toggle'),'click',()=>togglePanel('birds-panel'));
   on($('birds-calm-toggle'),'change',event=>{wildlife?.setCalm(event.target.checked);renderWatchBar();});
+  on($('watch-photo'), 'click', () => fieldCamera.open(camera.position.clone(), null));
+  on($('watch-more'), 'click', () => {
+    const expanded = $('watch-extra').hidden;
+    $('watch-extra').hidden = !expanded;
+    $('watch-more').setAttribute('aria-expanded', String(expanded));
+  });
   on($('watch-close'),'click',stopWatch);
   on($('watch-next'),'click',nextBird);
   on($('watch-view'),'click',()=>{if(!watch)return;watch.yaw+=watch.chase?watch.target.heading:-watch.target.heading;watch.chase=!watch.chase;renderWatchBar();});
@@ -1296,7 +1322,7 @@ function setupControls(){
   on(window, 'pointerdown', unlockWildlifeCalls, { passive: true });
   on(window, 'keydown', unlockWildlifeCalls);
   on(window,'keydown',event=>{
-    if(!ready || expedition?.inBook || $('field-print').open || $('photo-gallery').open)return;
+    if(!ready || expedition?.inBook || $('field-print').open || $('photo-gallery').open || $('wildlife-notebook').open)return;
     if (fieldToolsOpen) {
       if (event.code === 'Escape') { event.preventDefault(); closeTools(); $('tools-toggle').focus({preventScroll:true}); }
       return;
@@ -1513,13 +1539,19 @@ function watchTeals() {
     return false;
   }
   const { position, subject } = observation;
-  expedition.leave();
+  // The tutorial can visit the viewing bank without moving its checkpoint.
+  const onTutorial = expedition.active;
   if (mapOn) toggleMap();
   closePanels();
-  if (sceneAtmosphere === 'sky') atmosphere('daylight', false);
+  if (!onTutorial && sceneAtmosphere === 'sky') atmosphere('daylight', false);
   const heading = Math.atan2(subject.x - position.x, position.z - subject.z);
   const pitch = Math.atan2(subject.y - position.y, Math.hypot(subject.x - position.x, subject.z - position.z));
-  placePilot({ x: position.x, y: position.y, z: position.z, heading, pitch, mode: 'walk' });
+  if (onTutorial) {
+    expedition.stopFollowing();
+    tealCameraObserver = position;
+  } else {
+    placePilot({ x: position.x, y: position.y, z: position.z, heading, pitch, mode: 'walk' });
+  }
   $('tools-toggle').focus({ preventScroll: true });
   // Lift the camera over the shoreline tussocks while the hiker stays on the bank.
   const cameraPosition = position.clone().add(new THREE.Vector3(0, 2.6, 0));
@@ -1529,6 +1561,13 @@ function watchTeals() {
 function setupExpedition(rawRoutes) {
   renderer.domElement.tabIndex=-1;
   const gallery = makePhotoGallery();
+  const notebook = makeWildlifeNotebook();
+  on($('book-notebook'), 'click', () => notebook.open());
+  on($('camera-notebook'), 'click', () => notebook.open($('camera-notebook').dataset.species));
+  on($('field-base'), 'click', () => {
+    closeTools(); clearInputs(); stopWatch(); expedition.leave(); expedition.preview();
+    notebook.open();
+  });
   on($('camera-gallery'), 'click', gallery.open);
   on($('book-gallery'), 'click', gallery.open);
   on($('tools-gallery'), 'click', () => {
@@ -1539,9 +1578,13 @@ function setupExpedition(rawRoutes) {
   fieldCamera=makeFieldCamera({camera,renderer,world,
     controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
-    resume:cruising=>{clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();},
+    resume:cruising=>{tealCameraObserver=null;clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();},
     hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
     draw:()=>{world.update(0,elapsed,camera,motionPref);renderer.render(scene,camera,true);},
+    identify:(copy,frame)=>identifySubjects({
+      subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife,fauna,flora:world.wildFlora,camera}), locate:nearbyLakeLabel,
+      camera,frame,source:renderer.domElement,copy,redraw:()=>renderer.render(scene,camera,true),
+    }),
     captured:(name,subject)=>expedition.photographed(name,subject)});
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
     showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject,{requireSubject:true}),
@@ -1556,6 +1599,7 @@ function setupExpedition(rawRoutes) {
     skyState:()=>skyControls.diagnostics(),
     canObserve:()=>skyControls.observingYacana(camera,world),
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
+  return notebook;
 }
 let fieldToolsOpen = false;
 function toolsOpen() {
@@ -1602,7 +1646,7 @@ function animate(time){
   const rawDt=previousTime?(time-previousTime)/1000:1/60;previousTime=time;
   if(suspended)return;
   const dt=Math.min(rawDt,.1);elapsed+=dt;
-  const overlay = $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
+  const overlay = $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
     $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
     fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') : document.querySelector('.panel:not([hidden])');
   const pad = pollController(dt, overlay);
@@ -1655,7 +1699,7 @@ function animate(time){
   updateNightLight();
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
   world.update(dt,elapsed,camera,motionPref,walkingCameraClearance);
-  lagoonWildlife.update(dt, elapsed, pilot, pilot.mode !== 'orbit' && !skyLook && !expedition?.inBook);
+  lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
   const drawn=renderer.render(scene,camera);
   if(drawn!==false)fpsFrameCount++;
   updateFrameCount++;fpsAccum+=rawDt;
@@ -1717,7 +1761,7 @@ async function init(){
     renderer.setWorld?.(world);
     loading(88,'Placing lake names and preparing your map…');
     if(!renderer.isSoftwareRenderer) wildlife=createWildlife(scene,world,{onSighting:card=>{
-      if(!fieldCamera?.active&&!expedition?.inBook)toast(`New sighting: ${card.local} · ${card.name}. ${card.notes}`,6500);
+      if(!watch&&!fieldCamera?.active&&!expedition?.inBook)toast(`New sighting: ${card.local} · ${card.name}. ${card.notes}`,6500);
     }});
     soundscape=createSoundscape({world,wildlife});
     if(!renderer.isSoftwareRenderer){
@@ -1732,7 +1776,7 @@ async function init(){
     if (world.groundImageryAvailable) await applyGroundStyle(preferences.groundStyle);
     if (!renderer.isSoftwareRenderer && preferences.workbenchPlants) await applyWorkbenchPlants();
     ready=true;
-    setupExpedition(routeData);
+    const notebook = setupExpedition(routeData);
     fieldPhotos = makeFieldPhotos(world.field, world, pilot, camera, stopFlight);
     const params = new URLSearchParams(location.search);
     const watchingTeals = !skyControls.direct && params.get('watch') === 'teals' && watchTeals();
@@ -1781,7 +1825,9 @@ async function init(){
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
         heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.17});
     }
-    const watching = watchingTeals || atCascade || atWetland || atBed || atBend;
+    const bearVisit = !skyControls.direct && params.get('watch') === 'bear-puya';
+    if (bearVisit) expedition.preview();
+    const watching = bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const entryBook = !watching && !skyControls.direct && !params.has('explore');
     if (entryBook) expedition.preview();
     else if (!watching) jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
@@ -1817,7 +1863,12 @@ async function init(){
       getSound:()=>soundscape?.diagnostics()??null,
       getBirds:()=>({...(wildlife?.diagnostics()??{enabled:false}),watching:watch?{kind:watch.target.kind??watch.target.speciesId,activity:watch.source.describe(watch.target).activity,chase:watch.chase,timeScale:watch.source.timeScale,calm:watch.source.calm,behaviours:watch.source.behaviours(watch.target).map(b=>b.id)}:null})
     }),configurable:false});
-    if(entryBook) expedition.openBook();
+    if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'));
+    else if (entryBook) expedition.openBook();
+    if (bearVisit) {
+      if (lab) void lab.watchBear().catch(error => toast('Could not open the bear encounter: ' + error.message));
+      else toast('The spectacled bear encounter requires WebGL graphics.', 8000);
+    }
     requestAnimationFrame(animate);
   }catch(error){
     console.error('Cajas explorer failed to start:',error);

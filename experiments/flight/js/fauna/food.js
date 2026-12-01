@@ -3,9 +3,8 @@ import * as THREE from '../../vendor/three.module.js';
 // Food plants for the Wildlife Lab: Puya rosettes a bear can find, reserve,
 // approach, tear open and eat. Each plant is an interaction target with a
 // stable id, an edible point at the basal heart, approach positions around it,
-// remaining food, a reservation owner and a visible condition. The world's own
-// Puya are instanced scenery and cannot show per-plant damage, so edible plants
-// are lightweight rosettes of their own. Identified as Puya spp.
+// remaining food, a reservation owner and a visible condition. The feeding patch
+// uses flowering models with detachable stalks. Articulated fixtures use a rosette.
 //
 // Depleted plants stay depleted for the session; reset() restores them. There
 // is no regrowth cycle.
@@ -80,6 +79,21 @@ export function createFoodField(scene, world) {
     return plant;
   }
 
+  function addFlower(x, z, flower, startMeal, opts = {}) {
+    const y = world.sampleHeight(x, z), id = opts.id ?? `puya-${nextId++}`;
+    const root = flower.root;
+    root.position.set(x, y, z);
+    group.add(root);
+    root.updateMatrixWorld(true);
+    const plant = { id, x, y, z, root, flower, startMeal, food: 1, parted: 0, visits: 0,
+      reservedBy: null, reservedAt: -Infinity, origin: opts.origin ?? 'Wildlife Lab',
+      get condition() { return flower.detached && plant.food > .08 ? 'broken stalk' : conditionOf(plant); },
+      edible(out = new THREE.Vector3()) { return flower.getBitePoint(out); },
+    };
+    plants.set(id, plant);
+    return plant;
+  }
+
   // Approach positions: around the plant at the animal's feeding reach, on
   // walkable ground, nearest to where the animal stands first.
   function approaches(plant, reach, from, walkable) {
@@ -94,7 +108,7 @@ export function createFoodField(scene, world) {
   }
 
   function available(plant, owner, ownerAlive = () => true) {
-    if (plant.food <= .08) return false;
+    if (plant.food <= .08 || plant.flower?.detached) return false;
     if (!plant.reservedBy || plant.reservedBy === owner) return true;
     // Stale reservations: the owner vanished or stopped renewing.
     return now - plant.reservedAt > STALE || !ownerAlive(plant.reservedBy);
@@ -117,6 +131,7 @@ export function createFoodField(scene, world) {
     refresh(plant);
   }
   function refresh(p) {
+    if (p.flower) { p.flower.setConsumed(1 - p.food); return; }
     const a = sharedAssets(), eaten = 1 - p.food;
     const pos = p.rosette.geometry.attributes.position, col = p.rosette.geometry.attributes.color;
     const v = (k, x, y, z, c) => { pos.setXYZ(k, x, y, z); col.setXYZ(k, c.r, c.g, c.b); };
@@ -156,14 +171,26 @@ export function createFoodField(scene, world) {
   }
 
   function reset() {
-    for (const p of plants.values()) { p.food = 1; p.parted = 0; p.reservedBy = null; p.reservedAt = -Infinity; p.visits = 0; refresh(p); }
+    for (const p of plants.values()) { p.scraps?.dispose(); p.scraps = null; p.flower?.reset(); p.food = 1; p.parted = 0; p.reservedBy = null; p.reservedAt = -Infinity; p.visits = 0; refresh(p); }
   }
-  function remove(plant) { plant.root.removeFromParent(); plant.rosette.geometry.dispose(); plants.delete(plant.id); }
-  function clear() { for (const p of [...plants.values()]) remove(p); }
-  function update(dt) { now += dt; }
+  function remove(plant) {
+    plant.scraps?.dispose();
+    if (plant.flower) plant.flower.dispose();
+    else { plant.root.removeFromParent(); plant.rosette.geometry.dispose(); }
+    plants.delete(plant.id);
+  }
+  function clear(origin) {
+    for (const p of [...plants.values()]) if (!origin || (p.origin ?? 'Wildlife Lab') === origin) remove(p);
+  }
+  function update(dt) {
+    now += dt;
+    for (const p of plants.values()) if (p.scraps && p.scrapTime < 23) {
+      p.scrapTime += dt; p.scraps.update(p.scrapTime);
+    }
+  }
   function dispose() { clear(); group.removeFromParent(); }
   return {
-    group, add, approaches, available, reserve, renew, release, releaseAll, disturb, eat, reset, remove, clear, update, dispose,
+    group, add, addFlower, approaches, available, reserve, renew, release, releaseAll, disturb, eat, reset, remove, clear, update, dispose,
     get plants() { return [...plants.values()]; }, get now() { return now; },
   };
 }

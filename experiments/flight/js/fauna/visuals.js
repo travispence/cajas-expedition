@@ -35,6 +35,16 @@ export async function libraryCatalog() {
   return lib.listSpecies();
 }
 
+// Mesh data is shared between bears. Each animal creates its own skeleton and motion.
+const bakes = new Map();
+function loadBake(url) {
+  if (!bakes.has(url)) bakes.set(url, fetch(url).then(response => {
+    if (!response.ok) throw new Error('Bear model: HTTP ' + response.status);
+    return response.arrayBuffer();
+  }).catch(error => { bakes.delete(url); throw error; }));
+  return bakes.get(url);
+}
+
 class ProceduralVisual {
   constructor(config, ctx) {
     this.kind = 'procedural'; this.config = config; this.ownsLocomotion = true;
@@ -42,7 +52,8 @@ class ProceduralVisual {
     this.capabilities = {}; this.notes = {}; this.maxSpeed = Infinity;
     this.current = null; this.lastTarget = null; this.lastSpeed = -1; this.held = null;
     const pos = new THREE.Vector3(ctx.position.x, ctx.position.y, ctx.position.z);
-    this.ready = library().then(lib => lib.createAnimal(config.species, {
+    this.ready = Promise.all([library(), config.baked ? loadBake(new URL(config.baked, ctx.base).href) : null])
+      .then(([lib, baked]) => lib.createAnimal(config.species, { baked,
       seed: ctx.seed ?? 1, quality: ctx.quality ?? config.quality ?? 'low', variant: config.variant,
       ground: ctx.ground, water: ctx.water, position: pos, heading: Math.PI - ctx.heading,
     })).then(animal => {

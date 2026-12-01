@@ -247,11 +247,11 @@
     "providers": {
       "procedural": {
         "type": "procedural",
-        "label": "Procedural bear, black variant (stand-in)",
-        "species": "bear",
-        "variant": "black",
+        "label": "Spectacled bear",
+        "species": "spectacled-bear",
+        "variant": "andean",
+        "baked": "models/spectacled-bear-7-high.animal",
         "quality": "low",
-        "temporary": true,
         "actions": {
           "graze": "eat",
           "feed": "eat",
@@ -259,7 +259,7 @@
           "manipulate": "dig",
           "rest": "lie"
         },
-        "note": "A generic black bear stands in for the spectacled bear: no pale face markings.",
+        "note": "Adult male with cream facial markings. Breaks and eats the flowering puya.",
         "credit": "threejs-procedural-animals, MIT, Majid Manzarpour"
       },
       "articulated": {

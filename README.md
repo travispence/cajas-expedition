@@ -6,6 +6,8 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
+Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.
+
 Switch between **Walk**, **Fly** and **Orbit** from the bottom bar. **Camera** opens the viewfinder. **Controls** shows bindings for the current view on keyboard, touch or controller.
 
 Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).

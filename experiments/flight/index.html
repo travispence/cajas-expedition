@@ -53,6 +53,7 @@
       </div>
       <h2 class="tools-heading">Field notes</h2>
       <div class="field-tools-grid">
+        <button id="field-base" class="field-tool" type="button" aria-haspopup="dialog" aria-controls="wildlife-notebook"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m2 19 9-14 10 14H2Zm7 0 3-5 3 5"/></svg><span>Return to base</span></button>
         <button id="tools-gallery" class="field-tool" type="button" aria-haspopup="dialog" aria-controls="photo-gallery"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.4"/><path d="m4 17 5-5 3 3 4-5 5 6"/></svg><span>Photo gallery</span></button>
         <button id="help-toggle" class="field-tool" type="button" aria-label="Field guide" aria-controls="help-panel" aria-expanded="false" title="Field discoveries and sources"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 8.8a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1.1-1.5 2.5M12 17h.01"/></svg><span>Field guide</span></button>
       </div>
@@ -131,19 +132,22 @@
       <p class="panel-note">Press <kbd>B</kbd> for this list. Select the bird named under your location to follow the nearest one.</p>
     </section>
 
-    <section id="watch-bar" class="watch-bar glass" aria-label="Bird watching" hidden>
+    <section id="watch-bar" class="watch-bar glass" aria-label="Watch wildlife" hidden>
       <div class="watch-head">
         <div><div class="eyebrow" id="watch-local"></div><h2 id="watch-name"></h2><p id="watch-activity" aria-live="polite"></p></div>
+        <div class="bear-tools"><button id="watch-photo" type="button">Camera</button><button id="watch-more" type="button" aria-expanded="false" aria-controls="watch-extra">Controls</button></div>
         <button id="watch-close" class="close-button" type="button" aria-label="Stop watching" title="Stop watching · Esc"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
       </div>
+      <div id="watch-extra">
       <div id="watch-actions" class="watch-actions" role="group" aria-label="Behaviours"></div>
       <div class="watch-controls">
         <div class="watch-speed" role="group" aria-label="Playback speed"><button type="button" data-speed="1" aria-pressed="true">1×</button><button type="button" data-speed="0.5" aria-pressed="false">½×</button><button type="button" data-speed="0.25" aria-pressed="false">¼×</button><button type="button" data-speed="0.1" aria-pressed="false">⅒×</button></div>
         <button id="watch-view" type="button" aria-pressed="true" title="Follow from behind, or orbit freely">Chase view</button>
-        <button id="watch-calm" type="button" aria-pressed="false" title="Birds ignore your hiker">Ignore me</button>
-        <button id="watch-next" type="button" title="Next bird · N">Next bird</button>
+        <button id="watch-calm" type="button" aria-pressed="false" title="Ignore the hiker while watching">Ignore me</button>
+        <button id="watch-next" type="button" title="Watch the next animal · N">Next animal</button>
       </div>
-      <p class="watch-note">Drag to circle the bird · scroll to zoom · number keys trigger behaviours · <kbd>N</kbd> next · <kbd>Esc</kbd> stop</p>
+      <p class="watch-note">Drag to orbit · scroll to zoom · number keys trigger behaviours · <kbd>N</kbd> next · <kbd>Esc</kbd> stop</p>
+      </div>
     </section>
 
     <section id="places-panel" class="panel places-panel" aria-labelledby="places-title" hidden>
@@ -308,6 +312,7 @@
       <button type="button" id="book-start" class="book-primary">Start expedition</button>
       <button type="button" id="book-recover" hidden>Return to checkpoint</button>
       <button type="button" id="book-free">Free Explore</button>
+      <button type="button" id="book-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Field notebook</button>
       <button type="button" id="book-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Photo gallery</button>
       <a href="./botanical/index.html" style="align-self:center;color:inherit;padding:.5em">Botanical walk</a>
     </div>
@@ -332,7 +337,8 @@
     <div class="camera-header">
       <button type="button" id="photo-back"><span aria-hidden="true">‹</span> Back</button>
       <span id="camera-subject">Field camera</span>
-      <button type="button" id="camera-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Gallery <span id="camera-count"></span></button>
+      <div class="camera-library"><button type="button" id="camera-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Notebook</button>
+        <button type="button" id="camera-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Gallery <span id="camera-count"></span></button></div>
     </div>
     <div class="camera-tools">
       <div class="camera-zoom">
@@ -359,6 +365,24 @@
       <p id="photo-status" role="status"></p>
     </div>
   </section>
+  <dialog id="wildlife-notebook" aria-labelledby="notebook-title">
+    <header class="notebook-header"><h1 id="notebook-title">Field notebook</h1>
+      <form method="dialog"><button type="submit" autofocus aria-label="Close field notebook">×</button></form>
+    </header>
+    <label id="notebook-index" hidden>Species <select id="notebook-species"></select></label>
+    <article id="notebook-entry" hidden>
+      <figure class="notebook-print"><img id="notebook-image" alt=""><figcaption><strong id="notebook-choice-state"></strong><span id="notebook-caption"></span></figcaption></figure>
+      <section class="notebook-writing">
+        <h2 id="notebook-name"></h2><p id="notebook-latin"></p><p id="notebook-first"></p>
+        <div id="notebook-field-mark" hidden><h3>Field mark</h3><p id="notebook-mark"></p></div>
+        <label for="notebook-note">My field note</label><textarea id="notebook-note" rows="3" maxlength="2400" placeholder="What did you notice?"></textarea>
+      </section>
+      <section id="notebook-alternatives" hidden><h3>Choose a photograph</h3>
+        <div id="notebook-choices"></div><button id="notebook-keep" type="button" hidden>Keep this photograph</button>
+      </section>
+    </article>
+    <p id="notebook-status" role="status"></p>
+  </dialog>
   <dialog id="photo-gallery" aria-labelledby="gallery-title">
     <header class="gallery-header">
       <div><h1 id="gallery-title">Photo gallery</h1><p id="gallery-count"></p></div>

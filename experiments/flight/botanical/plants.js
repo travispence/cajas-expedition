@@ -20,3 +20,12 @@ export const plants = [
   [922, 'gentianella-cerastioides', 'Gentianella cerastioides', 'Open lavender flowers sit almost flush with the cushion.'],
   [984, 'pinguicula-rosettes', 'Pinguicula calyptrata', 'Look beneath the violet flower for the small pink rosettes.'],
 ].map(([metres, id, name, mark]) => ({metres, id, name, mark}));
+
+// The walk and the landscape use the same notebook identity for each model.
+const plantPages = new Map(plants.map(plant => ['plant:' + plant.id, plant]));
+export function notebookPlant(id) { return plantPages.get(id); }
+export function plantSubject(id) {
+  const key = 'plant:' + id;
+  const plant = notebookPlant(key);
+  return plant && { id: key, name: plant.name };
+}

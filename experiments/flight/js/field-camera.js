@@ -1,4 +1,4 @@
-import { PHOTO_LIMIT, photoCount, savePhoto } from './photo-storage.js';
+import { PHOTO_LIMIT, photoCount, savePhoto, encodePhoto } from './photo-storage.js';
 import { Vector3 } from '../vendor/three.module.js';
 import { clamp, wrapAngle } from './motion.js';
 
@@ -7,7 +7,7 @@ const MAX_ZOOM = 12;
 const ZOOM_STEP = 1.25;
 const BASE_HALF_TANGENT = Math.tan(BASE_FOV * Math.PI / 360);
 
-export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, captured, controllerReady }) {
+export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, controllerReady }) {
   const $ = (id) => document.getElementById(id);
   const overlay = $('field-camera');
   const frame = $('photo-frame');
@@ -64,6 +64,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     };
     $('camera-subject').textContent = subject?.name || 'Field camera';
     view.opening = { heading: view.heading, pitch: view.pitch, zoom: view.zoom };
+    delete $('camera-notebook').dataset.species;
     $('camera-count').textContent = '';
     showHint();
     void refreshCount();
@@ -207,14 +208,10 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   async function shutter() {
     if (!view || busy) return;
     updateFrame();
-    if (!framed()) {
-      showError('Bring the open water of Unidas into the frame.');
-      return;
-    }
+    const objectiveShot = view.requireSubject && framed();
     busy = true;
     $('photo-shutter').setAttribute('aria-disabled', 'true');
-    $('camera-gallery').disabled = true;
-    const objectiveShot = view.requireSubject;
+    $('camera-notebook').disabled = $('camera-gallery').disabled = true;
     let savedFileName;
     delete status.dataset.error;
     status.textContent = 'Saving photo…';
@@ -228,29 +225,25 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       copy.width = Math.round((x + width) * source.width) - left;
       copy.height = Math.round((y + height) * source.height) - top;
       copy.getContext('2d').drawImage(source, left, top, copy.width, copy.height, 0, 0, copy.width, copy.height);
-      const thumb = document.createElement('canvas');
-      const scale = Math.min(1, 300 / Math.max(copy.width, copy.height));
-      thumb.width = Math.max(1, Math.round(copy.width * scale));
-      thumb.height = Math.max(1, Math.round(copy.height * scale));
-      thumb.getContext('2d').drawImage(copy, 0, 0, thumb.width, thumb.height);
-      const [blob, thumbnail] = await Promise.all([
-        new Promise(resolve => copy.toBlob(resolve, 'image/png')),
-        new Promise(resolve => thumb.toBlob(resolve, 'image/jpeg', .8)),
-      ]);
-      if (!blob?.size || !thumbnail?.size) throw new Error('Empty image');
+      const subjects = identify(copy, view.frame);
+      if (view.requireSubject && !objectiveShot && !subjects.length) {
+        showError('Frame the open water of Unidas or a plant or animal you can recognize.');
+        return;
+      }
+      const { blob, thumbnail } = await encodePhoto(copy);
       const takenAt = Date.now();
       const fileName = 'Cajas-' + (view.subject?.name || 'landscape') + '-' +
         new Date(takenAt).toISOString().replace(/[:.]/g, '-') + '.png';
       const count = await savePhoto({
-        blob, thumbnail, takenAt, fileName, zoom: view.zoom,
-        place: view.subject?.name || $('location-label').textContent || 'Cajas massif',
+        blob, thumbnail, takenAt, fileName, subjects, zoom: view.zoom,
+        place: subjects[0]?.place || view.subject?.name || $('location-label').textContent || 'Cajas massif',
       });
       countVersion++;
       $('camera-count').textContent = count + '/' + PHOTO_LIMIT;
       savedFileName = fileName;
-      status.textContent = count === PHOTO_LIMIT
-        ? 'Photo saved. Gallery full · Delete a photo to make room.'
-        : 'Photo saved to your gallery.';
+      const saved = subjects.length ? subjects.map(s => s.name).join(', ') + ' · Saved to your field notebook.' : 'Photo saved to your gallery.';
+      status.textContent = saved + (count === PHOTO_LIMIT ? ' Gallery full.' : '');
+      if (subjects.length) $('camera-notebook').dataset.species = subjects[0].speciesId;
     } catch (error) {
       if (error.name === 'GalleryFullError') {
         $('camera-count').textContent = PHOTO_LIMIT + '/' + PHOTO_LIMIT;
@@ -263,10 +256,10 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     } finally {
       busy = false;
       $('photo-shutter').setAttribute('aria-disabled', 'false');
-      $('camera-gallery').disabled = false;
+      $('camera-notebook').disabled = $('camera-gallery').disabled = false;
     }
     if (savedFileName) {
-      captured(savedFileName, view.subject);
+      captured(savedFileName, objectiveShot ? view.subject : null);
       if (objectiveShot) close();
     }
   }

@@ -2,6 +2,7 @@
 // the species a game actually asks for. Species modules can also be imported and registered
 // directly: `import wolf from 'procedural-animals/species/wolf'; createAnimal(wolf, ...)`.
 const loaders = {
+  'spectacled-bear': () => import('./species/spectacled-bear/index.js'),
   bear: () => import('./species/bear/index.js'),
   boar: () => import('./species/boar/index.js'),
   cat: () => import('./species/cat/index.js'),

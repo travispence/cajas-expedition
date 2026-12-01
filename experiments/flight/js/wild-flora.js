@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { plantSubject } from '../botanical/plants.js';
 import { loadPlantGeometry } from './plant-geometry.js';
 
 // Illustrative associations within the simulator's existing terrain classifications.
@@ -147,6 +148,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
             transform.quaternion.setFromUnitVectors(rootUp,normal);
           }
           transform.rotateY(s.turn); transform.scale.setScalar(s.scale);transform.updateMatrix();
+          s.mesh=mesh; s.instance=mesh.count;
           mesh.setMatrixAt(mesh.count++,transform.matrix);meshTriangles+=form.triangles;
           continue;
         }
@@ -154,13 +156,50 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       const size=form.side*s.scale;
       transform.position.set(s.x,s.y,s.z);transform.quaternion.identity();transform.scale.set(s.flip*size,size,1);transform.updateMatrix();
       tiles.setXY(cards.count,form.tile%atlas.columns,atlas.rows-1-Math.floor(form.tile/atlas.columns));
+      s.mesh=cards; s.instance=cards.count;
       cards.setMatrixAt(cards.count++,transform.matrix);
     }
     for(const mesh of models.values())if(mesh?.count)mesh.instanceMatrix.needsUpdate=true;
     cards.instanceMatrix.needsUpdate=true;tiles.needsUpdate=true;
   }
+  // A single instanced mesh can draw several different plants. Remove only the
+  // chosen instance for the shutter's visibility check, then put it back.
+  function hideSite(site) {
+    if (software) {
+      site.photoHidden = true;
+      return () => { site.photoHidden = false; };
+    }
+    const { mesh, instance } = site, original = new THREE.Matrix4();
+    mesh.getMatrixAt(instance, original);
+    mesh.setMatrixAt(instance, new THREE.Matrix4().makeScale(0, 0, 0));
+    mesh.instanceMatrix.needsUpdate = true;
+    return () => {
+      mesh.setMatrixAt(instance, original);
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+  }
+  function* photoTargets(camera) {
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const matrix = new THREE.Matrix4();
+    for (const site of visible) {
+      const species = plantSubject(site.form.id);
+      if (!species) continue;
+      const side = site.form.side * site.scale;
+      let center, radius;
+      if (!software && site.mesh !== cards) {
+        site.mesh.getMatrixAt(site.instance, matrix);
+        const bound = site.mesh.geometry.boundingSphere;
+        center = bound.center.clone().applyMatrix4(matrix);
+        radius = bound.radius * site.scale;
+      } else {
+        center = new THREE.Vector3(site.x, site.y, site.z).addScaledVector(up, side * .375);
+        radius = side * .72;
+      }
+      yield { species, center, radius, origin: 'Field', hide: () => hideSite(site) };
+    }
+  }
   return {
-    materials,update,
+    materials,update,photoTargets,
     get visible(){return visible;},get stamps(){return stamps;},get cell(){return atlas?.cell;},
     stats(){return {sites:visible.length,forms:visibleForms.slice(),
       meshTriangles:group.visible?meshTriangles:0, sprites:software?visible.length:group.visible?cards?.count||0:0};},
@@ -175,6 +214,7 @@ export function drawWildFlora(target,camera,m,sx,sy,shade) {
   if(!flora?.stamps || !flora.visible.length)return;
   const colors=new Map(), cell=flora.cell;
   for(const s of flora.visible){
+    if(s.photoHidden)continue;
     const d=-(m[2]*s.x+m[6]*s.y+m[10]*s.z+m[14]);
     if(d<=.3)continue;
     const inv=1/d, side=s.form.side*s.scale*sy*inv;

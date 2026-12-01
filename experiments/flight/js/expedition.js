@@ -279,12 +279,13 @@ export function createExpedition({
       join: near.distance > 0.05 ? near : null,
     };
   }
-  function takePhoto() {
+  function takePhoto(quiet = false) {
     if (pilot.mode !== 'walk' || distance(pilot, hike.end) > 32) {
-      notice('Move closer to the Unidas overlook.');
-      return;
+      if (!quiet) notice('Move closer to the Unidas overlook.');
+      return false;
     }
     showCamera({ name: 'Unidas', x: lake.worldX, y: lake.worldY + 0.3, z: lake.worldZ });
+    return true;
   }
   function action() {
     if (!active) return;
@@ -496,6 +497,7 @@ export function createExpedition({
     refresh,
     drawMap,
     photographed,
+    openObjectiveCamera: () => active && stage() === 'photo' && takePhoto(true),
     flush,
     leave,
     preview: () => place(arrival()),

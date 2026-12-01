@@ -745,3 +745,59 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
   .gallery-caption { flex-wrap: wrap; }
   #gallery-detail .gallery-actions { flex-wrap: wrap; margin: 0; }
 }
+
+.camera-library { display: flex; align-items: center; justify-content: end; gap: 6px; }
+.bear-tools { display: none; }
+.bear-watch .watch-head { align-items: center; }
+.watch-bar.bear-watch { width: min(540px, calc(100vw - 24px)); padding: 10px 14px; }
+.bear-watch .watch-head > :first-child { flex: 1; min-width: 0; }
+.bear-watch .bear-tools { display: flex; gap: 6px; }
+.bear-tools button { min-height: 44px; padding: 0 10px; font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 5px; }
+.bear-tools #watch-photo { background: var(--accent); color: var(--accent-ink); }
+.bear-tools #watch-more { background: transparent; }
+@media (max-width: 500px) {
+  .bear-watch .watch-head { flex-wrap: wrap; gap: 6px; }
+  .bear-watch .bear-tools { order: 2; flex-basis: 100%; }
+}
+#camera-notebook { background: #20392f; border: 1px solid var(--line); border-radius: 5px; padding: 0 12px; min-height: 44px; pointer-events: auto; }
+#wildlife-notebook {
+  color-scheme: light; color: #26362c; background: #f1efe4; border: 1px solid #a1ac9c; border-radius: 5px;
+  width: min(880px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: clamp(16px, 3vw, 32px);
+  overflow: auto; overscroll-behavior: contain;
+}
+#wildlife-notebook::backdrop { background: #081810ba; overflow: hidden; overscroll-behavior: contain; }
+.notebook-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #b9c1b2; padding-bottom: 12px; }
+#wildlife-notebook h1, #wildlife-notebook h2 { font: 400 clamp(1.6rem, 1.35rem + 1vw, 2.5rem)/1.1 Georgia, serif; margin: 0; letter-spacing: -.035em; }
+#wildlife-notebook button, #wildlife-notebook select, #wildlife-notebook textarea { color: inherit; border: 1px solid #a5b09e; border-radius: 3px; background: #f7f6ed; }
+#wildlife-notebook button, #wildlife-notebook select { min-height: 44px; padding: 6px 12px; }
+#wildlife-notebook :focus-visible { outline: 2px solid #305c44; outline-offset: 2px; }
+.notebook-header button { min-width: 44px; font-size: 1.25rem; }
+#notebook-index:not([hidden]) { display: flex; align-items: center; gap: 10px; margin-top: 15px; }
+#notebook-species { max-width: 80%; }
+#notebook-entry:not([hidden]) { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); align-items: start; gap: 18px 26px; margin-top: 20px; }
+.notebook-print { margin: 0; }
+#notebook-image { display: block; width: 100%; max-height: 48dvh; object-fit: contain; background: #26382e; }
+.notebook-print figcaption { display: grid; gap: 4px; margin-top: 8px; font-size: .85rem; }
+#notebook-latin { margin: 4px 0 12px; font: italic 1rem Georgia, serif; }
+#notebook-first, #notebook-caption, #notebook-status { color: #495849; font-size: .875rem; line-height: 1.4; }
+#notebook-first { margin: 10px 0 20px; }
+#notebook-field-mark { border-top: 1px solid #b9c1b2; padding-top: 10px; margin-bottom: 18px; }
+#notebook-field-mark h3 { margin: 0 0 4px; font-size: .875rem; }
+#notebook-mark { margin: 0; font: 1.04rem/1.4 Georgia, serif; }
+.notebook-writing label { display: block; font-weight: 600; }
+#notebook-note { width: 100%; resize: vertical; margin-top: 6px; padding: 10px; }
+#notebook-alternatives { grid-column: 1/-1; border-top: 1px solid #b9c1b2; padding-top: 12px; }
+#notebook-alternatives h3 { font-size: 1rem; margin: 0 0 9px; }
+#notebook-choices { display: flex; gap: 10px; overflow-x: auto; padding: 3px; }
+#notebook-choices button { flex: 0 0 96px; padding: 4px; font-size: .8rem; }
+#notebook-choices img { width: 100%; aspect-ratio: 3/2; display: block; object-fit: cover; margin-bottom: 4px; }
+#notebook-choices [aria-pressed="true"] { outline: 2px solid #506a52; outline-offset: 0; }
+#wildlife-notebook #notebook-keep { margin-top: 12px; background: #294839; color: #fff; }
+#notebook-status:empty { margin: 0; }
+@media(max-width:600px){
+  #notebook-entry:not([hidden]) { grid-template-columns: 1fr; }
+  #notebook-image { max-height: 32dvh; }
+  .camera-library { gap: 3px; }
+  .camera-library button, #camera-notebook { padding-inline: 6px; font-size: .8rem; }
+  .camera-header { grid-template-columns: auto minmax(0,1fr) auto; }
+}

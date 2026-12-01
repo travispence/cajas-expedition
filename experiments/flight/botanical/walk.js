@@ -4,7 +4,9 @@ import { createWorld } from '../js/world.js';
 import { SoftwareRenderer } from '../js/software-renderer.js';
 import { makeHike, HIKE } from '../js/expedition-route.js';
 import { makeTrailSurface, makeTrailFootprint } from '../js/trail-surface.js';
-import { plants } from './plants.js';
+import { plants, plantSubject } from './plants.js';
+import { identifySubjects } from '../js/photo-wildlife.js';
+import { encodePhoto, savePhoto } from '../js/photo-storage.js';
 
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -110,6 +112,11 @@ async function visit(i) {
   along = stop.metres;
   yaw = stop.angle; tilt = .19; zoom = 1;
   describe();
+  $('record-tools').hidden = false;
+  $('record').disabled = true;
+  $('record-status').textContent = '';
+  $('open-notebook').hidden = !stop.recorded;
+  $('open-notebook').href = '../index.html?notebook=' + encodeURIComponent(plantSubject(stop.id).id);
   dirty = true;
   try {
     await prepare(stop);
@@ -117,6 +124,7 @@ async function visit(i) {
     dirty = true;
     if (stop.height<.26) tilt=.68;
     plantStand(stop,current);
+    $('record').disabled = Boolean(stop.saving);
     const next = stops[current+1];
     if (next) prepare(next).catch(()=>{});
   } catch (error) {
@@ -190,9 +198,51 @@ function walk() {
   $('mark').textContent = 'Follow Ruta 1 to the next specimen.';
   $('walk').textContent = 'Pause walk';
   $('lens').hidden = true;
+  $('record-tools').hidden = true;
   dirty = true;
 }
 function magnify(factor) { zoom = clamp(zoom*factor,.4,3.2); dirty = true; }
+async function recordPlant() {
+  const stop = stops[current];
+  if (journey || !stop.mesh || stop.saving) return;
+  stop.saving = true;
+  $('record').disabled = true;
+  $('record-status').textContent = 'Saving photograph…';
+  const isCurrent = () => stops[current] === stop && !journey;
+  try {
+    draw(true);
+    const source = renderer.domElement, copy = document.createElement('canvas');
+    copy.width = source.width; copy.height = source.height;
+    copy.getContext('2d').drawImage(source, 0, 0);
+    const place = 'Ruta 1 · ' + stop.metres + ' m';
+    const subjects = identifySubjects({
+      subjects: [{ species: plantSubject(stop.id), origin: 'Botanical Walk', place,
+        objects: [stop.mesh], center: stop.centre, radius: stop.mesh.geometry.boundingSphere.radius }],
+      camera, frame: { x: 0, y: 0, width: 1, height: 1 }, source, copy,
+      redraw: () => renderer.render(scene, camera, true),
+    });
+    if (!subjects.length) {
+      $('record-status').textContent = 'Move closer or turn the plant into view.';
+      return;
+    }
+    const takenAt = Date.now(), magnification = 1 / zoom;
+    const images = await encodePhoto(copy);
+    await savePhoto({ ...images, subjects, place, takenAt, zoom: magnification,
+      fileName: 'Cajas-' + stop.id + '-' + takenAt + '.png' });
+    stop.recorded = true;
+    if (isCurrent()) {
+      $('open-notebook').hidden = false;
+      $('record-status').textContent = 'Photograph saved.';
+    }
+  } catch (error) {
+    if (isCurrent()) $('record-status').textContent = error.name === 'GalleryFullError'
+      ? 'Gallery full. Open the expedition gallery to make room.'
+      : 'Could not save. Check browser storage and try again.';
+  } finally {
+    stop.saving = false;
+    if (isCurrent()) $('record').disabled = false;
+  }
+}
 function controls() {
   const canvas = renderer.domElement;
   $('prev').onclick = () => visit(current-1);
@@ -201,6 +251,7 @@ function controls() {
   index.onchange = () => visit(Number(index.value));
   $('in').onclick = () => magnify(.8);
   $('out').onclick = () => magnify(1.25);
+  $('record').onclick = recordPlant;
   $('photo').onclick = () => {
     draw(true);
     canvas.toBlob(blob => {

@@ -453,6 +453,17 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
   return {
     update,
     prepareObservation,
+    *photoTargets() {
+      if (!group.visible) return;
+      for (const [index, pose] of poses.entries()) {
+        const rig = rigs[index];
+        if (pose.state === 'away' || !rig?.root.visible) continue;
+        const center = rig.bird.getWorldPosition(new THREE.Vector3());
+        center.y += .12;
+        yield { center, radius: .55, state: pose.state, place: active.name,
+          objects: rig.root.children.filter(child => child !== rig.wake) };
+      }
+    },
     setDensity: count => { density = count; },
     unlockCalls: () => calls.unlock(),
     setCalls: enabled => calls.setEnabled(enabled),

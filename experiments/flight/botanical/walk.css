@@ -21,6 +21,10 @@ option { background:#192c26; color:white }
 #note { bottom:98px; left:4vw; max-width:min(650px,76vw); pointer-events:none; text-shadow:0 1px 9px #16231f }
 #location { color:#ffe3aa; font-size:.8rem; letter-spacing:.11em; font-weight:650; text-transform:uppercase; margin:0 0 4px }
 h1 { margin:0; font-family:Georgia,serif; font-weight:400; line-height:1.04; font-size:clamp(30px,4.1vw,63px); text-wrap:balance }
+#record-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:10px; pointer-events:auto }
+#record-tools button,#record-tools a { min-height:44px }
+#record-status { font-size:.88rem }
+#record-status:empty { display:none }
 #mark { margin:7px 0 0; max-width:52ch; font-size:clamp(14px,1.2vw,18px) }
 nav { bottom:max(29px,env(safe-area-inset-bottom)); left:4vw; display:flex; gap:6px }
 nav button,#lens button { min-width:43px; min-height:43px }

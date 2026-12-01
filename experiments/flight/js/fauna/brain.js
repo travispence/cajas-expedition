@@ -40,6 +40,16 @@ function leave(a, ctx) {
   a.acting = null;
 }
 function abandonFood(a, ctx, reason) {
+  if (a.meal) {
+    const meal = a.meal, plant = a.plant;
+    if (meal.state.broken) {
+      plant.scraps = meal.debris;
+      plant.scrapTime = meal.time;
+    }
+    meal.dispose({ keepDebris: meal.state.broken });
+    a.meal = null;
+    a.contact = null; a.contactDistance = undefined;
+  }
   if (a.plant) ctx.food.release(a.plant, a.id);
   a.plant = null; a.approach = null; a.feedLog?.push(reason);
 }
@@ -70,6 +80,7 @@ export function think(a, ctx) {
     return;
   }
   if (a.state === 'manual') { if (a.stateT > a.duration) resume(a, ctx); return; }
+  if (a.meal) { ctx.food.renew(a.plant, a.id); return; }
   if (FEEDING.has(a.state)) { thinkFeeding(a, ctx); return; }
   if (a.stateT < a.stateMin) return;
   if (a.state === 'fly' && a.stateT > a.duration && !a.landing) { a.landing = true; a.acting = null; return; }
@@ -134,7 +145,7 @@ export function seekFood(a, ctx, { nearest = false } = {}) {
     .map(pl => ({ pl, d: Math.hypot(pl.x - a.x, pl.z - a.z) + (nearest ? 0 : rand(0, 6)) }))
     .sort((p, q) => p.d - q.d);
   for (const { pl } of options) {
-    const spots = ctx.food.approaches(pl, f.reach, a, (x, z) => ctx.walkable(x, z, a.profile));
+    const spots = feedingApproaches(a, pl, ctx);
     const spot = spots.find(s => ctx.pathClear(a.x, a.z, s.x, s.z, a.profile));
     if (!spot) continue;
     ctx.food.reserve(pl, a.id);
@@ -143,6 +154,14 @@ export function seekFood(a, ctx, { nearest = false } = {}) {
     return true;
   }
   return false;
+}
+function authoredMeal(a, plant) {
+  return plant.flower && a.visual.animal?.species.id === 'spectacled-bear';
+}
+function feedingApproaches(a, plant, ctx) {
+  const authored = authoredMeal(a, plant);
+  return ctx.food.approaches(plant, authored ? 2.7 : a.profile.feeding.reach, a, (x, z) => ctx.walkable(x, z, a.profile))
+    .filter(s => !authored || (Math.abs(s.y - plant.y) < .42 && ctx.pathClear(s.x, s.z, plant.x, plant.z, a.profile)));
 }
 function thinkFeeding(a, ctx) {
   const pl = a.plant, f = a.profile.feeding;
@@ -158,11 +177,14 @@ function thinkFeeding(a, ctx) {
     // Recovery: no progress for a while, try another side, then give up.
     if (d < a.bestDist - .1) { a.bestDist = d; a.stuckT = 0; } else a.stuckT += THINK_INTERVAL;
     if (a.stuckT > 4) {
-      const spots = ctx.food.approaches(pl, f.reach, a, (x, z) => ctx.walkable(x, z, a.profile)).filter(s => Math.hypot(s.x - a.approach.x, s.z - a.approach.z) > .5);
+      const spots = feedingApproaches(a, pl, ctx).filter(s => Math.hypot(s.x - a.approach.x, s.z - a.approach.z) > .5);
       if (++a.approachTries > 2 || !spots.length) { abandonFood(a, ctx, 'failed to reach'); a.foodCooldownUntil = now(ctx) + 10; return resume(a, ctx); }
       a.approach = spots[0]; enter(a, 'approach', ctx, { target: spots[0] });
     }
-    if (d < .35 || (a.visual.ownsLocomotion && a.arrived)) enter(a, 'align', ctx);
+    if (d < .35 || (a.visual.ownsLocomotion && a.arrived)) {
+      enter(a, 'align', ctx);
+      if (authoredMeal(a, pl)) a.meal = pl.startMeal(a.visual.animal, pl.flower);
+    }
     return;
   }
   if (a.state === 'align') {
@@ -215,6 +237,21 @@ function finishFeeding(a, ctx, fed) {
 /* -------------------------------------------------------------- per frame */
 export function step(a, dt, ctx) {
   a.stateT += dt;
+  if (a.meal) {
+    a.meal.update(dt);
+    const state = a.meal.state, v = a.visual;
+    a.x = v.position.x; a.y = v.position.y; a.z = v.position.z; a.heading = v.heading;
+    a.speed = v.animal.speed;
+    a.plant.food = 1 - state.consumed;
+    a.contact = state.phase === 'eat'; a.contactDistance = a.contact ? state.mouthError : undefined;
+    const next = { approach:'approach', inspect:'investigate', eat:'feed', finish:'feed' }[state.phase] ?? 'manipulate';
+    if (next !== a.state) { a.state = next; a.stateT = 0; }
+    if (state.finished) {
+      abandonFood(a, ctx, 'finished flowering puya');
+      finishFeeding(a, ctx, true);
+    }
+    return true; // The feeding controller already updated the skeleton this frame.
+  }
   const p = a.profile, v = a.visual;
   let target = null, speed = 0, face = null, action = 'idle', actionTarget = null;
   switch (a.state) {

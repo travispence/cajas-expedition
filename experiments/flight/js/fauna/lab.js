@@ -79,7 +79,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
     el('h3', {}, 'Encounters'),
     el('div', { class: 'lab-row' },
       button('Mixed grazing group', () => run(() => fauna.presetGrazing(getObserver(), getObserver().heading), 'Deer, horses and llamas are grazing ahead.'), { primary: true }),
-      button('Bear and Puya', () => run(() => fauna.presetBearPuya(getObserver(), getObserver().heading), 'A bear is heading for the Puya patch ahead.'), { primary: true }),
+      button('Bear and Puya', watchBear, { primary: true }),
       button('Two bears, one patch', () => run(() => fauna.presetBearPuya(getObserver(), getObserver().heading, { bears: 2 }), 'Two bears are competing for the Puya ahead.'))),
     el('h3', {}, 'Spawn'),
     el('div', { class: 'lab-row' }, speciesSelect, variantSelect),
@@ -93,19 +93,30 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
     el('h3', {}, 'Limits'), el('div', { class: 'lab-row' }, el('label', { class: 'lab-note' }, 'Cap'), capInput, el('label', { class: 'lab-note' }, 'Quality'), qualitySelect),
     el('p', { class: 'lab-note' }, 'Quality changes the procedural animals\' mesh resolution and fur shells. glTF models and placeholders are unaffected.'),
     el('h3', {}, 'Debug'), el('div', { class: 'lab-checks' }, debugChecks),
-    el('div', { class: 'lab-row' }, button('Reset encounter', async () => { await fauna.reset(); say('Animals back at their start and Puya restored.'); }), button('Remove all', () => { fauna.removeAll('lab'); fauna.food.clear(); selected = null; render(); })),
+    el('div', { class: 'lab-row' }, button('Reset encounter', async () => { await fauna.reset(); say('Animals back at their start and Puya restored.'); }), button('Remove all', () => { fauna.removeAll('lab'); fauna.food.clear('Wildlife Lab'); selected = null; render(); })),
     perf);
   hud.append(panel);
   const labels = el('div', { class: 'lab-labels', hidden: '' }); hud.append(labels);
 
   let selected = null, renderClock = 0, localUrl = null;
   const say = text => { status.textContent = text; };
+  let startingBear = false;
+  async function watchBear() {
+    if (startingBear) return;
+    startingBear = true;
+    try {
+      const observer = getObserver();
+      const result = await run(() => fauna.presetBearPuya(observer, observer.heading), 'Bear at the puya patch.');
+      if (result?.animals.length) follow(result.animals[0]);
+    } finally { startingBear = false; }
+  }
   async function run(task, success) {
     say('Setting up…');
     const r = await task();
     if (r?.error) { say(r.error); toast?.(r.error); return; }
     if (r?.animals?.length) selected = r.animals.find(a => a.speciesId === 'bear') ?? r.animals[0];
     say(r?.warning ? `${success} ${r.warning}` : success); render();
+    return r;
   }
   async function spawnAhead() {
     const o = getObserver(), id = speciesSelect.value, d = 14 + Math.random() * 6;
@@ -158,7 +169,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
     refreshVariants();
     try {
       const all = await libraryCatalog();
-      catalogGroup.append(...all.filter(id => !MANDATORY.includes(id)).map(id => el('option', { value: id }, `${id[0].toUpperCase()}${id.slice(1)}`)));
+      catalogGroup.append(...all.filter(id => !MANDATORY.includes(id) && id !== 'spectacled-bear').map(id => el('option', { value: id }, `${id[0].toUpperCase()}${id.slice(1)}`)));
     } catch (e) { catalogGroup.append(el('option', { disabled: '' }, 'Library unavailable')); }
   });
 
@@ -190,7 +201,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
         el('div', { class: 'lab-row' }, swap, button('Change model', async () => {
           say('Loading the new model; the animal keeps going meanwhile…');
           const ok = await fauna.setProvider(a, swap.value);
-          say(ok ? `Now shown as ${a.providerConfig.label}. Same animal, same behaviour.` : `Kept the current model: ${a.loadError}`); render();
+          say(ok ? `Now shown as ${a.providerConfig.label}.` : `Kept the current model: ${a.loadError}`); render();
         })),
         el('p', { class: 'lab-note' }, el('b', {}, 'Model: '), `${cfg.label ?? a.providerId}${cfg.temporary ? ' (temporary artwork)' : ''}. ${cfg.note ?? ''} ${cfg.credit ? `Credit: ${cfg.credit}.` : ''}`),
         info.error ? el('p', { class: 'lab-note lab-error' }, info.error) : null,
@@ -218,5 +229,5 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
       labels.replaceChildren(...nodes);
     } else labels.hidden = true;
   }
-  return { panel, toggle, frame, render, get selected() { return selected; }, select: a => { selected = a; render(); } };
+  return { panel, toggle, frame, render, watchBear, get selected() { return selected; }, select: a => { selected = a; render(); } };
 }

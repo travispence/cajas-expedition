@@ -26,6 +26,16 @@ Choose **Start** or **Continue expedition** with the bottom face button. The lef
 
 In **Controls → Controller**, see all bindings or open the [controller check](controller/index.html). The check displays the raw axes and buttons and can save tuning and an explicit mapping for that controller in this browser. Separate Joy-Cons need a combined device mapping to play as one controller. A disconnect pauses movement. Release held controls and centre the sticks when returning to the game.
 
+## Field notebook
+
+In Free Explore or during the guided expedition, frame a plant, bird or other animal clearly in the field camera and take a photograph. The first recognizable shot opens a page for its species. Later photographs appear as choices on that page. You can photograph multiple species in one frame. Wildlife Lab encounters are labelled on their photographs.
+
+All 18 modelled plants have a field mark, such as the orange flower heads on Chuquiraga or the crooked branches of Polylepis. To study a plant up close, open **Journal → Botanical walk**, choose a stop, then **Record plant**. **Open field notebook** takes you to its page. Walk photographs show the simulated Ruta 1 stop; photographs taken in the landscape show the field location.
+
+Open **Notebook** in the camera or **Journal → Field notebook** to write a field note. Notes save as you type. Select a thumbnail to preview a different picture, then choose **Keep this photograph**. Your first sighting, note, and chosen image survive deleting the gallery original or restarting the route.
+
+**Tools → Return to base** takes you to the Toreadora trailhead and opens the notebook. You can resume a guided outing from the journal. The notebook stays in this browser at this site address.
+
 ## Lagoon wildlife
 
 Choose **Tools → Watch teals** for a close view at Toreadora. Choose **Back** to walk along the bank. Flocks paddle along the lagoons, and incoming birds approach and land in small groups. Walk within about 10 metres and nearby birds take off. When the water clears again they can return. Set **Teals per lagoon** to 2, 8, 16, or 32 in **Tools → Settings**. Use **Wildlife calls** to mute the recording.

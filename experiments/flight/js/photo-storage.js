@@ -1,26 +1,29 @@
 export const PHOTO_LIMIT = 20;
 const database = 'cajas-expedition-photos';
-const storeName = 'photos';
+const photos = 'photos';
+const pages = 'wildlife-pages';
 
 function connect() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(database, 1);
+    const request = indexedDB.open(database, 2);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(storeName, { keyPath: 'id', autoIncrement: true });
+      const db = request.result;
+      if (!db.objectStoreNames.contains(photos)) db.createObjectStore(photos, { keyPath: 'id', autoIncrement: true });
+      if (!db.objectStoreNames.contains(pages)) db.createObjectStore(pages, { keyPath: 'id' });
     };
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
   });
 }
 
-async function transaction(mode, run) {
+async function transaction(stores, mode, run) {
   const db = await connect();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, mode);
-      const result = run(tx.objectStore(storeName));
-      tx.oncomplete = () => resolve(result.result);
-      tx.onabort = () => reject(tx.error || new Error('Photo transaction was interrupted.'));
+      const tx = db.transaction(stores, mode);
+      const request = run(tx);
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error || new Error('Storage operation was interrupted.'));
     });
   } finally {
     db.close();
@@ -28,26 +31,90 @@ async function transaction(mode, run) {
 }
 
 export function photoCount() {
-  return transaction('readonly', store => store.count());
+  return transaction(photos, 'readonly', tx => tx.objectStore(photos).count());
 }
 
 export function listPhotos() {
-  return transaction('readonly', store => store.getAll()).then(rows => rows.reverse());
+  return transaction(photos, 'readonly', tx => tx.objectStore(photos).getAll()).then(rows => rows.reverse());
 }
 
 export function deletePhoto(id) {
-  return transaction('readwrite', store => store.delete(id));
+  return transaction(photos, 'readwrite', tx => tx.objectStore(photos).delete(id));
 }
 
-// The count and insert share a write transaction, including across open tabs.
+export function listNotebookPages() {
+  return transaction(pages, 'readonly', tx => tx.objectStore(pages).getAll());
+}
+
+// Keep the featured image independently of the gallery's 20 removable originals.
+function featured(photo, subject) {
+  return { id: photo.id, blob: photo.blob, thumbnail: photo.thumbnail, takenAt: photo.takenAt, ...subject };
+}
+
 export async function savePhoto(photo) {
-  const before = await transaction('readwrite', store => {
-    const count = store.count();
+  const before = await transaction([photos, pages], 'readwrite', tx => {
+    const gallery = tx.objectStore(photos), notebook = tx.objectStore(pages);
+    const count = gallery.count();
     count.onsuccess = () => {
-      if (count.result < PHOTO_LIMIT) store.add(photo);
+      if (count.result >= PHOTO_LIMIT) return;
+      const insert = gallery.add(photo);
+      insert.onsuccess = () => {
+        for (const subject of photo.subjects || []) {
+          const found = notebook.getKey(subject.speciesId);
+          found.onsuccess = () => {
+            if (found.result !== undefined) return;
+            notebook.add({
+              id: subject.speciesId, name: subject.name, latin: subject.latin, note: '',
+              first: { takenAt: photo.takenAt, place: subject.place, origin: subject.origin },
+              featured: featured({ ...photo, id: insert.result }, subject),
+            });
+          };
+        }
+      };
     };
     return count;
   });
   if (before >= PHOTO_LIMIT) throw new DOMException('Photo gallery is full.', 'GalleryFullError');
   return before + 1;
+}
+
+export async function saveNotebookNote(id, note) {
+  await transaction(pages, 'readwrite', tx => {
+    const store = tx.objectStore(pages), page = store.get(id);
+    page.onsuccess = () => {
+      if (!page.result) { tx.abort(); return; }
+      store.put({ ...page.result, note });
+    };
+    return page;
+  });
+}
+
+export async function chooseNotebookPhoto(id, photoId) {
+  await transaction([photos, pages], 'readwrite', tx => {
+    const store = tx.objectStore(pages), photo = tx.objectStore(photos).get(photoId);
+    photo.onsuccess = () => {
+      const subject = photo.result?.subjects?.find(item => item.speciesId === id);
+      if (!subject) { tx.abort(); return; }
+      const page = store.get(id);
+      page.onsuccess = () => {
+        if (!page.result) { tx.abort(); return; }
+        store.put({ ...page.result, featured: featured(photo.result, subject) });
+      };
+    };
+    return photo;
+  });
+}
+
+export async function encodePhoto(copy) {
+  const thumb = document.createElement('canvas');
+  const scale = Math.min(1, 300 / Math.max(copy.width, copy.height));
+  thumb.width = Math.max(1, Math.round(copy.width * scale));
+  thumb.height = Math.max(1, Math.round(copy.height * scale));
+  thumb.getContext('2d').drawImage(copy, 0, 0, thumb.width, thumb.height);
+  const [blob, thumbnail] = await Promise.all([
+    new Promise(resolve => copy.toBlob(resolve, 'image/png')),
+    new Promise(resolve => thumb.toBlob(resolve, 'image/jpeg', .8)),
+  ]);
+  if (!blob?.size || !thumbnail?.size) throw new Error('Empty image');
+  return { blob, thumbnail };
 }
