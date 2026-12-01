@@ -112,9 +112,27 @@ assert(drainage.contourOffsets.length>0);
 const {position: streamPosition,flowing} = world.streamMesh.geometry.attributes;
 const connections = world.streamMesh.geometry.index.array;
 // Original rows retain three water vertices and two dry-bank vertices.
+let checkedCascadeRows=0;
 for(let i=0;i<world.streams.sections*5;i+=5) {
   assert.equal(streamPosition.getY(i),streamPosition.getY(i+1));
   assert.equal(streamPosition.getY(i+2),streamPosition.getY(i+1));
+  const x=streamPosition.getX(i+1),z=streamPosition.getZ(i+1);
+  if(Math.hypot(x-3978.66,z+5815.38)<25) {
+    const clearance=streamPosition.getY(i+1)-world.sampleBase(x,z);
+    assert(clearance>.025 && clearance<.045,'Water at the showcase cascade must skim the bed');
+    checkedCascadeRows++;
+  }
+}
+assert(checkedCascadeRows>0);
+// The rounded pool cuts back an exposed cap and fills the opposite notch.
+for(const [x,z,wet] of [[5760.80,2838.61,false],[5767.10,2841.18,true]]) {
+  ray.set(new Vector3(x,3000,z),down);
+  const hits=ray.intersectObject(world.streamMesh,false).filter(hit=>{
+    const margin=world.streamMesh.geometry.attributes.margin;
+    return [hit.face.a,hit.face.b,hit.face.c].every(id=>margin.getX(id)===0);
+  });
+  assert.equal(hits.length,Number(wet),'Rounded confluence shoreline at '+[x,z]);
+  if(wet)assert(hits[0].point.y>world.sampleBase(x,z),'Terrain masks the rounded inlet');
 }
 const station=world.streamMesh.geometry.attributes.current;
 for(let i=0;i<connections.length;i+=3)for(let k=0;k<3;k++) {

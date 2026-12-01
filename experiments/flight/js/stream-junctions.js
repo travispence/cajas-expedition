@@ -90,3 +90,69 @@ export function joinStreamTriangles(positions, indices, interpolate) {
   }
   return result;
 }
+
+// Ground-fitted corner guides at the confluence walking site. The last two
+// components are the sum of the unit directions along the two shore edges.
+// A quadratic fillet meets both edges tangentially at the trim distance.
+const poolCorners = [
+  // x, z, trim (metres), bisector X and Z
+  [5761.41,2836.61,1.45,-1.30,.77],
+  [5760.66,2838.77,2.05,1.26,-.62],
+  [5767.53,2841.17,4.00,-1.78,.21],
+  [5768.48,2853.28,1.85,1.36,-.85],
+  [5776.74,2847.19,2.60,-.01,.84],
+  [5780.52,2845.80,2.90,1.70,.13],
+  [5785.92,2839.56,2.10,-.99,.25],
+  [5764.38,2829.75,1.45,1.35,-.81],
+];
+
+export function roundConfluenceBanks(positions, indices, interpolate, margin, ground) {
+  const result=[], moved=new Set(), midpoints=new Map();
+  const x=id=>positions[3*id], z=id=>positions[3*id+2];
+  function refine(a,b,c,corners) {
+    const minX=Math.min(x(a),x(b),x(c)),maxX=Math.max(x(a),x(b),x(c));
+    const minZ=Math.min(z(a),z(b),z(c)),maxZ=Math.max(z(a),z(b),z(c));
+    const nearby=corners.filter(([cx,cz,r])=>minX<=cx+r && maxX>=cx-r && minZ<=cz+r && maxZ>=cz-r);
+    if(nearby.length) {
+      const ids=[a,b,c];
+      let longest=.48**2,edge=-1;
+      for(let j=0;j<3;j++) {
+        const p=ids[j],q=ids[(j+1)%3];
+        const length=(x(q)-x(p))**2+(z(q)-z(p))**2;
+        if(length>longest){longest=length;edge=j;}
+      }
+      if(edge>=0) {
+        const p=ids[edge],q=ids[(edge+1)%3],opposite=ids[(edge+2)%3];
+        const key=Math.min(p,q)+','+Math.max(p,q);
+        if(!midpoints.has(key))midpoints.set(key,interpolate(p,q,.5));
+        const mid=midpoints.get(key);
+        refine(p,mid,opposite,nearby);
+        refine(mid,q,opposite,nearby);
+        return;
+      }
+      moved.add(a);moved.add(b);moved.add(c);
+    }
+    result.push(a,b,c);
+  }
+  for(let i=0;i<indices.length;i+=3) {
+    const a=indices[i],b=indices[i+1],c=indices[i+2];
+    // Only this pool uses the hand-fitted curves. Keep distant triangles intact.
+    if(Math.min(x(a),x(b),x(c))<5790 && Math.max(x(a),x(b),x(c))>5757 &&
+       Math.min(z(a),z(b),z(c))<2856 && Math.max(z(a),z(b),z(c))>2827)
+      refine(a,b,c,poolCorners);
+    else result.push(a,b,c);
+  }
+  // Deform all incident water and soil together before resolving overlaps.
+  for(const id of moved) {
+    const px=x(id),pz=z(id);
+    let dx=0,dz=0;
+    for(const [cx,cz,trim,bx,bz] of poolCorners) {
+      const t=Math.max(0,1-Math.hypot(px-cx,pz-cz)/trim);
+      dx+=.25*trim*t*t*bx;dz+=.25*trim*t*t*bz;
+    }
+    if(!dx && !dz)continue;
+    if(margin[id])positions[3*id+1]+=margin[id]*(ground(px+dx,pz+dz)-ground(px,pz));
+    positions[3*id]=Math.fround(px+dx);positions[3*id+2]=Math.fround(pz+dz);
+  }
+  return result;
+}

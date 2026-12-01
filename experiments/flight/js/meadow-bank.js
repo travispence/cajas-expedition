@@ -1,6 +1,41 @@
 import * as THREE from '../vendor/three.module.js';
 import { streambedSurface } from './scenery.js';
 
+// A shallow pilot channel at the rocky cascade. Cut the higher side back to
+// the stream floor and feather both ends into the existing drainage profile.
+export function cutCascadeBed(lines,meta,bedGrid,hillCell) {
+  const cx=3981.79,cz=-5810.36,radius=23,n=128;
+  const line=lines?.find(path=>path.some(([x,z])=>Math.abs(x-cx)<.05 && Math.abs(z-cz)<.05));
+  if(!line)return null;
+  const step=meta.cell/n,columns=(meta.nx-1)*n+1;
+  const halfX=(meta.nx-1)*meta.cell/2,halfZ=(meta.ny-1)*meta.cell/2;
+  const gridX=x=>(x+halfX)/meta.cell,gridZ=z=>(halfZ-z)/meta.cell;
+  const cuts=new Map(),nearest=new Map();
+  for(let i=1;i<line.length;i++) {
+    const [ax,az]=line[i-1],[bx,bz]=line[i];
+    const dx=bx-ax,dz=bz-az,length2=dx*dx+dz*dz;
+    if(!length2 || Math.min(ax,bx)>cx+radius || Math.max(ax,bx)<cx-radius ||
+       Math.min(az,bz)>cz+radius || Math.max(az,bz)<cz-radius)continue;
+    const u0=Math.ceil(gridX(Math.min(ax,bx)-1.7)*n),u1=Math.floor(gridX(Math.max(ax,bx)+1.7)*n);
+    const v0=Math.ceil(gridZ(Math.max(az,bz)+1.7)*n),v1=Math.floor(gridZ(Math.min(az,bz)-1.7)*n);
+    for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++) {
+      const x=u*step-halfX,z=halfZ-v*step;
+      const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/length2));
+      const px=ax+t*dx,pz=az+t*dz,d=Math.hypot(x-px,z-pz);
+      const along=Math.min(1,Math.max(0,(radius-Math.hypot(px-cx,pz-cz))/6));
+      const across=Math.min(1,Math.max(0,(1.7-d)/.95));
+      const key=v*columns+u;
+      if(!along || !across || d>=(nearest.get(key)??Infinity))continue;
+      nearest.set(key,d);
+      const floor=bedGrid(gridX(px),gridZ(pz))-.14;
+      const cut=Math.min(.55,Math.max(0,bedGrid(u/n,v/n)-floor))*along*across;
+      const cm=Math.round(100*cut);
+      if(cm)cuts.set(key,cm);else cuts.delete(key);
+    }
+  }
+  return streambedSurface(meta,[...cuts],bedGrid,hillCell,null,n);
+}
+
 // Excavate from the old water edge to the new toe. The original outer meadow
 // supplies the top of the bank, and the unmodified riverbed supplies its foot.
 export function cutMeadowBank(rows,meta,bedGrid,base,hillCell) {

@@ -1,4 +1,4 @@
-import { cutMeadowBank, makeBankFringe } from './meadow-bank.js';
+import { cutCascadeBed, cutMeadowBank, makeBankFringe } from './meadow-bank.js';
 import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams } from './field-landscape.js';
 import { createWildFlora } from './wild-flora.js';
 import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
@@ -143,8 +143,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const relief=new Map(field?.drainage?.bedCuts);
   for(const [node,offset] of field?.drainage?.contourOffsets ?? [])relief.set(node,(relief.get(node)||0)+offset);
   const beds = streambedSurface(meta, [...relief], originalGrid, (x,y)=>Boolean(hills.pattern(x,y)), shore.patchAt);
+  const cascadeBed=cutCascadeBed(field?.drainage?.lines,meta,drainageGrid,(x,y)=>Boolean(hills.pattern(x,y)));
   let meadowBank=null;
-  const terrainPatch = (x,y,side) => meadowBank?.patchAt(x,y,side) ?? beds?.patchAt(x,y,side) ?? shore.patchAt(x,y,side) ?? hills.patchAt(x,y,side);
+  const terrainPatch = (x,y,side) => meadowBank?.patchAt(x,y,side) ?? cascadeBed?.patchAt(x,y,side) ?? beds?.patchAt(x,y,side) ?? shore.patchAt(x,y,side) ?? hills.patchAt(x,y,side);
   const trailGroups = trails ? [...trails.network, ...trails.etapa] : [];
   const onTrail = makeTrailFootprint(trailGroups);
   const nearTrail = makeTrailFootprint(trailGroups, 17);
@@ -155,6 +156,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     return bedGrid(gx,gy)-(meadowBank?.depthAt(gx,gy)||0);
   }
   function bedGrid(gx,gy) {
+    return drainageGrid(gx,gy)-(cascadeBed?.depthAt(gx,gy)||0);
+  }
+  function drainageGrid(gx,gy) {
     return originalGrid(gx,gy)-(beds?.depthAt(gx,gy)||0);
   }
   function originalGrid(gx, gy) {
@@ -187,7 +191,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const lakeMesh = createLakeSurface(shore, shoreData.surface, lakeBuffer, meta, BASE, noiseGLSL);
   const waterMaterial = lakeMesh.material;
   const streams = field ? makeStreams(field, sampleBase, sampleWater, noise, waterMaterial.uniforms, noiseGLSL,
-    beds && ((x,z)=>beds.has(Math.floor((x+width/2)/cell),Math.floor((depth/2-z)/cell)))) : null;
+    (x,z)=>{
+      const gx=Math.floor((x+width/2)/cell),gy=Math.floor((depth/2-z)/cell);
+      return beds?.has(gx,gy) || cascadeBed?.has(gx,gy);
+    }) : null;
   meadowBank=cutMeadowBank(streams?.cutbank,meta,bedGrid,BASE,(x,y)=>Boolean(hills.pattern(x,y)));
   const bankFringe=meadowBank && makeBankFringe(streams.cutbank,sampleBase,hash);
   if(bankFringe)vegetationGroup.add(bankFringe);
@@ -444,7 +451,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
             if (!patch.bed) patchNormals.push(u * normals[a * 3 + k] + v * normals[b * 3 + k] + w * normals[c * 3 + k]);
           }
           if (patch.bed) {
-            const e=meadowBank?.has(gx,gy) ? .004 : .025;
+            const e=meadowBank?.has(gx,gy) || cascadeBed?.has(gx,gy) ? .004 : .025;
             const dx=(sampleGrid(x+e,y)-sampleGrid(x-e,y))/(2*e*cell);
             const dz=(sampleGrid(x,y-e)-sampleGrid(x,y+e))/(2*e*cell);
             const length=Math.hypot(dx,1,dz);
@@ -455,7 +462,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
         const a = y * vx + x, b = a + 1, c = a + vx, d = c + 1;
         const gx = sx + x, gy = sy + y, ga = gy * nx + gx;
-        if (meadowBank?.has(gx,gy) || beds?.has(gx,gy)) {
+        if (meadowBank?.has(gx,gy) || cascadeBed?.has(gx,gy) || beds?.has(gx,gy)) {
           addPatch(terrainPatch(gx,gy,0),gx,gy,0,ga,ga+1,ga+nx);
           addPatch(terrainPatch(gx,gy,1),gx,gy,1,ga+1,ga+nx+1,ga+nx);
           continue;

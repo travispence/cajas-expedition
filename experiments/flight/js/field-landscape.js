@@ -1,4 +1,4 @@
-import { joinStreamTriangles } from './stream-junctions.js';
+import { joinStreamTriangles, roundConfluenceBanks } from './stream-junctions.js';
 import { makeTrailFootprint } from './trail-surface.js';
 import * as THREE from '../vendor/three.module.js';
 
@@ -90,7 +90,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     widthBands.get(width).lines.push([a,b]);
   }
   function bankRun(drop,grade) {
-    if(drop<=.045)return 0;
+    if(drop<=.012)return 0;
     const hillside=Math.max(0,Math.min(1,(grade-.08)/.2));
     return Math.min(1.2,drop*(.62+2.4*hillside));
   }
@@ -106,14 +106,14 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     // Only the meadow bend featured in the gravel-bar walking view.
     const bendIndex=points.findIndex(([x,z])=>Math.abs(x-5860.30)<.1 && Math.abs(z-2905.04)<.1);
     let upstream=0, downstream=0, bar=0;
-    function section(x,z,sx,sz,width,height,foam,grade,station=along) {
+    function section(x,z,sx,sz,width,foam,grade,station=along) {
       const last=previous;
       if (last) {
         const carved=inCarvedCell && (inCarvedCell(x,z) || inCarvedCell(...last.point));
         const crossGrade=Math.abs(ground(x+sx,z+sz)-ground(x-sx,z-sz))/2;
         const hillside=Math.max(grade,crossGrade,bankGrades[last.first/5])>.12;
         const dx=x-last.point[0],dz=z-last.point[1],length=Math.hypot(dx,dz);
-        const spacing=carved ? 1.25 : hillside ? 4 : Infinity;
+        const spacing=carved ? 1.25 : hillside ? 2 : Infinity;
         const steps=Math.ceil(length/spacing);
         // Use the cross-section tangents to round steep turns between surveyed
         // stations. Keep the curve in a narrow corridor around the fitted bed.
@@ -127,12 +127,12 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
           const t=j/steps, mix=(a,b)=>a+(b-a)*t;
           const offset=scale*t*(1-t)*((1-t)*startBend-t*endBend);
           addSection(mix(last.point[0],x)+normalX*offset,mix(last.point[1],z)+normalZ*offset,mix(last.sx,sx),mix(last.sz,sz),
-            mix(last.width,width),mix(last.height,height),mix(last.foam,foam),mix(last.station,station),mix(last.bar,bar),grade);
+            mix(last.width,width),mix(last.foam,foam),mix(last.station,station),mix(last.bar,bar),grade);
         }
       }
-      addSection(x,z,sx,sz,width,height,foam,station,bar,grade);
+      addSection(x,z,sx,sz,width,foam,station,bar,grade);
     }
-    function addSection(x,z,sx,sz,width,height,foam,station,bar,grade) {
+    function addSection(x,z,sx,sz,width,foam,station,bar,grade) {
       const normalLength=Math.hypot(sx,sz);
       if(normalLength>.0001) { sx/=normalLength; sz/=normalLength; }
       const first = positions.length/3;
@@ -146,7 +146,9 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       const centerBed=ground(x,z);
       const crossSlope=Math.abs(ground(x+sx,z+sz)-ground(x-sx,z-sz))/2;
       bankGrades.push(Math.max(grade,crossSlope));
-      const depth=height-Math.min(.075,crossSlope*.13);
+      // A few centimetres keep ordinary water visible over the triangulated bed.
+      // The surveyed slope supplies the fall across each rocky sill.
+      const depth=.035;
       const level=centerBed+depth;
       const banks=[];
       for (const side of [-1,0,1]) {
@@ -160,11 +162,11 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
           let last=0;
           for(let k=1;k<=4;k++) {
             const d=span*k/4, diff=ground(x+nx*d,z+nz*d)-level;
-            if(diff>-.035 || diff< -depth-.12) {
+            if(diff>-.008 || diff<-.095) {
               let lo=last,hi=d;
               for(let j=0;j<5;j++) {
                 const mid=(lo+hi)/2,h=ground(x+nx*mid,z+nz*mid)-level;
-                if(h>-.035 || h< -depth-.12)hi=mid;else lo=mid;
+                if(h>-.008 || h<-.095)hi=mid;else lo=mid;
               }
               edge=lo;break;
             }
@@ -209,7 +211,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         // Shift the wet footprint toward the cut without clearing the gravel bank.
         reserve(previous.wetCenter,[x-sx*retreat/2,z-sz*retreat/2],Math.max(width+retreat/2,previous.wetWidth));
       }
-      previous = {first,apron,wetCenter:[x-sx*retreat/2,z-sz*retreat/2],wetWidth:width+retreat/2,point:[x,z],width,sx,sz,height,foam,station,bar,y:positions[3*(first+1)+1]};
+      previous = {first,apron,wetCenter:[x-sx*retreat/2,z-sz*retreat/2],wetWidth:width+retreat/2,point:[x,z],width,sx,sz,foam,station,bar,y:positions[3*(first+1)+1]};
     }
     for (let i=0;i<points.length;i++) {
       const [x,z]=points[i], [ax,az]=points[Math.max(0,i-1)], [bx,bz]=points[Math.min(points.length-1,i+1)];
@@ -241,12 +243,12 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       const lip=grade>.13 && stepLength>2 && along-lastLedge>65 && noise(x/23,z/23)>.54;
       if (lip) {
         const rise=Math.min(.82,.24+grade*.72);
-        section(x,z,tz,-tx,width,.12+rise,.68,Math.abs(grade));
+        section(x,z,tz,-tx,width,.68,Math.abs(grade));
         const run=Math.min(.8,stepLength*.3), downX=(bx-x)/stepLength, downZ=(bz-z)/stepLength;
-        section(x+downX*run,z+downZ*run,tz,-tx,width*1.06,.13,1,Math.abs(grade),along+run);
+        section(x+downX*run,z+downZ*run,tz,-tx,width*1.06,1,Math.abs(grade),along+run);
         ledges.push({x,z,tx,tz,width,rise});
         lastLedge=along;
-      } else section(x,z,tz,-tx,width,.13,rough,Math.abs(grade));
+      } else section(x,z,tz,-tx,width,rough,Math.abs(grade));
     }
   }
   const lines=[...field.rivers.map(r=>r.line),...field.channels];
@@ -354,13 +356,15 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   }
   // Use the positions that both renderers can actually represent.
   for(let i=0;i<positions.length;i++)positions[i]=Math.fround(positions[i]);
-  const joined=joinStreamTriangles(positions,indices.concat(roundedBanks),(a,b,t)=>{
+  function interpolate(a,b,t) {
     const id=positions.length/3;
     for(const attr of [positions,currents])for(let k=0;k<3;k++)
       attr.push(attr[3*a+k]+t*(attr[3*b+k]-attr[3*a+k]));
     for(const attr of [wetSides,margin,flowing,junction])attr.push(attr[a]+t*(attr[b]-attr[a]));
     return id;
-  });
+  }
+  const pool=roundConfluenceBanks(positions,indices.concat(roundedBanks),interpolate,margin,ground);
+  const joined=joinStreamTriangles(positions,pool,interpolate);
   // A welded mouth can expose a locally rising edge even when its original
   // row descended. Apply the same current rule to those final triangles.
   for(let i=0;i<joined.length;i+=3)for(let k=0;k<3;k++) {
