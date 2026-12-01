@@ -1,0 +1,356 @@
+// Flight World sound: positional bird calls and an ambient bed of wind, lake
+// water, streams and weather. Calls are short clips trimmed from xeno-canto
+// recordings by build-audio.py; data/audio/manifest.json lists every file and
+// its credit. Web Audio starts only after the first user gesture.
+//
+// Calls follow what each bird is doing: an alarm or take-off call when it
+// flushes, flight calls in the air, alarm calls while it watches you, and
+// occasional songs and contact calls at rest. Slow motion lowers their pitch.
+
+import { createFrogChorus, FROG_SPECIES } from './frogs.js';
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+// Seconds between calls by state; null means the species stays quiet then.
+const CALL_RATES = {
+  caracara: { idle: [25, 60], watch: [6, 14], air: [5, 12] },
+  lapwing: { idle: [18, 45], watch: [1.8, 4], air: [1.6, 4], mob: [.7, 1.6] },
+  cinclodes: { idle: [7, 18], watch: [3, 7], air: [2, 5] },
+  finch: { idle: [6, 16], watch: [4, 9], air: [1.5, 4] },
+  metaltail: { idle: [6, 16], watch: [3, 7], air: [2.5, 6] },
+  teal: { idle: [10, 28], watch: [4, 9], air: [1.4, 3.5] },
+  grebe: { idle: [16, 40], watch: [6, 14], air: null },
+  gull: { idle: [14, 40], watch: [6, 14], air: [4, 10] },
+};
+// Distance at which each species plays at full level; louder birds carry farther.
+const REFERENCE = { caracara: 14, lapwing: 16, cinclodes: 6, finch: 5, metaltail: 3.5, teal: 10, grebe: 8, gull: 12 };
+const IDLE_ROLES = { song: .55, call: .45 };
+const MAX_VOICES = 10, BIRD_RANGE = 140, MAX_FROG_VOICES = 8;
+
+export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url) } = {}) {
+  let ctx = null, master, birdBus, ambientBus, manifest = null, enabled = true, volume = .8, failed = null;
+  const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = [];
+  const chorus = world ? createFrogChorus(world) : null;
+  let frogBus = null, lastAtmosphere = 'daylight';
+  const layers = {};
+  let forwardVector = null, waterDistance = Infinity, streamFactor = 0, probeClock = 0, thunderClock = rand(40, 90), hum = null;
+  const manifestReady = fetch(new URL('manifest.json', base)).then(r => {
+    if (!r.ok) throw new Error(`Sound manifest: ${r.status}`);
+    return r.json();
+  }).then(m => { manifest = m; return m; }).catch(error => { failed = error.message; return null; });
+
+  /* -------------------------------------------------------------- loading */
+  function buffer(file) {
+    if (!buffers.has(file)) {
+      buffers.set(file, fetch(new URL(file, base)).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data))
+        .catch(error => { console.warn('Sound clip failed:', file, error.message); return null; }));
+    }
+    return buffers.get(file);
+  }
+  // MP3 encoders pad both ends with silence; loop only the sounding part.
+  function soundingRange(audio) {
+    const data = audio.getChannelData(0);
+    let start = 0, end = data.length - 1;
+    while (start < end && Math.abs(data[start]) < 1e-4) start++;
+    while (end > start && Math.abs(data[end]) < 1e-4) end--;
+    return [start / audio.sampleRate, (end + 1) / audio.sampleRate];
+  }
+
+  /* ---------------------------------------------------------------- start */
+  // Browsers only allow audio after a gesture; the app calls this on input.
+  async function unlock() {
+    if (!enabled) return;
+    if (!ctx) {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) { failed = 'Web Audio is not available'; return; }
+      ctx = new Context({ latencyHint: 'playback' });
+      master = ctx.createGain(); master.gain.value = volume;
+      // A gentle limiter keeps a flushing flock from clipping.
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -10; limiter.knee.value = 8; limiter.ratio.value = 6;
+      master.connect(limiter).connect(ctx.destination);
+      birdBus = ctx.createGain(); birdBus.connect(master);
+      ambientBus = ctx.createGain(); ambientBus.gain.value = .7; ambientBus.connect(master);
+      frogBus = ctx.createGain(); frogBus.gain.value = .9; frogBus.connect(master);
+      await manifestReady;
+      if (manifest) startAmbient();
+    }
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+  }
+  function startAmbient() {
+    for (const [name, files] of Object.entries(manifest.ambient)) {
+      if (name === 'thunder' || !files.length) continue;
+      const layer = layers[name] = { gain: ctx.createGain(), target: 0, sources: [] };
+      layer.gain.gain.value = 0;
+      if (name === 'wind') {
+        // Wind gets brighter as it strengthens.
+        layer.filter = ctx.createBiquadFilter(); layer.filter.type = 'lowpass'; layer.filter.frequency.value = 900;
+        layer.gain.connect(layer.filter).connect(ambientBus);
+      } else layer.gain.connect(ambientBus);
+      // Two recordings per layer, offset and slightly detuned, so the loop is hard to hear.
+      files.slice(0, 2).forEach((entry, i) => buffer(entry.file).then(audio => {
+        if (!audio || !ctx) return;
+        const source = ctx.createBufferSource();
+        source.buffer = audio; source.loop = true;
+        [source.loopStart, source.loopEnd] = soundingRange(audio);
+        source.playbackRate.value = 1 + (i ? .03 : 0);
+        const mix = ctx.createGain(); mix.gain.value = i ? .6 : 1;
+        source.connect(mix).connect(layer.gain);
+        source.start(ctx.currentTime + .05, source.loopStart + rand(0, audio.duration * .8));
+        layer.sources.push(source);
+      }));
+    }
+  }
+
+  /* ----------------------------------------------------------- bird calls */
+  function playCall(bird, role, timeScale, distance) {
+    if (!ctx || ctx.state !== 'running' || !manifest) return false;
+    const clips = manifest.birds[bird.kind];
+    const options = clips?.[role]?.length ? clips[role] : clips?.call?.length ? clips.call : null;
+    if (!options) return false;
+    if (voices.length >= MAX_VOICES) {
+      // Replace the most distant voice rather than dropping a close call.
+      const far = voices.reduce((a, b) => (a.distance > b.distance ? a : b));
+      if (far.distance < distance) return false;
+      stopVoice(far);
+    }
+    const clip = pick(options);
+    const voice = { bird, distance, end: Infinity, source: null };
+    voices.push(voice);
+    buffer(clip.file).then(audio => {
+      if (!audio || !voices.includes(voice)) return removeVoice(voice);
+      const source = ctx.createBufferSource();
+      source.buffer = audio;
+      source.playbackRate.value = clamp(timeScale, .1, 2) * rand(.97, 1.03);
+      const gain = ctx.createGain(); gain.gain.value = clip.gain ?? 1;
+      const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: REFERENCE[bird.kind] ?? 8, rolloffFactor: 1.15, maxDistance: 600 });
+      setPosition(panner, bird);
+      source.connect(gain).connect(panner).connect(birdBus);
+      source.onended = () => removeVoice(voice);
+      source.start();
+      Object.assign(voice, { source, panner, end: ctx.currentTime + audio.duration / source.playbackRate.value });
+    });
+    return true;
+  }
+  function setPosition(panner, bird) {
+    const t = ctx.currentTime, y = bird.y + (bird.model?.restBodyY ?? 0);
+    panner.positionX.setTargetAtTime(bird.x, t, .03);
+    panner.positionY.setTargetAtTime(y, t, .03);
+    panner.positionZ.setTargetAtTime(bird.z, t, .03);
+  }
+  function stopVoice(voice) { try { voice.source?.stop(); } catch {} removeVoice(voice); }
+  function removeVoice(voice) { const i = voices.indexOf(voice); if (i >= 0) voices.splice(i, 1); }
+
+  // Short synthesized effects: wingbeats on take-off and splashes on water.
+  let noise = null;
+  function noiseBuffer() {
+    if (noise) return noise;
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return noise;
+  }
+  function burst(bird, { duration, frequency, q = 1, level = .5, flutter = 0, timeScale = 1 }) {
+    if (!ctx || ctx.state !== 'running' || voices.length >= MAX_VOICES + 4) return;
+    const t = ctx.currentTime, length = duration / clamp(timeScale, .1, 2);
+    const source = ctx.createBufferSource(); source.buffer = noiseBuffer();
+    const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = frequency; filter.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    if (flutter) {
+      // Amplitude pulses at the wingbeat rate.
+      const beats = Math.max(1, Math.round(length * flutter * clamp(timeScale, .1, 2)));
+      for (let i = 0; i < beats; i++) {
+        const at = t + i / beats * length;
+        gain.gain.linearRampToValueAtTime(level * (1 - i / beats * .6), at + .015);
+        gain.gain.linearRampToValueAtTime(level * .1, at + length / beats * .8);
+      }
+    } else {
+      gain.gain.linearRampToValueAtTime(level, t + .01);
+      gain.gain.exponentialRampToValueAtTime(.001, t + length);
+    }
+    gain.gain.linearRampToValueAtTime(0, t + length + .02);
+    const panner = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'inverse', refDistance: (REFERENCE[bird.kind] ?? 8) * .5, rolloffFactor: 1.4, maxDistance: 300 });
+    setPosition(panner, bird);
+    source.connect(filter).connect(gain).connect(panner).connect(birdBus);
+    source.start(t, Math.random() * .5, length + .05);
+  }
+
+  function updateBirds(dt, listener, timeScale) {
+    const now = performance.now() / 1000;
+    for (const bird of wildlife.birds) {
+      const d = Math.hypot(bird.x - listener.x, bird.y - listener.y, bird.z - listener.z);
+      let state = birdState.get(bird);
+      if (!state) { state = { mode: bird.mode, next: now + rand(2, 20) }; birdState.set(bird, state); }
+      if (d > BIRD_RANGE) { state.mode = bird.mode; continue; }
+      const rates = CALL_RATES[bird.kind];
+      // Events: take-off, landing on water, diving.
+      if (bird.mode !== state.mode) {
+        const size = bird.sp.length;
+        if (bird.mode === 'air' && state.mode !== 'air') {
+          if (bird.kind !== 'metaltail') burst(bird, { duration: .5 + size, frequency: 500 / Math.sqrt(size), q: .8, level: .35 + size * .5, flutter: bird.sp.wingbeat * .8, timeScale });
+          if (bird.fleeing || bird.act === 'mob') { playCall(bird, 'alarm', timeScale, d); state.next = now + rand(.6, 1.5) / timeScale; }
+        }
+        if (bird.mode === 'water' && state.mode === 'air') burst(bird, { duration: .45, frequency: 900, q: .6, level: .5, timeScale });
+        if (bird.mode === 'under' && state.mode === 'water') burst(bird, { duration: .25, frequency: 1300, q: 1.2, level: .35, timeScale });
+        state.mode = bird.mode;
+      }
+      if (bird.mode === 'under' || now < state.next) continue;
+      let role, rate;
+      if (bird.mode === 'air') { role = bird.act === 'mob' ? 'alarm' : 'flight'; rate = bird.act === 'mob' ? rates.mob ?? rates.air : rates.air; }
+      else if (bird.act === 'watch' || bird.act === 'retreat') { role = 'alarm'; rate = rates.watch; }
+      else { role = Math.random() < IDLE_ROLES.song ? 'song' : 'call'; rate = rates.idle; }
+      if (!rate) { state.next = now + 5; continue; }
+      state.next = now + rand(rate[0], rate[1]) / Math.max(.1, timeScale);
+      // Distant birds call less often, which keeps the mix from piling up.
+      if (d > 60 && Math.random() < .5) continue;
+      playCall(bird, role, timeScale, d);
+    }
+    for (const voice of voices) if (voice.panner && wildlife.birds.has(voice.bird)) setPosition(voice.panner, voice.bird);
+    updateHum(listener, timeScale);
+  }
+  // A soft wing hum from the nearest hovering metaltail.
+  function updateHum(listener, timeScale) {
+    let nearest = null, best = 7;
+    for (const bird of wildlife.birds) {
+      if (bird.kind !== 'metaltail' || (bird.mode !== 'hover' && bird.mode !== 'air')) continue;
+      const d = Math.hypot(bird.x - listener.x, bird.y - listener.y, bird.z - listener.z);
+      if (d < best) { best = d; nearest = bird; }
+    }
+    if (!hum && nearest) {
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth';
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
+      const gain = ctx.createGain(); gain.gain.value = 0;
+      const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: .6, rolloffFactor: 1.6 });
+      osc.connect(filter).connect(gain).connect(panner).connect(birdBus);
+      osc.start();
+      hum = { osc, gain, panner };
+    }
+    if (!hum) return;
+    hum.gain.gain.setTargetAtTime(nearest ? .22 : 0, ctx.currentTime, .08);
+    if (nearest) {
+      hum.osc.frequency.setTargetAtTime(46 * clamp(timeScale, .1, 2) * (1 + Math.sin(performance.now() / 300) * .04), ctx.currentTime, .05);
+      setPosition(hum.panner, nearest);
+    }
+  }
+
+  /* ------------------------------------------------------------- ambience */
+  function probeWater(listener) {
+    // Nearest open water within 80 m, and whether the ground drops steeply
+    // nearby (a stand-in for the streams feeding and draining the lakes).
+    waterDistance = Infinity;
+    if (world.sampleWater(listener.x, listener.z)) waterDistance = 0;
+    else for (const r of [6, 12, 20, 32, 48, 64, 80]) {
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2;
+        if (world.sampleWater(listener.x + Math.cos(a) * r, listener.z + Math.sin(a) * r)) { waterDistance = r; break; }
+      }
+      if (waterDistance < Infinity) break;
+    }
+    const h = world.sampleHeight(listener.x, listener.z);
+    let drop = 0;
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      drop = Math.max(drop, h - world.sampleHeight(listener.x + Math.cos(a) * 25, listener.z + Math.sin(a) * 25));
+    }
+    streamFactor = clamp((drop - 4) / 10, 0, 1);
+  }
+  function updateAmbient(dt, s) {
+    probeClock -= dt;
+    if (probeClock <= 0) { probeClock = .5; probeWater(s.listener); }
+    const clearance = Math.max(0, s.listener.y - world.sampleHeight(s.listener.x, s.listener.z));
+    const night = s.atmosphere === 'sky', mist = s.atmosphere === 'mist';
+    const height = clamp(clearance / 250, 0, 1), rush = clamp(s.speed / 45, 0, 1);
+    const near = Number.isFinite(waterDistance) ? (1 - clamp(waterDistance / 80, 0, 1)) ** 1.6 : 0;
+    const grounded = 1 - clamp((clearance - 4) / 60, 0, 1);
+    const targets = {
+      wind: (night ? .25 : .3) + height * .35 + rush * .45 + (mist ? .12 : 0),
+      lake: near * .75 * grounded,
+      stream: near * streamFactor * .55 * grounded,
+      rain: mist ? .5 : 0,
+    };
+    const t = ctx.currentTime;
+    for (const [name, layer] of Object.entries(layers)) layer.gain.gain.setTargetAtTime(targets[name] ?? 0, t, .6);
+    if (layers.wind?.filter) layers.wind.filter.frequency.setTargetAtTime(700 + (height + rush) * 1600, t, .8);
+    // Distant thunder now and then in the mist.
+    thunderClock -= dt;
+    if (mist && thunderClock <= 0 && manifest.ambient.thunder?.length) {
+      thunderClock = rand(70, 180);
+      buffer(pick(manifest.ambient.thunder).file).then(audio => {
+        if (!audio) return;
+        const source = ctx.createBufferSource(); source.buffer = audio; source.playbackRate.value = rand(.75, .95);
+        const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 650;
+        const gain = ctx.createGain(); gain.gain.value = .5;
+        source.connect(filter).connect(gain).connect(ambientBus); source.start();
+      });
+    }
+  }
+
+  /* ---------------------------------------------------------------- frogs */
+  function playFrog(caller) {
+    const clips = manifest.frogs?.[caller.species];
+    if (!clips?.length || frogVoices.length >= MAX_FROG_VOICES) return;
+    const voice = {};
+    frogVoices.push(voice);
+    buffer(pick(clips).file).then(audio => {
+      if (!audio || !ctx) return frogVoices.splice(frogVoices.indexOf(voice), 1);
+      const source = ctx.createBufferSource();
+      source.buffer = audio; source.playbackRate.value = caller.pitch;
+      const gain = ctx.createGain(); gain.gain.value = caller.level * .9;
+      const panner = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'inverse', refDistance: FROG_SPECIES[caller.species].reference, rolloffFactor: 1.3, maxDistance: 200,
+        positionX: caller.x, positionY: caller.y, positionZ: caller.z });
+      source.connect(gain).connect(panner).connect(frogBus);
+      source.onended = () => { const i = frogVoices.indexOf(voice); if (i >= 0) frogVoices.splice(i, 1); };
+      source.start();
+    });
+  }
+
+  /* --------------------------------------------------------------- update */
+  function update(dt, state) {
+    if (!ctx || !manifest || !enabled || ctx.state !== 'running') return;
+    const listener = state.camera.position, l = ctx.listener, t = ctx.currentTime;
+    forwardVector ??= new listener.constructor();
+    const forward = state.camera.getWorldDirection(forwardVector);
+    if (l.positionX) {
+      l.positionX.setTargetAtTime(listener.x, t, .02); l.positionY.setTargetAtTime(listener.y, t, .02); l.positionZ.setTargetAtTime(listener.z, t, .02);
+      l.forwardX.setTargetAtTime(forward.x, t, .02); l.forwardY.setTargetAtTime(forward.y, t, .02); l.forwardZ.setTargetAtTime(forward.z, t, .02);
+      l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0;
+    } else {
+      l.setPosition(listener.x, listener.y, listener.z);
+      l.setOrientation(forward.x, forward.y, forward.z, 0, 1, 0);
+    }
+    birdBus.gain.setTargetAtTime(wildlife?.enabled ? 1 : 0, t, .3);
+    if (wildlife?.enabled) updateBirds(dt, listener, state.timeScale ?? 1);
+    updateAmbient(dt, { listener, speed: state.speed ?? 0, atmosphere: state.atmosphere });
+    lastAtmosphere = state.atmosphere;
+    frogBus.gain.setTargetAtTime(state.frogs === false ? 0 : .9, t, .4);
+    if (chorus && manifest.frogs && state.frogs !== false) {
+      for (const caller of chorus.update(dt, { listener, observer: state.observer ?? listener, atmosphere: state.atmosphere })) playFrog(caller);
+    }
+  }
+  function setEnabled(value) {
+    enabled = !!value;
+    if (!ctx) return;
+    if (enabled) ctx.resume().catch(() => {});
+    else { for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+  }
+  function setVolume(value) {
+    volume = clamp(Number(value) || 0, 0, 1);
+    master?.gain.setTargetAtTime(volume, ctx.currentTime, .05);
+  }
+  async function credits() {
+    const m = await manifestReady;
+    return m?.credits ?? [];
+  }
+  function diagnostics() {
+    return {
+      state: ctx?.state ?? 'locked', enabled, volume, failed, voices: voices.length, loadedClips: buffers.size,
+      waterDistance: Number.isFinite(waterDistance) ? waterDistance : null,
+      frogs: chorus ? { ...chorus.diagnostics(lastAtmosphere), voices: frogVoices.length } : null,
+      layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, Math.round(v.gain.gain.value * 100) / 100])),
+    };
+  }
+  return { unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
+}

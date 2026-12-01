@@ -1,0 +1,495 @@
+{
+ "note": "Recordings used by Flight World sound. Raw files download to dist/audio-sources/ (git-ignored); build-audio.py trims them into data/audio/.",
+ "birds": [
+  {
+   "id": "XC238818",
+   "species": "caracara",
+   "roles": [
+    "flight",
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238818-Phalcoboenus_carunculatus39cut1A.mp3",
+   "page": "https://xeno-canto.org/238818",
+   "license": "CC BY-NC-SA 3.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Lag. del Tambo, Llanganates, Tungurahua, Ecuador",
+   "type": "flight calls"
+  },
+  {
+   "id": "XC1027688",
+   "species": "caracara",
+   "roles": [
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/NREKAVFDXE/XC1027688-A0590213-Daptrius-carunculatus.wav",
+   "page": "https://xeno-canto.org/1027688",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "Christiana Fattorelli",
+   "locality": "San Fernando, Ambato, Tungurahua, Ecuador",
+   "type": "call"
+  },
+  {
+   "id": "XC239200",
+   "species": "lapwing",
+   "roles": [
+    "call",
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC239200-Vanellus_resplendens44cut2A.mp3",
+   "page": "https://xeno-canto.org/239200",
+   "license": "CC BY-NC-SA 3.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Laguna Illincocha, Cajas plateau, Azuay, Ecuador",
+   "type": "call, flight call"
+  },
+  {
+   "id": "XC947723",
+   "species": "lapwing",
+   "roles": [
+    "flight"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/FPXOZOPHTA/XC947723-241101_5490-Andean-Lapwing-xc-A.wav",
+   "page": "https://xeno-canto.org/947723",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "José María Loaiza B.",
+   "locality": "Calacalí, Pichincha, Ecuador",
+   "type": "flight call"
+  },
+  {
+   "id": "XC258082",
+   "species": "cinclodes",
+   "roles": [
+    "call",
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC258082-59.002.04.Chestnut-winged_Cinclodes.mp3",
+   "page": "https://xeno-canto.org/258082",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "John V. Moore",
+   "locality": "Cajas NP (high), Azuay, Ecuador",
+   "type": "calls"
+  },
+  {
+   "id": "XC248344",
+   "species": "cinclodes",
+   "roles": [
+    "flight"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC248344-Cinclodes_albidiventris71cut4B.mp3",
+   "page": "https://xeno-canto.org/248344",
+   "license": "CC BY-SA 4.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Quebrada de Potrerillos, Carchi, Ecuador",
+   "type": "call, flight call"
+  },
+  {
+   "id": "XC249471",
+   "species": "cinclodes",
+   "roles": [
+    "song"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC249471-Cinclodes_albidiventris73cut3B.mp3",
+   "page": "https://xeno-canto.org/249471",
+   "license": "CC BY-SA 4.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Lag. del Tambo, Llanganates, Tungurahua, Ecuador",
+   "type": "song"
+  },
+  {
+   "id": "XC242968",
+   "species": "finch",
+   "roles": [
+    "song"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242968-Phrygilus_unicolor83cut1B.mp3",
+   "page": "https://xeno-canto.org/242968",
+   "license": "CC BY-SA 4.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Cordillera Las Lagunillas, Loja, Ecuador",
+   "type": "song"
+  },
+  {
+   "id": "XC259885",
+   "species": "finch",
+   "roles": [
+    "flight",
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259885-80.026.08.Plumbeous_Sierra-Finch.mp3",
+   "page": "https://xeno-canto.org/259885",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "John V. Moore",
+   "locality": "Hacienda Yanahurco, Cotopaxi, Ecuador",
+   "type": "flight calls"
+  },
+  {
+   "id": "XC259883",
+   "species": "finch",
+   "roles": [
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259883-80.026.06.Plumbeous_Sierra-Finch.mp3",
+   "page": "https://xeno-canto.org/259883",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "John V. Moore",
+   "locality": "Hacienda Yanahurco, Cotopaxi, Ecuador",
+   "type": "calls"
+  },
+  {
+   "id": "XC260525",
+   "species": "metaltail",
+   "roles": [
+    "song",
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260525-50.109.01.Violet-throated_Metaltail.mp3",
+   "page": "https://xeno-canto.org/260525",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "Mitch Lysinger",
+   "locality": "Cajas NP (high), Azuay, Ecuador",
+   "type": "song, call, chase calls"
+  },
+  {
+   "id": "XC262886",
+   "species": "metaltail",
+   "roles": [
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/GTTLRDCZWR/XC262886-50.109.03.Violet-throated_Metaltail.mp3",
+   "page": "https://xeno-canto.org/262886",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "Jonas Nilsson",
+   "locality": "Cajas NP (high), Azuay, Ecuador",
+   "type": "call, chase calls"
+  },
+  {
+   "id": "XC949042",
+   "species": "metaltail",
+   "roles": [
+    "flight"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/TGBFXDVERJ/XC949042-Metallura-baroni_cajas_MixPre-5780.wav",
+   "page": "https://xeno-canto.org/949042",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "Gabriel Leite",
+   "locality": "El Cajas NP, Azuay, Ecuador",
+   "type": "flight call"
+  },
+  {
+   "id": "XC237962",
+   "species": "teal",
+   "roles": [
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC237962-Anas_andium14.007.01A.mp3",
+   "page": "https://xeno-canto.org/237962",
+   "license": "CC BY-NC-SA 3.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Laguna Llaviuco, Cajas plateau, Azuay, Ecuador",
+   "type": "call, flight call"
+  },
+  {
+   "id": "XC257279",
+   "species": "teal",
+   "roles": [
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257279-14.007.03.Andean_Teal.mp3",
+   "page": "https://xeno-canto.org/257279",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "John V. Moore",
+   "locality": "Laguna de Limpiopungo, Cotopaxi, Ecuador",
+   "type": "perch and take-off calls"
+  },
+  {
+   "id": "XC257278",
+   "species": "teal",
+   "roles": [
+    "flight"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257278-14.007.02.Andean_Teal.mp3",
+   "page": "https://xeno-canto.org/257278",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "John V. Moore",
+   "locality": "Laguna de Limpiopungo, Cotopaxi, Ecuador",
+   "type": "flight calls"
+  },
+  {
+   "id": "XC774905",
+   "species": "grebe",
+   "roles": [
+    "alarm",
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/TGBFXDVERJ/XC774905-Podiceps-occiptaliis_San-pedro.mp3",
+   "page": "https://xeno-canto.org/774905",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "Gabriel Leite",
+   "locality": "San Pedro de Atacama, Antofagasta, Chile",
+   "type": "call, alarm call"
+  },
+  {
+   "id": "XC413549",
+   "species": "grebe",
+   "roles": [
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/YHKQPPJDVP/XC413549-180111_1705%20SIGR%20100ft%20LA5%201200%20mp3%20amp.mp3",
+   "page": "https://xeno-canto.org/413549",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "Bobby Wilcox",
+   "locality": "Laguna LA5, Santa Cruz, Argentina",
+   "type": "call",
+   "threshold_db": 3.5,
+   "skip": [
+    [
+     9.0,
+     9.6
+    ]
+   ]
+  },
+  {
+   "id": "XC239365",
+   "species": "gull",
+   "roles": [
+    "flight"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/KXKBPMRFTY/XC239365-ANGU_20130524_checkeBird.mp3",
+   "page": "https://xeno-canto.org/239365",
+   "license": "CC BY-NC-SA 4.0",
+   "recordist": "Nigel Jackett",
+   "locality": "Laguna Toreadora, Cajas NP, Azuay, Ecuador",
+   "type": "flight call"
+  },
+  {
+   "id": "XC238393",
+   "species": "gull",
+   "roles": [
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238393-Larus_serranus52cut1A.mp3",
+   "page": "https://xeno-canto.org/238393",
+   "license": "CC BY-NC-SA 3.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Laguna Negra, Mojanda, Pichincha, Ecuador",
+   "type": "alarm call"
+  },
+  {
+   "id": "XC251039",
+   "species": "gull",
+   "roles": [
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC251039-Larser%2CElSalado%2C5.9.12.0640hrs%2CcallB.mp3",
+   "page": "https://xeno-canto.org/251039",
+   "license": "CC BY-SA 4.0",
+   "recordist": "Niels Krabbe",
+   "locality": "Río Quijos at El Salado, Napo, Ecuador",
+   "type": "call"
+  }
+ ],
+ "ambient": [
+  {
+   "id": "wind-pines",
+   "layer": "wind",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Wind_in_Swedish_pine_forest_at_25_mps.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Wind_in_Swedish_pine_forest_at_25_mps.ogg",
+   "license": "CC BY-SA 4.0",
+   "author": "W.carter",
+   "title": "Wind in Swedish pine forest at 25 mps"
+  },
+  {
+   "id": "wind-open",
+   "layer": "wind",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/1/11/20221229_-_Abisko_Turiststation_at_night_-_Wind_and_snow.wav",
+   "page": "https://commons.wikimedia.org/wiki/File:20221229_-_Abisko_Turiststation_at_night_-_Wind_and_snow.wav",
+   "license": "CC BY-SA 4.0",
+   "author": "Fabricio Cardenas",
+   "title": "Abisko Turiststation at night – wind and snow"
+  },
+  {
+   "id": "lake-surf",
+   "layer": "lake",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Lake_Okeechobee_Surf_in_April_2016.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Lake_Okeechobee_Surf_in_April_2016.ogg",
+   "license": "CC BY-SA 4.0",
+   "author": "Andrew Migneault",
+   "title": "Lake Okeechobee surf in April 2016"
+  },
+  {
+   "id": "lake-rocks",
+   "layer": "lake",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Water_on_Rocks.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Water_on_Rocks.ogg",
+   "license": "CC BY 3.0",
+   "author": "Dsw4",
+   "title": "Water on rocks"
+  },
+  {
+   "id": "stream-stony",
+   "layer": "stream",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/2/21/Shallow_small_river_with_stony_riverbed.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Shallow_small_river_with_stony_riverbed.ogg",
+   "license": "Public domain",
+   "author": "stephan",
+   "title": "Shallow small river with stony riverbed"
+  },
+  {
+   "id": "stream-brook",
+   "layer": "stream",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/9/91/Brook_sound.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Brook_sound.ogg",
+   "license": "CC BY 3.0",
+   "author": "TwoWings",
+   "title": "Brook sound"
+  },
+  {
+   "id": "rain-light",
+   "layer": "rain",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Sound_of_light_rainfall.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Sound_of_light_rainfall.ogg",
+   "license": "CC BY-SA 4.0",
+   "author": "Mijesty",
+   "title": "Sound of light rainfall"
+  },
+  {
+   "id": "rain-garden",
+   "layer": "rain",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/5/55/Garden_rainfall.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Garden_rainfall.ogg",
+   "license": "Free Art License",
+   "author": "Lionel Allorge",
+   "title": "Garden rainfall"
+  },
+  {
+   "id": "thunder",
+   "layer": "thunder",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Tonitrus.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File:Tonitrus.ogg",
+   "license": "Public domain",
+   "author": "Mysid",
+   "title": "Tonitrus"
+  }
+ ],
+ "frogs": [
+  {
+   "id": "inat-327768280",
+   "species": "pristimantis",
+   "latin": "Pristimantis unistrigatus",
+   "roles": [
+    "bout"
+   ],
+   "url": "https://static.inaturalist.org/sounds/1700168.m4a",
+   "page": "https://www.inaturalist.org/observations/327768280",
+   "license": "CC BY-NC 4.0",
+   "recordist": "david-villa",
+   "locality": "Cuenca, Azuay, Ecuador",
+   "type": "advertisement call, 20:09",
+   "highpass": 1500,
+   "lowpass": 3300,
+   "threshold_db": 8
+  },
+  {
+   "id": "inat-38342967",
+   "species": "pristimantis",
+   "latin": "Pristimantis unistrigatus",
+   "roles": [
+    "bout"
+   ],
+   "url": "https://static.inaturalist.org/sounds/56980.wav",
+   "page": "https://www.inaturalist.org/observations/38342967",
+   "license": "CC BY 4.0",
+   "recordist": "Brian Henderson",
+   "locality": "San Rafael, Pichincha, Ecuador",
+   "type": "advertisement call, 18:02",
+   "highpass": 1500,
+   "lowpass": 3200,
+   "threshold_db": 8
+  },
+  {
+   "id": "inat-337945918",
+   "species": "pristimantis",
+   "latin": "Pristimantis unistrigatus",
+   "roles": [
+    "bout"
+   ],
+   "url": "https://static.inaturalist.org/sounds/1762237.wav",
+   "page": "https://www.inaturalist.org/observations/337945918",
+   "license": "CC BY 4.0",
+   "recordist": "Brian Henderson",
+   "locality": "Quito, Pichincha, Ecuador",
+   "type": "advertisement call, 21:43",
+   "highpass": 1500,
+   "lowpass": 3200,
+   "threshold_db": 7
+  },
+  {
+   "id": "inat-332824396",
+   "species": "gastrotheca",
+   "latin": "Gastrotheca cuencana",
+   "roles": [
+    "bout"
+   ],
+   "url": "https://static.inaturalist.org/sounds/1728774.m4a",
+   "page": "https://www.inaturalist.org/observations/332824396",
+   "license": "CC BY-NC 4.0",
+   "recordist": "Tamara",
+   "locality": "Ecuador",
+   "type": "advertisement call, 22:19",
+   "highpass": 500,
+   "lowpass": 2000,
+   "threshold_db": 6
+  },
+  {
+   "id": "inat-337961786",
+   "species": "gastrotheca",
+   "latin": "Gastrotheca riobambae",
+   "roles": [
+    "bout"
+   ],
+   "url": "https://static.inaturalist.org/sounds/1762372.wav",
+   "page": "https://www.inaturalist.org/observations/337961786",
+   "license": "CC BY 4.0",
+   "recordist": "Brian Henderson",
+   "locality": "Quito, Pichincha, Ecuador",
+   "type": "advertisement call, 21:45; a northern relative standing in for G. cuencana",
+   "highpass": 350,
+   "lowpass": 1500,
+   "threshold_db": 6
+  },
+  {
+   "id": "inat-339379665",
+   "species": "hyloxalus",
+   "latin": "Hyloxalus vertebralis",
+   "roles": [
+    "bout"
+   ],
+   "url": "https://static.inaturalist.org/sounds/1975664.mp3",
+   "page": "https://www.inaturalist.org/observations/339379665",
+   "license": "CC BY-NC 4.0",
+   "recordist": "Edgar Segovia",
+   "locality": "Azuay, Ecuador",
+   "type": "advertisement call, evening",
+   "highpass": 800,
+   "lowpass": 5000,
+   "threshold_db": 8
+  },
+  {
+   "id": "inat-35574468",
+   "species": "hyloxalus",
+   "latin": "Hyloxalus vertebralis",
+   "roles": [
+    "bout"
+   ],
+   "url": "https://static.inaturalist.org/sounds/50214.m4a",
+   "page": "https://www.inaturalist.org/observations/35574468",
+   "license": "CC BY-NC 4.0",
+   "recordist": "Edgar Segovia",
+   "locality": "Azuay, Ecuador",
+   "type": "advertisement call, 08:40",
+   "highpass": 300,
+   "lowpass": 4500,
+   "threshold_db": 8
+  }
+ ]
+}

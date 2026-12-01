@@ -1,0 +1,1238 @@
+import * as THREE from '../vendor/three.module.js';
+import { createBird, createFloweringShrub, neutralPose, SPECIES, speciesCard } from './birds.js';
+import { createCondor } from './characters.js';
+
+// Ambient Cajas birds. Three layers, after Reynolds's split between action
+// selection, steering and locomotion:
+//   behaviour  — each bird's brain picks an activity (forage, dabble, dive,
+//                hover-feed, patrol…) and reacts to the observer;
+//   movement   — walking, swimming and Bézier-like flight paths that keep
+//                clear of the terrain and end in a proper landing;
+//   animation  — birds.js poses the body from a handful of smoothed values.
+//
+// Habitats come from the terrain itself: every 150 m cell is surveyed once
+// (water, shore, open ground, shrubs), so a lake or a shrub patch keeps the
+// same residents whenever the player returns.
+
+const TAU = Math.PI * 2;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+const dampAngle = (a, b, rate, dt) => a + wrap(b - a) * (1 - Math.exp(-rate * dt));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const headingTo = (dx, dz) => Math.atan2(dx, -dz);
+function mulberry(seed) {
+  return () => {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const cellSeed = (ix, iz) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ 0x5bd1e995) >>> 0;
+
+const CELL = 150, SPAWN_RADIUS = 330, DESPAWN_RADIUS = 460, MAX_BIRDS = 60, THINK_INTERVAL = .15;
+const BRAIN = { caracara: 'ground', lapwing: 'ground', cinclodes: 'ground', finch: 'ground', teal: 'water', grebe: 'water', metaltail: 'hummer', gull: 'gull' };
+// How high a swimmer's body centre floats above the water, in body heights.
+const FLOAT = { teal: .3, grebe: .02, gull: .42 };
+const SMOOTH_RATE = { headYaw: 14, headPitch: 18, tailPitch: 16, fold: 7, flapAmp: 8, bodyPitch: 7, legTuck: 6, legReach: 6, crouch: 12, bodyLift: 14 };
+// Perches: which models each species uses, how often a flushed bird heads for
+// one, how often a resting bird hops up, and how long it stays.
+const PERCH_KINDS = { caracara: ['rock'], cinclodes: ['rock'], finch: ['tree', 'rock'], metaltail: ['puya', 'tree'] };
+const PERCH_ON_FLEE = { caracara: .55, cinclodes: .6, finch: .7 };
+const PERCH_IDLE = { caracara: .08, cinclodes: .14, finch: .03 };
+const PERCH_STAY = { caracara: [20, 60], cinclodes: [10, 30], finch: [14, 40] };
+// Caracaras want a proper lookout, not a pebble.
+const PERCH_MIN_HEIGHT = { caracara: .3, cinclodes: .15, finch: .2 };
+// How far each species will fly to a lookout when asked.
+const PERCH_REACH = { caracara: 150, cinclodes: 60, finch: 80 };
+const PERCH_NAMES = { rock: 'boulder', tree: 'Polylepis', puya: 'Puya spike' };
+const POSE_KEYS = Object.keys(neutralPose()).filter(k => k !== 'wingPhase' && k !== 'legPhase');
+const ACTIVITY_LABELS = {
+  sing: 'singing from a perch', look: 'looking around', walk: 'foraging', peck: 'feeding', preen: 'preening', watch: 'watching you', retreat: 'moving away',
+  fly: 'flying', flee: 'flushed', settle: 'landing', swim: 'swimming', dabble: 'upending to feed', dive: 'diving', under: 'under water',
+  surface: 'surfacing', rest: 'resting', perch: 'perched on a lookout', hover: 'feeding at a flower', sally: 'catching insects', patrol: 'patrolling the lake',
+  mob: 'calling and circling you', soar: 'soaring on rising air', glide: 'gliding between thermals', home: 'returning',
+};
+
+export function createWildlife(scene, world, options = {}) {
+  const group = new THREE.Group();
+  group.name = 'Cajas wildlife';
+  scene.add(group);
+  const autoPopulate = options.autoPopulate !== false;
+  const withCondors = options.condors !== false;
+  const cells = new Map(), birds = new Set(), soarers = [], ripples = [];
+  const sightings = new Map();
+  let enabled = true, now = 0, spawnClock = 0, reduced = false;
+  // Observation aids: birds can ignore the observer, time can run slower, and a
+  // watched bird keeps its habitat cell resident wherever it flies.
+  let calm = false, timeScale = 1, pinned = null;
+  const focus = { x: 0, z: 0 };
+  const observer = { x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, flying: false, ready: false };
+
+  /* --------------------------------------------------------- terrain queries */
+  const halfW = world.width / 2, halfD = world.depth / 2;
+  const inBounds = (x, z, margin = 70) => Math.abs(x) < halfW - margin && Math.abs(z) < halfD - margin;
+  const groundY = (x, z) => world.sampleHeight(x, z);
+  const isWater = (x, z) => world.sampleWater(x, z);
+  const waterY = (x, z) => world.sampleWaterLevel ? world.sampleWaterLevel(x, z) : (isWater(x, z) ? groundY(x, z) : undefined);
+  const slope = (x, z) => (Math.abs(groundY(x + 1.5, z) - groundY(x - 1.5, z)) + Math.abs(groundY(x, z + 1.5) - groundY(x, z - 1.5))) / 3;
+  const isLand = (x, z) => inBounds(x, z, 50) && !isWater(x, z) && slope(x, z) < .6;
+  const isOpenWater = (x, z, r = 3) => inBounds(x, z, 50) && isWater(x, z) && isWater(x + r, z) && isWater(x - r, z) && isWater(x, z + r) && isWater(x, z - r);
+  const nearWater = (x, z, r) => isWater(x + r, z) || isWater(x - r, z) || isWater(x, z + r) || isWater(x, z - r);
+  function pointNear(cx, cz, r, test, tries = 14, min = 0) {
+    for (let i = 0; i < tries; i++) {
+      const a = Math.random() * TAU, d = lerp(min, r, Math.sqrt(Math.random()));
+      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      if (test(x, z)) return { x, z };
+    }
+    return null;
+  }
+  // A destination away from a threat: try a fan of headings around "away".
+  function pointAway(b, from, distance, test) {
+    const away = headingTo(b.x - from.x, b.z - from.z);
+    for (let i = 0; i < 16; i++) {
+      const a = away + (Math.random() - .5) * (i < 8 ? 1.4 : 3.4), d = distance * rand(.75, 1.25);
+      const x = b.x + Math.sin(a) * d, z = b.z - Math.cos(a) * d;
+      if (test(x, z)) return { x, z };
+    }
+    return null;
+  }
+
+  /* ----------------------------------------------------------------- ripples */
+  const rippleGeometry = new THREE.RingGeometry(.82, 1, 28).rotateX(-Math.PI / 2);
+  function ripple(x, y, z, size = 1) {
+    let r = ripples.find(item => item.t >= item.life);
+    if (!r) {
+      if (ripples.length >= 14) return;
+      const mesh = new THREE.Mesh(rippleGeometry, new THREE.MeshBasicMaterial({ color: 0xe8f1f2, transparent: true, opacity: 0, depthWrite: false }));
+      mesh.name = 'Water ring'; mesh.renderOrder = 2; group.add(mesh);
+      r = { mesh, t: 0, life: 1 };
+      ripples.push(r);
+    }
+    r.t = 0; r.life = 1.5 + size * .4; r.size = size;
+    r.mesh.position.set(x, y + .03, z);
+    r.mesh.visible = true;
+  }
+  function updateRipples(dt) {
+    for (const r of ripples) {
+      if (r.t >= r.life) { r.mesh.visible = false; continue; }
+      r.t += dt;
+      const k = clamp(r.t / r.life, 0, 1);
+      r.mesh.scale.setScalar(.15 + r.size * 2.2 * Math.sqrt(k));
+      r.mesh.material.opacity = .5 * (1 - k) ** 1.5;
+    }
+  }
+
+  /* ------------------------------------------------------------------- birds */
+  function addBird(kind, x, z, home, flock, variant = 0) {
+    if (birds.size >= MAX_BIRDS) return null;
+    const sp = SPECIES[kind], model = createBird(kind, variant);
+    const b = {
+      kind, sp, model, brain: BRAIN[kind], home, flock, x, z, y: 0, heading: Math.random() * TAU, yawRate: 0,
+      mode: 'ground', act: 'look', actT: 0, dur: rand(1, 3), target: null, path: null, aux: {},
+      fear: 0, think: Math.random() * THINK_INTERVAL, pending: null, calm: 0,
+      pose: neutralPose(), tp: neutralPose(), wingPhase: Math.random() * TAU, legPhase: 0, flapClock: Math.random() * 4,
+      visible: false, distance: Infinity,
+    };
+    flock?.push(b);
+    if (b.brain === 'water' || b.brain === 'gull' && home.water) {
+      b.mode = 'water'; b.wy = home.water; b.y = floatY(b, b.wy); b.act = 'swim'; b.dur = rand(2, 6);
+    } else if (b.brain === 'hummer' && home.shrubs?.length) {
+      const shrub = pick(home.shrubs);
+      b.x = shrub.perch.x; b.z = shrub.perch.z; b.y = shrub.perch.y; b.mode = 'perch'; b.act = 'perch'; b.perch = shrub.perch; b.dur = rand(3, 8);
+    } else {
+      b.y = groundY(x, z);
+    }
+    group.add(model.group);
+    birds.add(b);
+    return b;
+  }
+  function removeBird(b) {
+    release(b);
+    b.model.group.removeFromParent();
+    birds.delete(b);
+    if (b.flock) b.flock.splice(b.flock.indexOf(b), 1);
+  }
+  /* ---------------------------------------------------------------- perches */
+  // Perch points come from the world's own models: boulder tops, Polylepis
+  // crown tips and flowering Puya spikes. Each point is a slot that one bird
+  // claims while flying to it and releases when it leaves.
+  const slots = new Map(), perchCache = new Map();
+  function perchSlots(near, range, kinds) {
+    if (!world.perchesNear) return [];
+    const key = `${Math.round(near.x / 25)},${Math.round(near.z / 25)},${Math.round(range)}`;
+    let found = perchCache.get(key);
+    if (!found || now - found.at > 90) {
+      const list = [];
+      for (const p of world.perchesNear(Math.round(near.x / 25) * 25, Math.round(near.z / 25) * 25, range)) {
+        const points = p.kind === 'tree' ? p.points.map((pt, k) => ({ ...pt, id: `${p.id}#${k}` })) : [{ ...(p.top ?? p), id: p.id }];
+        for (const pt of points) {
+          let slot = slots.get(pt.id);
+          if (!slot) { slot = { id: pt.id, x: pt.x, y: pt.y, z: pt.z, kind: p.kind, parent: p.id, height: p.height ?? 1, taken: null }; slots.set(pt.id, slot); }
+          list.push(slot);
+        }
+      }
+      found = { at: now, list };
+      perchCache.set(key, found);
+      if (perchCache.size > 200) perchCache.delete(perchCache.keys().next().value);
+    }
+    return found.list.filter(s => kinds.includes(s.kind));
+  }
+  function pickSlot(b, near, range, { awayFromObserver = true, parent = null, kinds = PERCH_KINDS[b.kind] } = {}) {
+    if (!kinds) return null;
+    const free = perchSlots(near, range, kinds).filter(s => !s.taken && (!parent || s.parent === parent) && s.height >= (PERCH_MIN_HEIGHT[b.kind] ?? 0) &&
+      Math.hypot(s.x - near.x, s.z - near.z) <= range &&
+      (!awayFromObserver || Math.hypot(s.x - observer.x, s.z - observer.z) > b.sp.flush * 1.4));
+    if (!free.length) return null;
+    // Species list their favourite perch first; take one of the closest of that kind.
+    const best = kinds.find(kind => free.some(s => s.kind === kind));
+    const options = free.filter(s => s.kind === best).sort((a, c) => Math.hypot(a.x - near.x, a.z - near.z) - Math.hypot(c.x - near.x, c.z - near.z));
+    return options[Math.floor(Math.random() * Math.min(3, options.length))];
+  }
+  function claim(b, slot) { if (b.slot === slot) return; release(b); slot.taken = b; b.slot = slot; }
+  function release(b) { if (b.slot?.taken === b) b.slot.taken = null; b.slot = null; }
+  function flyToPerch(b, slot, opts = {}) {
+    flyTo(b, slot.x, slot.y, slot.z, 'perch', { cruise: Math.max(1.5, slot.y - groundY(slot.x, slot.z) + 1.5), ...opts, slot });
+  }
+  function floatY(b, level) { return level - b.model.restBodyY + b.sp.body[1] * (FLOAT[b.kind] ?? .3); }
+  function setAct(b, act, dur = 1) { b.act = act; b.actT = 0; b.dur = dur; b.aux = {}; }
+
+  /* ----------------------------------------------------------------- flight */
+  function flyTo(b, tx, ty, tz, end, opts = {}) {
+    const sp = b.sp, sx = b.x, sy = b.y, sz = b.z;
+    const dx = tx - sx, dz = tz - sz, d = Math.hypot(dx, dz) || .01;
+    const level = !!opts.level;
+    const cruise = level ? 0 : Math.min(opts.cruise ?? rand(sp.clearance[0], sp.clearance[1]), Math.max(.4, d * .45));
+    const p = {
+      sx, sy, sz, tx, ty, tz, d, cruise, level, curve: (opts.curve ?? rand(-.22, .22)) * d, nx: -dz / d, nz: dx / d,
+      u: 0, end, then: opts.then, startSpeed: opts.startSpeed ?? (b.mode === 'air' || b.mode === 'hover' ? .9 : .3),
+      endSpeed: opts.endSpeed ?? (end === 'air' ? 1 : end === 'hover' ? .08 : .22), length: 1,
+      lift: opts.lift ?? (sp.flight === 'dart' ? .8 : 1),
+    };
+    let length = 0, prev = pathPos(p, 0, false);
+    for (let i = 1; i <= 12; i++) { const q = pathPos(p, i / 12, false); length += Math.hypot(q.x - prev.x, q.y - prev.y, q.z - prev.z); prev = q; }
+    p.length = Math.max(length, .2);
+    p.slot = opts.slot ?? null;
+    if (opts.slot) claim(b, opts.slot); else release(b);
+    b.path = p;
+    b.wasMode = b.mode;
+    b.mode = 'air';
+    b.fleeing = !!opts.flee;
+    setAct(b, opts.act || 'fly', Infinity);
+  }
+  function pathPos(p, u, terrain = true, out = {}) {
+    const s = Math.sin(Math.PI * u);
+    const x = lerp(p.sx, p.tx, u) + p.nx * p.curve * s, z = lerp(p.sz, p.tz, u) + p.nz * p.curve * s;
+    // Climb steeply out, cruise, then descend into the landing.
+    const rise = p.level ? 0 : smooth(clamp(u / (.28 * p.lift), 0, 1)) * smooth(clamp((1 - u) / .36, 0, 1));
+    let y = lerp(p.sy, p.ty, p.level ? u : smooth(u)) + p.cruise * rise;
+    if (terrain) {
+      const floor = waterY(x, z) ?? groundY(x, z);
+      const margin = Math.min(1, u * 10, (1 - u) * 10) * Math.min(1.5, p.cruise + (p.level ? 3 : .3));
+      y = Math.max(y, floor + margin);
+    }
+    out.x = x; out.y = y; out.z = z;
+    return out;
+  }
+  const flightPoint = {};
+  function stepFlight(b, dt, tp) {
+    const p = b.path, sp = b.sp;
+    const along = p.u * p.length, left = (1 - p.u) * p.length, cruiseSpeed = sp.speed * (b.fleeing ? 1.15 : 1);
+    // Speed up and brake over distances that also suit very short hops.
+    const accel = lerp(p.startSpeed, 1, smooth(clamp(along / Math.max(.15, Math.min(cruiseSpeed * .7, p.length * .35)), 0, 1)));
+    const brake = lerp(p.endSpeed, 1, smooth(clamp(left / Math.max(.12, Math.min(cruiseSpeed * .55, p.length * .45)), 0, 1)));
+    const speed = cruiseSpeed * Math.min(accel, brake);
+    p.u = Math.min(1, p.u + speed * dt / p.length);
+    pathPos(p, p.u, true, flightPoint);
+    const vx = (flightPoint.x - b.x) / Math.max(dt, 1e-4), vy = (flightPoint.y - b.y) / Math.max(dt, 1e-4), vz = (flightPoint.z - b.z) / Math.max(dt, 1e-4);
+    const horizontal = Math.hypot(vx, vz);
+    b.x = flightPoint.x; b.y = flightPoint.y; b.z = flightPoint.z;
+    const previous = b.heading;
+    if (horizontal > .05) b.heading = dampAngle(b.heading, headingTo(vx, vz), sp.flight === 'dart' ? 14 : 7, dt);
+    else if (p.end === 'hover' && b.target) b.heading = dampAngle(b.heading, b.target.facing, 8, dt);
+    b.yawRate = damp(b.yawRate, wrap(b.heading - previous) / Math.max(dt, 1e-4), 5, dt);
+    const takeoff = along < Math.min(p.length * .3, Math.max(.6, sp.speed * .35)) && b.wasMode !== 'air';
+    const landing = p.end !== 'air' && left < Math.min(p.length * .35, Math.max(.5, sp.speed * .32));
+    flightPose(b, dt, tp, { takeoff, landing, climb: Math.atan2(vy, Math.max(horizontal, .3)), speed: horizontal, end: p.end, u: p.u });
+    if (p.u >= 1) arrive(b);
+  }
+  function flightPose(b, dt, tp, f) {
+    const sp = b.sp, style = sp.flight;
+    tp.fold = 0; tp.legTuck = 1; tp.legReach = 0; tp.hideLegs = 0;
+    tp.bodyPitch = clamp(f.climb * .6, -.5, .6);
+    tp.bodyRoll = clamp(-b.yawRate * (style === 'flapglide' ? .5 : .3), -.75, .75);
+    tp.headPitch = -tp.bodyPitch * .3;
+    let beat = sp.wingbeat, amp = .95, dihedral = .1;
+    if (style === 'dart') {
+      tp.hover = 1; amp = 0;
+      tp.bodyPitch = lerp(1.0, .25, clamp(f.speed / sp.speed, 0, 1));
+      tp.legTuck = .6;
+    } else if (f.takeoff) {
+      amp = 1.15; beat *= 1.25; tp.bodyPitch = .45; tp.legTuck = smooth(clamp(b.actT / .35, 0, 1));
+      tp.tailSpread = .7;
+    } else if (f.landing) {
+      // Flare: wings high and forward, tail fanned and lowered, feet reaching.
+      amp = .55; beat *= .8; dihedral = .45; tp.sweep = .45; tp.bodyPitch = .65;
+      tp.tailSpread = 1; tp.tailPitch = -.35; tp.legTuck = 0; tp.legReach = f.end === 'water' ? .3 : 1;
+    } else if (style === 'flapglide') {
+      // A few deep beats, then a long glide on set wings.
+      b.flapClock += dt;
+      const cycle = b.kind === 'gull' ? 4.2 : 3.4, flapping = b.flapClock % cycle < (f.climb > .15 ? cycle : 1.1);
+      amp = flapping ? .8 : 0; dihedral = b.kind === 'gull' ? .04 : .14; tp.sweep = flapping ? 0 : b.kind === 'gull' ? -.12 : 0;
+    } else if (style === 'bound') {
+      // Finches: a burst of beats, then wings closed in a shallow ballistic dip.
+      b.flapClock += dt;
+      const closed = b.flapClock % .62 > .4 && f.u > .15 && f.u < .85;
+      amp = closed ? 0 : 1; tp.fold = closed ? .92 : 0;
+    }
+    if (reduced) amp *= .6;
+    tp.flapAmp = amp; tp.dihedral = dihedral;
+    b.wingPhase += dt * TAU * beat * (amp > 0 || tp.hover ? 1 : .2);
+  }
+  function arrive(b) {
+    const p = b.path;
+    b.path = null; b.fleeing = false; b.yawRate = 0;
+    b.pose.flapAmp *= .5;
+    if (p.then) { p.then(b); return; }
+    if (p.end === 'water') { b.mode = 'water'; ripple(b.x, b.wy, b.z, b.sp.length * 2.2); setAct(b, 'settle', .7); }
+    else if (p.end === 'perch') {
+      b.mode = 'perch'; setAct(b, 'settle', .45);
+      if (b.brain !== 'hummer') { b.perchSince = now; b.perchStay = rand(...(PERCH_STAY[b.kind] ?? [10, 30])); }
+    }
+    else if (p.end === 'hover') { b.mode = 'hover'; setAct(b, 'hover', rand(1.2, 2.6)); }
+    else { b.mode = 'ground'; b.y = groundY(b.x, b.z); setAct(b, 'settle', .6); }
+  }
+
+  /* --------------------------------------------------------------- reactions */
+  function threat(b) {
+    const dx = b.x - observer.x, dz = b.z - observer.z, dy = b.y - observer.y;
+    const flat = Math.hypot(dx, dz), distance = Math.hypot(flat, dy * (observer.flying ? 1 : .4));
+    const approach = flat > .1 ? -(observer.vx * dx + observer.vz * dz) / flat : 0;
+    let flush = b.sp.flush * (1 + .35 * b.fear) * (observer.flying ? 2 : 1);
+    if (approach > 2.5) flush *= 1.35;
+    if (observer.speed < .05) flush *= .75;
+    return { distance, approach, flush, alert: flush * 2.1 };
+  }
+  function think(b) {
+    if (!observer.ready || b.mode === 'under') return;
+    if (b.pending && now >= b.pending.at) { const { leader, quiet } = b.pending; b.pending = null; flee(b, leader, quiet); return; }
+    if (b.mode === 'air') return;
+    if (calm) { b.calm += THINK_INTERVAL; b.distance = Math.hypot(b.x - observer.x, b.z - observer.z); return; }
+    const t = threat(b);
+    b.distance = t.distance;
+    if (t.distance < t.flush) { flee(b); return; }
+    const watching = t.distance < t.alert && (t.approach > .2 || t.distance < t.flush * 1.4);
+    if (watching) {
+      b.calm = 0;
+      if (b.act === 'watch' || b.act === 'retreat') return;
+      // A slow approach first makes walkers step away (Reynolds's pigeons).
+      if (b.mode === 'ground' && b.sp.walkSpeed > 0 && t.approach > .25 && t.approach < 2.2 && Math.random() < .6) {
+        const away = pointAway(b, observer, rand(2.5, 6), isLand);
+        if (away) { b.target = away; setAct(b, 'retreat', 5); return; }
+      }
+      if (b.mode === 'water' && b.kind !== 'gull') {
+        const away = pointAway(b, observer, rand(6, 12), (x, z) => isOpenWater(x, z, 2.5));
+        if (away) { b.target = away; setAct(b, 'retreat', 8); return; }
+      }
+      if (b.act !== 'dabble' && b.act !== 'dive' && b.act !== 'hover') setAct(b, 'watch', rand(2, 4));
+    } else b.calm += THINK_INTERVAL;
+  }
+  function spread(b, quiet = false) {
+    // Neighbours react to a bird taking flight, with a short, uneven delay.
+    // A quiet move (a flock hopping up into a tree) carries no alarm.
+    if (!b.flock) return;
+    for (const m of b.flock) {
+      if (m === b || m.mode === 'air' || m.mode === 'under' || m.pending) continue;
+      if (Math.hypot(m.x - b.x, m.z - b.z) < (b.kind === 'finch' ? 14 : 30)) m.pending = { at: now + rand(.08, .55) * (quiet ? 3 : 1), leader: b, quiet };
+    }
+  }
+  function flee(b, leader = null, quiet = false) {
+    if (!quiet) { b.fear = Math.min(3, b.fear + 1); b.calm = 0; }
+    const sp = b.sp, distance = rand(sp.flee[0], sp.flee[1]) * (1 + .35 * b.fear);
+    if (b.brain === 'water' && sp.dives) {
+      const away = pointAway(b, observer, rand(9, 16), (x, z) => isOpenWater(x, z, 2)) ?? pointNear(b.x, b.z, 12, (x, z) => isOpenWater(x, z, 2));
+      startDive(b, away, rand(5, 9));
+      return;
+    }
+    if (b.brain === 'hummer') { hummerFlee(b); return; }
+    if (b.kind === 'lapwing' && b.fear < 2.5 && !leader) { startMobbing(b); spread(b); return; }
+    if (b.kind === 'lapwing' && leader?.act === 'mob') { startMobbing(b, leader); return; }
+    let target, end;
+    if (b.brain === 'water' || b.brain === 'gull' && b.mode === 'water') {
+      if (b.kind === 'gull') { b.fear = Math.max(0, b.fear - .5); startPatrol(b); spread(b); return; }
+      const lead = leader?.path?.end === 'water' ? leader.path : null;
+      target = lead ? pointNear(lead.tx, lead.tz, 6, (x, z) => isOpenWater(x, z, 2.5)) : null;
+      target ??= pointAway(b, observer, distance, (x, z) => isOpenWater(x, z, 4));
+      // No other open water in range: loop out and drop back onto the far side of this lake.
+      target ??= pointNear(b.home.x, b.home.z, b.home.r, (x, z) => isOpenWater(x, z, 3) && Math.hypot(x - observer.x, z - observer.z) > sp.flush * 1.6, 20);
+      // A small pond: settle for the open water farthest from the intruder.
+      if (!target) {
+        let best = -1;
+        for (let i = 0; i < 16; i++) {
+          const p = pointNear(b.home.x, b.home.z, b.home.r * 1.5, (x, z) => isOpenWater(x, z, 3), 4);
+          const d = p ? Math.hypot(p.x - observer.x, p.z - observer.z) : -1;
+          if (d > best && Math.hypot(p.x - b.x, p.z - b.z) > 6) { best = d; target = p; }
+        }
+      }
+      if (!target) return;
+      b.wy = waterY(target.x, target.z);
+      end = 'water';
+      flyTo(b, target.x, floatY(b, b.wy), target.z, end, { flee: true, cruise: rand(sp.clearance[0], sp.clearance[1]), curve: rand(-.6, .6), lift: .45 });
+      ripple(b.x, b.y + b.model.restBodyY, b.z, sp.length * 3);
+    } else {
+      // Perching species often make for a lookout: a boulder or a tree crown.
+      // Followers take the free points on the leader's tree or rock nearby.
+      if (PERCH_KINDS[b.kind]) {
+        let slot = null;
+        const ls = leader?.path?.slot ?? (leader?.mode === 'perch' ? leader.slot : null);
+        if (ls) {
+          slot = pickSlot(b, ls, 4, { awayFromObserver: false, parent: ls.parent }) ?? pickSlot(b, ls, 12, { awayFromObserver: false });
+        } else if (!leader && Math.random() < (quiet ? 1 : PERCH_ON_FLEE[b.kind])) {
+          const aim = quiet ? b : pointAway(b, observer, distance, isLand);
+          if (aim) slot = pickSlot(b, aim, quiet ? 30 : 35);
+        }
+        if (slot) { flyToPerch(b, slot, { flee: !quiet }); spread(b, quiet); return; }
+        if (quiet) return;
+      }
+      const lead = leader?.path && leader.path.end === 'ground' ? leader.path : null;
+      target = lead ? pointNear(lead.tx, lead.tz, b.kind === 'finch' ? 3.5 : 8, isLand) : null;
+      target ??= pointAway(b, observer, distance, isLand);
+      if (!target) return;
+      flyTo(b, target.x, groundY(target.x, target.z), target.z, 'ground', { flee: !quiet });
+    }
+    spread(b, quiet);
+  }
+  function startMobbing(b, leader = null) {
+    // Lapwings circle an intruder at a few metres, then settle well away.
+    const laps = leader ? leader.aux.laps : rand(1.2, 2.2), radius = rand(9, 15), dir = Math.random() < .5 ? -1 : 1;
+    const angle0 = headingTo(b.x - observer.x, b.z - observer.z);
+    let step = 0;
+    const total = Math.ceil(laps * 8);
+    const next = bird => {
+      step++;
+      if (step > total) {
+        // Settle well away, or back on home turf; never straight down onto water.
+        const land = pointAway(bird, observer, rand(bird.sp.flee[0], bird.sp.flee[1]), isLand)
+          ?? pointNear(bird.home.x, bird.home.z, bird.home.r, isLand, 20);
+        if (land) flyTo(bird, land.x, groundY(land.x, land.z), land.z, 'ground', { startSpeed: 1 });
+        else { step = total - 2; next(bird); }
+        return;
+      }
+      const a = angle0 + dir * step / 8 * TAU, cx = observer.x, cz = observer.z;
+      const x = cx + Math.sin(a) * radius, z = cz - Math.cos(a) * radius;
+      const y = Math.max(groundY(x, z), observer.y - 1.5) + rand(6, 10);
+      flyTo(bird, x, y, z, 'air', { level: true, then: next, act: 'mob', startSpeed: 1, curve: dir * .15 });
+      bird.aux.laps = laps;
+    };
+    const a = angle0 + dir * TAU / 8, x = observer.x + Math.sin(a) * radius, z = observer.z - Math.cos(a) * radius;
+    flyTo(b, x, Math.max(groundY(x, z), observer.y - 1.5) + rand(6, 9), z, 'air', { then: next, act: 'mob', flee: true });
+    b.aux.laps = laps;
+  }
+
+  /* ------------------------------------------------------------- activities */
+  function look(b, dt, tp) {
+    b.aux.next ??= 0;
+    if (b.actT >= b.aux.next) { b.aux.yaw = rand(-1.1, 1.1); b.aux.pitch = rand(-.15, .2); b.aux.next = b.actT + rand(.35, 1.3); }
+    tp.headYaw = b.aux.yaw; tp.headPitch = b.aux.pitch;
+  }
+  function faceObserver(b, tp) {
+    const rel = wrap(headingTo(observer.x - b.x, observer.z - b.z) - b.heading);
+    tp.headYaw = clamp(-rel, -1.7, 1.7); tp.headPitch = .2;
+    if (Math.abs(rel) > 1.8) b.heading = dampAngle(b.heading, b.heading + rel, 2, .016);
+  }
+  function walkToward(b, dt, tp, speedScale = 1) {
+    const sp = b.sp, dx = b.target.x - b.x, dz = b.target.z - b.z, d = Math.hypot(dx, dz);
+    if (d < .05) return true;
+    const want = headingTo(dx, dz), fromX = b.x, fromZ = b.z;
+    b.heading = dampAngle(b.heading, want, 9, dt);
+    const facing = Math.cos(wrap(want - b.heading));
+    if (sp.gait === 'hop') {
+      // Discrete two-footed hops, each a quick crouch and spring.
+      b.aux.hop ??= -rand(0, .2);
+      b.aux.hop += dt;
+      const hopTime = .2, rest = .12 / speedScale;
+      if (b.aux.hop > 0 && b.aux.hop < hopTime && facing > .3) {
+        const step = Math.min(d, sp.stride * speedScale * dt / hopTime);
+        b.x += dx / d * step; b.z += dz / d * step;
+        tp.bodyLift = Math.sin(Math.PI * b.aux.hop / hopTime) * sp.length * .22;
+        tp.legTuck = .35;
+      } else tp.crouch = b.aux.hop < 0 ? .7 : 0;
+      if (b.aux.hop > hopTime + rest) b.aux.hop = -rand(.02, .1) / speedScale;
+    } else {
+      const speed = sp.walkSpeed * speedScale * clamp(facing, 0, 1);
+      const step = Math.min(d, speed * dt);
+      b.x += dx / d * step; b.z += dz / d * step;
+      b.legPhase += step / sp.stride * Math.PI;
+      tp.legSwing = .55; tp.bodyLift = Math.abs(Math.sin(b.legPhase)) * sp.length * .025;
+      tp.headPitch = Math.sin(b.legPhase * 2) * .08;
+      if (sp.gait === 'run') tp.bodyPitch = -.12;
+    }
+    // Never step onto water or a cliff: stay put and choose again.
+    if (!isLand(b.x, b.z)) { b.x = fromX; b.z = fromZ; return true; }
+    b.y = groundY(b.x, b.z);
+    return d < .08;
+  }
+  function swimToward(b, dt, tp, speed) {
+    const dx = b.target.x - b.x, dz = b.target.z - b.z, d = Math.hypot(dx, dz);
+    if (d < .1) return true;
+    const want = headingTo(dx, dz);
+    b.heading = dampAngle(b.heading, want, 2.2, dt);
+    const step = Math.min(d, speed * dt * clamp(Math.cos(wrap(want - b.heading)) + .3, 0, 1));
+    const nx = b.x + Math.sin(b.heading) * step, nz = b.z - Math.cos(b.heading) * step;
+    if (!isWater(nx, nz)) return true;
+    b.x = nx; b.z = nz;
+    b.legPhase += step * 6;
+    tp.bodyLift = Math.sin(b.legPhase) * .004;
+    return false;
+  }
+
+  function stepGround(b, dt, tp) {
+    const sp = b.sp;
+    tp.fold = 1; tp.flapAmp = 0; tp.bodyPitch = sp.stance ?? 0;
+    if (sp.tailFlick) {
+      b.aux.flick ??= rand(.5, 2);
+      if (b.actT > b.aux.flick) { b.aux.flickAt = b.actT; b.aux.flick = b.actT + rand(.8, 2.5); }
+      if (b.aux.flickAt !== undefined && b.actT - b.aux.flickAt < .25) tp.tailPitch = .9 * Math.sin(Math.PI * (b.actT - b.aux.flickAt) / .25);
+    }
+    let done = b.actT >= b.dur;
+    switch (b.act) {
+      case 'settle': tp.crouch = .5 * (1 - b.actT / b.dur); tp.tailSpread = .4 * (1 - b.actT / b.dur); tp.fold = smooth(clamp(b.actT / (b.dur * .8), 0, 1)); break;
+      case 'look': look(b, dt, tp); break;
+      case 'watch':
+        faceObserver(b, tp);
+        if (b.kind === 'lapwing') tp.headPitch = .2 + Math.max(0, Math.sin(b.actT * 7)) * .25;
+        if (b.kind === 'caracara') tp.bodyPitch = .1;
+        break;
+      case 'retreat': done = walkToward(b, dt, tp, sp.gait === 'hop' ? 1.6 : 2.2) || b.actT > b.dur; if (sp.gait !== 'hop') tp.headPitch = .15; break;
+      case 'walk': done = walkToward(b, dt, tp, sp.gait === 'run' ? 1 : 1) || b.actT > b.dur; break;
+      case 'peck': {
+        // A short series of pecks; caracaras dig with heavier, slower strokes.
+        const period = b.kind === 'caracara' ? .55 : b.kind === 'lapwing' ? .5 : .32;
+        const k = (b.actT % period) / period, strike = k < .45 ? Math.sin(Math.PI * k / .45) : 0;
+        tp.bodyPitch = -.32 - (b.kind === 'lapwing' ? .25 : 0);
+        tp.headPitch = -.25 - 1.05 * strike;
+        tp.crouch = .25;
+        break;
+      }
+      case 'preen': {
+        const side = b.aux.side ??= Math.random() < .5 ? -1 : 1;
+        tp.headYaw = side * (2.1 + Math.sin(b.actT * 9) * .15); tp.headPitch = -.55; tp.fold = .82; tp.crouch = .2;
+        if (b.actT > b.dur * .5 && !b.aux.flipped) { b.aux.flipped = true; b.aux.side = -side; }
+        break;
+      }
+      case 'home': done = true; break;
+      default: done = true;
+    }
+    if (done) chooseGround(b);
+  }
+  function chooseGround(b) {
+    const sp = b.sp, home = b.home;
+    const away = Math.hypot(b.x - home.x, b.z - home.z);
+    if (away > home.r * 2.5 && b.calm > 15 && b.fear < 1) {
+      const back = pointNear(home.x, home.z, home.r, isLand);
+      if (back) { flyTo(b, back.x, groundY(back.x, back.z), back.z, 'ground', { act: 'home' }); return; }
+    }
+    // Now and then a resting bird hops up to a lookout; a finch takes its flock.
+    if (PERCH_IDLE[b.kind] && b.calm > 4 && Math.random() < PERCH_IDLE[b.kind]) {
+      const slot = pickSlot(b, b, 30);
+      if (slot) { flyToPerch(b, slot); if (b.kind === 'finch') spread(b, true); return; }
+    }
+    const roll = Math.random();
+    if (b.act === 'walk' && roll < .72) { setAct(b, 'peck', sp.gait === 'run' ? rand(.4, .6) : rand(1, 3.2)); return; }
+    if (roll < .12) { setAct(b, 'preen', rand(2, 4.5)); return; }
+    if (roll < .34 || b.act === 'retreat') { setAct(b, 'look', rand(.8, 2.6)); return; }
+    // Flock members keep near one another; pairs drift around their partner.
+    let cx = home.x, cz = home.z, r = home.r;
+    if (b.flock?.length > 1 && b.kind !== 'cinclodes') {
+      const others = b.flock.filter(m => m !== b && m.mode === 'ground');
+      if (others.length) { const m = pick(others); cx = m.x; cz = m.z; r = b.kind === 'finch' ? 2.5 : 7; }
+    }
+    if (away > home.r * 1.3) { cx = lerp(b.x, home.x, .4); cz = lerp(b.z, home.z, .4); r = home.r * .5; }
+    const stride = sp.gait === 'run' ? rand(1.5, 4) : sp.gait === 'hop' ? rand(.3, 1.4) : rand(.6, 3);
+    const a = b.heading + rand(-1.4, 1.4);
+    let t = { x: b.x + Math.sin(a) * stride, z: b.z - Math.cos(a) * stride };
+    if (Math.hypot(t.x - cx, t.z - cz) > r || !isLand(t.x, t.z)) t = pointNear(cx, cz, r, isLand, 8) ?? t;
+    if (!isLand(t.x, t.z)) { setAct(b, 'look', 1); return; }
+    b.target = t;
+    setAct(b, 'walk', 8);
+  }
+
+  function stepPerched(b, dt, tp) {
+    const sp = b.sp;
+    tp.fold = 1; tp.flapAmp = 0; tp.bodyPitch = (sp.stance ?? 0) + .06; tp.crouch = .25; tp.legTuck = .1;
+    if (b.slot) { b.x = b.slot.x; b.y = b.slot.y; b.z = b.slot.z; }
+    let done = b.actT >= b.dur;
+    switch (b.act) {
+      case 'settle': tp.fold = smooth(clamp(b.actT / (b.dur * .8), 0, 1)); tp.tailSpread = .4 * (1 - b.actT / b.dur); break;
+      case 'look': look(b, dt, tp); break;
+      case 'sing': tp.headPitch = .38 + Math.sin(b.actT * 11) * .05; tp.tailPitch = sp.tailFlick ? .35 : .1; break;
+      case 'preen': {
+        const side = b.aux.side ??= Math.random() < .5 ? -1 : 1;
+        tp.headYaw = side * (2.1 + Math.sin(b.actT * 9) * .15); tp.headPitch = -.55; tp.fold = .82;
+        break;
+      }
+      case 'watch': faceObserver(b, tp); break;
+      default: done = true;
+    }
+    if (done) choosePerched(b);
+  }
+  function choosePerched(b) {
+    if (now - (b.perchSince ?? now) > (b.perchStay ?? 20)) { leavePerch(b); return; }
+    const roll = Math.random();
+    if ((b.kind === 'cinclodes' || b.kind === 'finch') && roll < .35) setAct(b, 'sing', rand(1.5, 3));
+    else if (roll < .5) setAct(b, 'preen', rand(2, 4));
+    else setAct(b, 'look', rand(1.5, 4));
+  }
+  function leavePerch(b) {
+    // Drop back to forage, drifting toward home.
+    const p = pointNear(lerp(b.x, b.home.x, .5), lerp(b.z, b.home.z, .5), Math.max(4, b.home.r * .6), isLand, 12, 1);
+    if (!p) { setAct(b, 'look', 2); return; }
+    b.perchSince = b.perchStay = undefined;
+    flyTo(b, p.x, groundY(p.x, p.z), p.z, 'ground', { cruise: 1.5 });
+  }
+  function stepWater(b, dt, tp) {
+    const sp = b.sp;
+    tp.fold = 1; tp.flapAmp = 0; tp.hideLegs = 1; tp.bodyPitch = sp.stance ?? 0; tp.tailPitch = b.kind === 'teal' ? .15 : 0;
+    let done = b.actT >= b.dur, sink = 0;
+    switch (b.act) {
+      case 'settle': tp.tailSpread = .4 * (1 - b.actT / b.dur); tp.fold = smooth(clamp(b.actT / (b.dur * .8), 0, 1)); sink = -.02 * Math.sin(Math.PI * b.actT / b.dur); break;
+      case 'swim': if (b.target) done = swimToward(b, dt, tp, b.kind === 'grebe' ? .3 : .35) || done; look(b, dt, tp); tp.headPitch = .05; break;
+      case 'retreat': done = swimToward(b, dt, tp, .75) || done; faceObserver(b, tp); tp.headPitch = .3; break;
+      case 'watch': faceObserver(b, tp); tp.headPitch = .3; break;
+      case 'rest': tp.headYaw = 2.6; tp.headPitch = -.4; tp.bodyLift = Math.sin(b.actT * 1.3) * .004; break;
+      case 'preen': tp.headYaw = (b.aux.side ??= Math.random() < .5 ? -1 : 1) * 2.2; tp.headPitch = -.5 + Math.sin(b.actT * 10) * .1; tp.fold = .85; break;
+      case 'dabble': {
+        // Upend: tip forward, head and breast under, tail to the sky.
+        const k = b.actT / b.dur, into = smooth(clamp(k / .18, 0, 1)) * smooth(clamp((1 - k) / .15, 0, 1));
+        tp.bodyPitch = -1.35 * into; tp.headPitch = -.4 * into; tp.tailPitch = .4 * into;
+        sink = -sp.body[1] * .9 * into;
+        if (b.actT > .2 && !b.aux.rippled) { b.aux.rippled = true; ripple(b.x, b.wy, b.z, .5); }
+        break;
+      }
+      case 'dive': {
+        // Grebes leap forward and slip under head first.
+        const k = clamp(b.actT / b.dur, 0, 1);
+        tp.bodyPitch = -.9 * smooth(k); tp.headPitch = -.5 * k;
+        sink = -sp.body[1] * 4 * k * k;
+        b.x += Math.sin(b.heading) * dt * .6; b.z -= Math.cos(b.heading) * dt * .6;
+        if (k >= 1) { b.mode = 'under'; ripple(b.x, b.wy, b.z, .7); setAct(b, 'under', b.aux.under ?? rand(8, 16)); b.aux.under = 0; return; }
+        done = false;
+        break;
+      }
+      default: done = true;
+    }
+    b.y = floatY(b, b.wy) + sink;
+    if (done) chooseWater(b);
+  }
+  function startDive(b, target, under) {
+    b.mode = 'water'; b.path = null;
+    if (target) b.heading = headingTo(target.x - b.x, target.z - b.z);
+    setAct(b, 'dive', .45); b.aux.target = target; b.aux.under = under;
+    b.target = target;
+  }
+  function stepUnder(b, dt) {
+    // Out of sight: travel to the surfacing point.
+    if (b.target) {
+      const dx = b.target.x - b.x, dz = b.target.z - b.z, d = Math.hypot(dx, dz);
+      if (d > .1) { const step = Math.min(d, dt * 1.1); b.x += dx / d * step; b.z += dz / d * step; }
+    }
+    b.y = floatY(b, b.wy) - .5;
+    if (b.actT >= b.dur) {
+      b.mode = 'water';
+      setAct(b, 'surface', .6);
+      ripple(b.x, b.wy, b.z, .6);
+    }
+  }
+  function chooseWater(b) {
+    const sp = b.sp, home = b.home;
+    if (b.act === 'surface') { setAct(b, 'look', rand(1, 2.5)); return; }
+    const roll = Math.random();
+    if (b.kind === 'gull') {
+      if (roll < .3 || b.calm > 30) { startPatrol(b); return; }
+      if (roll < .45) { setAct(b, 'preen', rand(2, 4)); return; }
+    }
+    if (sp.dabbles && roll < .3) { setAct(b, 'dabble', rand(2, 4.5)); return; }
+    if (sp.dives && roll < .32) {
+      startDive(b, pointNear(b.x, b.z, 8, (x, z) => isOpenWater(x, z, 2)), rand(8, 18));
+      return;
+    }
+    if (roll < .42) { setAct(b, roll < .37 ? 'preen' : 'rest', rand(3, 7)); return; }
+    const homeward = Math.hypot(b.x - home.x, b.z - home.z) > home.r;
+    let cx = homeward ? lerp(b.x, home.x, .5) : b.x, cz = homeward ? lerp(b.z, home.z, .5) : b.z, r = rand(3, 9);
+    const mates = b.flock?.filter(m => m !== b && m.mode === 'water' && m.wy === b.wy);
+    if (mates?.length && Math.random() < .5) { const m = pick(mates); cx = m.x; cz = m.z; r = 3; }
+    const t = pointNear(cx, cz, r, (x, z) => isOpenWater(x, z, 2) && Math.abs((waterY(x, z) ?? -1e9) - b.wy) < .5, 10);
+    b.target = t;
+    setAct(b, 'swim', t ? 30 : rand(2, 4));
+  }
+
+  function startPatrol(b) {
+    // Gulls work the lake on a loose loop of waypoints, then drop to rest.
+    const home = b.home;
+    let legs = Math.floor(rand(4, 9));
+    const next = bird => {
+      if (--legs <= 0) {
+        const t = pointNear(home.x, home.z, home.r, (x, z) => isOpenWater(x, z, 4));
+        if (t) { bird.wy = waterY(t.x, t.z); flyTo(bird, t.x, floatY(bird, bird.wy), t.z, 'water', { startSpeed: 1, cruise: 3 }); return; }
+        legs = 3;
+      }
+      const w = pointNear(home.x, home.z, home.r * 1.3, (x, z) => isWater(x, z), 10) ?? { x: home.x + rand(-40, 40), z: home.z + rand(-40, 40) };
+      const y = (home.water ?? groundY(w.x, w.z)) + rand(bird.sp.clearance[0], bird.sp.clearance[1]);
+      flyTo(bird, w.x, y, w.z, 'air', { level: true, then: next, act: 'patrol', curve: rand(-.35, .35) });
+    };
+    const w = pointNear(home.x, home.z, home.r, (x, z) => isWater(x, z), 10) ?? home;
+    flyTo(b, w.x, (home.water ?? b.y) + rand(b.sp.clearance[0], b.sp.clearance[1]), w.z, 'air', { then: next, act: 'patrol', lift: .5 });
+  }
+
+  /* ------------------------------------------------------------ hummingbird */
+  function shrubFlowerTarget(shrub, exclude) {
+    const options = shrub.flowers.filter(f => f !== exclude);
+    const flower = pick(options);
+    const outward = Math.atan2(flower.x - shrub.x, -(flower.z - shrub.z)) + rand(-.5, .5);
+    // Hover just outside the flower, bill pointing in.
+    const reach = .068;
+    return { flower, x: flower.x + Math.sin(outward) * reach, y: flower.y - .028, z: flower.z - Math.cos(outward) * reach, facing: outward + Math.PI };
+  }
+  function stepHummer(b, dt, tp) {
+    const sp = b.sp, home = b.home;
+    let done = b.actT >= b.dur;
+    if (b.mode === 'perch') {
+      tp.fold = 1; tp.flapAmp = 0; tp.legTuck = .4; tp.crouch = .3; tp.bodyPitch = sp.stance;
+      if (b.act === 'settle') tp.fold = smooth(clamp(b.actT / b.dur, 0, 1));
+      else if (b.act === 'watch') faceObserver(b, tp);
+      else {
+        // Quick, jerky head turns and the odd tail flick.
+        b.aux.next ??= 0;
+        if (b.actT >= b.aux.next) { b.aux.yaw = rand(-1.4, 1.4); b.aux.next = b.actT + rand(.2, .9); b.aux.flick = b.actT; }
+        tp.headYaw = b.aux.yaw; tp.headPitch = rand(-.02, .02);
+        if (b.actT - b.aux.flick < .12) tp.tailSpread = .8;
+      }
+      b.y = b.perch?.y ?? b.y;
+      b.wingPhase += dt * 3;
+      if (done) chooseHummer(b);
+      return;
+    }
+    // Hovering: wings in figure-of-eight stroke, body tilted up, small drifts.
+    tp.hover = 1; tp.fold = 0; tp.flapAmp = 0; tp.bodyPitch = .85; tp.legTuck = .7; tp.tailSpread = .5;
+    tp.tailPitch = .15 * Math.sin(b.actT * 5);
+    b.wingPhase += dt * TAU * sp.wingbeat;
+    const tgt = b.target;
+    if (tgt) {
+      // Probe in and back out of the flower in short bouts.
+      const probe = Math.max(0, Math.sin(b.actT * 3.1)) * .02;
+      const fx = tgt.x + Math.sin(tgt.facing) * probe, fz = tgt.z - Math.cos(tgt.facing) * probe;
+      b.x = damp(b.x, fx, 10, dt); b.z = damp(b.z, fz, 10, dt);
+      b.y = damp(b.y, tgt.y + Math.sin(b.actT * 7.3) * .004, 10, dt);
+      b.heading = dampAngle(b.heading, tgt.facing, 9, dt);
+    }
+    if (done) chooseHummer(b);
+  }
+  function chooseHummer(b) {
+    const home = b.home, shrubs = home.shrubs;
+    const roll = Math.random();
+    if (b.mode === 'perch' && (b.act === 'settle' || b.act === 'watch')) { setAct(b, 'perch', rand(3, 9)); return; }
+    if (b.mode === 'hover' && b.target?.flower && roll < .55) {
+      // Work the next flower on the same or a neighbouring shrub.
+      const shrub = roll < .38 ? b.target.shrub : pick(shrubs);
+      const t = shrubFlowerTarget(shrub, b.target.flower); t.shrub = shrub;
+      b.target = t;
+      flyTo(b, t.x, t.y, t.z, 'hover', { cruise: .25, curve: rand(-.3, .3) });
+      return;
+    }
+    if (b.mode === 'perch' && roll < .22) { hummerSally(b); return; }
+    if (b.mode === 'perch' && roll < .8) { hummerToFlower(b, pick(shrubs)); return; }
+    if (b.mode === 'perch') { setAct(b, 'perch', rand(3, 9)); return; }
+    hummerToPerch(b);
+  }
+  function hummerSally(b) {
+    // A quick climb to snatch an insect, then back to the lookout.
+    const a = rand(0, TAU), d = rand(.8, 2.5);
+    const t = { x: b.x + Math.sin(a) * d, y: b.y + rand(.6, 2), z: b.z - Math.cos(a) * d, facing: a };
+    b.target = t;
+    const perch = b.perch;
+    flyTo(b, t.x, t.y, t.z, 'air', { level: true, act: 'sally', then: bird => flyTo(bird, perch.x, perch.y, perch.z, 'perch', { cruise: .3 }) });
+  }
+  function hummerToFlower(b, shrub) {
+    const t = shrubFlowerTarget(shrub, b.target?.flower); t.shrub = shrub;
+    b.target = t;
+    flyTo(b, t.x, t.y, t.z, 'hover', { cruise: b.mode === 'hover' ? .25 : .4 });
+  }
+  function hummerToPerch(b) {
+    // Back to a lookout: usually its own twig, sometimes a Polylepis crown.
+    const lookout = Math.random() < .3 ? pickSlot(b, b.home, b.home.r + 20, { awayFromObserver: false, kinds: ['tree'] }) : null;
+    if (lookout) { b.perch = lookout; flyToPerch(b, lookout, { cruise: .8 }); return; }
+    const shrubs = b.home.shrubs, shrub = shrubs.find(s => s.perch === b.perch) ?? pick(shrubs);
+    b.perch = shrub.perch;
+    flyTo(b, shrub.perch.x, shrub.perch.y, shrub.perch.z, 'perch', { cruise: .5 });
+  }
+  function hummerFlee(b) {
+    // Zip to the shrub farthest from the intruder, or hang high and wait.
+    const shrubs = b.home.shrubs;
+    const far = shrubs.map(s => ({ s, d: Math.hypot(s.x - observer.x, s.z - observer.z) })).sort((a, c) => c.d - a.d)[0];
+    if (far && far.d > b.sp.flush * 2) {
+      b.perch = far.s.perch;
+      flyTo(b, far.s.perch.x, far.s.perch.y, far.s.perch.z, 'perch', { flee: true, cruise: 1.2 });
+      return;
+    }
+    const away = pointAway(b, observer, rand(b.sp.flee[0], b.sp.flee[1]), () => true) ?? { x: b.x + 10, z: b.z };
+    const y = groundY(away.x, away.z) + rand(3, 5);
+    b.target = { x: away.x, y, z: away.z, facing: headingTo(observer.x - away.x, observer.z - away.z) };
+    flyTo(b, away.x, y, away.z, 'hover', { flee: true, cruise: 2, then: bird => { bird.mode = 'hover'; setAct(bird, 'hover', rand(3, 6)); } });
+  }
+
+  /* ---------------------------------------------------------------- update */
+  function stepBird(b, dt) {
+    b.actT += dt;
+    b.fear = Math.max(0, b.fear - dt * .02);
+    b.think -= dt;
+    if (b.think <= 0) { b.think = THINK_INTERVAL; think(b); }
+    const tp = b.tp;
+    Object.assign(tp, NEUTRAL);
+    tp.bodyPitch = 0;
+    if (b.mode === 'air') stepFlight(b, dt, tp);
+    else if (b.mode === 'under') stepUnder(b, dt);
+    else if (b.brain === 'hummer') stepHummer(b, dt, tp);
+    else if (b.mode === 'perch') stepPerched(b, dt, tp);
+    else if (b.mode === 'water') stepWater(b, dt, tp);
+    else stepGround(b, dt, tp);
+  }
+  const NEUTRAL = neutralPose();
+  function poseBird(b, dt) {
+    const p = b.pose, tp = b.tp;
+    for (const k of POSE_KEYS) p[k] = damp(p[k], tp[k], SMOOTH_RATE[k] ?? 10, dt);
+    // Hover and leg hiding switch cleanly rather than blending through odd poses.
+    p.hover = tp.hover; p.hideLegs = tp.hideLegs;
+    p.wingPhase = b.wingPhase; p.legPhase = b.legPhase;
+    b.model.apply(p);
+    const g = b.model.group;
+    g.position.set(b.x, b.y, b.z);
+    g.rotation.set(0, -b.heading, 0);
+  }
+
+  /* -------------------------------------------------------------- habitats */
+  function surveyCell(ix, iz) {
+    const rng = mulberry(cellSeed(ix, iz));
+    const land = [], water = [], shore = [];
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+      const x = (ix + (i + .2 + .6 * rng()) / 5) * CELL, z = (iz + (j + .2 + .6 * rng()) / 5) * CELL;
+      if (!inBounds(x, z, 90)) continue;
+      if (isWater(x, z)) { if (isOpenWater(x, z, 5)) water.push({ x, z }); continue; }
+      if (slope(x, z) > .45) continue;
+      const cover = world.sampleLandCover?.(x, z) || '';
+      if (cover === 'Built area' || cover === 'Forest plantation') continue;
+      land.push({ x, z, cover });
+      if (nearWater(x, z, 9)) shore.push({ x, z });
+    }
+    return { rng, land, water, shore };
+  }
+  function populateCell(cell) {
+    const { rng, land, water, shore } = surveyCell(cell.ix, cell.iz);
+    const take = list => list[Math.floor(rng() * list.length)];
+    const plans = [];
+    if (water.length) {
+      const level = waterY(water[0].x, water[0].z);
+      if (rng() < .5) plans.push({ kind: 'teal', at: take(water), r: 30, water: level });
+      if (rng() < .32) plans.push({ kind: 'grebe', at: take(water), r: 22, water: level });
+      if (water.length >= 7 && rng() < .3) plans.push({ kind: 'gull', at: take(water), r: 70, water: level });
+    }
+    if (shore.length && rng() < .4) plans.push({ kind: 'cinclodes', at: take(shore), r: 14 });
+    const open = land.filter(p => p.cover !== 'Native forest');
+    if (open.length >= 6) {
+      const roll = rng();
+      if (roll < .24) plans.push({ kind: 'finch', at: take(open), r: 16 });
+      else if (roll < .41) plans.push({ kind: 'lapwing', at: take(open), r: 22 });
+      else if (roll < .5) plans.push({ kind: 'caracara', at: take(open), r: 28 });
+      else if (roll < .62 && !plans.some(p => p.kind === 'cinclodes')) plans.push({ kind: 'cinclodes', at: take(open), r: 14 });
+    }
+    const shrubby = land.filter(p => p.cover === 'Shrub and herb cover' || p.cover === 'Native forest' || p.cover === 'Páramo' || !p.cover);
+    const shrubChance = land.some(p => p.cover === 'Shrub and herb cover' || p.cover === 'Native forest') ? .5 : .2;
+    if (shrubby.length >= 3 && rng() < shrubChance) plans.push({ kind: 'metaltail', at: take(shrubby), r: 9 });
+    for (const plan of plans.slice(0, 3)) spawnGroup(plan.kind, plan.at.x, plan.at.z, { cell, r: plan.r, water: plan.water, rng });
+  }
+  function makeShrubs(home, rng, cell) {
+    home.shrubs = [];
+    const count = 2 + Math.floor(rng() * 3);
+    for (let i = 0; i < count * 3 && home.shrubs.length < count; i++) {
+      const a = rng() * TAU, d = 1.5 + rng() * home.r;
+      const x = home.x + Math.cos(a) * d, z = home.z + Math.sin(a) * d;
+      if (!isLand(x, z) || home.shrubs.some(s => Math.hypot(s.x - x, s.z - z) < 2.2)) continue;
+      const shrub = createFloweringShrub(Math.floor(rng() * 1000) + 1);
+      shrub.mesh.position.set(x, groundY(x, z) - .03, z);
+      group.add(shrub.mesh);
+      shrub.mesh.updateMatrixWorld(true);
+      const toWorld = v => v.clone().applyMatrix4(shrub.mesh.matrixWorld);
+      home.shrubs.push({ x, z, mesh: shrub.mesh, perch: toWorld(shrub.perch), flowers: shrub.flowers.map(toWorld) });
+      cell?.props.push(shrub.mesh);
+    }
+    // Flowering Puya nearby become feeding sources; Polylepis crowns, lookouts.
+    for (const p of world.perchesNear?.(home.x, home.z, home.r + 14) ?? []) {
+      if (p.kind !== 'puya') continue;
+      const v = q => new THREE.Vector3(q.x, q.y, q.z);
+      home.shrubs.push({ x: p.x, z: p.z, mesh: null, puya: true, perch: v(p.top), flowers: p.flowers.map(v) });
+    }
+    return home.shrubs.length > 0;
+  }
+  function spawnGroup(kind, x, z, opts = {}) {
+    const sp = SPECIES[kind], rng = opts.rng ?? Math.random;
+    const home = { x, z, r: opts.r ?? 20, water: opts.water, kind };
+    if (BRAIN[kind] === 'water' || kind === 'gull') home.water ??= waterY(x, z);
+    if (kind === 'metaltail' && !makeShrubs(home, rng, opts.cell)) return [];
+    const [low, high] = sp.social, count = low + Math.floor(rng() * (high - low + 1));
+    const flock = [];
+    for (let i = 0; i < count; i++) {
+      const spot = BRAIN[kind] === 'water' || kind === 'gull'
+        ? pointNear(x, z, Math.min(home.r, 8), (px, pz) => isOpenWater(px, pz, 2), 10) ?? { x, z }
+        : pointNear(x, z, kind === 'finch' ? 3 : 6, isLand, 10) ?? { x, z };
+      const variant = sp.variants ? (rng() < .45 ? 1 : 0) : 0;
+      const b = addBird(kind, spot.x, spot.z, home, flock, variant);
+      if (!b) break;
+      opts.cell?.birds.push(b);
+      if (kind === 'gull' && i === 0 && rng() < .6) b.think = 0, startPatrol(b);
+    }
+    return flock;
+  }
+  function manageCells() {
+    // Survey the nearest unvisited cells first; a few per tick right after a
+    // jump, then one at a time so frame times stay even.
+    const cx = Math.floor(focus.x / CELL), cz = Math.floor(focus.z / CELL), reach = Math.ceil(SPAWN_RADIUS / CELL);
+    const pending = [];
+    for (let iz = cz - reach; iz <= cz + reach; iz++) for (let ix = cx - reach; ix <= cx + reach; ix++) {
+      if (cells.has(`${ix},${iz}`)) continue;
+      const d = Math.hypot((ix + .5) * CELL - focus.x, (iz + .5) * CELL - focus.z);
+      if (d <= SPAWN_RADIUS) pending.push({ ix, iz, d });
+    }
+    pending.sort((a, b) => a.d - b.d);
+    let budget = pending[0]?.d < CELL * 1.5 ? 3 : 1;
+    for (const { ix, iz } of pending) {
+      if (budget-- <= 0 || birds.size >= MAX_BIRDS - 4) break;
+      const cell = { ix, iz, key: `${ix},${iz}`, birds: [], props: [] };
+      cells.set(cell.key, cell);
+      populateCell(cell);
+    }
+    for (const cell of cells.values()) {
+      const mx = (cell.ix + .5) * CELL, mz = (cell.iz + .5) * CELL;
+      if (Math.hypot(mx - focus.x, mz - focus.z) < DESPAWN_RADIUS || (pinned && cell.birds.includes(pinned))) continue;
+      for (const b of [...cell.birds]) removeBird(b);
+      for (const prop of cell.props) prop.removeFromParent();
+      cells.delete(cell.key);
+    }
+  }
+
+  /* ---------------------------------------------------------------- condors */
+  function thermalNear(x, z, min, max) {
+    // Rising air over sunlit ridges: pick the highest of a few candidates.
+    let best = null;
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * TAU, d = rand(min, max), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (!inBounds(px, pz, 400)) continue;
+      const h = groundY(px, pz);
+      if (!best || h > best.h) best = { x: px, z: pz, h };
+    }
+    return best ?? { x, z, h: groundY(x, z) };
+  }
+  function addSoarer() {
+    const model = createCondor();
+    model.group.name = 'Wild Andean condor';
+    group.add(model.group);
+    const s = { model, kind: 'condor', isSoarer: true, mode: 'soar', heading: 0, bank: 0, pitch: 0, flap: 0, t: 0, x: 0, y: 0, z: 0 };
+    placeSoarer(s, 1300, 2600);
+    soarers.push(s);
+  }
+  function placeSoarer(s, min, max) {
+    const th = thermalNear(observer.x, observer.z, min, max);
+    s.cx = th.x; s.cz = th.z; s.radius = rand(70, 140); s.dir = Math.random() < .5 ? -1 : 1; s.angle = Math.random() * TAU;
+    s.y = th.h + rand(130, 260); s.ceiling = th.h + rand(380, 620); s.t = 0; s.mode = 'soar'; s.dur = rand(45, 110);
+    s.x = s.cx + Math.cos(s.angle) * s.radius; s.z = s.cz + Math.sin(s.angle) * s.radius;
+  }
+  function stepSoarer(s, dt, elapsed) {
+    s.t += dt;
+    const far = Math.hypot(s.x - observer.x, s.z - observer.z);
+    if (far > 4200) placeSoarer(s, 1600, 3000);
+    let turn = 0;
+    if (s.mode === 'soar') {
+      // Circle in the thermal, climbing slowly, with a lazy wobble in radius.
+      const speed = 12, r = s.radius * (1 + .12 * Math.sin(s.t * .21));
+      s.angle += s.dir * speed / r * dt;
+      const nx = s.cx + Math.cos(s.angle) * r, nz = s.cz + Math.sin(s.angle) * r;
+      const h = headingTo(nx - s.x, nz - s.z);
+      turn = wrap(h - s.heading) / Math.max(dt, 1e-3);
+      s.heading = h; s.x = nx; s.z = nz;
+      s.y = Math.min(s.ceiling, s.y + dt * rand(.5, 1.2));
+      s.pitch = damp(s.pitch, .04, 2, dt);
+      if (s.t > s.dur) {
+        const next = thermalNear(s.x, s.z, 500, 1100);
+        s.mode = 'glide'; s.tx = next.x; s.tz = next.z; s.nextH = next.h; s.t = 0;
+      }
+    } else {
+      // Long, straight glide between thermals, trading height for distance.
+      const want = headingTo(s.tx - s.x, s.tz - s.z), before = s.heading;
+      s.heading = dampAngle(s.heading, want, .4, dt);
+      turn = wrap(s.heading - before) / Math.max(dt, 1e-3);
+      s.x += Math.sin(s.heading) * 17 * dt; s.z -= Math.cos(s.heading) * 17 * dt;
+      s.y = Math.max(groundY(s.x, s.z) + 60, s.y - dt * 1.1);
+      s.pitch = damp(s.pitch, -.08, 2, dt);
+      if (Math.hypot(s.tx - s.x, s.tz - s.z) < 120) {
+        s.mode = 'soar'; s.cx = s.tx; s.cz = s.tz; s.radius = rand(70, 140); s.t = 0; s.dur = rand(45, 110);
+        s.angle = Math.atan2(s.z - s.cz, s.x - s.cx); s.ceiling = s.nextH + rand(380, 620); s.dir = Math.random() < .5 ? -1 : 1;
+        s.flap = 1.6; // A few beats to settle into the new column of air.
+      }
+    }
+    s.flap = Math.max(0, s.flap - dt);
+    s.bank = damp(s.bank, clamp(-turn * 2.2, -.45, .45), 1.5, dt);
+    const g = s.model.group;
+    g.position.set(s.x, s.y, s.z);
+    g.rotation.set(s.pitch, -s.heading, s.bank, 'YXZ');
+    s.model.update(dt, elapsed, { cruising: false, flap: s.flap > 0, bank: s.bank, pitch: s.pitch, reducedMotion: reduced });
+  }
+
+  /* ------------------------------------------------------------------ public */
+  // One of each material, so the renderer can compile bird shaders while the
+  // world is loading instead of hitching when the first bird appears.
+  let warm = null;
+  function prewarm() {
+    if (warm) return;
+    warm = new THREE.Group();
+    warm.name = 'Wildlife shader warm-up';
+    warm.add(createBird('cinclodes').group, createBird('metaltail').group, createFloweringShrub(1).mesh);
+    const ring = new THREE.Mesh(rippleGeometry, new THREE.MeshBasicMaterial({ color: 0xe8f1f2, transparent: true, opacity: .01, depthWrite: false }));
+    warm.add(ring);
+    warm.userData.ring = ring;
+    group.add(warm);
+  }
+  function update(dt, elapsed, ctx) {
+    if (warm) { warm.userData.ring.material.dispose(); warm.removeFromParent(); warm = null; }
+    // Motion uses a clamped step; the observer's velocity uses the true frame
+    // time so a slow frame is not mistaken for a sudden charge.
+    const frameDt = Math.max(Number(ctx.frameDt ?? dt) || 0, 0);
+    dt = clamp(Number(dt) || 0, 0, .1) * timeScale;
+    now += dt;
+    reduced = !!ctx.reducedMotion;
+    group.visible = enabled;
+    if (!enabled) return;
+    const o = ctx.observer;
+    if (observer.ready && frameDt > 0) {
+      observer.vx = damp(observer.vx, (o.x - observer.x) / frameDt, 6, frameDt);
+      observer.vz = damp(observer.vz, (o.z - observer.z) / frameDt, 6, frameDt);
+      observer.speed = Math.hypot(observer.vx, observer.vz);
+    }
+    // Large jumps (a new place, a reset) are not approaches.
+    if (Math.hypot(o.x - observer.x, o.z - observer.z) > 60) { observer.vx = observer.vz = observer.speed = 0; }
+    observer.x = o.x; observer.y = o.y; observer.z = o.z; observer.flying = !!ctx.flying; observer.ready = true;
+    if (pinned && !alive(pinned)) pinned = null;
+    // Habitat cells follow a watched bird; reactions still follow the observer.
+    const centre = ctx.focus ?? (pinned ? pinned : o);
+    focus.x = centre.x; focus.z = centre.z;
+    spawnClock -= dt;
+    if (autoPopulate && spawnClock <= 0) { spawnClock = .35; manageCells(); }
+    if (withCondors && soarers.length < 2 && world.width > 3000) addSoarer();
+    const cam = ctx.camera?.position ?? observer;
+    for (const b of birds) {
+      stepBird(b, dt);
+      const d = Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z);
+      b.visible = b.mode !== 'under' && d < b.sp.visible;
+      b.model.group.visible = b.visible;
+      if (b.visible) poseBird(b, dt);
+      if (b.visible && d < b.sp.visible * .45) noteSighting(b);
+    }
+    for (const s of soarers) {
+      stepSoarer(s, dt, elapsed);
+      s.model.group.visible = Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) < 5000;
+    }
+    updateRipples(dt);
+  }
+  function noteSighting(b) {
+    if (sightings.has(b.kind)) return;
+    sightings.set(b.kind, now);
+    options.onSighting?.(speciesCard(b.kind), b);
+  }
+  function nearest(maxDistance = 60, cam = observer) {
+    let best = null, bestD = maxDistance;
+    for (const b of birds) {
+      if (!b.visible) continue;
+      const d = Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z);
+      if (d < Math.min(bestD, b.sp.visible * .5)) { best = b; bestD = d; }
+    }
+    return best && { species: speciesCard(best.kind), activity: activityLabel(best), distance: bestD, bird: best };
+  }
+  function activityLabel(b) {
+    if (b.mode === 'perch' && b.slot) {
+      const on = PERCH_NAMES[b.slot.kind] ?? 'perch';
+      return { sing: `singing from a ${on}`, preen: `preening on a ${on}`, watch: `watching you from a ${on}` }[b.act] ?? `perched on a ${on}`;
+    }
+    if (b.mode === 'air') return ACTIVITY_LABELS[b.act === 'fly' && b.fleeing ? 'flee' : b.act] ?? 'flying';
+    return ACTIVITY_LABELS[b.act] ?? b.act;
+  }
+  function setEnabled(value) {
+    enabled = !!value;
+    group.visible = enabled;
+    if (!enabled) clear();
+  }
+  function clear() {
+    slots.clear(); perchCache.clear();
+    for (const b of [...birds]) removeBird(b);
+    for (const cell of cells.values()) for (const prop of cell.props) prop.removeFromParent();
+    cells.clear();
+  }
+  function diagnostics() {
+    const bySpecies = {};
+    for (const b of birds) bySpecies[b.kind] = (bySpecies[b.kind] ?? 0) + 1;
+    return {
+      enabled, clock: Math.round(now * 10) / 10, observer: { speed: Math.round(observer.speed * 100) / 100, flying: observer.flying }, birds: birds.size, visible: [...birds].filter(b => b.visible).length, cells: cells.size,
+      condors: soarers.map(s => ({ mode: s.mode, distance: Math.round(Math.hypot(s.x - observer.x, s.z - observer.z)), height: Math.round(s.y - groundY(s.x, s.z)) })),
+      bySpecies, seen: [...sightings.keys()],
+      perched: [...birds].filter(b => b.mode === 'perch' && b.slot).map(b => `${b.kind} on ${b.slot.kind}`),
+      nearby: [...birds].map(b => ({ kind: b.kind, mode: b.mode, act: b.act, label: activityLabel(b), t: Math.round(b.actT * 10) / 10, bearing: Math.round((headingTo(b.x - observer.x, b.z - observer.z) * 180 / Math.PI + 360) % 360), distance: Math.round(Math.hypot(b.x - observer.x, b.z - observer.z) * 10) / 10, fear: Math.round(b.fear * 10) / 10 }))
+        .sort((a, c) => a.distance - c.distance).slice(0, 12),
+    };
+  }
+  function dispose() {
+    clear();
+    for (const s of soarers) s.model.dispose();
+    for (const r of ripples) r.mesh.material.dispose();
+    rippleGeometry.dispose();
+    group.removeFromParent();
+  }
+  /* -------------------------------------------------------- observation aids */
+  const CONDOR_CARD = { id: 'condor', name: 'Andean condor', local: 'Cóndor andino', latin: 'Vultur gryphus',
+    notes: 'Circles for minutes in rising air over the ridges, then glides to the next thermal with barely a wingbeat.' };
+  const HOME_RADIUS = { teal: 30, grebe: 22, gull: 70, cinclodes: 14, finch: 16, lapwing: 22, caracara: 28, metaltail: 9 };
+  const alive = t => !!t && (t.isSoarer ? soarers.includes(t) : birds.has(t));
+  const nearestOf = (list, p) => list.reduce((best, t) => {
+    const d = Math.hypot(t.x - p.x, t.z - p.z);
+    return d < best.d ? { t, d } : best;
+  }, { t: null, d: Infinity }).t;
+  function habitatFor(kind, s) {
+    const take = list => list[Math.floor(Math.random() * list.length)];
+    if (kind === 'teal' || kind === 'grebe') return s.water.length ? take(s.water) : null;
+    if (kind === 'gull') return s.water.length >= 7 ? take(s.water) : null;
+    if (kind === 'cinclodes') return s.shore.length ? take(s.shore) : null;
+    if (kind === 'metaltail') {
+      const shrubby = s.land.filter(p => p.cover === 'Shrub and herb cover' || p.cover === 'Native forest' || p.cover === 'Páramo' || !p.cover);
+      return shrubby.length >= 3 ? take(shrubby) : null;
+    }
+    const open = s.land.filter(p => p.cover !== 'Native forest');
+    return open.length >= 6 ? take(open) : null;
+  }
+  function makeRoom(near) {
+    // Drop the farthest resident cells so a requested species always fits.
+    const far = [...cells.values()].map(cell => ({ cell, d: Math.hypot((cell.ix + .5) * CELL - near.x, (cell.iz + .5) * CELL - near.z) })).sort((a, b) => b.d - a.d);
+    for (const { cell } of far) {
+      if (birds.size < MAX_BIRDS - 10) break;
+      if (pinned && cell.birds.includes(pinned)) continue;
+      for (const b of [...cell.birds]) removeBird(b);
+      for (const prop of cell.props) prop.removeFromParent();
+      cells.delete(cell.key);
+    }
+  }
+  // The nearest bird of a species, or a new group settled in the closest
+  // suitable habitat within about two kilometres.
+  function find(kind, near = observer) {
+    if (kind === 'condor') return nearestOf(soarers, near);
+    const existing = nearestOf([...birds].filter(b => b.kind === kind), near);
+    if (existing && Math.hypot(existing.x - near.x, existing.z - near.z) < 900) return existing;
+    const cx = Math.floor(near.x / CELL), cz = Math.floor(near.z / CELL), list = [];
+    for (let iz = cz - 14; iz <= cz + 14; iz++) for (let ix = cx - 14; ix <= cx + 14; ix++) {
+      list.push({ ix, iz, d: Math.hypot((ix + .5) * CELL - near.x, (iz + .5) * CELL - near.z) });
+    }
+    list.sort((a, b) => a.d - b.d);
+    for (const { ix, iz } of list) {
+      const spot = habitatFor(kind, surveyCell(ix, iz));
+      if (!spot) continue;
+      makeRoom(spot);
+      const key = `${ix},${iz}`;
+      let cell = cells.get(key);
+      if (!cell) { cell = { ix, iz, key, birds: [], props: [] }; cells.set(key, cell); }
+      const flock = spawnGroup(kind, spot.x, spot.z, { cell, r: HOME_RADIUS[kind] });
+      if (flock.length) return flock[0];
+    }
+    return existing;
+  }
+  function describe(t) {
+    if (!t) return null;
+    if (t.isSoarer) return { species: CONDOR_CARD, activity: ACTIVITY_LABELS[t.mode] };
+    return { species: speciesCard(t.kind), activity: activityLabel(t) };
+  }
+  // Where a watcher can stand without being noticed, and how far the camera sits.
+  function viewing(t) {
+    if (t.isSoarer) return { standOff: 0, camera: 22, height: 0 };
+    const sp = t.sp;
+    return { standOff: calm ? Math.max(5, sp.flush * .8) : sp.flush * 2.4 + 2, camera: clamp(sp.length * 9, 1.3, 7), height: t.model.restBodyY };
+  }
+  function targets(near = observer) {
+    return [...birds].filter(b => b.mode !== 'under').concat(soarers)
+      .map(t => ({ t, d: Math.hypot(t.x - near.x, t.z - near.z) })).filter(e => e.d < 3500).sort((a, b) => a.d - b.d).map(e => e.t);
+  }
+  const B = (id, label) => ({ id, label });
+  function behaviours(t) {
+    if (!alive(t)) return [];
+    if (t.isSoarer) return [B('glide', 'Glide on'), B('soar', 'Circle here'), B('flap', 'Flap')];
+    if (t.mode === 'under') return [];
+    if (t.mode === 'air') return t.kind === 'gull' && t.act === 'patrol' ? [B('land', 'Land on the water')] : [];
+    switch (t.brain) {
+      case 'ground':
+        if (t.mode === 'perch') return [B('look', 'Look around'), B('preen', 'Preen'), ...(t.kind === 'cinclodes' || t.kind === 'finch' ? [B('sing', 'Sing')] : []), B('down', 'Fly down'), B('flush', 'Take flight')];
+        return [...(PERCH_REACH[t.kind] && pickSlot(t, t, PERCH_REACH[t.kind], { awayFromObserver: false }) ? [B('perch', 'Fly to a perch')] : []), B('forage', 'Forage'), B('peck', 'Feed'), B('preen', 'Preen'), B('look', 'Look around'), ...(t.kind === 'lapwing' ? [B('mob', 'Circle you')] : []), B('flush', 'Take flight')];
+      case 'water': return t.sp.dives ? [B('swim', 'Swim'), B('dive', 'Dive'), B('preen', 'Preen'), B('rest', 'Rest')] : [B('swim', 'Swim'), B('dabble', 'Upend'), B('preen', 'Preen'), B('rest', 'Rest'), B('flush', 'Take flight')];
+      case 'gull': return [B('swim', 'Swim'), B('preen', 'Preen'), B('patrol', 'Patrol')];
+      case 'hummer': return t.mode === 'perch' ? [B('hover', 'Feed at a flower'), B('sally', 'Catch an insect'), B('lookout', 'Move to a lookout'), B('flush', 'Startle')] : [B('hover', 'Next flower'), B('perch', 'Back to perch')];
+    }
+    return [];
+  }
+  function trigger(t, id) {
+    if (!behaviours(t).some(item => item.id === id)) return false;
+    if (t.isSoarer) {
+      if (id === 'glide' && t.mode === 'soar') t.t = t.dur;
+      else if (id === 'soar') { t.mode = 'soar'; t.cx = t.x + Math.sin(t.heading + 1.57) * 90; t.cz = t.z - Math.cos(t.heading + 1.57) * 90; t.radius = 90; t.angle = Math.atan2(t.z - t.cz, t.x - t.cx); t.dir = 1; t.t = 0; t.dur = rand(45, 110); t.ceiling = groundY(t.cx, t.cz) + rand(380, 620); }
+      else if (id === 'flap') t.flap = 2.5;
+      return true;
+    }
+    const b = t, fear = b.fear;
+    switch (id) {
+      case 'flush': if (b.brain === 'hummer') hummerFlee(b); else { flee(b); b.fear = fear; } break;
+      case 'forage': { const p = pointNear(b.x, b.z, 3, isLand, 10, 1); if (!p) return false; b.target = p; setAct(b, 'walk', 8); break; }
+      case 'peck': setAct(b, 'peck', 3); break;
+      case 'perch': {
+        if (b.brain === 'hummer') { hummerToPerch(b); break; }
+        const slot = pickSlot(b, b, PERCH_REACH[b.kind] ?? 45, { awayFromObserver: false });
+        if (!slot) return false;
+        flyToPerch(b, slot); if (b.kind === 'finch') spread(b, true); break;
+      }
+      case 'lookout': {
+        const slot = pickSlot(b, b.home, b.home.r + 30, { awayFromObserver: false, kinds: ['tree'] });
+        if (!slot) return false;
+        b.perch = slot; flyToPerch(b, slot, { cruise: .8 }); break;
+      }
+      case 'sing': setAct(b, 'sing', 3); break;
+      case 'down': b.perchStay = 0; leavePerch(b); break;
+      case 'preen': setAct(b, 'preen', 4.5); break;
+      case 'look': setAct(b, 'look', 3); break;
+      case 'rest': setAct(b, 'rest', 8); break;
+      case 'dabble': setAct(b, 'dabble', 4); break;
+      case 'mob': startMobbing(b); spread(b); break;
+      case 'dive': startDive(b, pointNear(b.x, b.z, 9, (x, z) => isOpenWater(x, z, 2), 12, 3), rand(7, 12)); break;
+      case 'swim': {
+        const p = pointNear(b.x, b.z, 9, (x, z) => isOpenWater(x, z, 2) && Math.abs((waterY(x, z) ?? -1e9) - b.wy) < .5, 12, 3);
+        if (!p) return false; b.target = p; setAct(b, 'swim', 30); break;
+      }
+      case 'patrol': startPatrol(b); break;
+      case 'land': {
+        const p = pointNear(b.home.x, b.home.z, b.home.r, (x, z) => isOpenWater(x, z, 4), 20);
+        if (!p) return false; b.wy = waterY(p.x, p.z); flyTo(b, p.x, floatY(b, b.wy), p.z, 'water', { startSpeed: 1, cruise: 3 }); break;
+      }
+      case 'hover': hummerToFlower(b, b.mode === 'hover' && b.target?.shrub && Math.random() < .5 ? b.target.shrub : pick(b.home.shrubs)); break;
+      case 'sally': hummerSally(b); break;
+      case 'perch': hummerToPerch(b); break;
+      default: return false;
+    }
+    return true;
+  }
+  function setCalm(value) { calm = !!value; if (calm) for (const b of birds) b.pending = null; }
+  function setTimeScale(value) { timeScale = clamp(Number(value) || 1, .05, 2); }
+  function pin(t) { pinned = t && !t.isSoarer && alive(t) ? t : null; }
+  return { group, update, prewarm, setEnabled, spawnGroup, find, describe, viewing, targets, behaviours, trigger, alive, pin, setCalm, setTimeScale,
+    get calm() { return calm; }, get timeScale() { return timeScale; }, condorCard: CONDOR_CARD, nearest, diagnostics, dispose, activityLabel, get birds() { return birds; }, get enabled() { return enabled; } };
+}

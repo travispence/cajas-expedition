@@ -84,3 +84,35 @@ Maximum depth and volume for Toreadora (CJ-003) and Unidas (CJ-022) come from th
 Rebuild field assets with Python, Rasterio, Shapely 2 and Node.js. Run
 `python3 tools/build-field-sites.py WORKBENCH SENDEROS_ASSETS SOURCE_REFERENCES`
 where SENDEROS_ASSETS is the Android app’s main assets directory. Add newly generated asset paths to the local server allowlist in files.json.
+
+## Birds
+
+The birds are illustrative. Proportions, plumage and behaviour follow field guides and the references below, but timings, distances and habitat placement are game choices tuned in the [sandbox](birds.html). The behaviour column describes what each species does in Flight World.
+
+| Species | Behaviour in Flight World |
+| --- | --- |
+| Carunculated caracara · curiquingue (*Phalcoboenus carunculatus*) | Pairs walk the open páramo, dig and peck, and fly off on broad, flap-and-glide wings. |
+| Andean lapwing · ligle (*Vanellus resplendens*) | Runs, stops and stabs. A disturbed group circles the intruder at a few metres before landing well away. |
+| Chestnut-winged cinclodes · chungüi alicastaño (*Cinclodes albidiventris*) | Forages on turf and lake margins, cocks its tail and flushes low, showing a chestnut wing band. |
+| Plumbeous sierra finch (*Geospizopsis unicolor*) | Small mixed male and female flocks hop and glean. One bird flushing lifts the flock in bounding flight. |
+| Violet-throated metaltail · metalura gorjivioleta (*Metallura baroni*) | Guards a few flowering Chuquiraga shrubs from a lookout twig, hover-feeds at the flower heads and sallies for insects. |
+| Andean teal · cerceta andina (*Anas andium*) | Swims and upends to feed. It flushes straight off the water and lands with a skid and ripple. |
+| Silvery grebe · zambullidor plateado (*Podiceps occipitalis*) | Dives to feed and to escape, travelling under water and resurfacing several metres away. It doesn't fly in the game. |
+| Andean gull · gaviota andina (*Chroicocephalus serranus*) | Patrols the lakes on long glides and drops to the water to rest. |
+| Andean condor (*Vultur gryphus*) | Circles in rising air over high ground and glides between thermals with rare wingbeats. |
+
+The approach-and-flush model follows Craig Reynolds, [*Interaction with Groups of Autonomous Characters*](https://www.red3d.com/cwr/papers/2000/pip.pdf) (2000). The local species choices and behaviours draw on Juan Manuel Aguilar Ullauri, [*Páramo: Las aves revelan la ecología del Macizo del Cajas*](https://publicaciones.uazuay.edu.ec/index.php/ceuazuay/catalog/download/329/712/1349?inline=1) (Universidad del Azuay, 2024), the [violet-throated metaltail study in *Bird Conservation International*](https://www.cambridge.org/core/journals/bird-conservation-international/article/distribution-ecology-and-conservation-of-an-endangered-andean-hummingbird-the-violetthroated-metaltail-metallura-baroni/290187165295E0037AB3E715B445EE5C), and [Andean condor flight tracking](https://cronfa.swan.ac.uk/Record/cronfa54372/Download/54372__17769__090adb3675f240c2b8903943a14db5f2.pdf) that found flapping in a very small share of flight time. These references were supplied with the request and have not been rechecked against every detail here.
+
+Perch choices follow the species accounts: caracaras watch from rocks, cinclodes sing from them, sierra finches move between the ground and shrubs or trees, and hummingbirds feed at Puya and other páramo flowers. The perch points come from the world's own models (`perchesNear` in [world.js](js/world.js)), which uses the same seeded placement rules as the drawn boulders, scree, Polylepis and Puya.
+
+All birds are procedural. Each species is a profile in [birds.js](js/birds.js) with body, head, wing and tail outlines and plumage painted into vertex colours. Every individual shares one material and its species' geometry, and birds outside their visible range are not drawn.
+
+## Sound
+
+Bird calls are short clips cut from [xeno-canto](https://xeno-canto.org/) recordings, located through the xeno-canto dataset on [GBIF](https://www.gbif.org/dataset/b1047888-ae52-4179-9dd5-5448ea342a24) with each recording's call type and licence. Cajas recordings were preferred, then the rest of Ecuador. The grebe calls come from Chile and Argentina because no Ecuadorian recording allowed trimming. The condor has no calls: wild condors are almost silent, and the only recordings are of captive birds. Wind, lake water, streams, rain and thunder come from Wikimedia Commons. None of them were recorded in Ecuador, so they stand in as general mountain ambience.
+
+Frog calls come from iNaturalist research-grade observations, found through GBIF's Ecuadorian frog recordings. Three species were recorded around Cuenca and Cajas: the rain frog *Pristimantis unistrigatus*, the Cuenca marsupial frog *Gastrotheca cuencana* and the Cajas rocket frog *Hyloxalus vertebralis*. Two longer rain-frog recordings and a recording of the related *Gastrotheca riobambae* come from around Quito. The *G. riobambae* recording stands in for *G. cuencana*, whose only recording is a short phone clip. Each recording was band-limited to its frog's calls, which also removes birds and city noise. When each species calls is a game approximation tied to the light settings: rain frogs at dusk, at night and in drizzle; marsupial frogs at night; the rocket frog by day near water. Where they call from is also approximate: caller positions come from nearby water and land cover, not mapped frog habitat.
+
+[`audio-sources.json`](audio-sources.json) lists every recording with its recordist, locality, licence and source page, and the game reads the same credits from `data/audio/manifest.json` for **Sound credits** in the help panel. [`build-audio.py`](build-audio.py) finds individual calls in each recording, keeping bursts at least 10 dB above the recording's background, and cuts them into clips with short fades. It turns the steadiest 20–28 seconds of each ambient recording into a seamless crossfaded loop. Neither the selection nor the loops were checked by ear; the spectrograms in `dist/audio-qa/` show which parts were used.
+
+Licences: most bird recordings are CC BY-NC-SA, which allows non-commercial use with credit and requires the trimmed clips to keep the same licence. A few are CC BY-SA. No-derivatives (ND) recordings were excluded because clips are trimmed, including the Andean teal recording XC76269 in `data/XC76269.mp3`. The frog recordings are CC BY or CC BY-NC. The ambient sources are CC BY, CC BY-SA, Free Art License or public domain. A commercial release would need the NC recordings replaced or licensed separately.

@@ -1,0 +1,3 @@
+threejs-procedural-animals c95ae49346aa8e140a924376cec6cf0073d99512
+https://github.com/majidmanzarpour/threejs-procedural-animals
+Changes: bare 'three' imports point to ../vendor/three.module.js; shader patches for three.js r180 (sun-light blocks guarded, diffuseContribution -> diffuseColor, specularColorBlended line removed). See vendor-fauna.mjs.

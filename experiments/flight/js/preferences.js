@@ -8,7 +8,7 @@ const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Ma
 export const DEFAULT_PREFERENCES = Object.freeze({
   quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
-  walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, workbenchPlants: false, labels: true, chase: true,
+  walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, wildlife: true, sound: true, soundVolume: .8, workbenchPlants: false, labels: true, chase: true,
   etapaRoutes: true, osmRoutes: true, trailGuides: false, streamSounds: false, wildlifeCalls: true, tealCount: 8,
 });
 export function sanitizePreferences(input = {}) {
@@ -30,6 +30,9 @@ export function sanitizePreferences(input = {}) {
     walkPace: Math.round(bound(value.walkPace ?? HIKER_PACE.initial, HIKER_PACE.initial, HIKER_PACE.min, HIKER_PACE.max)),
     speed: bound(value.speed, 24, 8, 120),
     vegetation: typeof value.vegetation === 'boolean' ? value.vegetation : true,
+    wildlife: value.wildlife !== false,
+    sound: value.sound !== false,
+    soundVolume: bound(value.soundVolume, .8, 0, 1),
     workbenchPlants: value.workbenchPlants === true,
     labels: typeof value.labels === 'boolean' ? value.labels : true,
     chase: typeof value.chase === 'boolean' ? value.chase : true,

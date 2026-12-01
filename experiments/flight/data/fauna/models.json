@@ -1,0 +1,273 @@
+{
+  "_readme": "Visual providers per species. To replace a model, add or edit a provider and set 'default'. Behaviour, diet and movement stay in js/fauna/species.js. See experiments/flight/FAUNA.md#replacing-a-model.",
+  "deer": {
+    "default": "procedural",
+    "providers": {
+      "procedural": {
+        "type": "procedural",
+        "label": "Procedural deer (summer coat)",
+        "species": "deer",
+        "variant": "summer",
+        "quality": "low",
+        "actions": {
+          "graze": "eat",
+          "feed": "eat",
+          "alert": "alert",
+          "rest": "lie",
+          "sniff": "eat"
+        },
+        "credit": "threejs-procedural-animals, MIT, Majid Manzarpour"
+      },
+      "articulated": {
+        "type": "articulated",
+        "label": "Articulated placeholder",
+        "shape": "deer",
+        "temporary": true
+      }
+    }
+  },
+  "horse": {
+    "default": "procedural",
+    "providers": {
+      "procedural": {
+        "type": "procedural",
+        "label": "Procedural horse (bay)",
+        "species": "horse",
+        "variant": "bay",
+        "quality": "low",
+        "actions": {
+          "graze": "eat",
+          "feed": "eat",
+          "rest": "lie",
+          "sniff": "eat"
+        },
+        "credit": "threejs-procedural-animals, MIT, Majid Manzarpour"
+      },
+      "quaternius": {
+        "type": "gltf",
+        "label": "Animated horse (Quaternius glTF)",
+        "url": "models/Horse.gltf",
+        "scale": 0.33,
+        "forward": "+z",
+        "groundOffset": 0,
+        "clips": {
+          "idle": "Idle",
+          "walk": "Walk",
+          "walkSlow": "WalkSlow"
+        },
+        "clipSpeeds": {
+          "Walk": 0.63,
+          "WalkSlow": 0.43
+        },
+        "maxTimeScale": 2.6,
+        "bones": {
+          "shoulders": "Shoulders",
+          "neck": "Neck",
+          "head": "Head"
+        },
+        "poses": {
+          "graze": {
+            "Shoulders": [
+              -0.8,
+              0,
+              0
+            ],
+            "Neck": [
+              -1.0,
+              0,
+              0
+            ],
+            "Head": [
+              -0.4,
+              0,
+              0
+            ]
+          },
+          "alert": {
+            "Neck": [
+              0.35,
+              0,
+              0
+            ],
+            "Head": [
+              0.15,
+              0,
+              0
+            ]
+          },
+          "rest": {
+            "Neck": [
+              -0.45,
+              0,
+              0
+            ],
+            "Head": [
+              -0.2,
+              0,
+              0
+            ]
+          }
+        },
+        "attachments": {
+          "mouth": {
+            "bone": "Head",
+            "offset": [
+              0,
+              1.86,
+              0.18
+            ]
+          },
+          "head": {
+            "bone": "Head",
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "missing": {
+          "run": "No run clip: Walk plays up to 2.6x and travel is capped at about 1.6 m/s.",
+          "rest": "No lie-down clip: rests standing with the head lowered.",
+          "graze": "No eating clip, and the rig's neck can only lower the muzzle to about 0.8 m: grazing is the head held as low as the rig allows, not reaching the grass."
+        },
+        "credit": "Quaternius, LowPoly Animated Farm Animal Pack, CC0 (glTF from the three.js manual)"
+      },
+      "articulated": {
+        "type": "articulated",
+        "label": "Articulated placeholder",
+        "shape": "horse",
+        "temporary": true
+      }
+    }
+  },
+  "llama": {
+    "default": "quaternius",
+    "providers": {
+      "quaternius": {
+        "type": "gltf",
+        "label": "Animated llama (Quaternius glTF)",
+        "url": "models/Llama.gltf",
+        "scale": 0.31,
+        "forward": "+z",
+        "groundOffset": 0,
+        "clips": {
+          "idle": "Idle",
+          "walk": "Walk",
+          "walkSlow": "WalkSlow"
+        },
+        "clipSpeeds": {
+          "Walk": 0.59,
+          "WalkSlow": 0.37
+        },
+        "maxTimeScale": 2.6,
+        "bones": {
+          "shoulders": "Shoulders",
+          "neck": "Neck",
+          "head": "Head"
+        },
+        "poses": {
+          "graze": {
+            "Shoulders": [
+              -0.8,
+              0,
+              0
+            ],
+            "Neck": [
+              -1.0,
+              0,
+              0
+            ],
+            "Head": [
+              -0.4,
+              0,
+              0
+            ]
+          },
+          "alert": {
+            "Neck": [
+              0.35,
+              0,
+              0
+            ],
+            "Head": [
+              0.15,
+              0,
+              0
+            ]
+          },
+          "rest": {
+            "Neck": [
+              -0.45,
+              0,
+              0
+            ],
+            "Head": [
+              -0.2,
+              0,
+              0
+            ]
+          }
+        },
+        "attachments": {
+          "mouth": {
+            "bone": "Head",
+            "offset": [
+              0,
+              1.04,
+              0.16
+            ]
+          },
+          "head": {
+            "bone": "Head",
+            "offset": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "missing": {
+          "run": "No run clip: Walk plays up to 2.6x and travel is capped at about 1.5 m/s.",
+          "rest": "No kush (lying) clip: rests standing with the head lowered.",
+          "graze": "No eating clip, and the rig's neck can only lower the muzzle to about 0.8 m: grazing is the head held as low as the rig allows, not reaching the grass."
+        },
+        "credit": "Quaternius, LowPoly Animated Farm Animal Pack, CC0 (glTF from the three.js manual)"
+      },
+      "articulated": {
+        "type": "articulated",
+        "label": "Articulated llama",
+        "shape": "llama",
+        "temporary": true
+      }
+    }
+  },
+  "bear": {
+    "default": "procedural",
+    "providers": {
+      "procedural": {
+        "type": "procedural",
+        "label": "Procedural bear, black variant (stand-in)",
+        "species": "bear",
+        "variant": "black",
+        "quality": "low",
+        "temporary": true,
+        "actions": {
+          "graze": "eat",
+          "feed": "eat",
+          "sniff": "sniff",
+          "manipulate": "dig",
+          "rest": "lie"
+        },
+        "note": "A generic black bear stands in for the spectacled bear: no pale face markings.",
+        "credit": "threejs-procedural-animals, MIT, Majid Manzarpour"
+      },
+      "articulated": {
+        "type": "articulated",
+        "label": "Articulated spectacled bear (placeholder)",
+        "shape": "bear",
+        "temporary": true
+      }
+    }
+  }
+}

@@ -170,6 +170,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const sampleBase = (x, z) => sampleGrid((x + width / 2) / cell, (depth / 2 - z) / cell) - BASE;
   const sampleHeight = (x, z) => rockSurface.heightAt(x,z,sampleBase(x,z));
   const sampleWater = (x, z) => shore.waterAt((x + width / 2) / cell, (depth / 2 - z) / cell) !== undefined;
+  const sampleWaterLevel = (x, z) => { const h = shore.waterAt((x + width / 2) / cell, (depth / 2 - z) / cell); return h === undefined ? undefined : h - BASE; };
   const sampleLandCover = (x, z) => {
     const gx = Math.round((x + width / 2) / cell), gy = Math.round((depth / 2 - z) / cell);
     if (gx < 0 || gy < 0 || gx >= nx || gy >= ny) return '';
@@ -1127,6 +1128,107 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
+  // Placement rules for the plants near the camera. Each candidate is seeded
+  // by its world cell, so other systems (wildlife perches) can ask what grows
+  // where without building meshes.
+  function infillPlant(x, z, i, variation) {
+    const clumps = noise(x / 19, z / 19);
+    const cover = zones[i] === 3 ? .18 + clumps * .40 : .22 + smoothstep(.18,.77,clumps)*.72;
+    const land = coverClasses?.[i];
+    const shortGrass = (land === COVER.pasture && banks.meadow[i]<.35) || land === COVER.agriculture;
+    const meadow=banks.meadow[i];
+    const tussockBank=meadow*smoothstep(.30,.72,clumps);
+    const density = (land === COVER.agriculture ? cover * .44 : land === COVER.shrubAndHerb ? cover * .72 : cover)+tussockBank*.17;
+    if (!bankPlantable(i,land) || slopes[i] > 38 || variation > density) return null;
+    const seed=hash(x + 761, z + 994);
+    const size = (.60 + seed * .77) * (shortGrass ? .58 : 1)*(1+tussockBank*.38);
+    const turn = hash(x+277,z+61) * Math.PI * 2;
+    const kind=groundForm(i,x,z,hash(x+131,z+437));
+    return { seed, size, turn, kind, tussockBank, flowering:seed>(meadow>.3?.965:.78) };
+  }
+  function infillTree(i, x, z, variation) {
+    const cover = .21 + .62 * smoothstep(1.04, 1.7, forests[i]);
+    if (nonVegetated(coverClasses?.[i]) || forests[i] <= 1.04 || slopes[i] >= 45 || variation > cover) return null;
+    const size = (.50 + hash(x + 709, z + 761) * .45) * (1+.28*smoothstep(1.16,1.85,forests[i]));
+    return { size, turn: variation * Math.PI * 2 };
+  }
+
+  // Wildlife perches: boulder tops, Polylepis crown tips and flowering Puya
+  // spikes, in world space. The tips of each model are found once, at unit
+  // scale, then placed with the same transform as the drawn instance.
+  function topPoints(geometry, count, band) {
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox, pos = geometry.attributes.position;
+    const cut = max.y - (max.y - min.y) * band, sectors = new Array(count).fill(null);
+    for (let k = 0; k < pos.count; k++) {
+      const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+      if (y < cut) continue;
+      const s = Math.floor(((Math.atan2(z, x) / (Math.PI * 2)) + 1) % 1 * count) % count;
+      // Prefer high, outward points: open branch tips, not the crown's middle.
+      const score = y + Math.hypot(x, z) * .35;
+      if (!sectors[s] || score > sectors[s].score) sectors[s] = { x, y, z, score };
+    }
+    return sectors.filter(Boolean).map(({ x, y, z }) => new THREE.Vector3(x, y, z));
+  }
+  const treePerchPoints = plants.trees.map(geometry => topPoints(geometry, 6, .22));
+  const puyaTop = topPoints(plants.puyas[1], 1, .02)[0], puyaFlowers = topPoints(plants.puyas[1], 5, .3);
+  const perchVector = new THREE.Vector3();
+  function perchesNear(cx, cz, range) {
+    const out = [], inRange = (x, z) => (x - cx) ** 2 + (z - cz) ** 2 <= range * range;
+    const place = (local, x, y, z, turn, scale) => {
+      perchVector.copy(local).applyAxisAngle(up, turn).multiplyScalar(scale);
+      return { x: x + perchVector.x, y: y + perchVector.y, z: z + perchVector.z };
+    };
+    for (const item of rockSurface.itemsNear(cx, cz, range)) {
+      const x = (item.box.min.x + item.box.max.x) / 2, z = (item.box.min.z + item.box.max.z) / 2;
+      if (!inRange(x, z)) continue;
+      const base = sampleBase(x, z), top = rockSurface.heightAt(x, z, base);
+      const width = Math.min(item.box.max.x - item.box.min.x, item.box.max.z - item.box.min.z);
+      if (top - base < .35 || width < .5) continue;
+      out.push({ id: `rock:${x.toFixed(1)},${z.toFixed(1)}`, kind: 'rock', x, y: top, z, height: top - base });
+    }
+    // Loose scree drawn near the camera, from the same seeded grid as rebuildDetail.
+    const spacing = quality === 'low' ? 14 : quality === 'medium' ? 11 : 9;
+    shapes.block.boundingBox ?? shapes.block.computeBoundingBox();
+    const blockTop = shapes.block.boundingBox.max.y;
+    for (let iz = Math.floor((cz - range) / spacing); iz <= Math.floor((cz + range) / spacing); iz++) {
+      for (let ix = Math.floor((cx - range) / spacing); ix <= Math.floor((cx + range) / spacing); ix++) {
+        const r = hash(ix, iz), x = (ix + hash(ix + 31, iz + 7)) * spacing, z = (iz + hash(ix + 17, iz + 71)) * spacing;
+        if (!inRange(x, z) || Math.abs(x) > width / 2 - 45 || Math.abs(z) > depth / 2 - 45) continue;
+        const i = Math.round((depth / 2 - z) / cell) * nx + Math.round((x + width / 2) / cell), land = coverClasses?.[i];
+        if (land === COVER.water || land === COVER.built || onTrail(x, z) || sampleWater(x, z)) continue;
+        const y = sampleBase(x, z);
+        if (rockSurface.heightAt(x, z, y) > y + .14) continue;
+        const exposure = habitat[i * 4] / 255, seed = hash(ix + 15, iz + 91);
+        if (seed >= .026 + exposure * .34 + (zones[i] === 1 ? .038 : 0)) continue;
+        const size = .16 + hash(ix + 61, iz + 18) ** 2 * (.40 + .47 * exposure);
+        const top = y - .13 * size + size * (.48 + .30 * r) * blockTop;
+        if (top - y >= .2) out.push({ id: `scree:${ix},${iz},${spacing}`, kind: 'rock', x, y: top, z, height: top - y });
+      }
+    }
+    // Plants are only perches while they are drawn.
+    if (!vegetationEnabled) return out;
+    const addTree = (id, x, y, z, turn, h) => {
+      const points = treePerchPoints[treeHabit(x, z)].map(p => place(p, x, y, z, turn, h));
+      out.push({ id, kind: 'tree', x, y: y + h, z, height: h, points });
+    };
+    visitResidentTrees(cx, cz, range, t => addTree(`tree:${t.x.toFixed(1)},${t.z.toFixed(1)}`, t.x, t.y, t.z, t.turn, t.h));
+    scatterInfill(cx, cz, range, INFILL_TREE_SPACING, (x, z, i, variation, y) => {
+      if (!inRange(x, z)) return;
+      const tree = infillTree(i, x, z, variation);
+      if (tree) addTree(`itree:${x.toFixed(1)},${z.toFixed(1)}`, x, y, z, tree.turn, 5.8 * tree.size);
+    });
+    scatterInfill(cx, cz, Math.min(range, 70), TUSSOCK_SPACING, (x, z, i, variation, y) => {
+      if (!inRange(x, z)) return;
+      const plant = infillPlant(x, z, i, variation);
+      if (!plant || plant.kind !== PLANT.puya || !plant.flowering) return;
+      const top = place(puyaTop, x, y - .018, z, plant.turn, plant.size);
+      out.push({ id: `puya:${x.toFixed(1)},${z.toFixed(1)}`, kind: 'puya', x, y: top.y, z, height: top.y - y, top,
+        flowers: puyaFlowers.map(p => place(p, x, y - .018, z, plant.turn, plant.size)) });
+    });
+    return out;
+  }
+
   function rebuildInfill(cx, cz, workbenchPlants) {
     // Landmarks keep their layout as this small buffer follows the camera.
     // Every candidate is seeded by its world cell, even when quality changes.
@@ -1140,18 +1242,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     else for (const mesh of infillGroup.children) mesh.count = 0;
 
     scatterInfill(infillX, infillZ, grass, TUSSOCK_SPACING, (x, z, i, variation, y) => {
-      const clumps = noise(x / 19, z / 19);
-      const cover = zones[i] === 3 ? .18 + clumps * .40 : .22 + smoothstep(.18,.77,clumps)*.72;
-      const land = coverClasses?.[i];
-      const shortGrass = (land === COVER.pasture && banks.meadow[i]<.35) || land === COVER.agriculture;
-      const meadow=banks.meadow[i];
-      const tussockBank=meadow*smoothstep(.30,.72,clumps);
-      const density = (land === COVER.agriculture ? cover * .44 : land === COVER.shrubAndHerb ? cover * .72 : cover)+tussockBank*.17;
-      if (!bankPlantable(i,land) || slopes[i] > 38 || variation > density) return;
-      const seed=hash(x + 761, z + 994);
-      const size = (.60 + seed * .77) * (shortGrass ? .58 : 1)*(1+tussockBank*.38);
-      const turn = hash(x+277,z+61) * Math.PI * 2;
-      const kind=groundForm(i,x,z,hash(x+131,z+437));
+      const plant = infillPlant(x, z, i, variation);
+      if (!plant) return;
+      const { seed, size, turn, kind, tussockBank } = plant;
       markRoot(x,z,size*(kind===PLANT.cushion?.94:1.05)*(1+tussockBank*.52),.70);
       if (pool) {
         // The library Gynoxys is a mature 2.6 m specimen. The denser layer
@@ -1162,7 +1255,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       }
       if(kind===PLANT.straw || kind===PLANT.green)nativeTussocks++;
       if(kind===PLANT.puya) {
-        const mesh=puyas[Number(seed>(meadow>.3?.965:.78))];
+        const mesh=puyas[Number(plant.flowering)];
         position.set(x,y-.018,z);rotation.setFromAxisAngle(up,turn);scale.setScalar(size);
         mesh.setMatrixAt(mesh.count++,matrix.compose(position,rotation,scale));
         return;
@@ -1171,10 +1264,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     });
 
     scatterInfill(infillX, infillZ, trees, INFILL_TREE_SPACING, (x, z, i, variation, y) => {
-      const cover = .21 + .62 * smoothstep(1.04, 1.7, forests[i]);
-      if (nonVegetated(coverClasses?.[i]) || forests[i] <= 1.04 || slopes[i] >= 45 || variation > cover) return;
-      const size = (.50 + hash(x + 709, z + 761) * .45) * (1+.28*smoothstep(1.16,1.85,forests[i]));
-      const turn = variation * Math.PI * 2;
+      const tree = infillTree(i, x, z, variation);
+      if (!tree) return;
+      const { size, turn } = tree;
       markRoot(x+.55*size,z+.40*size,size*4.2,.88);
       if (pool) {
         pool.place(treeArtwork(hash(x + 211, z + 389)), x, y, z, turn, size);
@@ -1448,7 +1540,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   onProgress(90, 'The Cajas world is ready');
   await yieldFrame();
   return {
-    field,localZone,streams,streamMesh,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
+    field,localZone,streams,streamMesh,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     summitGroup,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,

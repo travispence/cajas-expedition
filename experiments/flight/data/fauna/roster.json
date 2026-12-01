@@ -1,0 +1,9 @@
+{
+  "_readme": "Large animals placed in the normal Cajas scene. Only these appear outside the Wildlife Lab. Each group spawns when the hiker comes within spawnWithin metres and is removed beyond despawnBeyond. Set enabled to false to keep the normal scene bird-only.",
+  "enabled": true,
+  "entries": [
+    { "id": "luspa-deer", "species": "deer", "count": 2, "at": [-1760, -150], "radius": 25, "spawnWithin": 450, "despawnBeyond": 650 },
+    { "id": "luspa-llamas", "species": "llama", "count": 3, "at": [-1900, 30], "radius": 20, "spawnWithin": 450, "despawnBeyond": 650 },
+    { "id": "mamamag-bear", "species": "bear", "count": 1, "at": [6400, 3500], "radius": 25, "puya": 4, "spawnWithin": 450, "despawnBeyond": 650 }
+  ]
+}

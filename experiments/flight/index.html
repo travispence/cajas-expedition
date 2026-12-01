@@ -38,6 +38,7 @@
 
     <section id="tools-popover" popover="auto" aria-label="Field tools">
       <div class="field-tools-grid">
+        <button id="birds-toggle" class="field-tool" type="button" aria-controls="birds-panel" aria-expanded="false" title="Watch the birds · B"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 13c3.5.5 6-4.5 10-4.5 2 0 3.3 1 4 2.2l5.5-.9-3.9 3.1C17.4 17.4 14 20 9.5 20 6 20 3.4 17.6 2 13Z"/><path d="M9.5 13.5 13 11"/></svg><span>Birds</span></button>
         <button id="places-toggle" class="field-tool" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
         <button id="sky-toggle" class="field-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Night sky</span></button>
         <button id="settings-toggle" class="field-tool" type="button" aria-label="World settings" aria-controls="settings-panel" aria-expanded="false" title="World settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3v7m0 4v7M12 3v12m0 4v2M19 3v2m0 4v12M2 10h6m1 9h6m1-14h6"/></svg><span>Settings</span></button>
@@ -61,6 +62,7 @@
         <summary>Position &amp; readings</summary>
         <section class="telemetry" aria-label="Your position">
       <div class="location-heading"><span class="location-rule"></span><span id="mode-label">CONDOR FLIGHT</span><span id="flight-motion-label" class="flight-motion-label">Paused</span></div>
+      <button type="button" id="wildlife-label" class="wildlife-label" title="Follow this bird" hidden></button>
       <div id="location-label" class="location-label">Cajas massif</div>
       <div class="instruments">
         <div class="instrument"><span class="instrument-label">Altitude</span><div><strong id="altitude-value">—</strong><span class="unit">m</span></div></div>
@@ -104,6 +106,29 @@
       <p class="field-map-key"><i></i> Photo site <b></b> Watercourse</p>
       <div class="map-footer"><a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" aria-label="© OpenStreetMap contributors"><span class="attribution-full">© OpenStreetMap</span><span class="attribution-short" aria-hidden="true">© OSM</span></a><button id="map-toggle" type="button" title="Show or hide the map · M" aria-label="Hide map">Hide <kbd>M</kbd></button></div>
     </aside>
+
+    <section id="birds-panel" class="panel birds-panel" aria-labelledby="birds-title" hidden>
+      <div class="panel-header"><div><div class="eyebrow">Watch the wildlife</div><h2 id="birds-title">Birds of the Cajas</h2></div><button class="close-button" data-close="birds-panel" type="button" aria-label="Close birds"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <p class="panel-lede">Choose a species to find the nearest one, or to settle a group in suitable habitat close by. Your hiker waits just outside its alert distance and the camera follows the bird, in flight too.</p>
+      <div id="birds-list" class="birds-list" aria-label="Species"></div>
+      <label class="toggle-row" for="birds-calm-toggle"><span>Birds ignore me<small>Watch undisturbed routines. Turn off to see how each species reacts as you approach.</small></span><input id="birds-calm-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+      <p class="panel-note">Press <kbd>B</kbd> for this list. Select the bird named under your location to follow the nearest one.</p>
+    </section>
+
+    <section id="watch-bar" class="watch-bar glass" aria-label="Bird watching" hidden>
+      <div class="watch-head">
+        <div><div class="eyebrow" id="watch-local"></div><h2 id="watch-name"></h2><p id="watch-activity" aria-live="polite"></p></div>
+        <button id="watch-close" class="close-button" type="button" aria-label="Stop watching" title="Stop watching · Esc"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+      </div>
+      <div id="watch-actions" class="watch-actions" role="group" aria-label="Behaviours"></div>
+      <div class="watch-controls">
+        <div class="watch-speed" role="group" aria-label="Playback speed"><button type="button" data-speed="1" aria-pressed="true">1×</button><button type="button" data-speed="0.5" aria-pressed="false">½×</button><button type="button" data-speed="0.25" aria-pressed="false">¼×</button><button type="button" data-speed="0.1" aria-pressed="false">⅒×</button></div>
+        <button id="watch-view" type="button" aria-pressed="true" title="Follow from behind, or orbit freely">Chase view</button>
+        <button id="watch-calm" type="button" aria-pressed="false" title="Birds ignore your hiker">Ignore me</button>
+        <button id="watch-next" type="button" title="Next bird · N">Next bird</button>
+      </div>
+      <p class="watch-note">Drag to circle the bird · scroll to zoom · number keys trigger behaviours · <kbd>N</kbd> next · <kbd>Esc</kbd> stop</p>
+    </section>
 
     <section id="places-panel" class="panel places-panel" aria-labelledby="places-title" hidden>
       <div class="panel-header"><div><div class="eyebrow">Find your next view</div><h2 id="places-title">Places to explore</h2></div><button class="close-button" data-close="places-panel" type="button" aria-label="Close places"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
@@ -156,6 +181,9 @@
       <div class="panel-header"><div><div class="eyebrow">Make it your own</div><h2 id="settings-title">The world</h2></div><button class="close-button" data-close="settings-panel" type="button" aria-label="Close settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
       <div class="setting-row"><label for="ground-style">Ground texture</label><select id="ground-style" aria-describedby="ground-style-note"><option value="aerial">Aerial imagery · 2010</option><option value="satellite">Sentinel-2 · 2025–26</option><option value="illustrated">Illustrated terrain</option></select><p id="ground-style-note" class="setting-help" hidden></p></div>
       <label class="toggle-row" for="vegetation-toggle"><span>Plants &amp; woodland<small id="vegetation-source">Guided by the shape of the terrain</small></span><input id="vegetation-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+      <label class="toggle-row" for="wildlife-toggle"><span>Birds &amp; wildlife<small id="wildlife-note">Páramo, lake and shrub birds react as you approach</small></span><input id="wildlife-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+      <label class="toggle-row" for="sound-toggle"><span>Sound<small id="sound-note">Bird calls, frogs, wind and water around you</small></span><input id="sound-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+      <div class="setting-row range-setting sound-volume-row"><label for="sound-volume">Volume</label><output id="sound-volume-setting" for="sound-volume">80%</output><input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.8"></div>
       <label class="toggle-row" for="workbench-plants-toggle"><span>Workbench plant artwork<small id="workbench-plants-note">Generated plants and Polylepis up close</small></span><input id="workbench-plants-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
       <label class="toggle-row" for="trail-guides-toggle"><span>Route color guides<small id="trail-guides-note">Gold ETAPA and cyan OSM in the 3D scene</small></span><input id="trail-guides-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
       <div class="setting-row range-setting flight-speed-row"><label for="speed-slider">Cruising speed</label><output id="speed-setting" for="speed-slider">24 m/s</output><input id="speed-slider" type="range" min="8" max="120" step="2" value="24"><div class="range-captions"><span>Take your time</span><span>Cover ground</span></div></div>
@@ -205,16 +233,21 @@
         </dl>
         <a href="./controller/index.html">Test or configure your controller</a>
       </details>
-      <div class="help-modes"><h3>Fly as a condor</h3><p>Start flight to move forward. The condor alternates broad-winged soaring with occasional flaps. Hold <kbd>F</kbd> to flap, or <kbd>Shift</kbd> to boost. Use <kbd>W</kbd> / <kbd>S</kbd> to pitch up / down and <kbd>A</kbd> / <kbd>D</kbd> to turn. Arrow keys work too. Drag to look around.</p><h3>Walk in third person</h3><p>Move your hiker with <kbd>W A S D</kbd>. Hold <kbd>Shift</kbd> or the touch Run button to run. Adjust your pace with <kbd>−</kbd> / <kbd>+</kbd> or the Hiker pace slider in Settings. Use the arrow keys or drag to look around. Scroll to bring the following camera closer or farther away.</p><h3>Orbit</h3><p>Drag to turn around the landscape and scroll to move closer or farther away.</p></div>
+      <div class="help-modes"><h3>Fly as a condor</h3><p>Start flight to move forward. The condor alternates broad-winged soaring with occasional flaps. Hold <kbd>F</kbd> to flap, or <kbd>Shift</kbd> to boost. Use <kbd>W</kbd> / <kbd>S</kbd> to pitch up / down and <kbd>A</kbd> / <kbd>D</kbd> to turn. Arrow keys work too. Drag to look around.</p><h3>Walk in third person</h3><p>Move your hiker with <kbd>W A S D</kbd>. Hold <kbd>Shift</kbd> or the touch Run button to run. Adjust your pace with <kbd>−</kbd> / <kbd>+</kbd> or the Hiker pace slider in Settings. Use the arrow keys or drag to look around. Scroll to bring the following camera closer or farther away.</p><h3>Orbit</h3><p>Drag to turn around the landscape and scroll to move closer or farther away.</p><h3>Birds</h3><p>Eight páramo and lake species live around you, with condors soaring over the ridges. Approach slowly to watch them; hurry or come too close and they take flight. Open <strong>Birds</strong> (<kbd>B</kbd>) to watch any species with a follow camera, trigger its behaviours and slow time down, or select the bird named under your location to follow it. <kbd>N</kbd> moves to the next bird and <kbd>Esc</kbd> returns to your hiker.</p></div>
       <dl class="key-list"><div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Descend / climb</dd></div><div><dt><kbd>F</kbd></dt><dd>Hold to flap while flying</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Boost / run</dd></div><div><dt><kbd>Space</kbd></dt><dd>Cruise / pause</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Stop and release controls</dd></div><div><dt><kbd>G</kbd></dt><dd>Condor camera / first person</dd></div><div><dt><kbd>R</kbd></dt><dd>Return to the starting view</dd></div><div><dt><kbd>M</kbd> / <kbd>H</kbd></dt><dd>Toggle map / clean view</dd></div></dl>
       <p class="help-tip">Gold dots on the map mark places where field photographs were taken. Walk toward a glint and choose <strong>View field photograph</strong> (V, or the controller’s back action). Teal lines trace mapped watercourses.</p>
       <p class="help-tip">Open <strong>Journal</strong> (J) for your expedition, or the <strong>Field camera</strong> (P) for a photograph. Use <strong>Places</strong> to find a lake or hiking route, or click the overview map to move anywhere in the landscape. The map legend switches the two route layers on and off. Turn on <strong>Route color guides</strong> in World settings to see the gold and cyan lines in the 3D scene.</p>
+              <p><a href="https://github.com/travispence/cajas-expedition/blob/main/experiments/flight/DATA-SOURCES.md" target="_blank" rel="noopener noreferrer">Full credits and data licenses</a>. Made for exploration and perspective. Use appropriate maps for a trip in the park.</p>
+      <details class="source-details" id="sound-credits"><summary>Sound credits</summary><div>
+        <p>Bird calls are short clips from <a href="https://xeno-canto.org/" target="_blank" rel="noopener">xeno-canto</a> recordings, found through GBIF. Frog calls come from <a href="https://www.inaturalist.org/" target="_blank" rel="noopener">iNaturalist</a> observations. Wind, water, rain and thunder come from Wikimedia Commons. Clips were trimmed and loops crossfaded for the game; each source keeps its licence, and the share-alike (SA) licences apply to the trimmed clips. NC licences allow non-commercial use only.</p>
+        <ul id="sound-credit-list"><li>Loading credits…</li></ul>
+      </div></details>
       <details class="source-details"><summary>About this landscape &amp; its sources</summary><div>
         <p>This world uses the supplied <strong>Cajas DEM explorer</strong> dataset: a roughly <strong>20 × 20 km crop of the Cajas massif</strong>, sampled on a <strong>40 m grid</strong>, with <strong>307 mapped lakes</strong> and <strong>117 named lakes</strong>.</p>
         <p>The crop covers part of the national park and the surrounding massif. The 40 m grid supplies the mountain shapes. Rolling grassland, summit rock and individual plants are procedurally modeled.</p>
         <ul><li>Elevation: <a href="https://doi.org/10.5069/G9028PQB" target="_blank" rel="noopener noreferrer">Copernicus GLO-30 via OpenTopography</a>, retrieved January 3, 2026, and resampled onto the 40 m game grid.</li><li>Lake outlines: IGM <em>Lagos y Lagunas</em>, via the ETAPA public map; captured August 23, 2026.</li><li>Lake levels and names: Mosquera et al., <a href="https://doi.org/10.5061/dryad.sn058" target="_blank" rel="noopener noreferrer">Cajas Massif lakes inventory and morphometry</a> (2017), CC0, with the supplied Cajas toponymy crosswalk.</li></ul>
         <ul id="scenery-sources" hidden><li>Modified 2010 orthophotography from <a href="https://cuencaendatos.cuenca.gob.ec/dataset/geoportal-catastro1" target="_blank" rel="noopener noreferrer">Municipio de Cuenca · Catastro</a> under <a href="https://creativecommons.org/licenses/by-nc/2.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 2.0</a>.</li><li>Contains modified <a href="https://dataspace.copernicus.eu/terms-and-conditions" target="_blank" rel="noopener noreferrer">Copernicus Sentinel data</a> (2025–2026).</li><li>Vegetation is guided by <a href="https://doi.org/10.5281/zenodo.7254221" target="_blank" rel="noopener noreferrer">ESA WorldCover 2021</a>. © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.</li></ul>
-        <p><a href="https://github.com/travispence/cajas-expedition/blob/main/experiments/flight/DATA-SOURCES.md" target="_blank" rel="noopener noreferrer">Full credits and data licenses</a>. Made for exploration and perspective. Use appropriate maps for a trip in the park.</p>
+        <p>Made for exploration and perspective. Use appropriate maps for a trip in the park.</p>
       </div></details>
     </section>
 

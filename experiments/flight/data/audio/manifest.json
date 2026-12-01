@@ -1,0 +1,1211 @@
+{
+ "birds": {
+  "caracara": {
+   "flight": [
+    {
+     "file": "birds/caracara-xc238818-1.mp3",
+     "duration": 1.51,
+     "source": "XC238818"
+    },
+    {
+     "file": "birds/caracara-xc238818-2.mp3",
+     "duration": 0.26,
+     "source": "XC238818"
+    },
+    {
+     "file": "birds/caracara-xc238818-3.mp3",
+     "duration": 1.3,
+     "source": "XC238818"
+    },
+    {
+     "file": "birds/caracara-xc238818-4.mp3",
+     "duration": 0.33,
+     "source": "XC238818"
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/caracara-xc238818-1.mp3",
+     "duration": 1.51,
+     "source": "XC238818"
+    },
+    {
+     "file": "birds/caracara-xc238818-2.mp3",
+     "duration": 0.26,
+     "source": "XC238818"
+    },
+    {
+     "file": "birds/caracara-xc238818-3.mp3",
+     "duration": 1.3,
+     "source": "XC238818"
+    },
+    {
+     "file": "birds/caracara-xc238818-4.mp3",
+     "duration": 0.33,
+     "source": "XC238818"
+    }
+   ],
+   "call": [
+    {
+     "file": "birds/caracara-xc1027688-1.mp3",
+     "duration": 0.88,
+     "source": "XC1027688"
+    },
+    {
+     "file": "birds/caracara-xc1027688-2.mp3",
+     "duration": 1.25,
+     "source": "XC1027688"
+    },
+    {
+     "file": "birds/caracara-xc1027688-3.mp3",
+     "duration": 0.61,
+     "source": "XC1027688"
+    },
+    {
+     "file": "birds/caracara-xc1027688-4.mp3",
+     "duration": 0.3,
+     "source": "XC1027688"
+    },
+    {
+     "file": "birds/caracara-xc1027688-5.mp3",
+     "duration": 0.99,
+     "source": "XC1027688"
+    }
+   ]
+  },
+  "lapwing": {
+   "call": [
+    {
+     "file": "birds/lapwing-xc239200-1.mp3",
+     "duration": 1.41,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-2.mp3",
+     "duration": 0.72,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-3.mp3",
+     "duration": 2.17,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-4.mp3",
+     "duration": 2.25,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-5.mp3",
+     "duration": 0.27,
+     "source": "XC239200"
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/lapwing-xc239200-1.mp3",
+     "duration": 1.41,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-2.mp3",
+     "duration": 0.72,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-3.mp3",
+     "duration": 2.17,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-4.mp3",
+     "duration": 2.25,
+     "source": "XC239200"
+    },
+    {
+     "file": "birds/lapwing-xc239200-5.mp3",
+     "duration": 0.27,
+     "source": "XC239200"
+    }
+   ],
+   "flight": [
+    {
+     "file": "birds/lapwing-xc947723-1.mp3",
+     "duration": 1.96,
+     "source": "XC947723"
+    },
+    {
+     "file": "birds/lapwing-xc947723-2.mp3",
+     "duration": 2.36,
+     "source": "XC947723"
+    },
+    {
+     "file": "birds/lapwing-xc947723-3.mp3",
+     "duration": 2.02,
+     "source": "XC947723"
+    },
+    {
+     "file": "birds/lapwing-xc947723-4.mp3",
+     "duration": 2.26,
+     "source": "XC947723"
+    },
+    {
+     "file": "birds/lapwing-xc947723-5.mp3",
+     "duration": 1.96,
+     "source": "XC947723"
+    }
+   ]
+  },
+  "cinclodes": {
+   "call": [
+    {
+     "file": "birds/cinclodes-xc258082-1.mp3",
+     "duration": 2.02,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-2.mp3",
+     "duration": 1.27,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-3.mp3",
+     "duration": 1.8,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-4.mp3",
+     "duration": 1.79,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-5.mp3",
+     "duration": 2.16,
+     "source": "XC258082"
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/cinclodes-xc258082-1.mp3",
+     "duration": 2.02,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-2.mp3",
+     "duration": 1.27,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-3.mp3",
+     "duration": 1.8,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-4.mp3",
+     "duration": 1.79,
+     "source": "XC258082"
+    },
+    {
+     "file": "birds/cinclodes-xc258082-5.mp3",
+     "duration": 2.16,
+     "source": "XC258082"
+    }
+   ],
+   "flight": [
+    {
+     "file": "birds/cinclodes-xc248344-1.mp3",
+     "duration": 0.27,
+     "source": "XC248344"
+    },
+    {
+     "file": "birds/cinclodes-xc248344-2.mp3",
+     "duration": 0.28,
+     "source": "XC248344"
+    },
+    {
+     "file": "birds/cinclodes-xc248344-3.mp3",
+     "duration": 0.58,
+     "source": "XC248344"
+    },
+    {
+     "file": "birds/cinclodes-xc248344-4.mp3",
+     "duration": 0.27,
+     "source": "XC248344"
+    },
+    {
+     "file": "birds/cinclodes-xc248344-5.mp3",
+     "duration": 0.26,
+     "source": "XC248344"
+    }
+   ],
+   "song": [
+    {
+     "file": "birds/cinclodes-xc249471-1.mp3",
+     "duration": 1.35,
+     "source": "XC249471"
+    },
+    {
+     "file": "birds/cinclodes-xc249471-2.mp3",
+     "duration": 0.32,
+     "source": "XC249471"
+    },
+    {
+     "file": "birds/cinclodes-xc249471-3.mp3",
+     "duration": 0.71,
+     "source": "XC249471"
+    },
+    {
+     "file": "birds/cinclodes-xc249471-4.mp3",
+     "duration": 0.7,
+     "source": "XC249471"
+    },
+    {
+     "file": "birds/cinclodes-xc249471-5.mp3",
+     "duration": 0.28,
+     "source": "XC249471"
+    }
+   ]
+  },
+  "finch": {
+   "song": [
+    {
+     "file": "birds/finch-xc242968-1.mp3",
+     "duration": 0.84,
+     "source": "XC242968"
+    },
+    {
+     "file": "birds/finch-xc242968-2.mp3",
+     "duration": 1.04,
+     "source": "XC242968"
+    },
+    {
+     "file": "birds/finch-xc242968-3.mp3",
+     "duration": 1.12,
+     "source": "XC242968"
+    }
+   ],
+   "flight": [
+    {
+     "file": "birds/finch-xc259885-1.mp3",
+     "duration": 2.33,
+     "source": "XC259885"
+    },
+    {
+     "file": "birds/finch-xc259885-2.mp3",
+     "duration": 1.8,
+     "source": "XC259885"
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/finch-xc259885-1.mp3",
+     "duration": 2.33,
+     "source": "XC259885"
+    },
+    {
+     "file": "birds/finch-xc259885-2.mp3",
+     "duration": 1.8,
+     "source": "XC259885"
+    }
+   ],
+   "call": [
+    {
+     "file": "birds/finch-xc259883-1.mp3",
+     "duration": 0.52,
+     "source": "XC259883"
+    },
+    {
+     "file": "birds/finch-xc259883-2.mp3",
+     "duration": 0.41,
+     "source": "XC259883"
+    },
+    {
+     "file": "birds/finch-xc259883-3.mp3",
+     "duration": 0.44,
+     "source": "XC259883"
+    },
+    {
+     "file": "birds/finch-xc259883-4.mp3",
+     "duration": 0.7,
+     "source": "XC259883"
+    },
+    {
+     "file": "birds/finch-xc259883-5.mp3",
+     "duration": 1.25,
+     "source": "XC259883"
+    }
+   ]
+  },
+  "metaltail": {
+   "song": [
+    {
+     "file": "birds/metaltail-xc260525-1.mp3",
+     "duration": 0.78,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-2.mp3",
+     "duration": 4.59,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-3.mp3",
+     "duration": 0.42,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-4.mp3",
+     "duration": 0.8,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-5.mp3",
+     "duration": 4.25,
+     "source": "XC260525"
+    }
+   ],
+   "call": [
+    {
+     "file": "birds/metaltail-xc260525-1.mp3",
+     "duration": 0.78,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-2.mp3",
+     "duration": 4.59,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-3.mp3",
+     "duration": 0.42,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-4.mp3",
+     "duration": 0.8,
+     "source": "XC260525"
+    },
+    {
+     "file": "birds/metaltail-xc260525-5.mp3",
+     "duration": 4.25,
+     "source": "XC260525"
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/metaltail-xc262886-1.mp3",
+     "duration": 2.68,
+     "source": "XC262886"
+    },
+    {
+     "file": "birds/metaltail-xc262886-2.mp3",
+     "duration": 2.67,
+     "source": "XC262886"
+    },
+    {
+     "file": "birds/metaltail-xc262886-3.mp3",
+     "duration": 1.87,
+     "source": "XC262886"
+    },
+    {
+     "file": "birds/metaltail-xc262886-4.mp3",
+     "duration": 1.48,
+     "source": "XC262886"
+    }
+   ],
+   "flight": [
+    {
+     "file": "birds/metaltail-xc949042-1.mp3",
+     "duration": 2.39,
+     "source": "XC949042"
+    }
+   ]
+  },
+  "teal": {
+   "call": [
+    {
+     "file": "birds/teal-xc237962-1.mp3",
+     "duration": 0.48,
+     "source": "XC237962"
+    },
+    {
+     "file": "birds/teal-xc237962-2.mp3",
+     "duration": 0.76,
+     "source": "XC237962"
+    },
+    {
+     "file": "birds/teal-xc237962-3.mp3",
+     "duration": 0.46,
+     "source": "XC237962"
+    },
+    {
+     "file": "birds/teal-xc237962-4.mp3",
+     "duration": 0.65,
+     "source": "XC237962"
+    },
+    {
+     "file": "birds/teal-xc237962-5.mp3",
+     "duration": 0.42,
+     "source": "XC237962"
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/teal-xc257279-1.mp3",
+     "duration": 0.34,
+     "source": "XC257279"
+    },
+    {
+     "file": "birds/teal-xc257279-2.mp3",
+     "duration": 0.3,
+     "source": "XC257279"
+    },
+    {
+     "file": "birds/teal-xc257279-3.mp3",
+     "duration": 0.37,
+     "source": "XC257279"
+    },
+    {
+     "file": "birds/teal-xc257279-4.mp3",
+     "duration": 0.95,
+     "source": "XC257279"
+    },
+    {
+     "file": "birds/teal-xc257279-5.mp3",
+     "duration": 1.19,
+     "source": "XC257279"
+    }
+   ],
+   "flight": [
+    {
+     "file": "birds/teal-xc257278-1.mp3",
+     "duration": 0.38,
+     "source": "XC257278"
+    },
+    {
+     "file": "birds/teal-xc257278-2.mp3",
+     "duration": 0.36,
+     "source": "XC257278"
+    },
+    {
+     "file": "birds/teal-xc257278-3.mp3",
+     "duration": 0.35,
+     "source": "XC257278"
+    },
+    {
+     "file": "birds/teal-xc257278-4.mp3",
+     "duration": 0.31,
+     "source": "XC257278"
+    },
+    {
+     "file": "birds/teal-xc257278-5.mp3",
+     "duration": 0.36,
+     "source": "XC257278"
+    }
+   ]
+  },
+  "grebe": {
+   "alarm": [
+    {
+     "file": "birds/grebe-xc774905-1.mp3",
+     "duration": 0.26,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-2.mp3",
+     "duration": 0.6,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-3.mp3",
+     "duration": 0.92,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-4.mp3",
+     "duration": 0.26,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-5.mp3",
+     "duration": 1.08,
+     "source": "XC774905"
+    }
+   ],
+   "call": [
+    {
+     "file": "birds/grebe-xc774905-1.mp3",
+     "duration": 0.26,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-2.mp3",
+     "duration": 0.6,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-3.mp3",
+     "duration": 0.92,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-4.mp3",
+     "duration": 0.26,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc774905-5.mp3",
+     "duration": 1.08,
+     "source": "XC774905"
+    },
+    {
+     "file": "birds/grebe-xc413549-1.mp3",
+     "duration": 0.29,
+     "source": "XC413549"
+    },
+    {
+     "file": "birds/grebe-xc413549-2.mp3",
+     "duration": 0.26,
+     "source": "XC413549"
+    },
+    {
+     "file": "birds/grebe-xc413549-3.mp3",
+     "duration": 0.26,
+     "source": "XC413549"
+    }
+   ]
+  },
+  "gull": {
+   "flight": [
+    {
+     "file": "birds/gull-xc239365-1.mp3",
+     "duration": 0.42,
+     "source": "XC239365"
+    },
+    {
+     "file": "birds/gull-xc239365-2.mp3",
+     "duration": 0.45,
+     "source": "XC239365"
+    },
+    {
+     "file": "birds/gull-xc239365-3.mp3",
+     "duration": 0.4,
+     "source": "XC239365"
+    },
+    {
+     "file": "birds/gull-xc239365-4.mp3",
+     "duration": 0.34,
+     "source": "XC239365"
+    },
+    {
+     "file": "birds/gull-xc239365-5.mp3",
+     "duration": 0.49,
+     "source": "XC239365"
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/gull-xc238393-1.mp3",
+     "duration": 0.59,
+     "source": "XC238393"
+    },
+    {
+     "file": "birds/gull-xc238393-2.mp3",
+     "duration": 0.58,
+     "source": "XC238393"
+    },
+    {
+     "file": "birds/gull-xc238393-3.mp3",
+     "duration": 1.28,
+     "source": "XC238393"
+    },
+    {
+     "file": "birds/gull-xc238393-4.mp3",
+     "duration": 0.53,
+     "source": "XC238393"
+    },
+    {
+     "file": "birds/gull-xc238393-5.mp3",
+     "duration": 0.54,
+     "source": "XC238393"
+    }
+   ],
+   "call": [
+    {
+     "file": "birds/gull-xc251039-1.mp3",
+     "duration": 0.64,
+     "source": "XC251039"
+    },
+    {
+     "file": "birds/gull-xc251039-2.mp3",
+     "duration": 0.65,
+     "source": "XC251039"
+    },
+    {
+     "file": "birds/gull-xc251039-3.mp3",
+     "duration": 0.49,
+     "source": "XC251039"
+    },
+    {
+     "file": "birds/gull-xc251039-4.mp3",
+     "duration": 0.33,
+     "source": "XC251039"
+    },
+    {
+     "file": "birds/gull-xc251039-5.mp3",
+     "duration": 0.37,
+     "source": "XC251039"
+    }
+   ]
+  }
+ },
+ "ambient": {
+  "wind": [
+   {
+    "file": "ambient/wind-pines.mp3",
+    "duration": 28.0,
+    "source": "wind-pines"
+   },
+   {
+    "file": "ambient/wind-open.mp3",
+    "duration": 28.0,
+    "source": "wind-open"
+   }
+  ],
+  "lake": [
+   {
+    "file": "ambient/lake-surf.mp3",
+    "duration": 24.0,
+    "source": "lake-surf"
+   },
+   {
+    "file": "ambient/lake-rocks.mp3",
+    "duration": 24.0,
+    "source": "lake-rocks"
+   }
+  ],
+  "stream": [
+   {
+    "file": "ambient/stream-stony.mp3",
+    "duration": 14.89,
+    "source": "stream-stony"
+   },
+   {
+    "file": "ambient/stream-brook.mp3",
+    "duration": 13.16,
+    "source": "stream-brook"
+   }
+  ],
+  "rain": [
+   {
+    "file": "ambient/rain-light.mp3",
+    "duration": 22.0,
+    "source": "rain-light"
+   },
+   {
+    "file": "ambient/rain-garden.mp3",
+    "duration": 22.0,
+    "source": "rain-garden"
+   }
+  ],
+  "thunder": [
+   {
+    "file": "ambient/thunder.mp3",
+    "duration": 32.02,
+    "source": "thunder"
+   }
+  ]
+ },
+ "credits": [
+  {
+   "id": "XC238818",
+   "title": "XC238818 · flight calls",
+   "author": "Niels Krabbe",
+   "license": "CC BY-NC-SA 3.0",
+   "page": "https://xeno-canto.org/238818",
+   "use": "caracara",
+   "where": "Lag. del Tambo, Llanganates, Tungurahua, Ecuador",
+   "clips": 4
+  },
+  {
+   "id": "XC1027688",
+   "title": "XC1027688 · call",
+   "author": "Christiana Fattorelli",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/1027688",
+   "use": "caracara",
+   "where": "San Fernando, Ambato, Tungurahua, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC239200",
+   "title": "XC239200 · call, flight call",
+   "author": "Niels Krabbe",
+   "license": "CC BY-NC-SA 3.0",
+   "page": "https://xeno-canto.org/239200",
+   "use": "lapwing",
+   "where": "Laguna Illincocha, Cajas plateau, Azuay, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC947723",
+   "title": "XC947723 · flight call",
+   "author": "José María Loaiza B.",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/947723",
+   "use": "lapwing",
+   "where": "Calacalí, Pichincha, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC258082",
+   "title": "XC258082 · calls",
+   "author": "John V. Moore",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/258082",
+   "use": "cinclodes",
+   "where": "Cajas NP (high), Azuay, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC248344",
+   "title": "XC248344 · call, flight call",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/248344",
+   "use": "cinclodes",
+   "where": "Quebrada de Potrerillos, Carchi, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC249471",
+   "title": "XC249471 · song",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/249471",
+   "use": "cinclodes",
+   "where": "Lag. del Tambo, Llanganates, Tungurahua, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC242968",
+   "title": "XC242968 · song",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/242968",
+   "use": "finch",
+   "where": "Cordillera Las Lagunillas, Loja, Ecuador",
+   "clips": 3
+  },
+  {
+   "id": "XC259885",
+   "title": "XC259885 · flight calls",
+   "author": "John V. Moore",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/259885",
+   "use": "finch",
+   "where": "Hacienda Yanahurco, Cotopaxi, Ecuador",
+   "clips": 2
+  },
+  {
+   "id": "XC259883",
+   "title": "XC259883 · calls",
+   "author": "John V. Moore",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/259883",
+   "use": "finch",
+   "where": "Hacienda Yanahurco, Cotopaxi, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC260525",
+   "title": "XC260525 · song, call, chase calls",
+   "author": "Mitch Lysinger",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/260525",
+   "use": "metaltail",
+   "where": "Cajas NP (high), Azuay, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC262886",
+   "title": "XC262886 · call, chase calls",
+   "author": "Jonas Nilsson",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/262886",
+   "use": "metaltail",
+   "where": "Cajas NP (high), Azuay, Ecuador",
+   "clips": 4
+  },
+  {
+   "id": "XC949042",
+   "title": "XC949042 · flight call",
+   "author": "Gabriel Leite",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/949042",
+   "use": "metaltail",
+   "where": "El Cajas NP, Azuay, Ecuador",
+   "clips": 1
+  },
+  {
+   "id": "XC237962",
+   "title": "XC237962 · call, flight call",
+   "author": "Niels Krabbe",
+   "license": "CC BY-NC-SA 3.0",
+   "page": "https://xeno-canto.org/237962",
+   "use": "teal",
+   "where": "Laguna Llaviuco, Cajas plateau, Azuay, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC257279",
+   "title": "XC257279 · perch and take-off calls",
+   "author": "John V. Moore",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/257279",
+   "use": "teal",
+   "where": "Laguna de Limpiopungo, Cotopaxi, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC257278",
+   "title": "XC257278 · flight calls",
+   "author": "John V. Moore",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/257278",
+   "use": "teal",
+   "where": "Laguna de Limpiopungo, Cotopaxi, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC774905",
+   "title": "XC774905 · call, alarm call",
+   "author": "Gabriel Leite",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/774905",
+   "use": "grebe",
+   "where": "San Pedro de Atacama, Antofagasta, Chile",
+   "clips": 5
+  },
+  {
+   "id": "XC413549",
+   "title": "XC413549 · call",
+   "author": "Bobby Wilcox",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/413549",
+   "use": "grebe",
+   "where": "Laguna LA5, Santa Cruz, Argentina",
+   "clips": 3
+  },
+  {
+   "id": "XC239365",
+   "title": "XC239365 · flight call",
+   "author": "Nigel Jackett",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/239365",
+   "use": "gull",
+   "where": "Laguna Toreadora, Cajas NP, Azuay, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC238393",
+   "title": "XC238393 · alarm call",
+   "author": "Niels Krabbe",
+   "license": "CC BY-NC-SA 3.0",
+   "page": "https://xeno-canto.org/238393",
+   "use": "gull",
+   "where": "Laguna Negra, Mojanda, Pichincha, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "XC251039",
+   "title": "XC251039 · call",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/251039",
+   "use": "gull",
+   "where": "Río Quijos at El Salado, Napo, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "wind-pines",
+   "title": "Wind in Swedish pine forest at 25 mps",
+   "author": "W.carter",
+   "license": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Wind_in_Swedish_pine_forest_at_25_mps.ogg",
+   "use": "wind ambience"
+  },
+  {
+   "id": "wind-open",
+   "title": "Abisko Turiststation at night – wind and snow",
+   "author": "Fabricio Cardenas",
+   "license": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:20221229_-_Abisko_Turiststation_at_night_-_Wind_and_snow.wav",
+   "use": "wind ambience"
+  },
+  {
+   "id": "lake-surf",
+   "title": "Lake Okeechobee surf in April 2016",
+   "author": "Andrew Migneault",
+   "license": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Lake_Okeechobee_Surf_in_April_2016.ogg",
+   "use": "lake ambience"
+  },
+  {
+   "id": "lake-rocks",
+   "title": "Water on rocks",
+   "author": "Dsw4",
+   "license": "CC BY 3.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Water_on_Rocks.ogg",
+   "use": "lake ambience"
+  },
+  {
+   "id": "stream-stony",
+   "title": "Shallow small river with stony riverbed",
+   "author": "stephan",
+   "license": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Shallow_small_river_with_stony_riverbed.ogg",
+   "use": "stream ambience"
+  },
+  {
+   "id": "stream-brook",
+   "title": "Brook sound",
+   "author": "TwoWings",
+   "license": "CC BY 3.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Brook_sound.ogg",
+   "use": "stream ambience"
+  },
+  {
+   "id": "rain-light",
+   "title": "Sound of light rainfall",
+   "author": "Mijesty",
+   "license": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Sound_of_light_rainfall.ogg",
+   "use": "rain ambience"
+  },
+  {
+   "id": "rain-garden",
+   "title": "Garden rainfall",
+   "author": "Lionel Allorge",
+   "license": "Free Art License",
+   "page": "https://commons.wikimedia.org/wiki/File:Garden_rainfall.ogg",
+   "use": "rain ambience"
+  },
+  {
+   "id": "thunder",
+   "title": "Tonitrus",
+   "author": "Mysid",
+   "license": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Tonitrus.ogg",
+   "use": "thunder ambience"
+  },
+  {
+   "id": "inat-327768280",
+   "title": "Pristimantis unistrigatus · iNaturalist 327768280",
+   "author": "david-villa",
+   "license": "CC BY-NC 4.0",
+   "page": "https://www.inaturalist.org/observations/327768280",
+   "use": "frog chorus (Pristimantis unistrigatus)",
+   "where": "Cuenca, Azuay, Ecuador",
+   "clips": 4
+  },
+  {
+   "id": "inat-38342967",
+   "title": "Pristimantis unistrigatus · iNaturalist 38342967",
+   "author": "Brian Henderson",
+   "license": "CC BY 4.0",
+   "page": "https://www.inaturalist.org/observations/38342967",
+   "use": "frog chorus (Pristimantis unistrigatus)",
+   "where": "San Rafael, Pichincha, Ecuador",
+   "clips": 2
+  },
+  {
+   "id": "inat-337945918",
+   "title": "Pristimantis unistrigatus · iNaturalist 337945918",
+   "author": "Brian Henderson",
+   "license": "CC BY 4.0",
+   "page": "https://www.inaturalist.org/observations/337945918",
+   "use": "frog chorus (Pristimantis unistrigatus)",
+   "where": "Quito, Pichincha, Ecuador",
+   "clips": 3
+  },
+  {
+   "id": "inat-332824396",
+   "title": "Gastrotheca cuencana · iNaturalist 332824396",
+   "author": "Tamara",
+   "license": "CC BY-NC 4.0",
+   "page": "https://www.inaturalist.org/observations/332824396",
+   "use": "frog chorus (Gastrotheca cuencana)",
+   "where": "Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "inat-337961786",
+   "title": "Gastrotheca riobambae · iNaturalist 337961786",
+   "author": "Brian Henderson",
+   "license": "CC BY 4.0",
+   "page": "https://www.inaturalist.org/observations/337961786",
+   "use": "frog chorus (Gastrotheca riobambae)",
+   "where": "Quito, Pichincha, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "inat-339379665",
+   "title": "Hyloxalus vertebralis · iNaturalist 339379665",
+   "author": "Edgar Segovia",
+   "license": "CC BY-NC 4.0",
+   "page": "https://www.inaturalist.org/observations/339379665",
+   "use": "frog chorus (Hyloxalus vertebralis)",
+   "where": "Azuay, Ecuador",
+   "clips": 5
+  },
+  {
+   "id": "inat-35574468",
+   "title": "Hyloxalus vertebralis · iNaturalist 35574468",
+   "author": "Edgar Segovia",
+   "license": "CC BY-NC 4.0",
+   "page": "https://www.inaturalist.org/observations/35574468",
+   "use": "frog chorus (Hyloxalus vertebralis)",
+   "where": "Azuay, Ecuador",
+   "clips": 2
+  }
+ ],
+ "frogs": {
+  "pristimantis": [
+   {
+    "file": "frogs/pristimantis-inat-327768280-1.mp3",
+    "duration": 3.4,
+    "source": "inat-327768280"
+   },
+   {
+    "file": "frogs/pristimantis-inat-327768280-2.mp3",
+    "duration": 3.46,
+    "source": "inat-327768280"
+   },
+   {
+    "file": "frogs/pristimantis-inat-327768280-3.mp3",
+    "duration": 3.36,
+    "source": "inat-327768280"
+   },
+   {
+    "file": "frogs/pristimantis-inat-327768280-4.mp3",
+    "duration": 0.74,
+    "source": "inat-327768280"
+   },
+   {
+    "file": "frogs/pristimantis-inat-38342967-1.mp3",
+    "duration": 1.39,
+    "source": "inat-38342967"
+   },
+   {
+    "file": "frogs/pristimantis-inat-38342967-2.mp3",
+    "duration": 3.37,
+    "source": "inat-38342967"
+   },
+   {
+    "file": "frogs/pristimantis-inat-337945918-1.mp3",
+    "duration": 3.6,
+    "source": "inat-337945918"
+   },
+   {
+    "file": "frogs/pristimantis-inat-337945918-2.mp3",
+    "duration": 0.49,
+    "source": "inat-337945918"
+   },
+   {
+    "file": "frogs/pristimantis-inat-337945918-3.mp3",
+    "duration": 3.37,
+    "source": "inat-337945918"
+   }
+  ],
+  "gastrotheca": [
+   {
+    "file": "frogs/gastrotheca-inat-332824396-1.mp3",
+    "duration": 0.36,
+    "source": "inat-332824396"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-332824396-2.mp3",
+    "duration": 1.18,
+    "source": "inat-332824396"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-332824396-3.mp3",
+    "duration": 2.23,
+    "source": "inat-332824396"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-332824396-4.mp3",
+    "duration": 1.81,
+    "source": "inat-332824396"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-332824396-5.mp3",
+    "duration": 2.22,
+    "source": "inat-332824396"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-337961786-1.mp3",
+    "duration": 3.31,
+    "source": "inat-337961786"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-337961786-2.mp3",
+    "duration": 2.11,
+    "source": "inat-337961786"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-337961786-3.mp3",
+    "duration": 1.52,
+    "source": "inat-337961786"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-337961786-4.mp3",
+    "duration": 3.2,
+    "source": "inat-337961786"
+   },
+   {
+    "file": "frogs/gastrotheca-inat-337961786-5.mp3",
+    "duration": 2.3,
+    "source": "inat-337961786"
+   }
+  ],
+  "hyloxalus": [
+   {
+    "file": "frogs/hyloxalus-inat-339379665-1.mp3",
+    "duration": 0.97,
+    "source": "inat-339379665"
+   },
+   {
+    "file": "frogs/hyloxalus-inat-339379665-2.mp3",
+    "duration": 1.76,
+    "source": "inat-339379665"
+   },
+   {
+    "file": "frogs/hyloxalus-inat-339379665-3.mp3",
+    "duration": 1.71,
+    "source": "inat-339379665"
+   },
+   {
+    "file": "frogs/hyloxalus-inat-339379665-4.mp3",
+    "duration": 0.65,
+    "source": "inat-339379665"
+   },
+   {
+    "file": "frogs/hyloxalus-inat-339379665-5.mp3",
+    "duration": 1.92,
+    "source": "inat-339379665"
+   },
+   {
+    "file": "frogs/hyloxalus-inat-35574468-1.mp3",
+    "duration": 3.28,
+    "source": "inat-35574468"
+   },
+   {
+    "file": "frogs/hyloxalus-inat-35574468-2.mp3",
+    "duration": 1.67,
+    "source": "inat-35574468"
+   }
+  ]
+ }
+}
