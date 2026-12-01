@@ -1,0 +1,63 @@
+// Columns follow the three input choices in the controls panel.
+const devices = ['keyboard', 'touch', 'controller'];
+const modes = {
+  walk: {
+    title: 'On foot',
+    rows: [
+      ['Move', 'W A S D', 'Direction pad', 'Left stick'],
+      ['Look around', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
+      ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
+      ['Adjust pace', '− / +', 'Hiker pace in Settings', 'D-pad up / down'],
+      ['Camera distance', 'Scroll', 'Camera distance in Settings', 'Camera distance in Settings'],
+    ],
+  },
+  flight: {
+    title: 'Condor flight',
+    rows: [
+      ['Start or pause', 'Space', 'Flight button', 'Start / +'],
+      ['Pitch and turn', 'W / S and A / D', 'Direction pad', 'Left stick'],
+      ['Climb / descend', 'E / Q', 'Climb / Descend', 'Right / left shoulder'],
+      ['Flap', 'Hold F', 'Hold Flap', 'Hold bottom button'],
+      ['Boost', 'Hold Shift', 'Hold Boost', 'Hold right trigger'],
+      ['Look around', 'Drag the landscape', 'Drag the landscape', 'Right stick'],
+      ['First-person view', 'G', 'First person', 'Left face button'],
+    ],
+  },
+  orbit: {
+    title: 'Terrain orbit',
+    rows: [
+      ['Circle the terrain', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
+      ['Zoom in / out', '+ / − or scroll', 'Zoom + / −', 'Right / left shoulder'],
+    ],
+  },
+};
+const shared = [
+  ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
+  ['Field camera', 'P', 'Camera', 'Right face button'],
+  ['Overview map', 'M', 'Map', 'Select / −'],
+  ['Journal', 'J', 'Journal', 'Click left stick'],
+];
+
+function bindings(id, rows, device) {
+  const column = devices.indexOf(device) + 1;
+  document.getElementById(id).replaceChildren(...rows.map(row => {
+    const pair = document.createElement('div');
+    const action = document.createElement('dt');
+    const input = document.createElement('dd');
+    action.textContent = row[0];
+    input.textContent = row[column];
+    pair.append(action, input);
+    return pair;
+  }));
+}
+
+export function showControlGuide(mode, device) {
+  const panel = document.getElementById('controls-panel');
+  const radio = device ? panel.querySelector('input[value="' + device + '"]') : panel.querySelector('input:checked');
+  radio.checked = true;
+  const guide = modes[mode];
+  document.getElementById('guide-mode').textContent = guide.title;
+  bindings('mode-bindings', guide.rows, radio.value);
+  bindings('shared-bindings', shared, radio.value);
+  document.getElementById('controller-guide').hidden = radio.value !== 'controller';
+}

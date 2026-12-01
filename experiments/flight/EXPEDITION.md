@@ -6,6 +6,8 @@ Open the player, choose **Start expedition**, and walk from Toreadora to Unidas.
 
 Play the [published expedition](https://travispence.github.io/cajas-expedition/) or launch the local copy with `npm start` using Node.js 22 or later. Saved runs stay with the browser and site address where you played.
 
+Choose **Walk**, **Fly** or **Orbit** on the bottom bar to change views. **Camera** opens the viewfinder and **Controls** shows bindings for your current view. Switching to a mode outside the current objective saves the expedition for later in **Journal**.
+
 Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Tools → Settings**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. The field camera saves the framed area at full Canvas resolution.
 
 ## Controls
@@ -22,7 +24,7 @@ Connect by USB or Bluetooth, open the game, press and release a button, then cen
 
 Choose **Start** or **Continue expedition** with the bottom face button. The left stick moves or steers and the right looks around. Hold the right trigger to run or boost. The left trigger activates the current expedition objective, including following the hike, opening the Unidas camera, launching toward a ridge and recording the sky observation. In the field camera, aim with the right stick, zoom with the shoulders and take the photo with the bottom button. Click the left stick to reopen the journal.
 
-In **Tools → Field guide → Game controller**, see all bindings or open the [controller check](controller/index.html). The check displays the raw axes and buttons and can save tuning and an explicit mapping for that controller in this browser. Separate Joy-Cons need a combined device mapping to play as one controller. A disconnect pauses movement. Release held controls and centre the sticks when returning to the game.
+In **Controls → Controller**, see all bindings or open the [controller check](controller/index.html). The check displays the raw axes and buttons and can save tuning and an explicit mapping for that controller in this browser. Separate Joy-Cons need a combined device mapping to play as one controller. A disconnect pauses movement. Release held controls and centre the sticks when returning to the game.
 
 ## Lagoon wildlife
 

@@ -316,7 +316,7 @@ body.watching .toast{bottom:auto;top:92px}
 .sound-volume-row{margin-top:6px}
 
 /* The walking view keeps the route action on screen. Navigation and readings open on demand. */
-#hud {
+body {
   --hud-x: max(20px, env(safe-area-inset-left));
   --hud-right: max(20px, env(safe-area-inset-right));
   --hud-top: max(18px, env(safe-area-inset-top));
@@ -334,8 +334,7 @@ body[data-mode="walk"] .heading-display, body[data-mode="walk"] .crosshair { dis
 .flight-command { position: absolute; left: 50%; bottom: var(--hud-bottom); transform: translateX(-50%); }
 .flight-command .primary-button { min-height: 44px; }
 body:not([data-mode="flight"]) .flight-command,
-body[data-stargazing="true"] .flight-command,
-body[data-journey="active"] .flight-command:has(#fly-button:not(.active)) { display: none; }
+body[data-stargazing="true"] .flight-command { display: none; }
 #tools-popover {
   pointer-events: auto; position: fixed; inset: calc(var(--hud-top) + 52px) var(--hud-right) auto auto;
   width: min(302px, calc(100vw - 24px)); max-height: calc(100dvh - var(--hud-top) - 70px); overflow: auto;
@@ -352,11 +351,6 @@ body[data-journey="active"] .flight-command:has(#fly-button:not(.active)) { disp
 #tools-popover .field-tool:hover, #field-readings summary:hover { background: #ffffff0e; }
 #tools-popover .field-tool svg { width: 18px; height: 18px; }
 #tools-popover .field-tool kbd { display: none; }
-body:not([data-mode="flight"]) #tools-popover #camera-toggle { display: none; }
-.field-tools-modes, .field-tools-view, #field-readings { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 9px; }
-.field-tools-modes .mode-switch { display: grid; grid-template-columns: repeat(3,1fr); }
-.field-tools-modes .mode-button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 6px; }
-.field-tools-modes .mode-button span { display: inline; }
 #field-readings summary { min-height: 44px; padding: 12px 9px; color: var(--muted); cursor: pointer; font-size: .84rem; }
 #field-readings .telemetry { position: static; min-width: 0; max-width: none; padding: 4px 9px 8px; text-shadow: none; }
 #field-readings .instruments { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
@@ -384,7 +378,7 @@ body:not([data-mode="flight"]) #tools-popover #camera-toggle { display: none; }
 body[data-mode="walk"] #journey-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 body[data-stargazing="true"] #journey-hint { position: static; width: auto; height: auto; clip-path: none; }
 @media (max-width: 700px) {
-  #hud { --hud-x: max(12px,env(safe-area-inset-left)); --hud-right: max(12px,env(safe-area-inset-right)); --hud-top: max(10px,env(safe-area-inset-top)); }
+  body { --hud-x: max(12px,env(safe-area-inset-left)); --hud-right: max(12px,env(safe-area-inset-right)); --hud-top: max(10px,env(safe-area-inset-top)); }
   .brand { gap: 6px; min-height: 44px; }
   .brand-mark { width: 26px; height: 26px; }
   .brand-subtitle { display: none; }
@@ -395,7 +389,7 @@ body[data-stargazing="true"] #journey-hint { position: static; width: auto; heig
   #journey-title { font-size: 1.11rem; }
   #journey-strip #journey-action { min-height: 44px; }
   body:has(#map-container:not([hidden])) #journey-strip, body:has(.panel:not([hidden])) #journey-strip { visibility: hidden; }
-  #hud:has(#tools-toggle[aria-expanded="true"]) #journey-strip { visibility: hidden; }
+  #hud:has(#tools-toggle[aria-expanded="true"], #tools-popover:popover-open) #journey-strip { visibility: hidden; }
   #hud .panel { max-height: calc(100dvh - 78px); }
 }
 @media (max-width: 360px) {
@@ -412,7 +406,7 @@ body[data-stargazing="true"] #journey-hint { position: static; width: auto; heig
   #touch-controls .touch-height { display: flex; transform: none; }
   #touch-controls .touch-height button { min-width: 52px; min-height: 44px; }
   body[data-mode="walk"] #touch-controls .touch-height button:not(.touch-run) { display: none; }
-  body:has(.panel:not([hidden])) #touch-controls, #hud:has(#tools-toggle[aria-expanded="true"]) #touch-controls { visibility: hidden; }
+  body:has(.panel:not([hidden])) #touch-controls, #hud:has(#tools-toggle[aria-expanded="true"], #tools-popover:popover-open) #touch-controls { visibility: hidden; }
 }
 @media (max-height:500px) {
   #map-container { width: clamp(146px, calc(100dvh - 210px), 205px); }
@@ -453,3 +447,194 @@ dialog[data-pad-nav] .book-actions button:focus { outline: 2px solid var(--accen
 .field-reading:not(:empty) { margin-top:5px; }
 
 body:has(#field-photo-open:not([hidden])) #toast { bottom:calc(22% + 54px); }
+
+/* Keep travel and the camera within one reach of the landscape. */
+.play-dock, .flight-command, .orbit-command {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - var(--hud-x) - var(--hud-right));
+  pointer-events: auto;
+}
+.play-dock {
+  bottom: var(--hud-bottom);
+  z-index: 5;
+}
+.view-strip, .flight-command, .orbit-command {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  color: var(--ink);
+  background: #192e27f5;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.view-strip button, .flight-command button, .orbit-command button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 13px;
+  font-size: .875rem;
+  font-weight: 550;
+  border-radius: 6px;
+}
+.view-strip button svg { width: 18px; height: 18px; }
+.view-strip .mode-switch {
+  align-self: stretch;
+  padding-right: 5px;
+  border-right: 1px solid var(--line);
+}
+.view-strip .mode-button[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.view-strip button:hover:not([aria-pressed="true"]), .view-strip button[aria-expanded="true"],
+.flight-command .perspective-button:hover, .orbit-command button:hover { background: #ffffff14; }
+.flight-command, .orbit-command {
+  bottom: calc(var(--hud-bottom) + 61px);
+  z-index: 3;
+}
+.flight-command .perspective-button { gap: 8px; }
+.perspective-button::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+.perspective-button[aria-pressed="true"]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px #192e27;
+}
+.orbit-command { gap: 6px; }
+.orbit-command span { color: var(--muted); font-size: .8rem; }
+.orbit-command button { font-size: 1.2rem; }
+body:not([data-mode="orbit"]) .orbit-command,
+body.watching :is(.play-dock,.flight-command,.orbit-command,#touch-controls),
+body[data-stargazing="true"] :is(.play-dock,.orbit-command) { display: none; }
+body[data-mode="orbit"] #touch-controls { display: none; }
+body:has(#tools-toggle[aria-expanded="true"], .panel:not([hidden])) :is(.flight-command,.orbit-command) { visibility: hidden; }
+body[data-mode="orbit"] #toast, body[data-mode="flight"] #toast { bottom: 145px; }
+
+/* Named groups in the field tools and control reference. */
+#tools-popover { width: min(318px, calc(100vw - 24px)); }
+.tools-heading {
+  margin: 0 0 1px;
+  padding: 5px 9px 1px;
+  color: var(--accent);
+  font-size: .78rem;
+  font-weight: 650;
+}
+.field-tools-grid + .tools-heading {
+  margin-top: 7px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+#tools-popover .field-tool { font-size: .9rem; }
+#tools-popover .field-tool svg { color: var(--muted); }
+#field-readings { margin-top: 0; padding-top: 0; border: 0; }
+#field-readings summary { color: var(--ink); }
+#hud .panel { overscroll-behavior: contain; }
+.controls-panel { width: min(380px, calc(100vw - 24px)); }
+.controls-panel .panel-header { margin-bottom: 14px; }
+.controls-panel .panel-header h2, .settings-panel .panel-header h2 {
+  font: 500 1.65rem/1.15 Georgia, serif;
+}
+.controls-panel .close-button, .settings-panel .close-button { width: 44px; height: 44px; }
+.input-method {
+  display: flex;
+  position: relative;
+  padding: 3px;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.input-method legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.input-method label { flex: 1; position: relative; cursor: pointer; }
+.input-method input { position: absolute; opacity: 0; }
+.input-method span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 5px;
+  font-size: .85rem;
+  font-weight: 600;
+}
+.input-method input:checked + span { color: var(--accent-ink); background: var(--accent); }
+.input-method input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: -3px; }
+.controls-panel h3 {
+  margin: 20px 0 6px;
+  color: var(--accent);
+  font-size: .85rem;
+  font-weight: 650;
+}
+.bindings { margin: 0; }
+.bindings > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+  font-size: .86rem;
+  line-height: 1.35;
+}
+.bindings > div + div { border-top: 1px solid var(--line); }
+.bindings dd { margin: 0; text-align: end; color: var(--muted); }
+#controller-guide { margin: 10px 0 0; padding-top: 0; }
+#controller-guide summary, .settings-group summary { cursor: pointer; padding-block: 13px; min-height: 44px; }
+.settings-group { border-top: 1px solid var(--line); }
+.settings-group summary { font-size: .95rem; font-weight: 600; }
+.settings-group[open] summary { color: var(--accent); }
+.settings-group .setting-row:first-of-type { margin-top: 8px; }
+body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
+@media (pointer: coarse) {
+  #touch-controls { bottom: calc(var(--hud-bottom) + 62px); }
+  body[data-mode="flight"] #touch-controls { bottom: calc(var(--hud-bottom) + 123px); }
+  body[data-mode="flight"] #touch-controls .touch-height {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(44px, auto));
+    gap: 3px;
+  }
+  body[data-mode="flight"] #touch-controls .touch-height button { width: auto; padding-inline: 8px; }
+  body[data-mode="flight"] #toast { bottom: calc(var(--hud-bottom) + 218px); }
+  body[data-mode="walk"] #toast { bottom: calc(var(--hud-bottom) + 162px); }
+  body:has(#map-container:not([hidden])) #touch-controls { visibility: hidden; }
+  body[data-journey="active"]:not([data-stargazing="true"]) #sky-watchbar { bottom: calc(var(--hud-bottom) + 162px); }
+}
+@media (max-width: 700px), (pointer: coarse) and (orientation: landscape) and (max-width: 900px) {
+  .play-dock { max-width: calc(100% - 12px); }
+  .view-strip { gap: 1px; }
+  .view-strip .mode-switch { gap: 1px; padding-right: 4px; margin-right: 2px; }
+  .view-strip button {
+    flex-direction: column;
+    gap: 3px;
+    min-width: clamp(51px, 15vw, 68px);
+    min-height: 48px;
+    padding: 4px;
+    font-size: .75rem;
+  }
+  .view-strip button svg { display: block; width: 17px; height: 17px; }
+  #hud .panel:not(.sky-panel) {
+    top: calc(var(--hud-top) + 52px);
+    bottom: auto;
+    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 120px);
+  }
+  .controls-panel { width: auto; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 650px) {
+  .view-strip button { min-width: 52px; }
+  #touch-controls, body[data-mode="flight"] #touch-controls { bottom: var(--hud-bottom); }
+  body[data-mode="flight"] #toast { bottom: 135px; }
+}

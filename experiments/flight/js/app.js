@@ -1,3 +1,4 @@
+import { showControlGuide } from './control-guide.js';
 import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
@@ -272,21 +273,14 @@ function updateModeUI() {
   active('mode-walk', pilot.mode === 'walk');
   active('mode-orbit', pilot.mode === 'orbit');
   active('fly-button', pilot.cruising);
-  active('camera-toggle', chase);
-  if ($('camera-toggle')) {
-    $('camera-toggle').setAttribute('aria-label', pilot.mode==='walk' ? 'Third-person walking camera' : 'Switch between condor and first-person flight');
-    $('camera-toggle').title=pilot.mode==='walk'?'Drag to orbit your hiker · Scroll to zoom':pilot.mode==='orbit'?'Drag to orbit the terrain':'Switch camera · G';
-    $('camera-toggle').querySelector('kbd').hidden=pilot.mode!=='flight';
-  }
+  active('camera-toggle', !chase);
   text('mode-label', pilot.mode === 'flight' ? (pilot.cruising ? 'IN FLIGHT' : 'FLIGHT · PAUSED') : pilot.mode === 'walk' ? 'ON FOOT' : 'TERRAIN OVERVIEW');
   setButtonLabel('fly-button', pilot.cruising ? 'Pause flight' : pilot.mode === 'walk' ? 'Take flight' : pilot.mode === 'orbit' ? 'Enter flight' : 'Start flying');
-  setButtonLabel('camera-toggle', pilot.mode === 'walk' ? 'Third-person walking' : chase ? 'First-person view' : 'Condor view');
-  if ($('camera-toggle')) $('camera-toggle').disabled = pilot.mode !== 'flight';
   if (condor) condor.group.visible = pilot.mode === 'flight' && chase;
   if (hiker) hiker.group.visible = pilot.mode === 'walk';
   document.body.dataset.mode = pilot.mode;
   const walking = pilot.mode === 'walk';
-  for (const [key,label] of [['up',walking?'Look up':'Climb'],['down',walking?'Look down':'Descend']]) {
+  for (const [key,label] of [['boost',walking?'Run':'Boost'],['up',walking?'Look up':'Climb'],['down',walking?'Look down':'Descend']]) {
     const button=document.querySelector('[data-touch="'+key+'"]');
     button.textContent=label;button.setAttribute('aria-label',label);
   }
@@ -313,7 +307,9 @@ function toggleCruise() {
     : 'Flight paused.');
 }
 function setMode(mode, placing=false) {
-  if (!placing && expedition?.active && !expedition.allows(mode)) expedition.leave('Free Explore · Your expedition is saved in the journal.');
+  const leavingExpedition = !placing && expedition?.active && !expedition.allows(mode);
+  if (leavingExpedition) expedition.leave();
+  if (!placing && watch) stopWatch();
   if(skyLook)setSkyLook(null);
   if (!ready || mode === pilot.mode) return;
   const oldMode = pilot.mode;
@@ -344,6 +340,10 @@ function setMode(mode, placing=false) {
   updateCamera(1); updateHud();
   closePanels();
   if (placing) return;
+  if (leavingExpedition) {
+    toast('Free Explore · Resume your saved expedition from Journal.');
+    return;
+  }
   if (mode === 'walk') {
     toast(lastPad?.status === 'ready' ? 'Left stick to walk · Right trigger to run · D-pad to change pace' : matchMedia('(pointer: coarse)').matches
       ? 'Hold an arrow to walk. Hold Run with it to go faster. Adjust pace in Settings.'
@@ -466,6 +466,11 @@ function jumpToMap(x, z, route = null) {
   updateCamera(1); updateHud();
   toast(route ? `${route.source === 'etapa' ? 'ETAPA' : 'OSM'} · ${route.name}` : 'Moved to your map location.');
 }
+let guideDevice;
+function preferredGuideDevice() {
+  if (lastPad?.status === 'ready') return 'controller';
+  return matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+}
 function togglePanel(id) {
   const panel = $(id);
   if (!panel) return;
@@ -475,6 +480,7 @@ function togglePanel(id) {
   panel.hidden = !show;
   if (show) {
     if(mapOn)toggleMap();
+    if (id === 'controls-panel') showControlGuide(pilot.mode, guideDevice ?? preferredGuideDevice());
     if(id==='sky-panel')skyControls.open();
     stopFlight();
     const first = panel.querySelector('input,button,select');
@@ -482,13 +488,18 @@ function togglePanel(id) {
   }
   if (show && id === 'birds-panel') renderBirdsPanel();
   if (show && id === 'lab-panel') lab?.render();
-  const trigger = $({ 'lab-panel':'lab-toggle', 'birds-panel':'birds-toggle', 'places-panel':'places-toggle', 'settings-panel':'settings-toggle', 'help-panel':'help-toggle', 'sky-panel':'sky-toggle' }[id]);
-  trigger?.setAttribute('aria-expanded', String(show));
+  document.querySelector(`button[aria-controls="${id}"]`)?.setAttribute('aria-expanded', String(show));
 }
 function closePanels() {
-  if (document.activeElement?.closest?.('.panel')) $('tools-toggle').focus({preventScroll:true});
-  ['lab-panel','birds-panel','places-panel','settings-panel','help-panel','sky-panel'].forEach(id => {if ($(id)) $(id).hidden = true;});
-  ['lab-toggle','birds-toggle','places-toggle','settings-toggle','help-toggle','sky-toggle'].forEach(id => $(id)?.setAttribute('aria-expanded','false'));
+  for (const panel of document.querySelectorAll('.panel:not([hidden])')) {
+    const trigger = document.querySelector(`button[aria-controls="${panel.id}"]`);
+    if (panel.contains(document.activeElement)) {
+      const visibleTrigger = trigger?.closest('#tools-popover') ? $('tools-toggle') : trigger;
+      visibleTrigger?.focus({ preventScroll: true });
+    }
+    panel.hidden = true;
+    trigger?.setAttribute('aria-expanded', 'false');
+  }
 }
 function cleanView(value = !document.body.classList.contains('cinematic')) {
   if (value) document.activeElement?.blur();
@@ -1004,8 +1015,8 @@ function controlOverlay(overlay, pad, dt) {
     return;
   }
   if (pressed.pause || pressed.back) {
-    closeTools(); closePanels(); clearInputs(); $('tools-toggle').focus({preventScroll:true});
-  } else if (overlay === $('help-panel') && (pressed.up || pressed.down)) {
+    closeTools(); closePanels(); clearInputs();
+  } else if ((overlay === $('help-panel') || overlay === $('controls-panel')) && (pressed.up || pressed.down)) {
     overlay.scrollBy(0, (pressed.up ? -1 : 1) * overlay.clientHeight * .55);
   }
 }
@@ -1050,9 +1061,9 @@ function pollController(dt, overlay) {
     text('controller-status', hint[pad.status] || 'Controller input paused.');
     $('book-pad-hint').hidden = pad.status !== 'ready';
   }
-  if (interrupted) controllerLost('Controller signal unstable. Movement paused. See Field guide → Game controller.');
+  if (interrupted) controllerLost('Controller signal unstable. Movement paused. See Controls → Controller.');
   else if (lost) controllerLost();
-  else if (statusChanged && pad.status === 'unstable') toast('Controller signal unstable. See Field guide → Game controller.');
+  else if (statusChanged && pad.status === 'unstable') toast('Controller signal unstable. See Controls → Controller.');
   if (changed || pad.status !== 'ready') return null;
   const { pressed } = pad;
   if (overlay) { controlOverlay(overlay, pad, dt); return null; }
@@ -1062,8 +1073,9 @@ function pollController(dt, overlay) {
     if (skyLook) setSkyLook(null);
     else if (pilot.mode === 'flight') { toggleCruise(); gamepad.rearm(); }
     else {
+      guideDevice = 'controller';
+      togglePanel('controls-panel');
       $('controller-guide').open = true;
-      togglePanel('help-panel');
     }
     return null;
   }
@@ -1090,7 +1102,7 @@ function pollController(dt, overlay) {
     orbit.angle = wrapAngle(orbit.angle - delta.yaw);
     orbit.tilt = clamp(orbit.tilt - delta.pitch,.14,1.48);
     const zoom = Number(pad.actions.descend) - Number(pad.actions.ascend);
-    orbit.radius = clamp(orbit.radius * Math.exp(zoom * dt),500,24500);
+    zoomOrbit(Math.exp(zoom * dt));
   } else if (pilot.mode === 'flight') {
     padLook.yaw = wrapAngle(padLook.yaw + delta.yaw);
     padLook.pitch = clamp(padLook.pitch + delta.pitch,-.9,.9);
@@ -1134,6 +1146,9 @@ function updateCamera(dt){
   }
   camera.updateProjectionMatrix();firstFrame=false;
 }
+function zoomOrbit(factor) {
+  orbit.radius = clamp(orbit.radius * factor, 500, 24500);
+}
 function toggleFlightCamera() {
   if(pilot.mode!=='flight')return;
   chase=!chase;preferences.chase=chase;savePreferences(preferences);firstFrame=true;updateModeUI();
@@ -1161,11 +1176,29 @@ function changeWalkDistance(value) {
 }
 function setupControls(){
   on($('fly-button'),'click',()=>{toggleCruise();$('fly-button').blur();});
-  on($('mode-flight'),'click',()=>{setMode('flight');$('mode-flight').blur();});
-  on($('mode-walk'),'click',()=>{setMode('walk');$('mode-walk').blur();});
-  on($('mode-orbit'),'click',()=>{setMode('orbit');$('mode-orbit').blur();});
+  for (const mode of ['walk', 'flight', 'orbit']) {
+    on($('mode-' + mode), 'click', event => {
+      closePanels();
+      if (mapOn) toggleMap();
+      setMode(mode);
+      if (event.detail) event.currentTarget.blur();
+    });
+  }
+  on($('photo-open'), 'click', () => {
+    closePanels();
+    closeTools();
+    openFieldCamera();
+  });
+  on($('orbit-in'), 'click', () => zoomOrbit(.8));
+  on($('orbit-out'), 'click', () => zoomOrbit(1.25));
+  on($('controls-toggle'), 'click', () => togglePanel('controls-panel'));
+  on($('controls-panel'), 'change', event => {
+    if (event.target.name !== 'guide-input') return;
+    guideDevice = event.target.value;
+    showControlGuide(pilot.mode, guideDevice);
+  });
   on($('reset-button'),'click',()=>{reset();$('reset-button').blur();});
-  on($('camera-toggle'),'click',()=>{toggleFlightCamera();$('camera-toggle').blur();});
+  on($('camera-toggle'),'click',event=>{toggleFlightCamera();if(event.detail)event.currentTarget.blur();});
   on($('places-toggle'),'click',()=>togglePanel('places-panel'));
   on($('watch-teals'), 'click', watchTeals);
   on($('settings-toggle'),'click',()=>togglePanel('settings-panel'));
@@ -1276,6 +1309,18 @@ function setupControls(){
       if(turns[event.code] && event.target!==$('photo-zoom')){event.preventDefault();fieldCamera.turn(...turns[event.code]);}
       return;
     }
+    if (event.key === '?' && !watch && !skyLook && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !isFormTarget(event.target, event.code)) {
+      event.preventDefault();
+      if (document.body.classList.contains('cinematic')) cleanView(false);
+      togglePanel('controls-panel');
+      return;
+    }
+    if (event.code === 'Escape' && document.querySelector('.panel:not([hidden])')) {
+      event.preventDefault();
+      closePanels();
+      return;
+    }
+    if (!$('controls-panel').hidden) return;
     if(event.code==='KeyJ' && !event.repeat && !isFormTarget(event.target,event.code)){expedition.openBook();return;}
     if(event.code==='KeyP' && !event.repeat && !isFormTarget(event.target,event.code)){
       openFieldCamera();
@@ -1296,11 +1341,10 @@ function setupControls(){
     if(event.code==='KeyL' && !event.repeat && lab && !isFormTarget(event.target,event.code)){togglePanel('lab-panel');return;}
     if(event.code==='Escape'){
       if(mapOn){toggleMap();$('map-show-button').focus({preventScroll:true});return;}
-      if(!$('sky-panel').hidden){closePanels();return;}
       if(skyLook){setSkyLook(null);cleanView(false);return;}
       stopFlight('Paused.');closePanels();cleanView(false);return;
     }
-    if(document.querySelector('.panel:not([hidden])'))return;
+    if (document.querySelector('.panel:not([hidden])')) return;
     if (event.code==='KeyM' && mapOn && $('map-container').contains(event.target)) {
       if (!event.repeat) { toggleMap(); $('map-show-button').focus({preventScroll:true}); }
       return;
@@ -1310,6 +1354,11 @@ function setupControls(){
     if (['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'].includes(event.code)) expedition?.stopFollowing();
     if(skyLook && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(event.code)){
       event.preventDefault();keys.add(event.code);return;
+    }
+    if (pilot.mode === 'orbit' && !event.ctrlKey && !event.metaKey && !event.altKey && ['+', '=', '-'].includes(event.key)) {
+      event.preventDefault();
+      zoomOrbit(event.key === '-' ? 1.25 : .8);
+      return;
     }
     if(pilot.mode==='walk' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const step=({'-':-1,'_':-1,'=':1,'+':1})[event.key];
@@ -1394,7 +1443,7 @@ function setupControls(){
     }else if(watch){
       watch.distance=clamp(watch.distance*Math.exp(event.deltaY*.0012),.5,160);
     }else if(pilot.mode==='orbit'){
-      orbit.radius=clamp(orbit.radius*Math.exp(event.deltaY*.001),500,24500);
+      zoomOrbit(Math.exp(event.deltaY * .001));
     }else if(pilot.mode==='walk'){
       changeWalkDistance(preferences.walkDistance+event.deltaY*.012);
     }else{
@@ -1490,10 +1539,12 @@ function toolsOpen() {
 function closeTools() {
   const menu = $('tools-popover');
   if (!toolsOpen()) return;
+  const restoreFocus = menu.contains(document.activeElement);
   if (typeof menu.hidePopover === 'function') menu.hidePopover();
   else menu.hidden = true;
   fieldToolsOpen = false;
   $('tools-toggle').setAttribute('aria-expanded','false');
+  if (restoreFocus) $('tools-toggle').focus({ preventScroll: true });
 }
 function setupFieldTools() {
   const menu = $('tools-popover'), trigger = $('tools-toggle');
@@ -1552,7 +1603,13 @@ function animate(time){
     if(wasCruising!==pilot.cruising)updateModeUI();
     if(pilot.edge&&elapsed-lastEdgeToast>5){toast('Edge of the supplied terrain. Turn around or choose a lake.');lastEdgeToast=elapsed;}
     if(pilot.walkingBlocked&&elapsed-lastEdgeToast>5){toast('Water or steep ground ahead. Choose a shore or take flight.');lastEdgeToast=elapsed;}
-  }else pilot.actualSpeed=0;
+  } else {
+    pilot.actualSpeed = 0;
+    const horizontal = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
+    const vertical = Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown'));
+    orbit.angle = wrapAngle(orbit.angle - horizontal * dt * 1.5);
+    orbit.tilt = clamp(orbit.tilt + vertical * dt, .14, 1.48);
+  }
   walkingSpeed=pilot.mode==='walk'&&movementDt>0?Math.hypot(pilot.x-oldX,pilot.z-oldZ)/movementDt:0;
   if(walkingSpeed>.02){const facing=Math.atan2(pilot.x-oldX,-(pilot.z-oldZ));walkingFacing=wrapAngle(walkingFacing+wrapAngle(facing-walkingFacing)*(1-Math.exp(-12*dt)));}
   if(pilot.mode==='flight'&&!activeInput.turn&&dt>0){const turnRate=wrapAngle(pilot.heading-lastPilotHeading)/dt;if(Math.abs(turnRate)>.04)pilot.bank+=(clamp(-turnRate*.35,-.45,.45)-pilot.bank)*(1-Math.exp(-7*dt));}
