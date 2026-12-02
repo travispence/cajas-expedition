@@ -1,0 +1,178 @@
+/** Accessible flight model. Positions are in metres and velocities in m/s. */
+export const FLIGHT_CLEARANCE = 3;
+
+const MIN_AIRSPEED = 8;
+const MAX_AIRSPEED = 450;
+const MAP_MARGIN = 75;
+const SOFT_CLEARANCE = 8;
+const MAX_CLEARANCE_CLIMB = 55;
+// A steady southwesterly for the simulation. Wind flowing uphill rises, while
+// wind over the lee slope sinks. This flow is separate from the camera heading.
+const WIND = { x: .8, z: -.6, speed: 12 };
+const RIDGE_SAMPLE = 80;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const damp = (value, target, rate, dt) => target + (value - target) * Math.exp(-rate * dt);
+
+export function resetFlightDynamics(pilot, { airspeed, verticalSpeed = 0 } = {}) {
+  const initialSpeed = Math.min(pilot.speed ?? 24, 24);
+  pilot.flight = {
+    phase: 'paused',
+    airspeed: clamp(airspeed ?? initialSpeed, MIN_AIRSPEED, MAX_AIRSPEED),
+    verticalSpeed: 0,
+    ridgeLift: 0,
+    flapAmount: 0,
+    clearanceAssist: false,
+    // Keep momentum independent of altitude corrections and paused HUD readouts.
+    climbRate: clamp(verticalSpeed, -85, MAX_CLEARANCE_CLIMB),
+    turnBank: 0,
+  };
+  return pilot.flight;
+}
+
+export function flightSurfaceAt(world, x, z) {
+  return Math.max(world.sampleHeight(x, z), world.sampleWaterLevel?.(x, z) ?? -Infinity);
+}
+
+function airSurfaceAt(world, x, z) {
+  x = clamp(x, -world.width / 2, world.width / 2);
+  z = clamp(z, -world.depth / 2, world.depth / 2);
+  return Math.max(world.sampleBase?.(x, z) ?? world.sampleHeight(x, z), world.sampleWaterLevel?.(x, z) ?? -Infinity);
+}
+
+function ridgeAirAt(world, x, y, z) {
+  const clearance = y - airSurfaceAt(world, x, z);
+  const heightFade = clamp((400 - clearance) / 360, 0, 1);
+  if (!heightFade) return 0;
+  const dx = WIND.x * RIDGE_SAMPLE, dz = WIND.z * RIDGE_SAMPLE;
+  const slope = (airSurfaceAt(world, x + dx, z + dz) - airSurfaceAt(world, x - dx, z - dz)) / (2 * RIDGE_SAMPLE);
+  return clamp(slope * WIND.speed, -3.3, 4.8) * heightFade * heightFade * (3 - 2 * heightFade);
+}
+
+function pauseReadouts(flight) {
+  flight.phase = 'paused';
+  flight.verticalSpeed = flight.ridgeLift = flight.flapAmount = 0;
+  flight.clearanceAssist = false;
+  flight.turnBank = 0;
+}
+
+function clearanceTarget(world, pilot, dx, dz, speed, surface, xLimit, zLimit) {
+  const distance = clamp(speed * 1.15, 12, 150);
+  let highest = surface;
+  for (const fraction of [.1, .25, .5, .75, 1]) {
+    const x = clamp(pilot.x + dx * distance * fraction, -xLimit, xLimit);
+    const z = clamp(pilot.z + dz * distance * fraction, -zLimit, zLimit);
+    highest = Math.max(highest, flightSurfaceAt(world, x, z));
+  }
+  return highest + SOFT_CLEARANCE;
+}
+
+function sweepFlight(pilot, world, endX, endY, endZ, startY, ceiling, dt) {
+  const dx = endX - pilot.x, dz = endZ - pilot.z;
+  const maxY = Math.min(ceiling, startY + MAX_CLEARANCE_CLIMB * dt);
+  let safeFraction = 0;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz)));
+  for (let i = 1; i <= steps; i++) {
+    const fraction = i / steps;
+    const floor = flightSurfaceAt(world, pilot.x + dx * fraction, pilot.z + dz * fraction) + FLIGHT_CLEARANCE;
+    const resultingHeight = startY + (endY - startY) * fraction;
+    if (floor > resultingHeight) {
+      // Raise the path if it can clear the obstacle this step. Otherwise stop
+      // before the face and let the clearance climb take place over time.
+      const requiredY = startY + (floor - startY) / fraction;
+      pilot.protected = true;
+      if (requiredY > maxY) {
+        endY = maxY;
+        break;
+      }
+      endY = requiredY;
+    }
+    safeFraction = fraction;
+  }
+  pilot.x += dx * safeFraction;
+  pilot.z += dz * safeFraction;
+  pilot.y = endY;
+  return safeFraction;
+}
+
+export function advanceFlight(pilot, input, dt, world) {
+  const flight = pilot.flight ?? resetFlightDynamics(pilot);
+  if (!dt) return;
+  const turn = clamp(input.turn || 0, -1, 1);
+  const pitchInput = clamp(input.pitch || 0, -1, 1);
+  const bank = -.46 * turn;
+  pilot.bank = damp(pilot.bank, bank, 4.8, dt);
+  if (!pilot.cruising) {
+    pilot.heading = wrapHeading(pilot.heading + turn * .70 * dt);
+    pilot.pitch = clamp(pilot.pitch + pitchInput * .49 * dt, -1.15, 1.15);
+    pauseReadouts(flight);
+    return;
+  }
+
+  // The camera may also show a bank when the view is aligned to a route. Only
+  // a steering input should turn that chosen heading.
+  const oldBank = flight.turnBank;
+  const oldAirspeed = flight.airspeed;
+  const oldPitch = pilot.pitch;
+  flight.turnBank = damp(flight.turnBank, bank, 4.8, dt);
+  const turnAuthority = clamp(28 / oldAirspeed, .55, 1.16);
+  const headingChange = -(oldBank + flight.turnBank) * .5 * 1.55 * turnAuthority * dt;
+  const travelHeading = pilot.heading + headingChange * .5;
+  pilot.heading = wrapHeading(pilot.heading + headingChange);
+  pilot.pitch = clamp(oldPitch + pitchInput * .49 * dt, -.88, .72);
+  const boost = !!input.boost;
+  const liftControl = clamp(input.lift || 0, -1, 1);
+  const targetSpeed = clamp(pilot.speed, 8, 120) * (boost ? 3.5 : 1);
+  flight.flapAmount = damp(flight.flapAmount, Number(!!input.flap), input.flap ? 4 : 2.6, dt);
+
+  // Pitch climbs spend speed and dives gain it, with limited assistance from
+  // the speed setting so the bird remains easy to fly across the whole map.
+  const slope = Math.sin(pilot.pitch);
+  const turnLoad = (flight.turnBank / .46) ** 2;
+  const tradedSpeed = 6.2 * slope + 1.4 * liftControl;
+  const poweredSpeed = 2.25 * flight.flapAmount - tradedSpeed - .6 * turnLoad;
+  const speedResponse = boost ? .53 : .43;
+  const speed = damp(oldAirspeed, targetSpeed + poweredSpeed / speedResponse, speedResponse, dt);
+  flight.airspeed = clamp(speed, MIN_AIRSPEED, MAX_AIRSPEED);
+  const horizontal = (oldAirspeed + flight.airspeed) * .5 * Math.cos((oldPitch + pilot.pitch) * .5);
+  flight.ridgeLift = damp(flight.ridgeLift, ridgeAirAt(world, pilot.x, pilot.y, pilot.z), 2.2, dt);
+  const sink = .72 + .015 * flight.airspeed + .74 * turnLoad;
+  const commandedClimb = .85 * slope * flight.airspeed + (liftControl >= 0 ? 8 : 10) * liftControl;
+  const freeClimb = clamp(commandedClimb, -83, 44) - sink + 3.5 * flight.flapAmount + flight.ridgeLift;
+
+  const headingX = Math.sin(travelHeading), headingZ = -Math.cos(travelHeading);
+  const xLimit = Math.max(0, world.width / 2 - MAP_MARGIN), zLimit = Math.max(0, world.depth / 2 - MAP_MARGIN);
+  const surface = flightSurfaceAt(world, pilot.x, pilot.z);
+  const ceiling = 11000 - world.baseElevation;
+  const startY = Math.min(ceiling, Math.max(pilot.y, surface + FLIGHT_CLEARANCE));
+  const recoveryY = clearanceTarget(world, pilot, headingX, headingZ, horizontal, surface, xLimit, zLimit);
+  const recoveryClimb = Math.min(MAX_CLEARANCE_CLIMB, (recoveryY - startY) / 1.05);
+  const recovering = recoveryClimb > freeClimb + .2;
+  const nextClimb = Math.max(freeClimb, recoveryClimb);
+  const oldClimb = flight.climbRate;
+  flight.climbRate = damp(oldClimb, nextClimb, recovering ? 5.5 : 2.8, dt);
+  const plannedY = startY + (oldClimb + flight.climbRate) * .5 * dt;
+  const endY = clamp(plannedY, surface + FLIGHT_CLEARANCE, ceiling);
+  const nextX = pilot.x + headingX * horizontal * dt, nextZ = pilot.z + headingZ * horizontal * dt;
+  const endX = clamp(nextX, -xLimit, xLimit), endZ = clamp(nextZ, -zLimit, zLimit);
+  const oldY = pilot.y;
+  const moved = sweepFlight(pilot, world, endX, endY, endZ, startY, ceiling, dt);
+  const hardCorrection = startY !== oldY || pilot.y !== plannedY;
+  flight.clearanceAssist = recovering || pilot.protected || hardCorrection && pilot.y < ceiling;
+  pilot.protected = flight.clearanceAssist;
+  if (flight.clearanceAssist && pilot.pitch < 0) pilot.pitch *= Math.exp(-2.4 * dt);
+  if (moved < 1) flight.airspeed = Math.max(MIN_AIRSPEED, flight.airspeed - 24 * dt);
+  flight.verticalSpeed = (pilot.y - oldY) / dt;
+  if (hardCorrection) flight.climbRate = clamp(flight.verticalSpeed, -85, MAX_CLEARANCE_CLIMB);
+  if (endX !== nextX || endZ !== nextZ) {
+    pilot.edge = true;
+    pilot.cruising = false;
+    pauseReadouts(flight);
+    return;
+  }
+  flight.phase = flight.clearanceAssist ? 'clearance-assist' : flight.flapAmount > .35 ? 'flap' :
+    flight.ridgeLift > .8 ? 'ridge-lift' : flight.ridgeLift < -.8 ? 'lee-sink' : 'glide';
+}
+
+function wrapHeading(angle) {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}

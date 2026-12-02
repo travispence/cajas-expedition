@@ -1,3 +1,5 @@
+import { advanceFlight } from './flight-dynamics.js';
+
 /** World coordinates are metres: +X east, -Z north, Y = metres ASL - 3000. */
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const wrapAngle = angle => ((angle + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -110,34 +112,7 @@ export function advancePilot(p, input, dt, world) {
   }
   if (p.walkVelocityX || p.walkVelocityZ) resetWalkMotion(p);
   const oldX = p.x, oldY = p.y, oldZ = p.z;
-  if (p.mode === 'flight') {
-    const turn = input.turn || 0, tilt = input.pitch || 0;
-    p.heading = wrapAngle(p.heading + turn * .70 * dt);
-    p.pitch = clamp(p.pitch + tilt * .49 * dt, -1.15, 1.15);
-    const desiredBank = -turn * .35;
-    p.bank += (desiredBank - p.bank) * (1 - Math.exp(-5 * dt));
-    const boost = input.boost ? 3.5 : 1;
-    const speed = p.cruising ? p.speed * boost : 0;
-    const horizontal = Math.cos(p.pitch) * speed * dt;
-    p.x += Math.sin(p.heading) * horizontal;
-    p.z -= Math.cos(p.heading) * horizontal;
-    p.y += Math.sin(p.pitch) * speed * dt + (input.lift || 0) * 24 * boost * dt + (input.flap && p.cruising ? 7 * dt : 0);
-    const margin = 75;
-    const x = clamp(p.x, -world.width / 2 + margin, world.width / 2 - margin);
-    const z = clamp(p.z, -world.depth / 2 + margin, world.depth / 2 - margin);
-    if (x !== p.x || z !== p.z) { p.edge = true; p.cruising = false; }
-    p.x = x; p.z = z;
-    // Sweep the movement segment; a quick frame must not tunnel through a ridge.
-    const steps = Math.max(1, Math.ceil(Math.hypot(p.x - oldX, p.z - oldZ) / 10));
-    let highest = -Infinity;
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      highest = Math.max(highest, world.sampleHeight(oldX + (p.x - oldX) * t, oldZ + (p.z - oldZ) * t));
-    }
-    const floor = highest + 24;
-    if (p.y < floor) { p.y = floor; p.protected = true; if (p.pitch < 0) p.pitch *= Math.exp(-4 * dt); }
-    p.y = Math.min(p.y, 11000 - world.baseElevation);
-  }
+  if (p.mode === 'flight') advanceFlight(p, input, dt, world);
   const moved = Math.hypot(p.x - oldX, p.z - oldZ);
   p.distance += moved;
   p.actualSpeed = dt > 0 ? Math.hypot(moved, p.y - oldY) / dt : 0;
