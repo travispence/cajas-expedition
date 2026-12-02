@@ -411,7 +411,7 @@ export function createHiker() {
   mesh(torso,new THREE.BoxGeometry(.018,.38,.012),trim,'Jacket zipper',[0,.27,-.145]);
   mesh(torso,new THREE.CylinderGeometry(.064,.07,.09,8),skin,'Neck',[0,.555,0]);
   const neckRig=new THREE.Group();neckRig.name='Hiker neck';neckRig.position.y=.555;torso.add(neckRig);
-  mesh(neckRig,sphere,skin,'Hiker head',[0,.125,-.008],[.112,.135,.105]);
+  const head=mesh(neckRig,sphere,skin,'Hiker head',[0,.125,-.008],[.112,.135,.105]);
   mesh(neckRig,small,skin,'Nose',[0,.115,-.113],[.028,.025,.032]);
   for(const side of [-1,1])mesh(neckRig,small,skin,'Ear',[side*.109,.125,-.003],[.020,.034,.021]);
   mesh(neckRig,new THREE.SphereGeometry(1,10,5,0,TAU,0,Math.PI*.52),cap,'Trail cap',[0,.195,0],[.123,.075,.118]);
@@ -443,9 +443,9 @@ export function createHiker() {
     mesh(knee,new THREE.CapsuleGeometry(.059,.28,3,7),trousers,'Trouser calf',[0,-lowerLength/2,0]);
     const ankle=new THREE.Group();ankle.position.y=-lowerLength;ankle.name='Ankle';knee.add(ankle);
     mesh(ankle,new THREE.BoxGeometry(.15,.048,.265),sole,'Boot sole',[0,-.074,-.057]);
-    mesh(ankle,sphere,boots,'Hiking boot',[0,-.025,-.055],[.078,.073,.145]);
+    const boot=mesh(ankle,sphere,boots,'Hiking boot',[0,-.025,-.055],[.078,.073,.145]);
     mesh(ankle,new THREE.BoxGeometry(.09,.018,.065),trim,'Boot laces',[0,.03,-.095]);
-    legs.push({side,thigh,knee,ankle,x:side*halfStance,z:0,y:0,lift:0,yaw:0,toePitch:0,
+    legs.push({side,thigh,knee,ankle,boot,x:side*halfStance,z:0,y:0,lift:0,yaw:0,toePitch:0,
       startX:side*halfStance,startZ:0,startLift:0,startYaw:0,turnZ:0});
   }
   const life=lifecycle(group);
@@ -632,5 +632,6 @@ export function createHiker() {
     return {motionState,stridePhase,facingDelta};
   }
   update(0,0,{moving:false,speed:0});
-  return {group,update,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
+  const sightline=[head,hips,...legs.map(leg=>leg.boot)];
+  return {group,update,sightline,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
 }

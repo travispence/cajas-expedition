@@ -1403,6 +1403,9 @@ function pollController(dt, overlay) {
 }
 
 const followCamera = createFollowCamera();
+function visibleHikerSightline() {
+  return hiker?.group.visible && !watch && !skyLook && !fieldCamera?.active ? hiker.sightline : null;
+}
 function updateCamera(dt){
   if(fieldCamera?.active){fieldCamera.apply();return;}
   if(watch&&!skyLook){
@@ -2079,7 +2082,7 @@ function animate(time){
   updateCamera(movementDt);
   updateNightLight();
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
-  world.update(dt,elapsed,camera,motionPref,walkingCameraClearance);
+  world.update(dt,elapsed,camera,motionPref,walkingCameraClearance,visibleHikerSightline());
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
   const drawn=renderer.render(scene,camera);
   if(drawn!==false)fpsFrameCount++;
@@ -2222,7 +2225,8 @@ async function init(){
     else if (!watching) jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
     clearTimeout(toastTimeout);if($('toast'))$('toast').hidden=true;
     if(skyControls.direct)skyControls.aimSky();
-    updateCharacters(0);updateCamera(1);updateNightLight();world.update(0,0,camera,motionPref);
+    updateCharacters(0);updateCamera(1);updateNightLight();
+    world.update(0,0,camera,motionPref,0,visibleHikerSightline());
     if(!renderer.isSoftwareRenderer&&renderer.compileAsync){
       loading(94,'Preparing woodland and character details…');
       condor.group.visible=true;hiker.group.visible=true;wildlife?.prewarm();

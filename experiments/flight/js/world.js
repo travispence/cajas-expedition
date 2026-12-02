@@ -46,6 +46,47 @@ export function noise(x, y) {
 }
 const yieldFrame = () => new Promise(resolve => setTimeout(resolve, 0));
 
+// Store camera ray slopes (x/depth, y/depth) and eye depth for the animated
+// head, hips and boots. The bounds skip the capsule work outside the hiker.
+export function projectHikerSightline(camera, anchors, points, bounds) {
+  camera.updateMatrixWorld();
+  bounds.set(Infinity, Infinity, -Infinity, -Infinity);
+  let farthest = 0;
+  for (let i = 0; i < anchors.length; i++) {
+    const point = anchors[i].getWorldPosition(points[i]).applyMatrix4(camera.matrixWorldInverse);
+    const depth = -point.z;
+    if (depth <= camera.near) return 0;
+    point.set(point.x / depth, point.y / depth, depth);
+    const margin = .52 / depth;
+    bounds.set(
+      Math.min(bounds.x, point.x - margin), Math.min(bounds.y, point.y - margin),
+      Math.max(bounds.z, point.x + margin), Math.max(bounds.w, point.y + margin),
+    );
+    farthest = Math.max(farthest, depth);
+  }
+  return farthest;
+}
+
+const hikerSightlineGLSL = `
+  varying vec3 vTreeEye;
+  uniform vec3 uHikerSightline[4];
+  uniform vec4 uHikerSightlineBounds;
+  uniform float uHikerSightlineDepth;
+
+  float hikerOcclusion(vec2 ray, float treeDepth, vec3 a, vec3 b, vec2 radii) {
+    vec2 axis = b.xy - a.xy;
+    float t = clamp(dot(ray - a.xy, axis) / max(dot(axis, axis), 1e-7), 0.0, 1.0);
+    // Reciprocal depth interpolates along a line in perspective.
+    float bodyDepth = 1.0 / mix(1.0 / a.z, 1.0 / b.z, t);
+    if (treeDepth >= bodyDepth) return 0.0;
+    vec2 separation = (ray - mix(a.xy, b.xy, t)) * bodyDepth;
+    float radius = mix(radii.x, radii.y, t);
+    float edge = radius + .14;
+    float profile = 1.0 - smoothstep(radius * radius, edge * edge, dot(separation, separation));
+    return profile * smoothstep(.015, .21, bodyDepth - treeDepth);
+  }
+`;
+
 const noiseGLSL = `
 float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
 float n2(vec2 p) {
@@ -540,7 +581,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     uTreeInfillEnd: {value: INFILL_RANGES.high.trees},
     uNativeTrees: {value: 0},
     uWalkingCameraClearance: {value: 0},
-    uViewAspect: {value:1},
+  };
+  const hikerUniforms = {
+    uHikerSightline: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
+    uHikerSightlineBounds: { value: new THREE.Vector4() },
+    uHikerSightlineDepth: { value: 0 },
   };
   const fieldTrees = withPlantTextures ? await loadPolylepis().catch(error => {
     console.warn('Using simplified woodland trees:', error);
@@ -555,9 +600,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const fieldLayer = layer === 'field-wood' || layer === 'field-crown';
       const fieldTransition = fieldTrees && (fieldLayer || layer === 'tree-infill');
       const treeLayer = fieldLayer || ['near','tree-art','tree-infill'].includes(layer);
+      if (treeLayer) Object.assign(shader.uniforms, hikerUniforms);
       const grassLayer=['grass','shore-grass','grass-infill'].includes(layer);
-      const screenVarying = (treeLayer ? 'varying vec3 vTreeClip;\n' : '') + (fieldTransition ? 'varying float vRootDistance;\n' : '');
-      shader.vertexShader = screenVarying + 'varying float vVegetationDistance;\nuniform float uWalkingCameraClearance;\n' + shader.vertexShader;
+      const rootVarying = fieldTransition ? 'varying float vRootDistance;\n' : '';
+      const treeVarying = treeLayer ? 'varying vec3 vTreeEye;\n' : '';
+      shader.vertexShader = rootVarying + treeVarying + 'varying float vVegetationDistance;\nuniform float uWalkingCameraClearance;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
         ${grassLayer ? `
           #ifdef USE_INSTANCING
@@ -575,12 +622,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vegetationPosition = modelMatrix * vegetationPosition;
         vVegetationDistance = length(vegetationPosition.xyz - cameraPosition);
         #include <project_vertex>
-        ${treeLayer ? 'vTreeClip=gl_Position.xyw;' : ''}
+        ${treeLayer ? 'vTreeEye = mvPosition.xyz;' : ''}
       `);
-      shader.fragmentShader = screenVarying+`varying float vVegetationDistance;
+      shader.fragmentShader = rootVarying + (treeLayer ? hikerSightlineGLSL : '') + `varying float vVegetationDistance;
         uniform float uVegetationView, uForestStart, uForestEnd, uGrassEnd, uShoreGrassEnd;
         uniform float uPlantArtwork, uGroundArtRange, uTreeArtRange;
-        uniform float uGrassInfillEnd, uTreeInfillEnd, uWalkingCameraClearance, uNativeTrees, uViewAspect;\n` + shader.fragmentShader;
+        uniform float uGrassInfillEnd, uTreeInfillEnd, uNativeTrees;\n` + shader.fragmentShader;
       // Complementary screen-door thresholds preserve depth writes and avoid
       // transparent-tree sorting. The two LODs occupy the same world positions.
       const isNear = layer === 'near', isFar = layer === 'far';
@@ -611,11 +658,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         if (vegetationDither < modeledTree) discard;
       ` : '';
       const foregroundFade = treeLayer ? `
-        if (uWalkingCameraClearance > 0.0) {
-          float clearance = smoothstep(uWalkingCameraClearance * .68, uWalkingCameraClearance, vVegetationDistance);
-          vec2 offset=vTreeClip.xy/max(.001,vTreeClip.z)-vec2(0.,-.035);
-          float behindHiker=1.0-smoothstep(.64,1.0,length(offset*vec2(uViewAspect*4.0,2.7)));
-          if (vegetationDither >= 1.0-behindHiker*(1.0-clearance)) discard;
+        float treeDepth = -vTreeEye.z;
+        if (treeDepth > 0.0 && treeDepth < uHikerSightlineDepth) {
+          vec2 ray = vTreeEye.xy / treeDepth;
+          if (all(greaterThan(ray, uHikerSightlineBounds.xy)) && all(lessThan(ray, uHikerSightlineBounds.zw))) {
+            vec3 hips = uHikerSightline[1];
+            float torso = hikerOcclusion(ray, treeDepth, uHikerSightline[0], hips, vec2(.23, .37));
+            float left = hikerOcclusion(ray, treeDepth, hips, uHikerSightline[2], vec2(.24, .17));
+            float right = hikerOcclusion(ray, treeDepth, hips, uHikerSightline[3], vec2(.24, .17));
+            if (vegetationDither >= 1.0 - max(torso, max(left, right))) discard;
+          }
         }
       ` : '';
       shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
@@ -632,7 +684,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         if (vegetationDither >= worldVisibility) discard;
       `);
     };
-    material.customProgramCacheKey = () => `cajas-vegetation-distance-v4-${layer}-${Boolean(fieldTrees)}`;
+    material.customProgramCacheKey = () => `cajas-vegetation-distance-v5-${layer}-${Boolean(fieldTrees)}`;
     return material;
   }
   const plants = createLandscapePlants(withPlantTextures),
@@ -1541,12 +1593,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     lastDetailAt=-10;
     if(!vegetationEnabled)floorVisible.value=0;
   }
-  function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0) {
+  function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0,hikerSightline=null) {
     if(disposed)return;
     const animationTime=reducedMotion?0:elapsed;
     sky.mesh.position.copy(camera.position);sky.uniforms.uTime.value=animationTime;waterMaterial.uniforms.uTime.value=animationTime;wind.value=animationTime;
     distanceUniforms.uWalkingCameraClearance.value = walkingCameraClearance;
-    distanceUniforms.uViewAspect.value=camera.aspect;
+    hikerUniforms.uHikerSightlineDepth.value = hikerSightline && withPlantTextures && vegetationEnabled
+      ? projectHikerSightline(camera, hikerSightline, hikerUniforms.uHikerSightline.value, hikerUniforms.uHikerSightlineBounds.value)
+      : 0;
     if(wildFlora) {
       const lowEnough=camera.position.y-sampleBase(camera.position.x,camera.position.z)<120;
       wildFlora.update(camera,vegetationEnabled && lowEnough,quality);
