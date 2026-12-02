@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Latest accepted review: **05 · Field photographs**. High confidence in proximity and direction at this site. The map click was positioned by automation. Controller navigation and a quieter wildlife notification are next.
+Latest accepted review: **06 · Gamepad menus**. High confidence in browser focus behavior with synthetic input. Physical Switch Pro and controller comfort remain open.
 
 Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.
