@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Latest accepted review: **08 · Takeoff, approach and perch**. High confidence in the exercised states. The forward-only search missed a reachable meadow in the free round trip. A broader assisted approach is in development.
+Latest accepted review: **10 · Reading the wind**. Medium confidence in rendered legibility, high in the data flow. The keyboard hint was still appearing on a touch layout. The next pass addresses input-specific prompts.
 
 Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.
