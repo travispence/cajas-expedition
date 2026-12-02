@@ -1265,8 +1265,9 @@ function controlOverlay(overlay, pad, dt) {
   if (overlay.tagName === 'DIALOG') { controlJournal(overlay, pressed); return; }
   if (overlay === $('field-camera')) {
     if (pressed.back || pressed.pause) {
+      const invoker = toolOpened(overlay) ? fieldToolInvoker : null;
       fieldCamera.close();
-      if (!fieldCamera.active && toolOpened(overlay)) openFieldTools(fieldToolInvoker);
+      if (!fieldCamera.active && invoker) openFieldTools(invoker);
       return;
     }
     if (pressed.journal) {
@@ -1941,6 +1942,8 @@ function setupExpedition(rawRoutes) {
     controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
     resume:cruising=>{
+      // The Tools return belongs to this camera session.
+      if (toolOpened($('field-camera'))) fieldToolInvoker = null;
       tealCameraObserver=null;clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();
       if(!motionPref&&pilot.mode==='walk'&&!preferences.walkFirstPerson)hiker?.lowerFieldCamera();
     },
