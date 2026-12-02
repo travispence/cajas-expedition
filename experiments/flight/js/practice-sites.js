@@ -79,7 +79,7 @@ const sites = [
     start: shoreStart,
   },
   {
-    id: 'stream-bank', group: 'hiking', mode: 'walk', label: 'Río Llaviucu · Gravel bar',
+    id: 'stream-bank', group: 'hiking', mode: 'walk', label: 'Río Taitachugo · Gravel bar',
     description: 'Approach the stream from the dry bar and watch the hiker follow the cut bank.',
     start: streamStart,
   },
