@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createCondorHandoff } from '../js/condor-handoff.js';
+import { createPilot } from '../js/motion.js';
+
+function makeWorld({ height = () => 0, water = () => false, stream, perches = [], size = 800 } = {}) {
+  return {
+    width: size, depth: size, baseElevation: 3000,
+    sampleHeight: height, sampleWater: water, sampleWaterLevel: (x, z) => water(x, z) ? 0 : undefined,
+    streams: stream ? { contains: stream } : undefined,
+    perchesNear: (x, z, range) => perches.filter(p => Math.hypot(p.x - x, p.z - z) <= range),
+  };
+}
+
+function startingPilot(state) {
+  return Object.assign(createPilot(), { x: 0, y: 1.85, z: 0, heading: 0, pitch: 0, mode: 'walk' }, state);
+}
+
+function advance(handoff, p, world, event, { maxStep = 4 } = {}) {
+  const phases = new Set([handoff.phase]);
+  for (let i = 0; i < 400; i++) {
+    const before = { ...p };
+    const frame = handoff.update(p, world, .05);
+    assert.equal(frame.handled, true);
+    assert.ok(Math.hypot(p.x - before.x, p.y - before.y, p.z - before.z) <= maxStep);
+    assert.ok(p.y >= world.sampleHeight(p.x, p.z));
+    phases.add(handoff.phase);
+    if (frame.event) {
+      assert.equal(frame.event, event);
+      return { phases, frame };
+    }
+  }
+  assert.fail(`Handoff stalled in ${handoff.phase} while waiting for ${event}`);
+}
+
+test('walk launches, lands on the same heading, and dismounts only on request', () => {
+  const dynamics = [];
+  const handoff = createCondorHandoff({ resetFlightDynamics: (p, launch) => dynamics.push({ mode: p.mode, ...launch }) });
+  const p = startingPilot({ heading: Math.PI / 2 });
+  const world = makeWorld();
+  assert.deepEqual(handoff.startLaunch(p, world), { ok: true });
+  assert.equal(handoff.phase, 'unfold');
+  assert.equal(p.mode, 'walk');
+  assert.equal(p.y, 1.85);
+  assert.deepEqual([...advance(handoff, p, world, 'airborne').phases], ['unfold', 'launch', null]);
+  assert.equal(p.mode, 'flight');
+  assert.equal(p.cruising, true);
+  assert.ok(p.x > 25 && Math.abs(p.z) < 1e-8 && p.y > 3);
+  assert.equal(p.heading, Math.PI / 2);
+  assert.deepEqual(dynamics, [{ mode: 'flight', airspeed: 22, verticalSpeed: 0 }]);
+
+  const launchX = p.x;
+  assert.equal(handoff.startLanding(p, world).ok, true);
+  const site = handoff.site;
+  assert.ok(site.x > launchX + 8);
+  assert.deepEqual([...advance(handoff, p, world, 'perched').phases], ['approach', 'flare', 'perched']);
+  assert.equal(p.cruising, false);
+  assert.equal(p.mode, 'flight');
+  assert.equal(p.heading, Math.PI / 2);
+  assert.ok(Math.hypot(p.x - site.x, p.z - site.z) < 1e-8);
+  assert.equal(p.y, .46);
+  const perched = { ...p };
+  handoff.update(p, world, 1);
+  assert.deepEqual(p, perched);
+  assert.equal(handoff.startWalk(p, world).ok, true);
+  assert.equal(p.mode, 'flight');
+  advance(handoff, p, world, 'walking');
+  assert.equal(p.mode, 'walk');
+  assert.equal(p.y, 1.85);
+  assert.equal(p.x, perched.x);
+  assert.equal(p.z, perched.z);
+  assert.equal(p.heading, perched.heading);
+  assert.deepEqual(handoff.update(p, world, .05), { handled: false });
+});
+
+test('perching supports a direct relaunch and a cancelled unfold returns to the perch', () => {
+  const world = makeWorld(), handoff = createCondorHandoff();
+  const p = startingPilot({ mode: 'flight', y: 3.2 });
+  assert.equal(handoff.startLanding(p, world).ok, true);
+  advance(handoff, p, world, 'perched');
+  assert.equal(handoff.startLaunch(p, world).ok, true);
+  handoff.update(p, world, .1);
+  assert.equal(handoff.cancel(p, world).ok, true);
+  advance(handoff, p, world, 'cancelled');
+  assert.equal(handoff.phase, 'perched');
+  assert.equal(p.y, .46);
+  assert.equal(handoff.startLaunch(p, world).ok, true);
+  advance(handoff, p, world, 'airborne');
+  assert.equal(p.cruising, true);
+});
+
+test('chooses a physically broad rock from existing perch data', () => {
+  const rock = { x: 0, y: .65, z: -26, kind: 'rock', height: .65 };
+  const world = makeWorld({
+    height: (x, z) => Math.hypot(x - rock.x, z - rock.z) < 2.5 ? rock.y : 0,
+    perches: [rock, { x: 0, y: 2, z: -18, kind: 'rock', height: 2 }],
+  });
+  const p = startingPilot({ mode: 'flight', y: 7 });
+  const handoff = createCondorHandoff();
+  assert.equal(handoff.startLanding(p, world).ok, true);
+  assert.deepEqual(handoff.site, { x: rock.x, y: rock.y, z: rock.z, kind: 'rock' });
+  advance(handoff, p, world, 'perched');
+  assert.equal(p.y, rock.y + .46);
+});
+
+test('finds an offset dry site and returns to the original heading at contact', () => {
+  const world = makeWorld({ water: (x, z) => Math.abs(x) < 3 && z < -6 });
+  const p = startingPilot({ mode: 'flight', y: 16 });
+  const handoff = createCondorHandoff();
+  assert.equal(handoff.startLanding(p, world).ok, true);
+  assert.ok(Math.abs(handoff.site.x) >= 4.6);
+  advance(handoff, p, world, 'perched');
+  assert.equal(world.sampleWater(p.x, p.z), false);
+  assert.equal(p.heading, 0);
+});
+
+test('a looked-for landing can use an exact designated point only when reachable', () => {
+  const world = makeWorld(), handoff = createCondorHandoff(), p = startingPilot({ mode: 'flight', y: 14, cruising: true });
+  const before = { ...p };
+  assert.deepEqual(handoff.startLanding(p, world, { site: { x: 0, z: -140 } }), { ok: false, reason: 'approach-site' });
+  assert.deepEqual(p, before);
+  assert.equal(handoff.startLanding(p, world, { site: { x: 2, z: -35 } }).ok, true);
+  assert.deepEqual(handoff.site, { x: 2, y: 0, z: -35, kind: 'lookout' });
+  advance(handoff, p, world, 'perched');
+  assert.equal(p.x, 2);
+  assert.equal(p.z, -35);
+});
+
+test('altitude, steep ground, water, and bounds reject without modifying the pose', () => {
+  const cases = [
+    [makeWorld(), { y: 100 }, null, 'descend'],
+    [makeWorld({ water: () => true }), { y: 14 }, null, 'no-site'],
+    [makeWorld({ height: x => x * .66 }), { y: 18 }, { x: 0, z: -30 }, 'rough-ground'],
+    [makeWorld({ stream: (x, z) => z < -29 && z > -31 }), { y: 18 }, { x: 0, z: -30 }, 'wet-ground'],
+    [makeWorld({ size: 200 }), { z: -15, y: 18 }, { x: 0, z: -40 }, 'edge'],
+  ];
+  for (const [world, patch, site, reason] of cases) {
+    const handoff = createCondorHandoff(), p = startingPilot({ mode: 'flight', cruising: true, ...patch });
+    const before = { ...p };
+    assert.deepEqual(handoff.startLanding(p, world, { site }), { ok: false, reason });
+    assert.deepEqual(p, before);
+    assert.equal(handoff.phase, null);
+  }
+});
+
+test('approach and takeoff check the whole corridor, including vegetation and ridges', () => {
+  const tree = { x: 0, y: 12, z: -8, kind: 'tree', height: 12, points: [{ x: 2, z: -8 }] };
+  const cases = [
+    makeWorld({ height: (x, z) => z < -4 && z > -6 ? 22 : 0 }),
+    makeWorld({ perches: [tree] }),
+  ];
+  for (const world of cases) {
+    const handoff = createCondorHandoff(), p = startingPilot({ mode: 'flight', y: 10 });
+    const before = { ...p };
+    assert.deepEqual(handoff.startLanding(p, world, { site: { x: 0, z: -30 } }), { ok: false, reason: 'path-blocked' });
+    assert.deepEqual(p, before);
+    p.mode = 'walk';
+    p.y = 1.85;
+    assert.deepEqual(handoff.startLaunch(p, world), { ok: false, reason: 'path-blocked' });
+    assert.equal(p.y, 1.85);
+    assert.equal(p.z, 0);
+  }
+});
+
+test('cancelling low flight recovers continuously and restores normal flight', () => {
+  const world = makeWorld(), handoff = createCondorHandoff();
+  const p = startingPilot({ mode: 'flight', y: 3.2 });
+  assert.equal(handoff.startLanding(p, world).ok, true);
+  for (let i = 0; handoff.phase !== 'flare' && i < 100; i++) handoff.update(p, world, .05);
+  assert.equal(handoff.phase, 'flare');
+  assert.ok(p.y < 3);
+  const { x, y, z } = p;
+  assert.equal(handoff.cancel(p, world).ok, true);
+  assert.equal(p.y, y);
+  assert.equal(handoff.phase, 'recover');
+  advance(handoff, p, world, 'cancelled');
+  assert.equal(p.x, x);
+  assert.equal(p.z, z);
+  assert.equal(p.mode, 'flight');
+  assert.equal(p.cruising, false);
+  assert.ok(p.y > 3);
+  assert.equal(handoff.phase, null);
+});
+
+test('if terrain changes ahead during an approach, recover without landing or crossing the obstruction', () => {
+  let blocked = false;
+  const world = makeWorld({ height: (x, z) => blocked && z < -4 && z > -6 ? 22 : 0 });
+  const handoff = createCondorHandoff(), p = startingPilot({ mode: 'flight', y: 10 });
+  assert.equal(handoff.startLanding(p, world, { site: { x: 0, z: -30 } }).ok, true);
+  blocked = true;
+  const { frame } = advance(handoff, p, world, 'rejected');
+  assert.equal(frame.reason, 'terrain-changed');
+  assert.ok(p.z >= -4);
+  assert.equal(p.mode, 'flight');
+  assert.equal(handoff.phase, null);
+});
