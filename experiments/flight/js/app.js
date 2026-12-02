@@ -953,7 +953,7 @@ function updateHud(){
   const walking = pilot.mode === 'walk';
   const hidden = skyLook || expedition?.inBook || fieldCamera?.active || fieldToolsOpen ||
     document.querySelector('dialog[open], .panel:not([hidden])') || document.body.classList.contains('cinematic');
-  fieldPhotos?.update(!hidden);
+  fieldPhotos?.update(!hidden && !watch);
   if (preferences.streamSounds && walking && !hidden && !document.hidden) {
     let nearest = 30;
     for (const [x,z] of world.field.crossings) nearest = Math.min(nearest, Math.hypot(pilot.x-x,pilot.z-z));

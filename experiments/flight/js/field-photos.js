@@ -1,17 +1,26 @@
 import { Vector3 } from '../vendor/three.module.js';
+import { bearing } from './expedition-route.js';
+import { wrapAngle } from './motion.js';
 
 const radius = 35;
+const clueRadius = 120;
+const glintRadius = 480;
 const fieldDir = new URL('../data/field/', import.meta.url);
 const $ = id => document.getElementById(id);
 
 export function makeFieldPhotos(field, world, pilot, camera, pause) {
   const mote = $('photo-mote'), open = $('field-photo-open'), dialog = $('field-print');
+  const clue = $('field-photo-clue'), arrow = $('field-photo-bearing'), distanceText = $('field-photo-distance');
   const image = $('field-print-image'), heading = $('field-print-title');
   const point = new Vector3();
   let gallery = [], index = 0;
   function within(distance) {
-    return field.photos.map(photo => ({photo, distance: Math.hypot(photo.x - pilot.x, photo.z - pilot.z)}))
-      .filter(site => site.distance <= distance).sort((a, b) => a.distance - b.distance);
+    const nearby = [];
+    for (const photo of field.photos) {
+      const separation = Math.hypot(photo.x - pilot.x, photo.z - pilot.z);
+      if (separation <= distance) nearby.push({photo, distance: separation});
+    }
+    return nearby.sort((a, b) => a.distance - b.distance);
   }
   function show() {
     const photo = gallery[index].photo;
@@ -33,28 +42,41 @@ export function makeFieldPhotos(field, world, pilot, camera, pause) {
   for (const [id, step] of [['print-next', 1], ['print-prev', -1]]) {
     $(id).addEventListener('click', () => { index = (index + step + gallery.length) % gallery.length; show(); });
   }
-  function update(enabled) {
-    mote.hidden = true;
-    if (!enabled || pilot.mode === 'orbit') { open.hidden = true; return; }
-    const nearby = within(480);
-    open.hidden = pilot.mode !== 'walk' || !nearby.length || nearby[0].distance > radius;
-    // A single visible glint keeps a group of neighbouring camera positions legible.
-    for (const {photo} of nearby) {
-      const y = world.sampleHeight(photo.x, photo.z) + 2.7;
-      point.set(photo.x, y, photo.z).project(camera);
-      if (Math.abs(point.x) > .94 || Math.abs(point.y) > .84 || Math.abs(point.z) > 1) continue;
-      let hidden = false;
-      for (let j = 1; j <= 15; j++) {
-        const t = j / 16, eye = camera.position;
-        if (world.sampleHeight(eye.x + (photo.x-eye.x)*t, eye.z + (photo.z-eye.z)*t) > eye.y + (y-eye.y)*t + .35) {
-          hidden = true; break;
-        }
+  function canSee(photo) {
+    const y = world.sampleHeight(photo.x, photo.z) + 2.7;
+    point.set(photo.x, y, photo.z).project(camera);
+    if (Math.abs(point.x) > .94 || Math.abs(point.y) > .84 || Math.abs(point.z) > 1) return false;
+    const eye = camera.position;
+    for (let j = 1; j <= 15; j++) {
+      const t = j / 16;
+      if (world.sampleHeight(eye.x + (photo.x-eye.x)*t, eye.z + (photo.z-eye.z)*t) > eye.y + (y-eye.y)*t + .35) {
+        return false;
       }
-      if (hidden) continue;
+    }
+    return true;
+  }
+  function update(enabled) {
+    const walking = pilot.mode === 'walk';
+    const nearby = enabled && pilot.mode !== 'orbit' ? within(glintRadius) : [];
+    const nearest = nearby[0];
+    const walkTarget = walking && nearest?.distance <= clueRadius;
+    const inReach = walkTarget && nearest.distance <= radius;
+    // At walking range, point at the same site that opens first in the print viewer.
+    const visible = walkTarget ? canSee(nearest.photo) : nearby.some(({photo}) => canSee(photo));
+    open.hidden = !inReach;
+    mote.hidden = !visible;
+    clue.hidden = !walkTarget || inReach || visible;
+    if (visible) {
       mote.style.left = (point.x * 50 + 50) + '%';
       mote.style.top = (50 - point.y * 50) + '%';
-      mote.hidden = false;
-      break;
+    }
+    if (!clue.hidden) {
+      const angle = wrapAngle(bearing(pilot, nearest.photo) - pilot.heading);
+      const sector = Math.round(angle / (Math.PI / 4));
+      const direction = ['ahead', 'ahead right', 'right', 'behind right', 'behind', 'behind left', 'left', 'ahead left'][(sector + 8) % 8];
+      arrow.style.transform = `rotate(${sector * 45}deg)`;
+      const label = `Field photograph · ${Math.round(nearest.distance / 5) * 5} m ${direction}`;
+      if (distanceText.textContent !== label) distanceText.textContent = label;
     }
   }
   return { update, view };

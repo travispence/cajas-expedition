@@ -452,7 +452,9 @@ body[data-journey="active"]:not([data-stargazing="true"]) #sky-watchbar {
 dialog[data-pad-nav] .book-actions button:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 #photo-mote { position:absolute; z-index:2; pointer-events:none; width:9px; height:9px; border-radius:50%; transform:translate(-50%,-50%); background:#fff7c6; border:1px solid #fffbe9; box-shadow:0 0 0 3px #bda25280,0 0 12px 5px #fff2ad99; }
-#field-photo-open { position:absolute; bottom:22%; left:50%; transform:translateX(-50%); z-index:6; pointer-events:auto; background:#19352e; color:#fff0bc; white-space:nowrap; }
+#field-photo-open, #field-photo-clue { position:absolute; bottom:22%; left:50%; transform:translateX(-50%); z-index:6; background:#19352e; color:#fff0bc; white-space:nowrap; }
+#field-photo-clue { display:flex; align-items:center; gap:8px; margin:0; padding:7px 12px; border:1px solid var(--line); border-radius:9px; font-size:.875rem; }
+#field-photo-bearing { display:inline-block; min-width:1em; font-size:1.25rem; text-align:center; line-height:1; }
 #field-print { width:min(850px,94vw); max-height:92dvh; padding:0; margin:auto; overflow:auto; color:var(--ink); background:#162c25; border:1px solid var(--line); border-radius:12px; overscroll-behavior:contain; }
 #field-print::backdrop { background:#081a16ca; overscroll-behavior:contain; overflow:hidden; }
 #field-print .book-close { top:10px; right:10px; z-index:1; background:#152b25ed; border-radius:50%; }
@@ -468,7 +470,7 @@ dialog[data-pad-nav] .book-actions button:focus { outline: 2px solid var(--accen
 .field-map-key b { width:12px; height:2px; margin-left:3px; background:#79b8b7; }
 .field-reading:not(:empty) { margin-top:5px; }
 
-body:has(#field-photo-open:not([hidden])) #toast { bottom:calc(22% + 54px); }
+body:has(:is(#field-photo-open, #field-photo-clue):not([hidden])) #toast { bottom:calc(22% + 54px); }
 
 /* Keep travel and the camera within one reach of the landscape. */
 .play-dock, .flight-command, .orbit-command {
