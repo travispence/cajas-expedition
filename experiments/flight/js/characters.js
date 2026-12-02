@@ -7,6 +7,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const damp = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 function material(color, extra = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: .82, metalness: 0, ...extra });
@@ -120,6 +121,29 @@ function wingGeometry(stations, side) {
   return geometry;
 }
 
+// On terrain, set the torso origin this far above the contact point and keep
+// the group's pitch and bank level. The animated rig carries the crouch and settle.
+export const CONDOR_PERCH_OFFSET = .46;
+
+const GLIDE = {
+  elevation:.07, sweep:.02, chord:0, elbowElevation:.04, elbowSweep:.025, elbowChord:0,
+  bodyPitch:0, bodyY:0, headPitch:0, headY:0, tailPitch:.025, fan:0, feet:0, fold:0,
+};
+const SOAR = { ...GLIDE, elevation:.125, elbowElevation:.095, fan:.36 };
+const DIVE = { ...GLIDE, elevation:.005, sweep:.34, elbowSweep:.42, headPitch:.10, tailPitch:.02, fan:-.62 };
+const APPROACH = { ...GLIDE, elevation:.17, chord:.11, elbowElevation:.08, headPitch:.11, tailPitch:.15, fan:.64, feet:.48 };
+const FLARE = {
+  ...APPROACH, elevation:.39, sweep:-.08, chord:.24, elbowElevation:.155, elbowSweep:.12,
+  bodyPitch:.26, headPitch:-.21, tailPitch:.35, fan:1, feet:1,
+};
+const PERCH = {
+  ...GLIDE, elevation:.36, sweep:1.68, chord:-.45, elbowElevation:.60, elbowSweep:2.85, elbowChord:1.50,
+  bodyPitch:.41, headPitch:-.33, headY:.022, tailPitch:.28, fan:-1, feet:1, fold:1,
+};
+const PREPARE = { ...FLARE, elevation:.50, sweep:.025, bodyPitch:.12, bodyY:-.047, headPitch:-.10, tailPitch:.20 };
+const mix = THREE.MathUtils.lerp;
+const ease = THREE.MathUtils.smoothstep;
+
 export function createCondor() {
   const group=new THREE.Group();group.name='Andean condor';group.userData.character='condor';
   const rig=new THREE.Group();rig.name='Condor animated rig';group.add(rig);
@@ -150,18 +174,32 @@ export function createCondor() {
   }
 
   const tail=new THREE.Group();tail.name='Steering tail';tail.position.set(0,-.025,.30);rig.add(tail);
+  const tailFeathers=[];
   for(let i=0;i<7;i++){
     const t=(i-3)/3;
-    feather(tail,[t*.036,0,.035],[t*.19,-.018,.47-Math.abs(t)*.06],.086,i%2?flightFeather:coverts,'Tail feather',t*.014);
+    tailFeathers.push(feather(tail,[t*.036,0,.035],[t*.19,-.018,.47-Math.abs(t)*.06],.086,i%2?flightFeather:coverts,'Tail feather',t*.014));
   }
-  // Feet remain tucked close beneath the tail during flight.
+  // The legs follow the torso, while the feet can stay on the ground as it settles.
+  const legs=[];
   for(const side of [-1,1]){
-    const foot=mesh(rig,smallSphere,skin,'Tucked foot',[side*.072,-.17,.25],[.029,.025,.075]);foot.rotation.x=.4;
+    const thigh=mesh(group,smallSphere,plumage,'Feathered thigh');
+    const tarsus=mesh(group,smallSphere,beak,'Condor tarsus');
+    const foot=new THREE.Group();foot.name=side<0?'Left condor foot':'Right condor foot';group.add(foot);
+    mesh(foot,smallSphere,beak,'Foot pad',[0,.003,0],[.031,.017,.035]);
+    for(const toe of [-1,0,1]){
+      const toeLength=toe===0?.052:.042;
+      const toeRig=new THREE.Group();toeRig.position.set(toe*.014,0,-.012);toeRig.rotation.y=-toe*.23;foot.add(toeRig);
+      mesh(toeRig,smallSphere,beak,'Condor toe',[0,.001,-toeLength*.5],[.010,.012,toeLength*.64]);
+      mesh(toeRig,smallSphere,eye,'Talon',[0,-.003,-toeLength],[.007,.010,.016]);
+    }
+    mesh(foot,smallSphere,beak,'Rear toe',[0,0,.038],[.011,.011,.035]);
+    legs.push({side,thigh,tarsus,foot});
   }
 
   const wings=[];
   for(const side of [-1,1]){
     const shoulder=new THREE.Group();shoulder.name=side<0?'Left shoulder':'Right shoulder';shoulder.position.set(side*.135,.065,-.10);rig.add(shoulder);
+    shoulder.rotation.order='YXZ';
     mesh(shoulder,wingGeometry([[0,-.15,.29,.035],[.22,-.19,.35,.057],[.48,-.155,.37,.055],[.70,-.07,.29,.026]],side),plumage,'Broad inner wing');
     // The trailing secondaries form a scalloped wing edge.
     for(let i=0;i<7;i++){
@@ -174,6 +212,7 @@ export function createCondor() {
       feather(shoulder,[side*x,.060,.015],[side*(x+.035),.037,.275-i*.002],.085,white,'Pale upper-wing covert',side*.005);
     }
     const elbow=new THREE.Group();elbow.name=side<0?'Left outer wing':'Right outer wing';elbow.position.set(side*.67,.006,.005);shoulder.add(elbow);
+    elbow.rotation.order='YXZ';
     mesh(elbow,wingGeometry([[0,-.085,.275,.035],[.24,-.065,.275,.035],[.44,-.025,.245,.025],[.54,.005,.17,.008]],side),coverts,'Outer wing');
     const fingers=[];
     const primaryShape=[
@@ -189,50 +228,155 @@ export function createCondor() {
       const [bx,bz,tx,tz,width]=primaryShape[i];
       fingers.push(feather(elbow,[side*bx,.012,bz],[side*tx,.035+Math.sin(i)*.007,tz],width,i===0?featherEdge:flightFeather,'Splayed primary feather',side*.02));
     }
-    wings.push({side,shoulder,elbow,fingers});
+    // The folded primaries stack along each flank. Bring their pivots in
+    // from the splayed flight sockets as the elbow and shoulder close.
+    const foldedShoulder=new THREE.Quaternion().setFromEuler(new THREE.Euler(PERCH.chord,-side*PERCH.sweep,side*PERCH.elevation,'YXZ'));
+    const foldedElbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(PERCH.elbowChord,-side*PERCH.elbowSweep,side*PERCH.elbowElevation,'YXZ'));
+    const foldedWrist=elbow.position.clone().applyQuaternion(foldedShoulder).add(shoulder.position);
+    const toElbow=foldedShoulder.multiply(foldedElbow).invert();
+    const foldedFingers=fingers.map((finger,i)=>{
+      const t=i/(fingers.length-1);
+      const position=new THREE.Vector3(side*(.26-.037*t),.052-.115*t,.06+.15*t).sub(foldedWrist).applyQuaternion(toElbow);
+      const direction=new THREE.Vector3(-side*(.015+.035*t),.014-.045*t,1).applyQuaternion(toElbow).normalize();
+      return {openPosition:finger.position.clone(),position,quaternion:new THREE.Quaternion().setFromUnitVectors(Z_AXIS,direction)};
+    });
+    wings.push({side,shoulder,elbow,fingers,foldedFingers});
   }
-  const life=lifecycle(group), flexQuaternion=new THREE.Quaternion();
-  let phase=0,flightTime=0,flapBlend=0,previousCruising=false,amplitude=0;
-  group.userData.motionState='Paused';group.userData.flapAmount=0;
+  const life=lifecycle(group);
+  const flexQuaternion=new THREE.Quaternion(), fanQuaternion=new THREE.Quaternion();
+  const hip=new THREE.Vector3(), hock=new THREE.Vector3(), shin=new THREE.Vector3(), span=new THREE.Vector3();
+  const pose={ ...GLIDE }, recoveryStart={ ...GLIDE };
+  let wingbeat=0,flightTime=0,flapBlend=0,headYaw=0,previousCruising=false,previousPhase;
+
+  function poseLegBone(bone, from, to, radius) {
+    span.subVectors(to,from);
+    const length=span.length();
+    bone.position.copy(from).lerp(to,.5);
+    bone.quaternion.setFromUnitVectors(Y_AXIS,span.divideScalar(length));
+    bone.scale.set(radius,length*.5+radius*.30,radius*.76);
+  }
+  function mixPose(from,to=from,weight=0) {
+    for (const joint in pose) pose[joint]=mix(from[joint],to[joint],weight);
+  }
   function update(dt, elapsed, state={}) {
     if(life.isDisposed())return {motionState:'Paused',flapAmount:0};
     dt=clamp(Number(dt)||0,0,.1);
+    elapsed=Number(elapsed)||0;
     const cruising=!!state.cruising, reduced=!!state.reducedMotion;
     const climb=Number(state.climb)||0, pitch=clamp(Number(state.pitch)||0,-1.3,1.3), bank=clamp(Number(state.bank)||0,-.8,.8);
+    const phase=state.phase==='unfold'?'prepare':state.phase==='settle'?'perched':state.phase;
+    const progress=clamp(Number(state.phaseProgress)||0,0,1);
+    const grounded=phase==='perched'||phase==='prepare'||phase==='touchdown';
+    const launching=phase==='launch';
+    const landing=phase==='approach'||phase==='flare';
+    const recovering=phase==='recover';
+    if(recovering&&previousPhase!=='recover')Object.assign(recoveryStart,pose);
+    previousPhase=phase;
     if(cruising&&!previousCruising)flightTime=0;
     if(cruising)flightTime+=dt;
     previousCruising=cruising;
+    const activeFlight=cruising||!!state.flap||Math.abs(climb)>.1||phase==='soar'||phase==='glide'||phase==='dive'||phase==='flap'||phase==='guide'||phase==='bank';
     const deliberate=!!state.flap||!!state.boost||climb>.1||pitch>.11;
-    const periodic=cruising&&(flightTime%17<2.1);
-    // Normal cruising is mostly soaring; a climb or an explicit flap uses wingbeats.
-    const activeFlight=cruising||!!state.flap||Math.abs(climb)>.1;
-    const wantsFlap=activeFlight&&(deliberate||(!reduced&&periodic));
-    flapBlend=damp(flapBlend,wantsFlap?1:0,wantsFlap?5.5:2.6,dt);
+    const periodic=!phase&&cruising&&flightTime%17<2.1;
+    const freeFlight=!grounded&&!launching&&!landing&&!recovering&&phase!=='dive';
+    const wantsFlap=freeFlight&&(phase==='flap'||(activeFlight&&(deliberate||(!reduced&&periodic))));
+    flapBlend=freeFlight?damp(flapBlend,wantsFlap?1:0,wantsFlap?6:3.6,dt):0;
     const frequency=state.boost?1.8:climb>.1||state.flap?1.55:1.32;
-    phase+=dt*TAU*frequency;
-    amplitude=damp(amplitude,reduced?.27:.62,4,dt);
-    const flap=Math.sin(phase), fold=Math.max(0,Math.sin(phase+.35));
-    const glideFlex=reduced?0:Math.sin((Number(elapsed)||0)*.86)*.012;
-    for(const wing of wings){
-      const {side,shoulder,elbow,fingers}=wing;
-      shoulder.rotation.z=side*(.065+glideFlex+flapBlend*amplitude*flap)+bank*.052;
-      shoulder.rotation.y=-side*(.012+flapBlend*.035*fold);
-      shoulder.rotation.x=flapBlend*.035*Math.cos(phase);
-      elbow.rotation.z=side*(.038+flapBlend*.13*Math.sin(phase-.45));
-      elbow.rotation.y=-side*(.018+flapBlend*.17*fold);
-      elbow.rotation.x=flapBlend*.075*Math.cos(phase-.3);
+    wingbeat=(wingbeat+dt*TAU*frequency)%TAU;
+
+    // Each handoff's terminal pose is also the starting pose of the next phase.
+    switch(phase){
+      case 'perched': mixPose(PERCH); break;
+      case 'prepare':
+        mixPose(PERCH,PREPARE,ease(progress,.1,1));
+        break;
+      case 'launch': {
+        const release=ease(progress,0,.84);
+        mixPose(PREPARE,GLIDE,release);
+        pose.elevation=GLIDE.elevation+(PREPARE.elevation-GLIDE.elevation)*Math.cos(TAU*3*progress)*(1-release);
+        if(reduced)pose.elevation=mix(pose.elevation,mix(PREPARE.elevation,GLIDE.elevation,release),.78);
+        pose.feet=1-ease(progress,.08,.56);
+        pose.bodyY+=(reduced?.028:.065)*Math.sin(Math.PI*release);
+        break;
+      }
+      case 'approach':
+        mixPose(GLIDE,APPROACH,ease(progress,0,1));
+        pose.feet=APPROACH.feet*ease(progress,.55,1);
+        break;
+      case 'flare': mixPose(APPROACH,FLARE,ease(progress,0,1)); break;
+      case 'touchdown':
+        mixPose(FLARE,PERCH,ease(progress,.12,1));
+        pose.bodyY-=.044*Math.sin(Math.PI*ease(progress,0,.71));
+        break;
+      case 'recover': mixPose(recoveryStart,GLIDE,ease(progress,0,1)); break;
+      case 'dive': mixPose(DIVE); break;
+      case 'soar': mixPose(SOAR); break;
+      default: mixPose(GLIDE);
+    }
+
+    const amplitude=reduced?.23:.59;
+    const flap=Math.sin(wingbeat), upstroke=Math.max(0,Math.sin(wingbeat+.35));
+    const steer=grounded?0:bank;
+    const wingFlex=reduced||!freeFlight?0:Math.sin(elapsed*.86)*.012;
+    const tuck=ease(pose.fold,.42,1);
+    for(const {side,shoulder,elbow,fingers,foldedFingers} of wings){
+      shoulder.rotation.z=side*(pose.elevation+wingFlex+flapBlend*amplitude*flap)+steer*.15;
+      shoulder.rotation.y=-side*(pose.sweep+flapBlend*.05*upstroke);
+      shoulder.rotation.x=pose.chord+flapBlend*.045*Math.cos(wingbeat);
+      elbow.rotation.z=side*(pose.elbowElevation+flapBlend*.17*Math.sin(wingbeat-.45))-steer*.064;
+      elbow.rotation.y=-side*(pose.elbowSweep+flapBlend*.19*upstroke)+steer*.085;
+      elbow.rotation.x=pose.elbowChord+flapBlend*.075*Math.cos(wingbeat-.3);
       for(let i=0;i<fingers.length;i++){
-        const flex=(reduced?0:.010*Math.sin((Number(elapsed)||0)*1.7+i*.32))+flapBlend*.07*Math.sin(phase-.7-i*.10);
-        fingers[i].quaternion.copy(fingers[i].userData.restQuaternion).multiply(flexQuaternion.setFromAxisAngle(X_AXIS,flex));
+        const ripple=reduced?0:.010*Math.sin(elapsed*1.7+i*.32);
+        const flex=(freeFlight?ripple:0)+flapBlend*.07*Math.sin(wingbeat-.7-i*.10);
+        const spread=side*(3-i)*.045*pose.fan;
+        const finger=fingers[i], folded=foldedFingers[i];
+        finger.position.copy(folded.openPosition).lerp(folded.position,tuck);
+        finger.quaternion.copy(finger.userData.restQuaternion)
+          .premultiply(fanQuaternion.setFromAxisAngle(Y_AXIS,spread))
+          .multiply(flexQuaternion.setFromAxisAngle(X_AXIS,flex))
+          .slerp(folded.quaternion,tuck);
       }
     }
-    rig.position.y=reduced?0:flapBlend*.022*Math.cos(phase);
-    headRig.rotation.z=-bank*.12;headRig.rotation.x=-pitch*.08;
-    tail.rotation.x=.025+pitch*.12+(reduced?0:flapBlend*.055*Math.sin(phase-.4));
-    tail.rotation.y=-bank*.16;tail.rotation.z=bank*.13;
-    const motionState=!activeFlight?'Paused':flapBlend>.35?'Flapping':'Soaring';
-    group.userData.motionState=motionState;group.userData.flapAmount=flapBlend;
-    return {motionState,flapAmount:flapBlend};
+    rig.rotation.x=pose.bodyPitch;
+    rig.position.y=pose.bodyY+(reduced?0:flapBlend*.022*Math.cos(wingbeat));
+    headRig.position.y=.04+pose.headY;
+    headRig.rotation.z=-steer*.12;
+    headRig.rotation.x=pose.headPitch-(grounded?0:pitch*.08);
+    const gaze=phase==='perched'&&!reduced?.14*Math.sin(elapsed*.83):-steer*.11;
+    headYaw=damp(headYaw,gaze,7,dt);
+    headRig.rotation.y=headYaw;
+    tail.rotation.x=pose.tailPitch+(grounded?0:pitch*.12)+(reduced?0:flapBlend*.055*Math.sin(wingbeat-.4));
+    tail.rotation.y=-steer*.19;
+    tail.rotation.z=steer*.13;
+    for(let i=0;i<tailFeathers.length;i++){
+      const feather=tailFeathers[i];
+      feather.quaternion.copy(feather.userData.restQuaternion)
+        .premultiply(fanQuaternion.setFromAxisAngle(Y_AXIS,(i-3)*.063*pose.fan));
+    }
+
+    for(const {side,thigh,tarsus,foot} of legs){
+      const extension=pose.feet;
+      foot.position.set(side*mix(.069,.10,extension),mix(-.188,-CONDOR_PERCH_OFFSET+.014,extension),mix(.23,.077,extension));
+      foot.rotation.x=mix(.68,0,extension);
+      hip.set(side*.096,-.119,.13).applyQuaternion(rig.quaternion).add(rig.position);
+      shin.copy(foot.position);shin.y+=.018;
+      hock.copy(hip).lerp(shin,.46);hock.z+=.048*extension;
+      poseLegBone(thigh,hip,hock,.030);
+      poseLegBone(tarsus,hock,shin,.015);
+    }
+    let motionState=!activeFlight?'Paused':flapBlend>.35?'Flapping':'Soaring';
+    if(phase==='dive')motionState='Diving';
+    if(phase==='approach')motionState='Approaching';
+    if(phase==='flare')motionState='Flaring';
+    if(phase==='touchdown')motionState='Touchdown';
+    if(phase==='perched')motionState='Perched';
+    if(phase==='prepare')motionState='Preparing';
+    if(launching)motionState='Launching';
+    if(recovering)motionState='Recovering';
+    const flapAmount=launching?(1-ease(progress,.68,1))*(reduced?.35:1):flapBlend;
+    group.userData.motionState=motionState;group.userData.flapAmount=flapAmount;
+    return {motionState,flapAmount};
   }
   update(0,0,{});
   return {group,update,dispose:life.dispose,stats:{...life.stats,wingspanMetres:3.41}};

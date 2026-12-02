@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHiker } from '../js/characters.js';
-import { Vector3 } from '../vendor/three.module.js';
+import { CONDOR_PERCH_OFFSET, createCondor, createHiker } from '../js/characters.js';
+import { Box3, Vector3 } from '../vendor/three.module.js';
 
 const dt = 1 / 60;
 const bootPoint = new Vector3(0, -.024, 0);
@@ -73,4 +73,85 @@ test('hiker settles into idle and keeps a readable cadence at the pace slider ma
   const ground = hiker.group.position.y + .55 * hiker.group.position.z;
   for (const foot of soles(hiker)) assert.ok(Math.abs(foot.y + .55 * foot.z - ground) < .001);
   hiker.dispose();
+});
+
+const phases = ['perched', 'prepare', 'launch', 'glide', 'approach', 'flare', 'touchdown', 'perched'];
+const condorRig = condor => condor.group.getObjectByName('Condor animated rig');
+const condorBounds = condor => new Box3().setFromObject(condorRig(condor), true);
+const condorFeet = condor => ['Left condor foot', 'Right condor foot'].map(name => condor.group.getObjectByName(name));
+const footPad = foot => foot.getObjectByName('Foot pad').localToWorld(new Vector3(0, -1, 0));
+const shoulder = condor => condor.group.getObjectByName('Right shoulder');
+
+function poseCondor(condor, phase, phaseProgress, extra = {}) {
+  condor.update(dt, 0, { phase, phaseProgress, reducedMotion: true, ...extra });
+}
+
+test('condor grounds both feet and folds its wings clear of the surface', () => {
+  const condor = createCondor();
+  condor.group.position.y = CONDOR_PERCH_OFFSET;
+  for (const phase of ['prepare', 'touchdown', 'perched']) {
+    for (let frame = 0; frame <= 20; frame++) {
+      poseCondor(condor, phase, frame / 20);
+      for (const foot of condorFeet(condor)) assert.ok(Math.abs(footPad(foot).y) < .001);
+      assert.ok(condorBounds(condor).min.y > -.003, `${phase} crossed the ground at ${frame / 20}`);
+    }
+  }
+  const folded = condorBounds(condor).getSize(new Vector3()).x;
+  poseCondor(condor, 'glide', 1);
+  const spread = condorBounds(condor).getSize(new Vector3()).x;
+  assert.ok(folded < 1, `folded span was ${folded}`);
+  assert.ok(spread > 3.3 && spread < 3.55);
+  for (const foot of condorFeet(condor)) assert.ok(footPad(foot).y > .24);
+  condor.dispose();
+});
+
+test('condor handoff poses meet continuously', () => {
+  const condor = createCondor();
+  const wing = shoulder(condor);
+  for (let i = 1; i < phases.length; i++) {
+    poseCondor(condor, phases[i - 1], 1);
+    const rotation = wing.quaternion.clone();
+    const feet = condorFeet(condor).map(footPad);
+    poseCondor(condor, phases[i], 0);
+    assert.ok(wing.quaternion.angleTo(rotation) < .0001, `${phases[i - 1]} → ${phases[i]}`);
+    condorFeet(condor).forEach((foot, side) => assert.ok(footPad(foot).distanceTo(feet[side]) < .001));
+  }
+  condor.dispose();
+});
+
+test('condor banks asymmetrically and reduced motion keeps the launch and glide poses', () => {
+  const normal = createCondor(), reduced = createCondor();
+  poseCondor(normal, 'soar', 1, { bank: .5 });
+  const leftWing = normal.group.getObjectByName('Left shoulder');
+  assert.ok(shoulder(normal).rotation.z + leftWing.rotation.z > .1);
+  poseCondor(normal, 'dive', 1);
+  assert.ok(Math.abs(shoulder(normal).rotation.y) > .25);
+  let normalLow = Infinity, reducedLow = Infinity;
+  for (let frame = 0; frame <= 90; frame++) {
+    const progress = frame / 90;
+    poseCondor(normal, 'launch', progress, { reducedMotion: false });
+    poseCondor(reduced, 'launch', progress);
+    normalLow = Math.min(normalLow, shoulder(normal).rotation.z);
+    reducedLow = Math.min(reducedLow, shoulder(reduced).rotation.z);
+  }
+  assert.ok(normalLow < -.2 && reducedLow > -.06);
+  assert.ok(shoulder(normal).quaternion.angleTo(shoulder(reduced).quaternion) < .0001);
+  assert.equal(reduced.group.userData.motionState, 'Launching');
+  normal.dispose();
+  reduced.dispose();
+});
+
+
+test('condor eases from an interrupted landing back into flight', () => {
+  const condor = createCondor();
+  poseCondor(condor, 'flare', .73);
+  const wing = shoulder(condor);
+  const before = wing.quaternion.clone();
+  poseCondor(condor, 'recover', 0);
+  assert.ok(wing.quaternion.angleTo(before) < .0001);
+  poseCondor(condor, 'recover', 1);
+  const recovered = wing.quaternion.clone();
+  poseCondor(condor, 'glide', 0);
+  assert.ok(wing.quaternion.angleTo(recovered) < .0001);
+  condor.dispose();
 });
