@@ -81,6 +81,13 @@
       <div id="heading-value" class="heading-value">000° N</div>
     </div>
 
+    <dl id="flight-readout" class="flight-readout" aria-label="Flight readings" aria-live="off" hidden>
+      <div class="flight-air"><dt class="flight-readout-spoken">Flight state</dt><dd id="flight-air-state">Gliding</dd></div>
+      <div class="flight-vertical"><dt class="flight-readout-spoken">Vertical speed</dt><dd><span id="flight-vertical-rate">0.0</span> m/s</dd></div>
+      <div class="flight-height"><dt>Clearance</dt><dd><span id="flight-readout-clearance">—</span> m</dd></div>
+      <div class="flight-height"><dt>Altitude</dt><dd><span id="flight-readout-altitude">—</span> m</dd></div>
+    </dl>
+
     <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i><span></span></div>
     <div id="world-labels" class="world-labels" aria-hidden="true"></div>
 

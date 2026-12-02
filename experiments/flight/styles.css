@@ -552,6 +552,53 @@ body[data-mode="orbit"] #touch-controls { display: none; }
 body:has(#tools-toggle[aria-expanded="true"], .panel:not([hidden])) :is(.flight-command,.orbit-command) { visibility: hidden; }
 body[data-mode="orbit"] #toast, body[data-mode="flight"] #toast { bottom: 145px; }
 
+.flight-readout {
+  position: absolute;
+  inset: calc(var(--hud-top) + 63px) auto auto 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 5.8rem 4.1rem max-content max-content;
+  align-items: baseline;
+  gap: 0 8px;
+  max-width: calc(100% - var(--hud-x) - var(--hud-right));
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: .8rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.flight-readout dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.flight-readout .flight-height { display: flex; flex-direction: row-reverse; gap: 5px; }
+.flight-readout .flight-height dt { color: var(--muted); }
+.flight-readout .flight-vertical + .flight-height { border-inline-start: 1px solid var(--line); padding-inline-start: 8px; }
+.flight-readout-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.flight-readout:is([data-phase="ridge-lift"], [data-phase="clearance-assist"]) .flight-air { color: var(--accent); }
+body[data-handoff] .flight-readout { display: none; }
+.flight-readout:not([hidden]) ~ .compatibility-notice {
+  top: calc(var(--hud-top) + 53px); right: var(--hud-right); left: auto; transform: none;
+}
+@media (max-width: 1250px) {
+  .flight-readout:not([hidden]) ~ #journey-strip { top: calc(var(--hud-top) + 103px); }
+}
+@media (max-width: 1000px) {
+  .flight-readout { top: calc(var(--hud-top) + 52px); }
+  .flight-readout:not([hidden]) ~ #journey-strip { top: calc(var(--hud-top) + 92px); }
+}
+@media (max-width: 720px) {
+  .flight-readout:not([hidden]) ~ .compatibility-notice { top: calc(var(--hud-top) + 91px); }
+}
+@media (max-width: 460px) {
+  .flight-readout { grid-template-columns: 1fr 1fr; gap: 4px 18px; }
+  .flight-readout .flight-height { justify-content: flex-end; }
+  .flight-readout .flight-vertical + .flight-height { border: 0; padding: 0; }
+  .flight-readout:not([hidden]) ~ .compatibility-notice { top: calc(var(--hud-top) + 108px); }
+  .flight-readout:not([hidden]) ~ #journey-strip { top: calc(var(--hud-top) + 109px); }
+}
+
 /* Named groups in the field tools and control reference. */
 #tools-popover { width: min(318px, calc(100vw - 24px)); }
 .tools-heading {

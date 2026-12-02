@@ -1042,8 +1042,8 @@ function nearbyLakeLabel(point) {
 
 function updateHud(){
   const position=pilot.mode==='orbit'?camera.position:pilot;
-  const altitude=position.y+3000;
-  const ground=world.sampleHeight(position.x,position.z)+3000;
+  const altitude=position.y+world.baseElevation;
+  const ground=world.sampleHeight(position.x,position.z)+world.baseElevation;
   text('altitude-value',Math.round(altitude).toLocaleString());
   text('clearance-value',Math.max(0,Math.round(altitude-ground)).toLocaleString());
   text('speed-value',Math.round(pilot.actualSpeed*3.6).toLocaleString());
@@ -1059,7 +1059,25 @@ function updateHud(){
   const walking = pilot.mode === 'walk';
   const hidden = skyLook || expedition?.inBook || fieldCamera?.active || fieldToolsOpen ||
     document.querySelector('dialog[open], .panel:not([hidden])') || document.body.classList.contains('cinematic');
-  fieldPhotos?.update(!hidden && !watch && !travel?.phase);
+  const flightReadout = $('flight-readout');
+  flightReadout.hidden = !!(hidden || mapOn || watch || sceneAtmosphere === 'sky' ||
+    document.body.hasAttribute('data-handoff') || pilot.mode !== 'flight' || !pilot.cruising);
+  if (!flightReadout.hidden) {
+    const phase = pilot.flight?.phase;
+    const state = {
+      'ridge-lift': 'Ridge lift', 'lee-sink': 'Sinking air', flap: 'Flapping', 'clearance-assist': 'Ground assist',
+    }[phase] ?? 'Gliding';
+    const rate = pilot.flight?.verticalSpeed ?? 0;
+    const sign = rate >= .05 ? '+' : rate <= -.05 ? '−' : '';
+    const water = world.sampleWaterLevel?.(pilot.x, pilot.z);
+    const surface = Math.max(ground, (water ?? -Infinity) + world.baseElevation);
+    flightReadout.dataset.phase = phase ?? 'glide';
+    text('flight-air-state', state);
+    text('flight-vertical-rate', sign + Math.abs(rate).toFixed(1));
+    text('flight-readout-clearance', Math.max(0, Math.round(altitude - surface)).toLocaleString());
+    text('flight-readout-altitude', Math.round(altitude).toLocaleString());
+  }
+  fieldPhotos?.update(!hidden && !watch && !mapOn && !travel?.phase);
   if (preferences.streamSounds && walking && !hidden && !document.hidden) {
     let nearest = 30;
     for (const [x,z] of world.field.crossings) nearest = Math.min(nearest, Math.hypot(pilot.x-x,pilot.z-z));
