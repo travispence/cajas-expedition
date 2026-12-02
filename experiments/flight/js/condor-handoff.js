@@ -9,6 +9,7 @@ const LOOKOUT_RANGE = 265;
 const TURNBACK_RANGE = 126;
 const TURNBACK_LENGTH = 225;
 const TURNBACK_CANDIDATES = 12;
+const TURNBACK_GUIDE_CHECKS = 132;
 export const LOOKOUT_LANDING_RADIUS = 76;
 const FLARE_AT = .8;
 const UNFOLD_SECONDS = .65;
@@ -335,7 +336,7 @@ function nearbyGround(world, center, radii, kind, heading = 0) {
 
 function stagedLanding(p, world, sites, vegetation, perchOffset, flightClearance, turningBack = false) {
   const lengths = turningBack ? [25, 36, 18] : [34, 47, 24];
-  let guideBudget = turningBack ? 36 : Infinity;
+  let guideBudget = turningBack ? TURNBACK_GUIDE_CHECKS : Infinity;
   for (const { site } of sites) {
     const bearing = Math.atan2(site.x - p.x, p.z - site.z);
     for (const angle of [0, .55, -.55, 1.1, -1.1, 1.65, -1.65, 2.2, -2.2, Math.PI]) {
