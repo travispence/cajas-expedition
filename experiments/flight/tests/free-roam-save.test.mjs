@@ -50,6 +50,15 @@ test('a perched condor can resume on dry walkable ground', () => {
   assert.equal(save.record({ ...flight, x: 175, y: 127 }, { perched: true, force: true }), false);
 });
 
+test('walking into a mapped stream keeps the last dry bank for the next visit', () => {
+  const streamed = { ...world, streams: { contains: (x, z) => x === 68 && z === walk.z } };
+  const storage = stored(walk);
+  const inStream = { ...walk, x: 68 };
+  assert.equal(createFreeRoamSave(streamed, { storage }).record(inStream, { force: true }), false);
+  assert.deepEqual(createFreeRoamSave(streamed, { storage }).initialPose, walk);
+  assert.equal(createFreeRoamSave(streamed, { storage: stored(inStream) }).initialPose, null);
+});
+
 test('unusable saved coordinates and view modes fall back without changing the stored value', () => {
   for (const pose of [
     { ...walk, x: 175 },

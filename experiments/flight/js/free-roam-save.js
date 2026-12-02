@@ -18,7 +18,7 @@ function safePose(pose, world, perched = false) {
     const floor = flightSurfaceAt(world, x, z) + FLIGHT_CLEARANCE;
     return y >= floor && y <= ceiling ? { mode: 'flight', x, y, z, heading: wrapAngle(heading), pitch } : null;
   }
-  if (world.sampleWater(x, z)) return null;
+  if (world.sampleWater(x, z) || world.streams?.contains(x, z)) return null;
   const ground = world.sampleHeight(x, z);
   const slope = Math.hypot(
     world.sampleHeight(x + 1, z) - world.sampleHeight(x - 1, z),
