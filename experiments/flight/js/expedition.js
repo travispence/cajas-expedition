@@ -42,6 +42,8 @@ export function createExpedition({
   canObserve,
   notice,
   sceneTime,
+  canResumeFreeExplore = () => false,
+  enterFreeExplore = () => {},
 }) {
   const hike = makeHike(rawRoutes),
     first = hike.points[0],
@@ -229,7 +231,8 @@ export function createExpedition({
     $('book-continue').hidden = !mid;
     $('book-continue').textContent = active ? 'Back to expedition' : 'Continue expedition';
     $('book-recover').hidden = !active || done;
-    $('book-free').textContent = active ? 'Leave for Free Explore' : 'Free Explore';
+    const freeExploreLabel = canResumeFreeExplore() ? 'Resume Free Explore' : 'Free Explore';
+    $('book-free').textContent = active ? 'Leave for Free Explore' : freeExploreLabel;
     const status = $('book-status');
     const messages = {
       invalid: 'The stored run could not be read. You can start again or explore.',
@@ -495,8 +498,10 @@ export function createExpedition({
     flush();
   });
   $('book-free').addEventListener('click', () => {
+    const leavingGuided = active;
     leave();
     book.close();
+    enterFreeExplore({ leavingGuided });
   });
   book.addEventListener('close', () => {
     if (active && !stage()) leave();
