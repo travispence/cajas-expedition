@@ -880,7 +880,7 @@ function buildCharacters() {
   condor=createCondor();hiker=createHiker();
   playerGroup.add(condor.group,hiker.group);scene.add(playerGroup);
 }
-function updateCharacters(dt, stepDistance = 0, slope = 0) {
+function updateCharacters(dt, stepDistance = 0, slope = 0, look = false) {
   if(!condor||!hiker)return;
   const ground=world.sampleHeight(pilot.x,pilot.z);
   const phase=travel?.pose;
@@ -891,7 +891,11 @@ function updateCharacters(dt, stepDistance = 0, slope = 0) {
     pilot.pitch < -.25 ? 'dive' : pilot.flight?.phase === 'ridge-lift' ? 'soar' : 'glide';
   condor.update(dt,elapsed,{phase:phase || airPose,phaseProgress:travel?.progress,cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
   hiker.group.position.set(pilot.x,ground,pilot.z);hiker.group.rotation.y=-walkingFacing;
-  hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,distance:stepDistance,slope,running:!!activeInput.boost,reducedMotion:motionPref});
+  const {facingDelta}=hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,distance:stepDistance,slope,
+    running:!!activeInput.boost,reducedMotion:motionPref,groundHeight:world.sampleHeight,
+    lookYaw:look?wrapAngle(pilot.heading-walkingFacing):undefined,lookPitch:look?pilot.pitch+.12:undefined,
+    aiming:!!(activeInput.turn||activeInput.forward||activeInput.strafe||drag)});
+  if(facingDelta)walkingFacing=wrapAngle(walkingFacing+facingDelta);
 }
 const searchKey = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function lakeElevationLabel(lake) {
@@ -2025,7 +2029,9 @@ function animate(time){
   if(pilot.mode==='flight'&&!travel.phase&&!activeInput.turn&&dt>0){const turnRate=wrapAngle(pilot.heading-lastPilotHeading)/dt;if(Math.abs(turnRate)>.04)pilot.bank+=(clamp(-turnRate*.35,-.45,.45)-pilot.bank)*(1-Math.exp(-7*dt));}
   lastPilotHeading=pilot.heading;
   if (oldView !== birdView()) { beginPerspectiveBlend(); firstFrame=true; walkingFacing=pilot.heading; }
-  updateCharacters(dt, walkTravel, walkTravel > .001 ? (pilot.y-oldY)/walkTravel : 0);
+  const canLook=pilot.mode==='walk'&&!preferences.walkFirstPerson&&!overlay&&!watch&&!skyLook&&!travel.phase&&
+    !expedition.following&&!perspectiveBlend.active&&document.hasFocus();
+  updateCharacters(dt, walkTravel, walkTravel > .001 ? (pilot.y-oldY)/walkTravel : 0, canLook);
   updateWildlife(dt,movementDt);
   if(fauna){
     // Large animals react to the hiker, or to a low-flying condor; not from high above.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONDOR_PERCH_OFFSET, createCondor, createHiker } from '../js/characters.js';
-import { Box3, Vector3 } from '../vendor/three.module.js';
+import { Box3, Quaternion, Vector3 } from '../vendor/three.module.js';
 
 const dt = 1 / 60;
 const bootPoint = new Vector3(0, -.024, 0);
@@ -72,6 +72,73 @@ test('hiker settles into idle and keeps a readable cadence at the pace slider ma
   assert.equal(hiker.group.userData.stridePhase, next.stridePhase);
   const ground = hiker.group.position.y + .55 * hiker.group.position.z;
   for (const foot of soles(hiker)) assert.ok(Math.abs(foot.y + .55 * foot.z - ground) < .001);
+  hiker.dispose();
+});
+
+test('a stationary hiker looks with the neck and shoulders while both boots stay planted', () => {
+  const hiker = createHiker();
+  const before = soles(hiker);
+  for (let frame = 0; frame < 36; frame++) hiker.update(dt, frame * dt, { lookYaw: .57, lookPitch: -.28 });
+  assert.equal(hiker.group.userData.motionState, 'Observing');
+  assert.equal(hiker.group.rotation.y, 0);
+  assert.ok(hiker.group.getObjectByName('Hiker torso').rotation.y < -.12);
+  const neck = hiker.group.getObjectByName('Hiker neck');
+  assert.ok(neck.rotation.y < -.28 && neck.rotation.x < -.16);
+  soles(hiker).forEach((foot, side) => assert.ok(foot.distanceTo(before[side]) < .0001));
+  hiker.dispose();
+});
+
+test('a sustained look takes two steps with one boot planted and the player origin fixed', () => {
+  for (const [target, slope] of [[1.45, .18], [-1.45, 0]]) {
+    const hiker = createHiker();
+    const poses=[];
+    let turningFrames=0;
+    for (let frame=0; frame<100; frame++) {
+      const motion = hiker.update(dt,frame*dt,{lookYaw:target+hiker.group.rotation.y,groundHeight:(_x,z)=>-slope*z});
+      if (motion.motionState !== 'Turning') continue;
+      turningFrames++;
+      const points=soles(hiker);
+      const orientations=ankles(hiker).map(ankle=>ankle.getWorldQuaternion(new Quaternion()));
+      poses.push({points,orientations});
+      const heights=points.map(foot=>foot.y+slope*foot.z);
+      assert.ok(Math.min(...heights) > -.003);
+      assert.ok(heights.some(height=>Math.abs(height)<.003),'both boots lifted together');
+      assert.deepEqual(hiker.group.position.toArray(),[0,0,0]);
+    }
+    assert.ok(turningFrames>=42&&turningFrames<=45);
+    assert.ok(Math.abs(hiker.group.rotation.y+Math.sign(target)*.82)<.001);
+    for (let frame=1; frame<poses.length; frame++) {
+      const {points,orientations}=poses[frame], prev=poses[frame-1];
+      points.forEach((point,i)=>{
+        if (Math.abs(point.y+slope*point.z)>.001||Math.abs(prev.points[i].y+slope*prev.points[i].z)>.001) return;
+        assert.ok(point.distanceTo(prev.points[i])<.002,'support boot slid');
+        assert.ok(orientations[i].angleTo(prev.orientations[i])<.035,'support boot swivelled');
+      });
+    }
+    hiker.dispose();
+  }
+});
+
+test('reduced motion and steep footing keep a large look above planted boots', () => {
+  for (const context of [{reducedMotion:true},{groundHeight:(_x,z)=>-z}]) {
+    const hiker = createHiker();
+    for (let frame=0; frame<90; frame++) hiker.update(dt,frame*dt,{lookYaw:1.45,...context});
+    assert.equal(hiker.group.userData.motionState,'Observing');
+    assert.equal(hiker.group.rotation.y,0);
+    for (const foot of soles(hiker)) assert.ok(Math.abs(foot.y)<.001);
+    hiker.dispose();
+  }
+});
+
+test('an interrupted turn lowers the lifted boot and leaves the hiker facing in place', () => {
+  const hiker = createHiker();
+  for (let frame=0; frame<32; frame++) hiker.update(dt,frame*dt,{lookYaw:1.45+hiker.group.rotation.y});
+  const facing=hiker.group.rotation.y;
+  assert.equal(hiker.group.userData.motionState,'Turning');
+  for (let frame=0; frame<45; frame++) hiker.update(dt,frame*dt,{});
+  assert.equal(hiker.group.userData.motionState,'Standing');
+  assert.equal(hiker.group.rotation.y,facing);
+  for (const foot of soles(hiker)) assert.ok(Math.abs(foot.y)<.001);
   hiker.dispose();
 });
 

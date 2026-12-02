@@ -410,11 +410,12 @@ export function createHiker() {
   const hem=mesh(torso,new THREE.BoxGeometry(.36,.055,.25),jacketDark,'Jacket hem',[0,.014,0]);
   mesh(torso,new THREE.BoxGeometry(.018,.38,.012),trim,'Jacket zipper',[0,.27,-.145]);
   mesh(torso,new THREE.CylinderGeometry(.064,.07,.09,8),skin,'Neck',[0,.555,0]);
-  const head=mesh(torso,sphere,skin,'Hiker head',[0,.68,-.008],[.112,.135,.105]);
-  mesh(torso,small,skin,'Nose',[0,.67,-.113],[.028,.025,.032]);
-  for(const side of [-1,1])mesh(torso,small,skin,'Ear',[side*.109,.68,-.003],[.020,.034,.021]);
-  const hat=mesh(torso,new THREE.SphereGeometry(1,10,5,0,TAU,0,Math.PI*.52),cap,'Trail cap',[0,.75,0],[.123,.075,.118]);
-  mesh(torso,new THREE.BoxGeometry(.22,.018,.115),cap,'Cap brim',[0,.751,-.115]);
+  const neckRig=new THREE.Group();neckRig.name='Hiker neck';neckRig.position.y=.555;torso.add(neckRig);
+  mesh(neckRig,sphere,skin,'Hiker head',[0,.125,-.008],[.112,.135,.105]);
+  mesh(neckRig,small,skin,'Nose',[0,.115,-.113],[.028,.025,.032]);
+  for(const side of [-1,1])mesh(neckRig,small,skin,'Ear',[side*.109,.125,-.003],[.020,.034,.021]);
+  mesh(neckRig,new THREE.SphereGeometry(1,10,5,0,TAU,0,Math.PI*.52),cap,'Trail cap',[0,.195,0],[.123,.075,.118]);
+  mesh(neckRig,new THREE.BoxGeometry(.22,.018,.115),cap,'Cap brim',[0,.196,-.115]);
   // A rounded pack sits on +Z, the hiker's back, with two readable shoulder straps.
   mesh(torso,new THREE.BoxGeometry(.285,.38,.16),pack,'Backpack body',[0,.295,.20]);
   mesh(torso,sphere,pack,'Backpack lid',[0,.47,.20],[.15,.065,.085]);
@@ -434,9 +435,9 @@ export function createHiker() {
     shoulder.rotation.z=side*.08;arms.push({side,shoulder,elbow});
   }
   const legs=[];
-  const upperLength=.39,lowerLength=.40;
+  const upperLength=.39,lowerLength=.40,halfStance=.105;
   for(const side of [-1,1]){
-    const thigh=new THREE.Group();thigh.name=side<0?'Left leg':'Right leg';thigh.position.set(side*.105,0,0);hips.add(thigh);
+    const thigh=new THREE.Group();thigh.name=side<0?'Left leg':'Right leg';thigh.position.set(side*halfStance,0,0);hips.add(thigh);
     mesh(thigh,new THREE.CapsuleGeometry(.075,.24,3,7),trousers,'Trouser thigh',[0,-upperLength/2,0]);
     const knee=new THREE.Group();knee.position.y=-upperLength;knee.name='Knee';thigh.add(knee);
     mesh(knee,new THREE.CapsuleGeometry(.059,.28,3,7),trousers,'Trouser calf',[0,-lowerLength/2,0]);
@@ -444,23 +445,81 @@ export function createHiker() {
     mesh(ankle,new THREE.BoxGeometry(.15,.048,.265),sole,'Boot sole',[0,-.074,-.057]);
     mesh(ankle,sphere,boots,'Hiking boot',[0,-.025,-.055],[.078,.073,.145]);
     mesh(ankle,new THREE.BoxGeometry(.09,.018,.065),trim,'Boot laces',[0,.03,-.095]);
-    legs.push({side,thigh,knee,ankle,z:0,lift:0,startZ:0,startLift:0,y:0,toePitch:0});
+    legs.push({side,thigh,knee,ankle,x:side*halfStance,z:0,y:0,lift:0,yaw:0,toePitch:0,
+      startX:side*halfStance,startZ:0,startLift:0,startYaw:0,turnZ:0});
   }
   const life=lifecycle(group);
   const soleDepth=.098;
   const legReach=upperLength+lowerLength-.005;
   let stridePhase=0, bodyMovement=0, gaitBlend=0, runBlend=0, strideSpeed=0, grade=0, wasMoving=false;
 
-  function solveLeg(leg, z, y, anklePitch) {
-    const reach=Math.hypot(z,y);
+  const anklePose=new THREE.Quaternion(), ankleAngles=new THREE.Euler(0,0,0,'YXZ');
+  let gazeYaw=0, gazePitch=0, lastLookYaw=0, turnWait=0, pivot=null, onTurnFooting=false;
+
+  function solveLeg(leg, y, anklePitch) {
+    const dx=leg.x-leg.side*halfStance;
+    const down=-Math.hypot(y,dx), z=leg.z;
+    const reach=Math.hypot(z,down);
     const kneeAngle=-Math.acos(clamp((reach*reach-upperLength*upperLength-lowerLength*lowerLength)/(2*upperLength*lowerLength),-1,1));
-    const upperAngle=Math.atan2(-z,-y)-Math.atan2(lowerLength*Math.sin(kneeAngle),upperLength+lowerLength*Math.cos(kneeAngle));
-    leg.thigh.rotation.x=upperAngle;
+    const upperAngle=Math.atan2(-z,-down)-Math.atan2(lowerLength*Math.sin(kneeAngle),upperLength+lowerLength*Math.cos(kneeAngle));
+    leg.thigh.rotation.set(upperAngle,0,Math.atan2(dx,-y),'ZXY');
     leg.knee.rotation.x=kneeAngle;
-    leg.ankle.rotation.x=anklePitch-upperAngle-kneeAngle;
+    anklePose.setFromEuler(ankleAngles.set(anklePitch,leg.yaw,0));
+    leg.ankle.quaternion.copy(leg.thigh.quaternion).multiply(leg.knee.quaternion).invert().multiply(anklePose);
+  }
+  function gentleFooting(sampleHeight) {
+    if (!sampleHeight) return true;
+    const {x,y,z}=group.position;
+    return Math.max(Math.abs(sampleHeight(x-.35,z)-y),Math.abs(sampleHeight(x+.35,z)-y),
+      Math.abs(sampleHeight(x,z-.35)-y),Math.abs(sampleHeight(x,z+.35)-y)) < .20;
+  }
+  function startPivot(lookYaw) {
+    pivot={angle:-Math.sign(lookYaw)*Math.min(Math.abs(lookYaw)-.18,.82),progress:0,rotation:0,lead:Math.sign(lookYaw)};
+    onTurnFooting=true;
+    for(const leg of legs){
+      leg.startX=leg.x;leg.startZ=leg.z;leg.startYaw=leg.yaw;
+      leg.turnZ=leg.z*.58;
+    }
+  }
+  function stepPivot(dt) {
+    const {angle,lead,rotation}=pivot;
+    const progress=pivot.progress=Math.min(1,pivot.progress+dt/.72);
+    const bodyAngle=pivot.rotation=angle*ease(progress,0,1);
+    const c=Math.cos(bodyAngle), s=Math.sin(bodyAngle), tc=Math.cos(angle), ts=Math.sin(angle);
+    const delta=bodyAngle-rotation;
+    // Each foot has its own contact coordinates in the frame where the turn began.
+    // Rotate those back into the moving hips frame while the other foot steps.
+    for(const leg of legs){
+      const first=leg.side===lead;
+      const step=clamp(first?progress/.46:(progress-.52)/.48,0,1);
+      const planted=ease(step,0,1), x=leg.side*halfStance;
+      const turnX=mix(leg.startX,tc*x+ts*leg.turnZ,planted);
+      const turnZ=mix(leg.startZ,-ts*x+tc*leg.turnZ,planted);
+      leg.x=c*turnX-s*turnZ;
+      leg.z=s*turnX+c*turnZ;
+      leg.yaw=mix(leg.startYaw,angle,planted)-bodyAngle;
+      leg.lift=.059*Math.sin(Math.PI*step)**1.6;
+      leg.toePitch=0;
+    }
+    group.rotation.y+=delta;
+    if(progress===1)pivot=null;
+    return -delta;
+  }
+  function groundFoot(leg, sampleHeight, groundPitch, ankleHeight) {
+    if (!onTurnFooting || !sampleHeight) {
+      leg.y=ankleHeight-grade*leg.z+leg.lift;
+      return groundPitch;
+    }
+    const yaw=group.rotation.y;
+    const c=Math.cos(yaw), s=Math.sin(yaw), fx=-Math.sin(yaw+leg.yaw), fz=-Math.cos(yaw+leg.yaw);
+    const x=group.position.x+c*leg.x+s*leg.z, z=group.position.z-s*leg.x+c*leg.z;
+    const front=sampleHeight(x+fx*.14,z+fz*.14), back=sampleHeight(x-fx*.10,z-fz*.10);
+    const pitch=Math.atan2(front-back,.24);
+    leg.y=sampleHeight(x,z)-group.position.y+soleDepth/Math.cos(pitch)+leg.lift;
+    return pitch;
   }
   function update(dt,elapsed,state={}){
-    if(life.isDisposed())return {motionState:'Standing',stridePhase};
+    if(life.isDisposed())return {motionState:'Standing',stridePhase,facingDelta:0};
     dt=clamp(Number(dt)||0,0,.1);
     const distance=Number.isFinite(state.distance)?Math.max(0,state.distance):null;
     const speed=Math.max(0,Number(state.speed)||((distance??0)/dt)||0);
@@ -472,13 +531,34 @@ export function createHiker() {
     const groundPitch=Math.atan(grade);
     const ankleHeight=soleDepth/Math.cos(groundPitch);
     bodyMovement=damp(bodyMovement,moving?1:0,10,dt);
+    const observing=!moving&&Number.isFinite(state.lookYaw);
+    const lookYaw=observing?state.lookYaw:0;
+    const lookPitch=observing&&Number.isFinite(state.lookPitch)?state.lookPitch:0;
+    if(!observing||reduced)pivot=null;
+    const steady=observing&&!state.aiming&&!reduced&&!pivot&&bodyMovement<.08&&
+      Math.abs(lookYaw)>1.02&&Math.abs(lookYaw-lastLookYaw)<dt*.90+.01;
+    turnWait=steady?turnWait+dt:0;
+    if(turnWait>.34){
+      if(gentleFooting(state.groundHeight))startPivot(lookYaw);
+      turnWait=0;
+    }
+    const turning=Boolean(pivot);
+    const facingDelta=turning?stepPivot(dt):0;
+    const relativeYaw=lookYaw-facingDelta;
+    lastLookYaw=relativeYaw;
+    const easeGaze=reduced?.65:1;
+    gazeYaw=damp(gazeYaw,clamp(relativeYaw,-1.15,1.15)*easeGaze,10,dt);
+    gazePitch=damp(gazePitch,clamp(lookPitch,-.39,.34)*easeGaze,10,dt);
 
     if(moving&&!wasMoving){
+      onTurnFooting=false;
       gaitBlend=0;
       strideSpeed=speed;
       for(const leg of legs){
+        leg.startX=leg.x;
         leg.startZ=leg.z;
         leg.startLift=leg.lift;
+        leg.startYaw=leg.yaw;
       }
     }
     if(moving){
@@ -514,25 +594,30 @@ export function createHiker() {
           lift=swingHeight*arc**1.45;
           leg.toePitch=.24*Math.cos(Math.PI*swing)*arc**1.45*gaitBlend;
         }
-        leg.z=THREE.MathUtils.lerp(leg.startZ,z,gaitBlend);
-        leg.lift=THREE.MathUtils.lerp(leg.startLift,lift,gaitBlend);
-      }else{
+        leg.x=mix(leg.startX,leg.side*halfStance,gaitBlend);
+        leg.z=mix(leg.startZ,z,gaitBlend);
+        leg.lift=mix(leg.startLift,lift,gaitBlend);
+        leg.yaw=mix(leg.startYaw,0,gaitBlend);
+      }else if(!turning){
         // Keep the boot positions as the last elevated foot lowers to the trail.
         leg.lift=damp(leg.lift,0,18,dt);
         leg.toePitch=damp(leg.toePitch,0,18,dt);
       }
-      leg.y=ankleHeight-grade*leg.z+leg.lift;
+      leg.groundPitch=groundFoot(leg,state.groundHeight,groundPitch,ankleHeight);
       // Lower the hips when either boot is farther downhill than a straight leg can reach.
-      hipHeight=Math.min(hipHeight,leg.y+Math.sqrt(legReach*legReach-leg.z*leg.z));
+      const reachSquared=leg.z**2+(leg.x-leg.side*halfStance)**2;
+      hipHeight=Math.min(hipHeight,leg.y+Math.sqrt(Math.max(0,legReach*legReach-reachSquared)));
     }
-    hips.position.y=hipHeight;
+    hips.position.y=hipHeight-(turning?.010:0);
     const armScale=reduced?.46:1;
     const breathe=reduced?0:Math.sin((Number(elapsed)||0)*1.55)*.0025*(1-bodyMovement);
     torso.rotation.x=-groundPitch*.37-(.035+.19*runBlend)*bodyMovement;
-    torso.rotation.y=armScale*.065*Math.sin(stridePhase)*bodyMovement;
+    torso.rotation.y=armScale*.065*Math.sin(stridePhase)*bodyMovement-gazeYaw*.27;
     torso.rotation.z=armScale*.025*Math.cos(stridePhase)*bodyMovement;
     torso.position.y=.095+breathe;
-    for(const leg of legs)solveLeg(leg,leg.z,leg.y-hipHeight,groundPitch+leg.toePitch);
+    neckRig.rotation.y=-gazeYaw*.61;
+    neckRig.rotation.x=gazePitch*.75;
+    for(const leg of legs)solveLeg(leg,leg.y-hips.position.y,leg.groundPitch+leg.toePitch);
     for(const arm of arms){
       const t=stridePhase+(arm.side<0?Math.PI:0);
       const counterSwing=-Math.cos(t-.24);
@@ -540,9 +625,11 @@ export function createHiker() {
       arm.shoulder.rotation.z=arm.side*(.07+.035*runBlend*bodyMovement);
       arm.elbow.rotation.x=.12+(.12+.70*runBlend+.14*counterSwing)*bodyMovement*armScale;
     }
-    const motionState=bodyMovement<.05?'Standing':runBlend>.5?'Running':'Walking';
+    let motionState=bodyMovement<.05?'Standing':runBlend>.5?'Running':'Walking';
+    if(turning)motionState='Turning';
+    else if(observing&&(Math.abs(gazeYaw)>.13||Math.abs(gazePitch)>.13))motionState='Observing';
     group.userData.motionState=motionState;group.userData.stridePhase=stridePhase;
-    return {motionState,stridePhase};
+    return {motionState,stridePhase,facingDelta};
   }
   update(0,0,{moving:false,speed:0});
   return {group,update,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
