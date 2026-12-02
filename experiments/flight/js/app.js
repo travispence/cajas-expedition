@@ -287,7 +287,7 @@ function startWatch(target, place = false, source = watch?.source ?? wildlife) {
     const facing = Math.atan2(target.x - pilot.x, -(target.z - pilot.z));
     pilot.heading = lastPilotHeading = walkingFacing = facing; walkingSpeed = 0;
   }
-  watch = { target, view, source, chase: watch?.chase ?? true, yaw: target.speciesId === 'bear' ? 2.05 : .55, pitch: target.speciesId === 'bear' ? .38 : target.isSoarer ? .12 : .2, distance: view.camera, actions: '' };
+  watch = { target, view, source, chase: watch?.chase ?? true, yaw: target.speciesId === 'bear' ? 2.05 : .55, pitch: target.speciesId === 'bear' ? .38 : target.isSoarer ? .12 : .2, distance: view.camera, actions: '', shift: 0, targetShift: 0 };
   source.pin(target);
   document.body.classList.add('watching');
   const bear = target.speciesId === 'bear';
@@ -298,6 +298,7 @@ function startWatch(target, place = false, source = watch?.source ?? wildlife) {
   $('watch-bar').hidden = false;
   firstFrame = true;
   renderWatchBar();
+  measureWatchFrame();
   updateCharacters(0); updateCamera(1); updateHud();
 }
 function stopWatch() {
@@ -347,6 +348,18 @@ function renderWatchBar() {
   $('watch-view').textContent = watch.chase ? 'Chase view' : 'Orbit view';
   $('watch-calm').setAttribute('aria-pressed', String(source.calm));
 }
+function measureWatchFrame() {
+  if (!watch) return;
+  const bar = $('watch-bar').getBoundingClientRect();
+  if (!bar.height) {
+    watch.targetShift = 0;
+    return;
+  }
+  const headerBottom = document.querySelector('.topbar').getBoundingClientRect().bottom;
+  const subjectRoom = clamp(innerHeight * .062, 28, 54);
+  const aimY = Math.max(headerBottom + 12, bar.top - subjectRoom - 16);
+  watch.targetShift = clamp(2 * aimY / innerHeight - 1, -.76, 0);
+}
 function updateWatchCamera(dt) {
   const t = watch.target, height = t.isSoarer ? 0 : watch.view.height;
   const snap = firstFrame || motionPref;
@@ -359,6 +372,8 @@ function updateWatchCamera(dt) {
   if (snap) watchCamera.copy(desiredCamera); else watchCamera.lerp(desiredCamera, 1 - Math.exp(-7 * dt));
   camera.position.copy(watchCamera);
   camera.up.set(0, 1, 0); camera.lookAt(watchFocus); camera.fov = t.isSoarer ? 55 : 50;
+  watch.shift = snap ? watch.targetShift : watch.shift + (watch.targetShift - watch.shift) * (1 - Math.exp(-13 * dt));
+  return watch.shift;
 }
 function birdView() {
   return pilot.mode !== 'orbit' && (pilot.mode === 'flight' || Boolean(travel?.phase));
@@ -1408,8 +1423,9 @@ function visibleHikerSightline() {
 }
 function updateCamera(dt){
   if(fieldCamera?.active){fieldCamera.apply();return;}
+  let watchShift = 0;
   if(watch&&!skyLook){
-    if(watch.source?.alive(watch.target))updateWatchCamera(dt);
+    if(watch.source?.alive(watch.target))watchShift=updateWatchCamera(dt);
   }else if(skyLook){
     camera.position.copy(skyLook.position);
     camera.rotation.order='YXZ';camera.rotation.set(skyLook.pitch,-skyLook.heading,0,'YXZ');
@@ -1445,6 +1461,11 @@ function updateCamera(dt){
     }
   }
   camera.updateProjectionMatrix();
+  if (watchShift) {
+    // Move the optical center above the controls without tilting or zooming the view.
+    camera.projectionMatrix.elements[9] += watchShift;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  }
   if (watch || skyLook || pilot.mode === 'orbit') perspectiveBlend.reset();
   const nearBody = perspectiveBlend.apply(camera,dt,world,pilot,motionPref);
   syncPlayerVisibility(nearBody);
@@ -1725,7 +1746,13 @@ function setupControls(){
   on(window,'pagehide',event=>{ flushFreeRoam(); if (event.persisted) clearInputs(); else gamepad.dispose(); });
   on(document,'visibilitychange',()=>{ if (document.hidden) flushFreeRoam(); });
   on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){travel?.pause();fieldCamera?.cancelCruiseResume();stopFlight();lagoonWildlife.quiet();brook.level(0);}previousTime=performance.now();});
-  on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();});
+  const watchLayout = new ResizeObserver(measureWatchFrame);
+  watchLayout.observe($('watch-bar'), { box: 'border-box' });
+  watchLayout.observe(document.querySelector('.topbar'), { box: 'border-box' });
+  on(window,'resize',()=>{
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();
+    measureWatchFrame();
+  });
   on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
   const canvas=renderer.domElement;
   const cameraTouches = new Map();

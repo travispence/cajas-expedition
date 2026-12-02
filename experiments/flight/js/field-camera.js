@@ -96,7 +96,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     camera.rotation.set(view.pitch, -view.heading, 0, 'YXZ');
     // Compensate for the crop so the displayed zoom describes the framed image.
     const fov = Math.atan(BASE_HALF_TANGENT / (view.zoom * view.frame.height)) * 360 / Math.PI;
-    if (camera.fov !== fov) {
+    if (camera.fov !== fov || camera.projectionMatrix.elements[9] !== 0) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
