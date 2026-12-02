@@ -16,6 +16,7 @@ import { nearbyRiver, streamAmbience } from './field-landscape.js';
 import { createWorld } from './world.js';
 import { createLagoonWildlife } from './lagoon-wildlife.js';
 import { createPilot, advancePilot, resetWalkMotion, clamp, wrapAngle, HIKER_PACE } from './motion.js';
+import { resetFlightDynamics } from './flight-dynamics.js';
 import { SoftwareRenderer } from './software-renderer.js';
 import { createCondor, createHiker } from './characters.js';
 import { createWildlife } from './wildlife.js';
@@ -342,6 +343,7 @@ function setMode(mode, placing=false) {
     orbit.radius = 6800; orbit.tilt = .82;
   }
   pilot.mode = mode;
+  if (mode === 'flight') resetFlightDynamics(pilot);
   walkingFacing = pilot.heading; walkingSpeed = 0; lastPilotHeading = pilot.heading;
   firstFrame = true;
   updateModeUI();
@@ -396,6 +398,7 @@ function jumpToLake(lake, announce = true) {
   expedition?.leave('Free Explore · Continue your expedition from the journal.');
   if(skyLook)setSkyLook(null);
   if (!world || !lake) return;
+  resetFlightDynamics(pilot);
   selectedLake = lake;
   selectRoute(null);
   stopFlight();
@@ -443,6 +446,7 @@ function reset() {
   toast('Back over Luspa. Press Space to begin.');
 }
 function jumpToMap(x, z, route = null) {
+  resetFlightDynamics(pilot);
   expedition?.leave('Free Explore · Continue your expedition from the journal.');
   if(skyLook)setSkyLook(null);
   stopFlight();
@@ -1531,6 +1535,7 @@ function setupControls(){
   });
 }
 function placePilot(pose) {
+  resetFlightDynamics(pilot);
   stopFlight();
   if (skyLook) setSkyLook(null);
   setMode(pose.mode,true);
@@ -1889,7 +1894,7 @@ async function init(){
     }
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
-      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getWildlife:()=>lagoonWildlife.diagnostics(),

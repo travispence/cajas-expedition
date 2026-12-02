@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Latest accepted review: **03 · Follow cameras**. Medium confidence in framing. The automatic wildlife sighting toast still covers the character at this size. Keep field notes away from the subject.
+Latest accepted review: **04 · Condor flight**. High confidence in the solver, medium in visual flight cues. A rider still needs feedback to distinguish rising air from flapping. Free landing remains the largest gap.
 
 Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.
