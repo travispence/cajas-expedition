@@ -42,8 +42,8 @@ export function advancePilot(p, input, dt, world) {
     if (p.y < floor) { p.y = floor; p.protected = true; if (p.pitch < 0) p.pitch *= Math.exp(-4 * dt); }
     p.y = Math.min(p.y, 11000 - world.baseElevation);
   } else if (p.mode === 'walk') {
-    p.heading = wrapAngle(p.heading + (input.turn || 0) * 1.25 * dt);
-    p.pitch = clamp(p.pitch + (input.pitch || 0) * .8 * dt, -1.25, 1.25);
+    p.heading = wrapAngle(p.heading + (input.turn || 0) * 1.55 * dt);
+    p.pitch = clamp(p.pitch + (input.pitch || 0) * dt, -1.12, 1.12);
     p.bank *= Math.exp(-8 * dt);
     const forward = input.forward || 0, strafe = input.strafe || 0;
     const norm = Math.max(1, Math.hypot(forward, strafe));

@@ -285,7 +285,7 @@ function updateModeUI() {
   text('mode-label', pilot.mode === 'flight' ? (pilot.cruising ? 'IN FLIGHT' : 'FLIGHT · PAUSED') : pilot.mode === 'walk' ? 'ON FOOT' : 'TERRAIN OVERVIEW');
   setButtonLabel('fly-button', pilot.cruising ? 'Pause flight' : pilot.mode === 'walk' ? 'Take flight' : pilot.mode === 'orbit' ? 'Enter flight' : 'Start flying');
   if (condor) condor.group.visible = pilot.mode === 'flight' && chase;
-  if (hiker) hiker.group.visible = pilot.mode === 'walk';
+  if (hiker) hiker.group.visible = pilot.mode === 'walk' && !preferences.walkFirstPerson;
   document.body.dataset.mode = pilot.mode;
   const walking = pilot.mode === 'walk';
   for (const [key,label] of [['boost',walking?'Run':'Boost'],['up',walking?'Look up':'Climb'],['down',walking?'Look down':'Descend']]) {
@@ -619,6 +619,8 @@ function syncPreferencesUI() {
   syncWalkPace();
   text('view-distance-setting',`${(preferences.viewDistance/1000).toFixed(0)} km`);
   text('forest-distance-setting',`${Number((preferences.forestDistance/1000).toFixed(2))} km`);
+  $('walk-first-person').checked=preferences.walkFirstPerson;
+  $('camera-distance-slider').disabled=preferences.walkFirstPerson;
   text('camera-distance-setting',`${preferences.walkDistance.toFixed(1)} m`);
   if($('vegetation-toggle'))$('vegetation-toggle').checked=preferences.vegetation;
   const groundStyle = $('ground-style');
@@ -1149,6 +1151,10 @@ function updateCamera(dt){
     desiredCamera.set(orbit.target.x+Math.sin(orbit.angle)*r,orbit.target.y+Math.sin(orbit.tilt)*orbit.radius,orbit.target.z-Math.cos(orbit.angle)*r);
     desiredCamera.y=Math.max(desiredCamera.y,world.sampleHeight(desiredCamera.x,desiredCamera.z)+120);
     camera.position.copy(desiredCamera);camera.up.set(0,1,0);camera.lookAt(orbit.target);camera.fov=60;
+  }else if(pilot.mode==='walk' && preferences.walkFirstPerson){
+    camera.position.set(pilot.x,world.sampleHeight(pilot.x,pilot.z)+1.63,pilot.z);
+    camera.rotation.set(pilot.pitch,-pilot.heading,0,'YXZ');
+    camera.fov=65;
   }else if(pilot.mode==='walk'){
     const pose=walkingCamera(pilot,world,preferences.walkDistance);
     if(firstFrame||motionPref)camera.position.copy(pose.position);else camera.position.lerp(pose.position,1-Math.exp(-9*dt));
@@ -1193,6 +1199,13 @@ function changeWalkPace(value) {
   savePreferences(preferences);
 }
 
+function setWalkFirstPerson(enabled) {
+  preferences.walkFirstPerson=enabled;
+  firstFrame=true;
+  syncPreferencesUI();
+  updateModeUI();
+  savePreferences(preferences);
+}
 function changeWalkDistance(value) {
   preferences.walkDistance=Math.round(clamp(value,3,18)*2)/2;
   syncPreferencesUI();savePreferences(preferences);
@@ -1263,6 +1276,7 @@ function setupControls(){
   on($('quality-select'),'change',event=>{setQuality(event.target.value);savePreferences(preferences);});
   on($('view-distance-slider'),'input',event=>{preferences.viewDistance=clamp(Number(event.target.value),8000,40000);applyDistances();savePreferences(preferences);});
   on($('forest-distance-slider'),'input',event=>{preferences.forestDistance=clamp(Number(event.target.value),500,5000);applyDistances();savePreferences(preferences);});
+  on($('walk-first-person'),'change',event=>setWalkFirstPerson(event.target.checked));
   on($('camera-distance-slider'),'input',event=>changeWalkDistance(Number(event.target.value)));
   on($('vegetation-toggle'),'change',event=>{
     preferences.vegetation=event.target.checked;
@@ -1407,6 +1421,7 @@ function setupControls(){
       if(event.code==='KeyR'){reset();return;}
       if(event.code==='KeyM'){toggleMap();return;}
       if(event.code==='KeyH'){cleanView();return;}
+      if(event.code==='KeyG'&&pilot.mode==='walk'&&!skyLook){setWalkFirstPerson(!preferences.walkFirstPerson);return;}
       if(event.code==='KeyG'&&pilot.mode==='flight'){toggleFlightCamera();return;}
       if(event.code==='Digit1'){setMode('flight');return;}
       if(event.code==='Digit2'){setMode('walk');return;}
@@ -1437,7 +1452,9 @@ function setupControls(){
   }
   on(canvas,'contextmenu',event=>event.preventDefault());
   on(canvas,'pointerdown',event=>{
-    if(!ready)return;closePanels();document.activeElement?.blur();
+    if(!ready)return;
+    if(pilot.mode==='walk' && !fieldCamera?.active && (event.button!==0 || drag))return;
+    closePanels();document.activeElement?.blur();
     const point = {x:event.clientX,y:event.clientY,id:event.pointerId};
     if (fieldCamera?.active && event.pointerType === 'touch') cameraTouches.set(event.pointerId, point);
     aimTap = fieldCamera?.active && event.button === 0 && event.isPrimary && cameraTouches.size < 2 ? { ...point } : null;
@@ -1463,6 +1480,11 @@ function setupControls(){
     else if(watch){watch.yaw-=dx*.005;watch.pitch=clamp(watch.pitch+dy*.004,-.3,1.35);}
     else if(skyLook){skyLook.heading=wrapAngle(skyLook.heading+dx*.003);skyLook.pitch=clamp(skyLook.pitch-dy*.003,-.26,1.53);}
     else if(pilot.mode==='orbit'){orbit.angle-=dx*.004;orbit.tilt=clamp(orbit.tilt+dy*.003,.14,1.48);}
+    else if(pilot.mode==='walk' && preferences.walkFirstPerson){
+      if(dx || dy) expedition?.stopFollowing();
+      pilot.heading=wrapAngle(pilot.heading+dx*.006);
+      pilot.pitch=clamp(pilot.pitch-dy*.005,-1.12,1.12);
+    }
     else{pilot.heading=wrapAngle(pilot.heading+dx*.003);pilot.pitch=clamp(pilot.pitch-dy*.003,pilot.mode==='walk'?-.95:-1.2,pilot.mode==='walk'?.32:1.2);}
   });
   function endDrag(event) {
@@ -1489,7 +1511,11 @@ function setupControls(){
     }else if(pilot.mode==='orbit'){
       zoomOrbit(Math.exp(event.deltaY * .001));
     }else if(pilot.mode==='walk'){
-      changeWalkDistance(preferences.walkDistance+event.deltaY*.012);
+      if(preferences.walkFirstPerson) {
+        if(event.deltaY>0)setWalkFirstPerson(false);
+      }else if(preferences.walkDistance===3 && event.deltaY<0){
+        setWalkFirstPerson(true);
+      }else changeWalkDistance(preferences.walkDistance+event.deltaY*.012);
     }else{
       pilot.speed=clamp(pilot.speed-event.deltaY*.025,8,120);
       preferences.speed=pilot.speed;syncPreferencesUI();savePreferences(preferences);
@@ -1852,7 +1878,7 @@ async function init(){
     }
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
-      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkPace:pilot.walkPace,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getWildlife:()=>lagoonWildlife.diagnostics(),

@@ -4,11 +4,12 @@ const modes = {
   walk: {
     title: 'On foot',
     rows: [
-      ['Move', 'W A S D', 'Direction pad', 'Left stick'],
+      ['Walk / step sideways', 'W / S forward and back · A / D sideways', 'Direction pad', 'Left stick'],
       ['Look around', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
       ['Adjust pace', '− / +', 'Hiker pace in Settings', 'D-pad up / down'],
-      ['Camera distance', 'Scroll', 'Camera distance in Settings', 'Camera distance in Settings'],
+      ['Eye level / follow hiker', 'G', 'First-person walking in Settings', 'First-person walking in Settings'],
+      ['Follow camera distance', 'Scroll', 'Follow camera distance in Settings', 'Follow camera distance in Settings'],
     ],
   },
   flight: {

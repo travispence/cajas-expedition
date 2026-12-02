@@ -8,7 +8,7 @@ const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Ma
 export const DEFAULT_PREFERENCES = Object.freeze({
   quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
-  walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, wildlife: true, sound: true, soundVolume: .8, workbenchPlants: false, labels: true, chase: true,
+  walkFirstPerson: true, walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, wildlife: true, sound: true, soundVolume: .8, workbenchPlants: false, labels: true, chase: true,
   etapaRoutes: true, osmRoutes: true, trailGuides: false, streamSounds: false, wildlifeCalls: true, tealCount: 8,
 });
 export function sanitizePreferences(input = {}) {
@@ -26,6 +26,7 @@ export function sanitizePreferences(input = {}) {
     groundStyle: GROUND_STYLES.includes(value.groundStyle) ? value.groundStyle : 'aerial',
     viewDistance: bound(value.viewDistance, 28000, 8000, 40000),
     forestDistance: bound(value.forestDistance, 2000, 500, 5000),
+    walkFirstPerson: value.walkFirstPerson !== false,
     walkDistance: bound(value.walkDistance, 7, 3, 18),
     walkPace: Math.round(bound(value.walkPace ?? HIKER_PACE.initial, HIKER_PACE.initial, HIKER_PACE.min, HIKER_PACE.max)),
     speed: bound(value.speed, 24, 8, 120),
