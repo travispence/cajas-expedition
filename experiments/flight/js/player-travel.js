@@ -6,7 +6,7 @@ const advice = {
   'approach-site': 'Approach the lookout and try the landing again.',
   'descend': 'Descend closer to the ground, then choose Land.',
   'edge': 'Turn back toward the park before changing travel mode.',
-  'no-site': 'Aim along an open bank or ridge, then try Land again.',
+  'no-site': 'Fly toward a wider dry bank or meadow, then choose Land.',
   'path-blocked': 'The wings need a clear path. Turn toward open ground and try again.',
   'rough-ground': 'Move to a gentler patch of ground for takeoff.',
   'wet-ground': 'Choose a dry bank for takeoff.',
