@@ -31,7 +31,7 @@ The [capability matrix](./CAPABILITIES.md) covers maturity and input support. Th
 ## Next development wave
 
 1. Measure the five landing requests in Firefox on the Pixel 7 and try the Land button by touch when a dedicated game session is available. Paired runs with the real terrain on desktop and captured terrain lookups in QuickJS on the Pixel reproduced four perches and the dense-grove refusal. The phone’s Firefox timing is still from the earlier planner.
-2. Try choosing a stop by ear during an ordinary field outing. Two visual walks from Toreadora found a woodland caracara and a foraging cinclodes by the lake. On the second walk the player used only the visible scene to choose the four stops.
+2. Try turning toward a call using the stereo mix on a field outing. The two visual walks found a woodland caracara and a foraging cinclodes. A separate 1× walk used a classifier on the game's audio to choose a stop 36.8 m from the trailhead. Holding the original heading there yielded no Watch offer. Whether a listener can use the call to locate the bird is still open.
 3. Extend the physical controller playtest to deliberate stick and button input and a cable reconnect when available. The existing capture covers neutral USB reports and the input adapter’s recovery after a gap.
 
 The practice sliders expose pace, flight speed and follow distance. Water and elevation are illustrative at local scales, and the wind is an approximation.
