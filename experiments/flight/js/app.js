@@ -683,14 +683,14 @@ function buildCharacters() {
   condor=createCondor();hiker=createHiker();
   playerGroup.add(condor.group,hiker.group);scene.add(playerGroup);
 }
-function updateCharacters(dt) {
+function updateCharacters(dt, stepDistance = 0, slope = 0) {
   if(!condor||!hiker)return;
   condor.group.position.set(pilot.x,pilot.y,pilot.z);
   condor.group.rotation.set(pilot.pitch,-pilot.heading,pilot.bank,'YXZ');
   condor.update(dt,elapsed,{cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
   const ground=world.sampleHeight(pilot.x,pilot.z);
   hiker.group.position.set(pilot.x,ground,pilot.z);hiker.group.rotation.y=-walkingFacing;
-  hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,running:!!activeInput.boost,reducedMotion:motionPref});
+  hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,distance:stepDistance,slope,running:!!activeInput.boost,reducedMotion:motionPref});
 }
 const searchKey = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function lakeElevationLabel(lake) {
@@ -1680,7 +1680,7 @@ function animate(time){
   // Keep the selected hiking pace through slow frames. Substeps protect the
   // hiker at obstacles, and the cap avoids a leap after a long interruption.
   const movementDt=pilot.mode==='walk' ? Math.min(rawDt,.5) : dt;
-  const oldX=pilot.x,oldZ=pilot.z;
+  const oldX=pilot.x,oldY=pilot.y,oldZ=pilot.z;
   if(watch || overlay || fieldCamera.active || expedition.inBook){resetWalkMotion(pilot);pilot.actualSpeed=0;}
   else if(skyLook) {
     resetWalkMotion(pilot);
@@ -1708,11 +1708,12 @@ function animate(time){
     orbit.angle = wrapAngle(orbit.angle - horizontal * dt * 1.5);
     orbit.tilt = clamp(orbit.tilt + vertical * dt, .14, 1.48);
   }
-  walkingSpeed=pilot.mode==='walk'&&movementDt>0?Math.hypot(pilot.x-oldX,pilot.z-oldZ)/movementDt:0;
+  const walkTravel = pilot.mode === 'walk' ? Math.hypot(pilot.x-oldX, pilot.z-oldZ) : 0;
+  walkingSpeed = movementDt > 0 ? walkTravel / movementDt : 0;
   if(walkingSpeed>.02){const facing=Math.atan2(pilot.x-oldX,-(pilot.z-oldZ));walkingFacing=wrapAngle(walkingFacing+wrapAngle(facing-walkingFacing)*(1-Math.exp(-12*dt)));}
   if(pilot.mode==='flight'&&!activeInput.turn&&dt>0){const turnRate=wrapAngle(pilot.heading-lastPilotHeading)/dt;if(Math.abs(turnRate)>.04)pilot.bank+=(clamp(-turnRate*.35,-.45,.45)-pilot.bank)*(1-Math.exp(-7*dt));}
   lastPilotHeading=pilot.heading;
-  updateCharacters(dt);
+  updateCharacters(dt, walkTravel, walkTravel > .001 ? (pilot.y-oldY)/walkTravel : 0);
   updateWildlife(dt,movementDt);
   if(fauna){
     // Large animals react to the hiker, or to a low-flying condor; not from high above.
