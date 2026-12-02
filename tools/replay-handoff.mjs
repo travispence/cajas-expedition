@@ -9,22 +9,26 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({ options: {
   url: { type: 'string' },
   out: { type: 'string' },
+  'trail-return': { type: 'boolean' },
+  'trace-only': { type: 'boolean' },
   canvas: { type: 'boolean' },
   'reduced-motion': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } });
 
 if (values.help) {
-  console.log(`Usage: node tools/replay-handoff.mjs [--url URL] [--out DIRECTORY] [--canvas] [--reduced-motion]
+  console.log(`Usage: node tools/replay-handoff.mjs [--url URL] [--out DIRECTORY] [--canvas] [--reduced-motion] [--trail-return] [--trace-only]
 
 Replay the eastern lookout landing, field camera, walking and relaunch on a running Cajas Expedition preview.
+With --trail-return, take off on Ruta 1 and land again near the original dry meadow.
+Use --trace-only to record checkpoints and the trajectory without taking screenshots.
 URL defaults to http://127.0.0.1:8794/experiments/flight/. Output defaults to a new system temporary directory.
 Use an installed Playwright package, or set PLAYWRIGHT_MODULE to its path.
 To use a system browser, set CAJAS_BROWSER_CHANNEL (for example, chrome).`);
   process.exit(0);
 }
 
-const practice = 'eastern-lookout-landing';
+const practice = values['trail-return'] ? 'flat-launch' : 'eastern-lookout-landing';
 const url = new URL(values.url ?? 'http://127.0.0.1:8794/experiments/flight/');
 assert.ok(['http:', 'https:'].includes(url.protocol), 'The replay needs an HTTP preview URL.');
 url.searchParams.set('practice', practice);
@@ -112,10 +116,10 @@ try {
 
   async function capture(name) {
     const file = String(report.checkpoints.length + 1).padStart(2, '0') + '-' + name + '.png';
-    await page.screenshot({ path: join(out, file) });
+    if (!values['trace-only']) await page.screenshot({ path: join(out, file) });
     const state = await read();
-    report.checkpoints.push({ file, state });
-    console.log(file);
+    report.checkpoints.push({ name, file: values['trace-only'] ? null : file, state });
+    console.log(name);
     return state;
   }
 
@@ -123,14 +127,23 @@ try {
   assert.ok(response?.ok(), 'The preview did not return a successful response.');
   const start = await until('Loading the practice site', state => state.ready, 90000);
   assert.equal(start.practice, practice);
-  assert.equal(start.mode, 'flight');
   if (values.canvas) assert.equal(start.renderer, 'software');
-  await capture('lookout-approach-start');
-
   const walkButton = page.locator('#mode-walk');
   const flightButton = page.locator('#fly-button');
-  await walkButton.click();
-  await until('Starting the landing approach', state => state.handoff?.phase === 'approach' && state.handoff.progress > .05);
+  let approachStart = start;
+  if (values['trail-return']) {
+    assert.equal(start.mode, 'walk');
+    await capture('ruta-1-launch-site');
+    await page.locator('#mode-flight').click();
+    await page.waitForFunction(() => window.handoffReplay.read()?.x >= 3417);
+    approachStart = await read();
+    await page.keyboard.press('t');
+  } else {
+    assert.equal(start.mode, 'flight');
+    await capture('lookout-approach-start');
+    await walkButton.click();
+  }
+  await until('Starting the landing approach', state => ['guide', 'approach'].includes(state.handoff?.phase));
   await flightButton.click();
   const paused = await until('Pausing the approach', state => state.handoff?.paused);
   await delay(350);
@@ -143,7 +156,7 @@ try {
   await capture('approach-resumed');
   await until('Perching and folding the wings', state => state.handoff?.pose === 'perched');
   const perched = await capture('perched');
-  assert.ok(xzDistance(start, perched) > 5, 'The landing skipped the physical approach.');
+  assert.ok(xzDistance(approachStart, perched) > 5, 'The landing skipped the physical approach.');
 
   await page.locator('#photo-open').click();
   await until('Opening the field camera', state => state.photoOpen);
@@ -176,13 +189,14 @@ try {
   assert.equal(report.errors.length, 0, report.errors.join('\n'));
   report.metrics = {
     frozenDistance: distance(frozen, paused),
-    approachDistance: xzDistance(perched, start),
+    landingRequest: { x: approachStart.x, y: approachStart.y, z: approachStart.z },
+    approachDistance: xzDistance(perched, approachStart),
     walkHandoffDistance: xzDistance(onFoot, perched),
     relaunchClearance: airborne.clearance,
   };
 } catch (error) {
   report.failure = error.message;
-  if (page && !page.isClosed()) {
+  if (page && !page.isClosed() && !values['trace-only']) {
     await page.screenshot({ path: join(out, 'failure.png'), timeout: 5000 }).catch(() => {});
   }
   throw error;

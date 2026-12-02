@@ -15,6 +15,7 @@ const { values } = parseArgs({
     stop: { type: 'string', default: 'complete' },
     renderer: { type: 'string', default: 'auto' },
     headed: { type: 'boolean' },
+    'trace-only': { type: 'boolean' },
     help: { type: 'boolean' },
   },
 });
@@ -22,7 +23,7 @@ if (values.help) {
   console.log([
     'node tools/replay-expedition.cjs [--url URL] [--out FOLDER]',
     '  [--fixture none|photo|lookout] [--stop photo|lookout|complete]',
-    '  [--renderer auto|canvas] [--headed]',
+    '  [--renderer auto|canvas] [--headed] [--trace-only]',
     'Default: http://127.0.0.1:8794/experiments/flight/ in a fresh browser.',
     'Set CAJAS_URL or CAJAS_PORT, CAJAS_CAPTURE_DIR, and optionally PLAYWRIGHT_MODULE.',
     'Set CAJAS_BROWSER_CHANNEL=chrome to use a system Chrome.',
@@ -195,7 +196,7 @@ async function run() {
   async function checkpoint(name, filename) {
     const read = await snapshot();
     report.checkpoints.push({ name, ...read });
-    if (filename) {
+    if (filename && !values['trace-only']) {
       await page.screenshot({ path: path.join(out, filename), timeout: 25000 });
       report.screenshots.push(filename);
     }
@@ -351,7 +352,7 @@ async function run() {
     await checkpoint('Completed journal reloaded', '10-journal-reloaded.png');
   } catch (error) {
     report.failure = { step, message: error.message, last };
-    if (!page.isClosed()) {
+    if (!page.isClosed() && !values['trace-only']) {
       await page.screenshot({ path: path.join(out, 'failure.png'), timeout: 5000 }).catch(() => {});
     }
     throw error;
