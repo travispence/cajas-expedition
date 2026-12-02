@@ -18,7 +18,7 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 **Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** in the opening journal restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.
 
-The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings.
+The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings. Its field observation section opens the Toreadora teal camera or a staged bear encounter.
 
 ## Controls
 

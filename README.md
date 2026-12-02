@@ -16,7 +16,7 @@ Use a game controller with either movement mode. The left stick moves or steers,
 
 With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). For a first-person walk through the Polylepis grove, open the [local woodland trail](http://127.0.0.1:8794/experiments/flight/?watch=woodland). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.
 
-The [gameplay lab](experiments/flight/gameplay-lab/index.html) opens twelve repeatable starts in the ordinary player, including a windward ridge, a dry launch on Ruta 1, a stream bank and the eastern lookout. [Development handoff](docs/gameplay/STATE.md)
+The [gameplay lab](experiments/flight/gameplay-lab/index.html) opens twelve repeatable starts in the ordinary player, including a windward ridge, a dry launch on Ruta 1, a stream bank and the eastern lookout. Two field observation links take you to the Toreadora teals and a staged bear feeding on puya. [Development handoff](docs/gameplay/STATE.md)
 
 GitHub Pages serves the static files from the root of `main`. The game uses WebGL when hardware acceleration is available and a Canvas terrain renderer on software graphics.
 

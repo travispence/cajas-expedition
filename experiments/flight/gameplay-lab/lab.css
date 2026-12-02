@@ -95,7 +95,7 @@ select {
   gap: 1.65rem 2rem;
 }
 
-.air-and-handoffs > section + section { margin-block-start: 1.65rem; }
+.air-and-handoffs > section + section, .observation-heading { margin-block-start: 1.65rem; }
 
 h2 {
   margin: 0 0 .6rem;
