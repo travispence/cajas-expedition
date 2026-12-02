@@ -1,4 +1,5 @@
 import { Vector3 } from '../vendor/three.module.js';
+import { LOOKOUT_LANDING_RADIUS } from './condor-handoff.js';
 import {
   advanceProgress,
   checkpointProgress,
@@ -16,7 +17,7 @@ const COPY = {
   photo: ['Photograph Unidas', 'Frame the open water from the overlook.'],
   ridge: ['Cross Condor ridge', 'Take flight and cross the marked saddle.'],
   lookout: ['Reach the eastern lookout', 'Pass above the lookout to finish the traverse.'],
-  sky: ['Observe Yacana', 'Land and look for the dark llama in the Milky Way.'],
+  sky: ['Observe Yacana', 'Land near the eastern lookout to see the dark llama in the Milky Way.'],
 };
 const eveningMs = parseSkyDate(EVENING);
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,7 @@ export function createExpedition({
   pause,
   place,
   launch,
+  landAtLookout,
   showCamera,
   night,
   leaveNight,
@@ -133,6 +135,7 @@ export function createExpedition({
       return fallback();
     if (saved.mode === 'flight') {
       if (isHike() || stage() === 'photo') return fallback();
+      if (stage() === 'sky' && saved.sceneTime) return { ...fallback(), sceneTime: saved.sceneTime };
       return { ...saved, y: Math.max(world.sampleHeight(saved.x, saved.z) + 30, saved.y) };
     }
     if (world.sampleWater(saved.x, saved.z)) return fallback();
@@ -238,6 +241,7 @@ export function createExpedition({
   function activate(saved) {
     if (book.open) book.close();
     active = true;
+    activation++;
     lastStage = null;
     const next = safe(saved);
     place(next);
@@ -254,12 +258,22 @@ export function createExpedition({
   function enterEvening(at = eveningMs) {
     stopFollowing();
     pause();
-    place(ground(AIR[1]));
     evening = true;
     night(at);
     dirty = true;
     flush();
     refresh();
+  }
+  function landForEvening() {
+    if (pilot.mode === 'walk') {
+      if (distance(pilot, AIR[1]) <= LOOKOUT_LANDING_RADIUS + 1) enterEvening();
+      else notice('Return to the eastern lookout to begin the evening observation.');
+      return;
+    }
+    const request = activation;
+    landAtLookout(AIR[1], () => {
+      if (active && request === activation && stage() === 'sky' && pilot.mode === 'walk') enterEvening();
+    });
   }
   function toggleFollow() {
     if (following) {
@@ -293,7 +307,8 @@ export function createExpedition({
     else if (stage() === 'photo') takePhoto();
     else if (stage() === 'ridge' || stage() === 'lookout') launch(stage() === 'ridge' ? AIR[0] : AIR[1]);
     else if (stage() === 'sky') {
-      if (!evening || !canObserve()) enterEvening();
+      if (!evening) landForEvening();
+      else if (!canObserve()) enterEvening(Date.parse(skyState().time) || eveningMs);
       else if (award('sky', { figure: 'yacana', sceneTime: skyState().time })) {
         openBook();
       }
@@ -332,7 +347,7 @@ export function createExpedition({
       if (gate && distance(pilot, gate) < gate.radius && award(id)) {
         if (id === 'lookout') {
           pause();
-          notice('Lookout reached. Choose the evening observation when ready.');
+          notice('Lookout reached. Choose Land to descend to the evening observation.');
         } else notice('Ridge crossed · Turn toward the eastern lookout.');
       }
     }
@@ -357,6 +372,7 @@ export function createExpedition({
       };
     }
     if (stage() === 'photo') return { point: hike.end, label: 'Overlook' };
+    if (stage() === 'sky' && !evening) return { point: AIR[1], label: 'Lookout' };
     if (stage() === 'ridge' || stage() === 'lookout')
       return {
         point: stage() === 'ridge' ? AIR[0] : AIR[1],

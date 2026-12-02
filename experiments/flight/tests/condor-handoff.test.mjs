@@ -218,3 +218,52 @@ test('if terrain changes ahead during an approach, recover without landing or cr
   assert.equal(p.mode, 'flight');
   assert.equal(handoff.phase, null);
 });
+
+test('a guided descent reaches the same flare and perch from high and overhead', () => {
+  const world = makeWorld({ size: 1500 });
+  const target = { x: 0, z: 0 };
+  for (const start of [{ x: -166, y: 135, heading: Math.PI / 2 }, { y: 150, heading: -.4 }]) {
+    const p = startingPilot({ mode: 'flight', ...start });
+    const handoff = createCondorHandoff(), before = { ...p };
+    assert.equal(handoff.startGuidedLanding(p, world, { site: target }).ok, true);
+    assert.deepEqual(p, before);
+    assert.equal(handoff.phase, 'guide');
+    assert.deepEqual([...advance(handoff, p, world, 'perched').phases], ['guide', 'approach', 'flare', 'perched']);
+    assert.ok(Math.hypot(p.x, p.z) < .01);
+    assert.equal(p.y, .46);
+    assert.equal(handoff.startWalk(p, world).ok, true);
+    advance(handoff, p, world, 'walking');
+    assert.equal(p.mode, 'walk');
+  }
+});
+
+test('guided landing chooses dry footing beside the marker and supports cancel and retry', () => {
+  const target = { x: 0, z: 0 };
+  const world = makeWorld({ size: 1500, water: (x, z) => Math.hypot(x, z) < 10 });
+  const p = startingPilot({ mode: 'flight', x: -169, y: 136, heading: Math.PI / 2 });
+  const handoff = createCondorHandoff();
+  assert.equal(handoff.startGuidedLanding(p, world, { site: target }).ok, true);
+  const site = handoff.site;
+  assert.ok(Math.hypot(site.x, site.z) >= 11);
+  for (let i = 0; i < 25; i++) handoff.update(p, world, .05);
+  const cancelledAt = { x: p.x, z: p.z };
+  assert.equal(handoff.cancel(p, world).ok, true);
+  advance(handoff, p, world, 'cancelled');
+  assert.deepEqual({ x: p.x, z: p.z }, cancelledAt);
+  assert.equal(handoff.startGuidedLanding(p, world, { site: target }).ok, true);
+  advance(handoff, p, world, 'perched');
+  assert.equal(world.sampleWater(p.x, p.z), false);
+});
+
+test('guided landing preserves position if its route cannot begin', () => {
+  const target = { x: 0, z: 0 }, handoff = createCondorHandoff();
+  const p = startingPilot({ mode: 'flight', x: -300, y: 135, heading: Math.PI / 2 });
+  const world = makeWorld({ size: 1500 });
+  const before = { ...p };
+  assert.deepEqual(handoff.startGuidedLanding(p, world, { site: target }), { ok: false, reason: 'approach-site' });
+  assert.deepEqual(p, before);
+  p.x = -75;
+  const submerged = makeWorld({ size: 1500, water: () => true });
+  assert.deepEqual(handoff.startGuidedLanding(p, submerged, { site: target }), { ok: false, reason: 'no-site' });
+  assert.equal(handoff.phase, null);
+});

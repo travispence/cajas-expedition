@@ -5,6 +5,8 @@ const FLIGHT_MARGIN = 75;
 const WING_RADIUS = 1.7;
 const APPROACH_RANGE = 80;
 const APPROACH_HEIGHT = 65;
+const LOOKOUT_RANGE = 265;
+export const LOOKOUT_LANDING_RADIUS = 76;
 const FLARE_AT = .8;
 const UNFOLD_SECONDS = .65;
 const SETTLE_SECONDS = .48;
@@ -75,17 +77,29 @@ function nearbyFeatures(world, p, range) {
       vegetation.push({ x, z, y, radius: .58 });
     }
   }
-  return { rocks, vegetation };
+  const cells = new Map();
+  const size = 10;
+  for (const item of vegetation) {
+    for (let iz = Math.floor((item.z - item.radius) / size); iz <= Math.floor((item.z + item.radius) / size); iz++) {
+      for (let ix = Math.floor((item.x - item.radius) / size); ix <= Math.floor((item.x + item.radius) / size); ix++) {
+        const key = `${ix},${iz}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(item);
+      }
+    }
+  }
+  const empty = [];
+  return { rocks, vegetation: (x, z) => cells.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) ?? empty };
 }
 
-function clearPose(world, vegetation, pose) {
+function clearPose(world, vegetationAt, pose, centerClearance) {
   const { sx, sz } = frame(pose.heading);
   for (const offset of [-WING_RADIUS, -.85, 0, .85, WING_RADIUS]) {
     const x = pose.x + sx * offset, z = pose.z + sz * offset;
     if (!inside(world, x, z)) return false;
-    const clearance = offset ? .15 : .35;
+    const clearance = offset ? .15 : centerClearance;
     if (!(pose.y >= surfaceAt(world, x, z) + clearance)) return false;
-    if (vegetation.some(item => pose.y < item.y + .4 && horizontal({ x, z }, item) < item.radius)) return false;
+    if (vegetationAt(x, z).some(item => pose.y < item.y + .4 && Math.hypot(item.x - x, item.z - z) < item.radius)) return false;
   }
   return true;
 }
@@ -93,7 +107,7 @@ function clearPose(world, vegetation, pose) {
 function clearRoute(world, plan, from = 0, to = 1) {
   const count = Math.max(1, Math.ceil(plan.travel * (to - from) / .45));
   for (let i = 0; i <= count; i++) {
-    if (!clearPose(world, plan.vegetation, plan.pose(mix(from, to, i / count)))) return false;
+    if (!clearPose(world, plan.vegetation, plan.pose(mix(from, to, i / count)), plan.clearance ?? .35)) return false;
   }
   return true;
 }
@@ -223,6 +237,116 @@ function findLanding(p, world, designated, perchOffset) {
   return { reason: candidates.length ? 'path-blocked' : reason };
 }
 
+function approachCurve(start, end, startLead, endLead) {
+  const startFrame = frame(start.heading), endFrame = frame(end.heading);
+  const a = { x: start.x + startFrame.fx * startLead, z: start.z + startFrame.fz * startLead };
+  const b = { x: end.x - endFrame.fx * endLead, z: end.z - endFrame.fz * endLead };
+  function curve(t) {
+    const u = 1 - t;
+    const x = u ** 3 * start.x + 3 * u * u * t * a.x + 3 * u * t * t * b.x + t ** 3 * end.x;
+    const z = u ** 3 * start.z + 3 * u * u * t * a.z + 3 * u * t * t * b.z + t ** 3 * end.z;
+    const dx = u * u * (a.x - start.x) + 2 * u * t * (b.x - a.x) + t * t * (end.x - b.x);
+    const dz = u * u * (a.z - start.z) + 2 * u * t * (b.z - a.z) + t * t * (end.z - b.z);
+    return { x, z, heading: Math.atan2(dx, -dz) };
+  }
+  // Resample the curve by distance so control-point spacing cannot create a
+  // burst of speed or a sudden direction change at either end.
+  const samples = 80;
+  const cumulative = [0];
+  let previous = curve(0);
+  for (let i = 1; i <= samples; i++) {
+    const point = curve(i / samples), step = horizontal(previous, point);
+    if (Math.abs(wrapAngle(point.heading - previous.heading)) * 5 > step) return null;
+    cumulative.push(cumulative[i - 1] + step);
+    previous = point;
+  }
+  const length = cumulative.at(-1);
+  function at(u) {
+    const travel = u * length;
+    let lo = 0, hi = samples;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (cumulative[mid] < travel) lo = mid;
+      else hi = mid;
+    }
+    return curve((lo + (travel - cumulative[lo]) / (cumulative[hi] - cumulative[lo])) / samples);
+  }
+  return { length, at };
+}
+
+function guidePath(world, p, entry, vegetation, flightClearance) {
+  const start = { x: p.x, y: p.y, z: p.z, heading: p.heading, pitch: p.pitch, bank: p.bank };
+  const chord = horizontal(start, entry), change = entry.y - start.y;
+  const lead = clamp(Math.max(chord * .34, Math.abs(change) * .74), 14, 150);
+  for (const [a, b] of [[1, 1], [1.35, 1.35], [1.6, .78], [.78, 1.6], [.45, .55]]) {
+    const route = approachCurve(start, entry, lead * a, lead * b);
+    if (!route || route.length < Math.max(9, Math.abs(change) * 1.02) || route.length > 440) continue;
+    const { length } = route;
+    const duration = clamp(length / 26, 2.2, 16);
+    for (const rise of [0, 18, 38, 65]) {
+      const plan = {
+        duration, travel: length * 1.36, vegetation, clearance: flightClearance - .04,
+        airspeed: length / duration,
+        pose(t) {
+          const u = t * t * (2 - t);
+          const point = route.at(u);
+          const bend = Math.sin(Math.PI * u);
+          return {
+            ...point,
+            y: mix(start.y, entry.y, smooth(u)) + rise * bend * bend,
+            pitch: mix(start.pitch, Math.atan2(6 * u * (1 - u) * change + rise * Math.PI * Math.sin(2 * Math.PI * u), length), smooth(clamp(t * 5, 0, 1))),
+            bank: start.bank * (1 - smooth(clamp(t * 3, 0, 1))),
+          };
+        },
+      };
+      if (clearRoute(world, plan)) return plan;
+    }
+  }
+  return null;
+}
+
+function findGuidedLanding(p, world, target, perchOffset, flightClearance) {
+  if (!target || !inside(world, p.x, p.z) || !inside(world, target.x, target.z)) return { reason: 'edge' };
+  const markerY = surfaceAt(world, target.x, target.z);
+  if (horizontal(p, target) > LOOKOUT_RANGE) return { reason: 'approach-site' };
+  if (p.y > markerY + 240) return { reason: 'descend' };
+
+  const { vegetation } = nearbyFeatures(world, target, 465);
+  const sites = [];
+  for (const radius of [0, 7, 14, 22, 31, 43, 56, 64, LOOKOUT_LANDING_RADIUS]) {
+    for (let i = 0; i < (radius ? 16 : 1); i++) {
+      const angle = i * Math.PI / 8;
+      const x = target.x + Math.cos(angle) * radius, z = target.z + Math.sin(angle) * radius;
+      const terrain = groundFooting(world, x, z);
+      if (!terrain.reason) sites.push({ x, z, y: terrain.y, kind: 'lookout', score: radius + 10 * terrain.roughness });
+    }
+  }
+  sites.sort((a, b) => a.score - b.score);
+  for (const { score, ...site } of sites) {
+    const bearing = Math.atan2(site.x - p.x, p.z - site.z);
+    for (const angle of [0, .55, -.55, 1.1, -1.1, 1.65, -1.65, 2.2, -2.2, Math.PI]) {
+      const heading = wrapAngle(bearing + angle);
+      const axes = frame(heading);
+      for (const distance of [34, 47, 24]) {
+        const x = site.x - axes.fx * distance, z = site.z - axes.fz * distance;
+        if (!inside(world, x, z)) continue;
+        const surface = surfaceAt(world, x, z);
+        const y = Math.max(site.y + 13, surface + flightClearance + 3);
+        if (y - site.y - perchOffset > .82 * distance || y - surface > APPROACH_HEIGHT) continue;
+        const entry = { x, y, z, heading, pitch: 0, bank: 0, cruising: true };
+        if (!clearPose(world, vegetation, entry, flightClearance)) continue;
+        const landing = landingPath(entry, site, distance, 0, axes, vegetation, perchOffset);
+        if (!clearRoute(world, landing)) continue;
+        const guide = guidePath(world, p, entry, vegetation, flightClearance);
+        if (!guide) continue;
+        entry.actualSpeed = guide.airspeed;
+        return { site, plan: { ...guide, landing: landingPath(entry, site, distance, 0, axes, vegetation, perchOffset) } };
+      }
+    }
+  }
+  return { reason: sites.length ? 'path-blocked' : 'no-site' };
+}
+
 /** Manages contextual handoffs. While update().handled is true, the caller
  * skips regular walking or flight physics. Do not update while paused.
  * reset() drops the active plan before an explicit placement or mode change.
@@ -269,6 +393,25 @@ export function createCondorHandoff({
     p.cruising = false;
     site = result.site;
     begin('approach', result.plan);
+    return accepted;
+  }
+  function startGuidedLanding(p, world, { site: target } = {}) {
+    if (phase) return reject('busy');
+    if (p.mode !== 'flight') return reject('wrong-mode');
+    // A local approach uses the ordinary landing first. A high or overhead
+    // arrival needs a wider, preflighted descent that ends at the same flare.
+    const local = target && findLanding(p, world, target, perchOffset);
+    if (local?.plan) {
+      p.cruising = false;
+      site = local.site;
+      begin('approach', local.plan);
+      return accepted;
+    }
+    const result = findGuidedLanding(p, world, target, perchOffset, flightClearance);
+    if (!result.plan) return reject(result.reason);
+    p.cruising = false;
+    site = result.site;
+    begin('guide', result.plan);
     return accepted;
   }
   function settle(p, endY, endPitch, endPhase, endMode, event, endHeading = p.heading) {
@@ -352,6 +495,10 @@ export function createCondorHandoff({
       begin('launch', plan.launch);
       return { handled: true };
     }
+    if (phase === 'guide') {
+      begin('approach', plan.landing);
+      return { handled: true };
+    }
     if (phase === 'launch') {
       const { airspeed } = plan;
       p.cruising = true;
@@ -383,6 +530,6 @@ export function createCondorHandoff({
     get phase() { return phase; },
     get progress() { return progress; },
     get site() { return site && { ...site }; },
-    startLaunch, startLanding, startWalk, cancel, update, reset,
+    startLaunch, startLanding, startGuidedLanding, startWalk, cancel, update, reset,
   };
 }
