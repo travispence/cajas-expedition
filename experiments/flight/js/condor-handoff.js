@@ -395,7 +395,13 @@ function turnbackLanding(p, world, perchOffset, flightClearance, takeoff) {
     return distance + 8 * Math.abs(wrapAngle(yaw)) + 18 * roughness + .48 * Math.abs(p.y - site.y - 15);
   }
   nearby.sort((a, b) => score(a) - score(b));
-  const shortlist = nearby.slice(0, TURNBACK_CANDIDATES);
+  // Several samples can fall on the same bank. Leave room to check other ground.
+  const shortlist = [];
+  for (const candidate of nearby) {
+    if (shortlist.some(other => horizontal(other.site, candidate.site) < 8)) continue;
+    shortlist.push(candidate);
+    if (shortlist.length === TURNBACK_CANDIDATES) break;
+  }
   if (home && nearby.includes(home) && !shortlist.includes(home)) shortlist[shortlist.length - 1] = home;
   return stagedLanding(p, world, shortlist, vegetation, perchOffset, flightClearance, true);
 }
