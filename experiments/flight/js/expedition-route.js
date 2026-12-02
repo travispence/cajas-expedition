@@ -91,7 +91,7 @@ export function followHike(pilot, dt, world, hike, cursor, running) {
     }
     pilot.heading = bearing(pilot, target);
     const step = Math.min(remaining, d / speed);
-    advancePilot(pilot, { forward: 1, boost: running }, step, world);
+    advancePilot(pilot, { forward: 1, boost: running, guided: true }, step, world);
     if (pilot.walkingBlocked) return false;
     remaining -= step;
   }

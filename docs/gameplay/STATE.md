@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Baseline captured. Sol 6.2 assignments cover terrain-aware hiking, airborne dynamics, handoff and site validation, character animation, chase cameras, and field observation/controller navigation. The director owns input arbitration, guided journey compatibility, lab hookup, publication and independent integrated replay.
+Latest accepted review: **01 · Terrain-aware hiking**. High confidence in braking and ground contact. The follow view points down and the legs are hard to read. Character posing and camera framing are next.
 
-Review history and evidence are in [REVIEW.md](./REVIEW.md). Physical controller ergonomics and long sessions on lower-power hardware require direct testing.
+Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.

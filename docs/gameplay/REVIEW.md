@@ -5,6 +5,7 @@ Each row records the integrated player actually exercised. Scores are the direct
 | Wave | Integrated experience and evidence | Scores in column order | Confidence and remaining problem |
 | --- | --- | --- | --- |
 | Baseline · 45fde6b | Desktop Chrome, WebGL, 1040 × 680. Played a section of the guided trail, returned to checkpoint, left for Free Explore, ran diagonally, framed and took a photograph, flew, returned to foot, jumped by map, walked in the grove and on the cascade bank, opened the teal camera. The shore switched from 1.85 to 90 m ground clearance at the same horizontal position. Walk returned immediately. | 4 / 3 / 5 / 3 / 5 / 6 / 5 / 5 | High confidence in the jump and controls used. Medium on camera and wildlife. The baseline did not establish low-end performance or physical controller feel. |
+| 01 · Terrain-aware hiking | Real WebGL input in the Polylepis grove, from standing through a walk, run, stop and camera. The character stayed on the path after release. The guided 1,000 m alignment replay passed with shore and drop guards enabled. Evidence in 01-hiking. | 6 / 3 / 5 / 3 / 5 / 6 / 5 / 5 | High confidence in braking and ground contact. The follow view points down and the legs are hard to read. Character posing and camera framing are next. |
 
 ## Evidence
 

@@ -15,7 +15,7 @@ import { makeFieldPhotos, drawFieldMap } from './field-photos.js';
 import { nearbyRiver, streamAmbience } from './field-landscape.js';
 import { createWorld } from './world.js';
 import { createLagoonWildlife } from './lagoon-wildlife.js';
-import { createPilot, advancePilot, clamp, wrapAngle, HIKER_PACE } from './motion.js';
+import { createPilot, advancePilot, resetWalkMotion, clamp, wrapAngle, HIKER_PACE } from './motion.js';
 import { SoftwareRenderer } from './software-renderer.js';
 import { createCondor, createHiker } from './characters.js';
 import { createWildlife } from './wildlife.js';
@@ -96,7 +96,7 @@ function isFormTarget(target, code) {
     (['Space','Enter'].includes(code) && target.closest('button,a')));
 }
 function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
-function clearInputs() { keys.clear(); touchKeys.clear(); drag = null; gamepad.rearm(); }
+function clearInputs() { resetWalkMotion(pilot); keys.clear(); touchKeys.clear(); drag = null; gamepad.rearm(); }
 function active(id, value) {
   const element = $(id);
   if (!element) return;
@@ -1681,8 +1681,9 @@ function animate(time){
   // hiker at obstacles, and the cap avoids a leap after a long interruption.
   const movementDt=pilot.mode==='walk' ? Math.min(rawDt,.5) : dt;
   const oldX=pilot.x,oldZ=pilot.z;
-  if(watch || overlay || fieldCamera.active || expedition.inBook){pilot.actualSpeed=0;}
+  if(watch || overlay || fieldCamera.active || expedition.inBook){resetWalkMotion(pilot);pilot.actualSpeed=0;}
   else if(skyLook) {
+    resetWalkMotion(pilot);
     const held=(a,b)=>Number(keys.has(a)||keys.has(b));
     skyLook.heading=wrapAngle(skyLook.heading+(held('ArrowRight','KeyD')-held('ArrowLeft','KeyA'))*dt*.85);
     skyLook.pitch=clamp(skyLook.pitch+(held('ArrowUp','KeyW')-held('ArrowDown','KeyS'))*dt*.68,-.26,1.53);
@@ -1885,7 +1886,7 @@ async function init(){
     }
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
-      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getWildlife:()=>lagoonWildlife.diagnostics(),
