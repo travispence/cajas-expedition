@@ -79,6 +79,7 @@ let mapBase, selectedRouteMap, mapScale = 1;
 const routeMaps = {};
 const routePreference = { etapa: 'etapaRoutes', osm: 'osmRoutes' };
 const orbit = {target: new THREE.Vector3(0, 800, 0), angle: .38, tilt: .83, radius: 7000};
+let orbitOrigin = null;
 const tmp = new THREE.Vector3(), direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const lakeLabels = [];
@@ -357,16 +358,17 @@ function updateWatchCamera(dt) {
   camera.up.set(0, 1, 0); camera.lookAt(watchFocus); camera.fov = t.isSoarer ? 55 : 50;
 }
 function birdView() {
-  return pilot.mode === 'flight' || Boolean(travel?.phase);
+  return pilot.mode !== 'orbit' && (pilot.mode === 'flight' || Boolean(travel?.phase));
 }
 function forcedChase() {
-  return Boolean(travel?.phase && travel.phase !== 'perched');
+  return pilot.mode !== 'orbit' && Boolean(travel?.phase && travel.phase !== 'perched');
 }
 function syncPlayerVisibility(hideNearby = false) {
   if (condor) condor.group.visible = !hideNearby && birdView() && (chase || forcedChase());
   if (hiker) hiker.group.visible = !hideNearby && !birdView() && pilot.mode === 'walk' && !preferences.walkFirstPerson;
 }
 function resetTravel() {
+  orbitOrigin = null;
   travel?.reset();
   perspectiveBlend.reset();
   flightTarget = null;
@@ -412,7 +414,7 @@ function guideFlight(dt) {
   if (distance <= flightTarget.radius) flightTarget = null;
 }
 function updateModeUI() {
-  const phase = travel?.phase;
+  const phase = pilot.mode === 'orbit' ? null : travel?.phase;
   const movingPhase = phase && phase !== 'perched';
   if (phase) document.body.dataset.handoff = phase;
   else delete document.body.dataset.handoff;
@@ -453,15 +455,19 @@ function stopFlight(message) {
 function toggleCruise() {
   if(skyLook)setSkyLook(null);
   closePanels();
+  if (pilot.mode === 'orbit') {
+    setMode('flight');
+    if (pilot.mode !== 'flight' || travel?.phase) return;
+  }
   if (travel?.phase === 'perched' || pilot.mode === 'walk' && !travel?.phase) { setMode('flight'); return; }
   if (travel?.phase) { travel.pause(!travel.paused); return; }
-  if (pilot.mode !== 'flight') setMode('flight');
   pilot.cruising = !pilot.cruising;
   if (pilot.cruising && Math.abs(pilot.pitch) > .35) pilot.pitch = -.05;
   updateModeUI();
   const padFlying = lastPad?.status === 'ready';
   toast(pilot.cruising
-    ? (padFlying ? 'Left stick to steer · Bottom button to flap · Start to pause' : 'W/S pitch · A/D turn · Hold F to flap · Space pause')
+    ? (padFlying ? 'Left stick to steer · Bottom button to flap · Start to pause' :
+      matchMedia('(pointer: coarse)').matches ? 'Steer with the arrows · Hold Flap to climb' : 'W/S pitch · A/D turn · Hold F to flap · Space pause')
     : 'Flight paused.');
 }
 function setMode(mode, placing=false) {
@@ -469,6 +475,30 @@ function setMode(mode, placing=false) {
   if (!placing && watch) stopWatch();
   if(skyLook)setSkyLook(null);
   if (!ready) return;
+  if (!placing && mode === 'orbit') {
+    if (pilot.mode === 'orbit') return;
+    if (forcedChase()) { toast('Finish or cancel the handoff to open the terrain overview.'); return; }
+    if (leavingExpedition) expedition.leave();
+    orbitOrigin = pilot.mode;
+    stopFlight();
+    orbit.target.set(pilot.x, world.sampleHeight(pilot.x,pilot.z), pilot.z);
+    orbit.angle = pilot.heading + Math.PI;
+    orbit.radius = 6800; orbit.tilt = .82;
+    pilot.mode = 'orbit';
+    firstFrame = true;
+    closePanels(); updateModeUI(); updateCamera(1); updateHud();
+    return;
+  }
+  if (!placing && pilot.mode === 'orbit' && orbitOrigin) {
+    pilot.mode = orbitOrigin;
+    orbitOrigin = null;
+    firstFrame = true;
+    closePanels(); updateModeUI(); updateCamera(1); updateHud();
+    if (mode === pilot.mode) return;
+    // A different travel mode still launches or lands from the physical pose.
+    setMode(mode);
+    return;
+  }
   if (!placing && mode !== 'orbit' && pilot.mode !== 'orbit') {
     if (travel?.phase && travel.phase !== 'perched') {
       if (mode === 'walk') travel.cancel();
@@ -1337,7 +1367,10 @@ function pollController(dt, overlay) {
   if (pressed.back) { openFieldCamera(); return null; }
   if (pressed.flap && !pad.move.x && !pad.move.y && !pad.look.x && !pad.look.y && watchAttendedBird()) return null;
   if (pressed.toggleMap) toggleMap();
-  if (pressed.cycleCamera) toggleFlightCamera();
+  if (pressed.cycleCamera && !skyLook) {
+    if (pilot.mode === 'walk') setWalkFirstPerson(!preferences.walkFirstPerson);
+    else toggleFlightCamera();
+  }
   if (pressed.resetCamera) {
     padLook.yaw = padLook.pitch = 0;
     if (pilot.mode === 'walk' && !skyLook) pilot.pitch = -.03;
@@ -1451,7 +1484,7 @@ function setupControls(){
     on($('mode-' + mode), 'click', event => {
       closePanels();
       if (mapOn) toggleMap();
-      if (mode !== 'flight' || travel?.phase !== 'perched') setMode(mode);
+      if (mode !== 'flight' || pilot.mode === 'orbit' || travel?.phase !== 'perched') setMode(mode);
       if (event.detail) event.currentTarget.blur();
     });
   }

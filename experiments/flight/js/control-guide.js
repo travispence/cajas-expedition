@@ -9,7 +9,7 @@ const modes = {
       ['Look around', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
       ['Adjust pace', '− / +', 'Hiker pace in Settings', 'D-pad up / down'],
-      ['Eye level / follow hiker', 'G', 'First-person walking in Settings', 'First-person walking in Settings'],
+      ['Eye level / follow hiker', 'G', 'First-person walking in Settings', 'Left face button'],
       ['Follow camera distance', 'Scroll', 'Follow camera distance in Settings', 'Follow camera distance in Settings'],
     ],
   },
@@ -32,6 +32,7 @@ const modes = {
     rows: [
       ['Circle the terrain', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
       ['Zoom in / out', '+ / − or scroll', 'Zoom + / −', 'Right / left shoulder'],
+      ['Return to your position', '2 on foot · 1 in flight', 'Walk or Fly in the view bar', 'D-pad left / right'],
     ],
   },
 };
