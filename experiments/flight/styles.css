@@ -330,7 +330,21 @@ body[data-journey="active"] .compatibility-notice { display: none; }
   background-color: var(--glass);
 }
 
-.wildlife-label{display:flex;align-items:baseline;gap:8px;margin-top:7px;padding:0;text-align:left;text-shadow:inherit;max-width:360px;font-size:.8125rem;color:#e9e3c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wildlife-label b{font-weight:600;color:var(--accent)}.wildlife-label i{font-style:normal;color:#c8d5c7}.wildlife-label:hover b{text-decoration:underline;text-underline-offset:3px}
+.wildlife-label {
+  position: absolute; top: calc(var(--hud-top) + 54px); right: var(--hud-right); z-index: 3;
+  display: flex; align-items: center; gap: 8px; min-height: 44px;
+  max-width: calc(100% - var(--hud-x) - var(--hud-right)); padding: 7px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: #192e27f5;
+  color: var(--ink); font-size: .84rem; text-align: left;
+}
+.wildlife-label svg { width: 17px; height: 17px; flex: none; color: var(--accent); }
+.wildlife-label:is(:hover,:focus-visible) { background: #2b4238; }
+@media (max-width: 700px) {
+  .wildlife-label { top: clamp(112px, 28dvh, 235px); }
+}
+@media (pointer: coarse) {
+  .wildlife-label kbd { display: none; }
+}
 .panel-lede{font-size:.875rem;line-height:1.55;color:#c9d6c4;margin:-8px 0 16px}.birds-list{display:grid;gap:6px;margin-bottom:8px}.bird-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:10px 11px;border:1px solid #bbcba525;border-radius:8px;background:#dae3b90b}.bird-row b{display:block;font-size:.875rem;font-weight:550;color:#eee6c9}.bird-row span{display:block;font-size:.75rem;color:var(--muted);margin-top:3px}.bird-row button{height:34px;padding:0 14px;border-radius:7px;background:var(--accent);color:var(--accent-ink);font-weight:650;font-size:.8125rem}.bird-row button:hover{background:#f2dfaf}
 .watch-bar{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:12;width:min(660px,calc(100vw - 40px));border-radius:14px;padding:15px 18px 11px;box-shadow:0 12px 40px #071d2433}body.watching .flight-dock,body.watching .flight-hint,body.watching .intro-card,body.watching #journey-strip{display:none!important}.watch-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.watch-head h2{margin:3px 0 2px;font-size:1.2rem;font-weight:500;letter-spacing:-.02em}#watch-activity{margin:0;font-size:.8125rem;color:#d3ddcc}.watch-actions{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 10px;min-height:34px}.watch-actions:empty::before{content:"In flight · watch where it goes";font-size:.8125rem;color:var(--muted);align-self:center}.watch-actions button,.watch-controls button{height:34px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:#ecf2e40d;font-size:.8125rem;color:#e6ecdc;display:inline-flex;align-items:center;gap:7px}.watch-actions button:hover,.watch-controls button:hover{background:#ecf2e41f}.watch-actions kbd{min-width:17px;min-height:17px;padding:0 4px}.watch-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.watch-speed{display:flex;gap:3px;margin-right:auto}.watch-controls button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:transparent}.watch-note{margin:8px 0 0;font-size:.75rem;color:var(--muted)}.watch-note kbd{min-height:18px}
 @media(max-width:1000px){body.watching .telemetry{display:none}}

@@ -63,7 +63,7 @@ scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
 let renderer, world, routes, condor, hiker, playerGroup, lagoonWildlife, wildlife, ready = false, elapsed = 0, previousTime = 0;
-let fauna = null, lab = null, soundscape = null, nearestBird = null, watch = null, chase = preferences.chase, labelsOn = preferences.labels, mapOn = false, suspended = false, quality = preferences.quality;
+let fauna = null, lab = null, soundscape = null, watch = null, chase = preferences.chase, labelsOn = preferences.labels, mapOn = false, suspended = false, quality = preferences.quality;
 let activeInput = {}, walkingFacing = 0, walkingSpeed = 0, lastPilotHeading = 0;
 // Limit the actual framebuffer area as well as DPR on Retina and large displays.
 const autoLevels = [
@@ -161,6 +161,67 @@ function updateWildlife(dt, frameDt = dt) {
   if (!wildlife?.enabled) return;
   const observer = pilot.mode === 'walk' ? {x:pilot.x, y:pilot.y - .3, z:pilot.z} : pilot.mode === 'orbit' ? camera.position : pilot;
   wildlife.update(dt, elapsed, {observer, frameDt, flying: pilot.mode !== 'walk', camera, reducedMotion: motionPref});
+}
+const BIRD_WATCH_DISTANCE = 40, BIRD_WATCH_DWELL = 2.4, BIRD_CUE_DURATION = 5.5;
+const birdLookPoint = new THREE.Vector3(), birdScreenPoint = new THREE.Vector3();
+const birdCuesSeen = new Set();
+let birdCueReady = false, birdCueTarget = null, birdCueSince = 0;
+function birdCueBlocked() {
+  return !ready || !wildlife?.enabled || pilot.mode !== 'walk' || watch || mapOn || fieldToolsOpen || skyLook ||
+    fieldCamera?.active || expedition?.inBook || expedition?.following || document.hidden || !document.hasFocus() ||
+    document.body.dataset.handoff || document.body.classList.contains('cinematic') || !$('toast').hidden ||
+    document.querySelector('dialog[open], .panel:not([hidden]), #field-photo-open:not([hidden]), #field-photo-clue:not([hidden])');
+}
+function birdInView(bird) {
+  if (!bird.visible || bird.mode === 'air' || bird.fleeing || Math.hypot(bird.x-pilot.x,bird.y-pilot.y,bird.z-pilot.z) > BIRD_WATCH_DISTANCE) return false;
+  birdLookPoint.set(bird.x,bird.y+bird.model.restBodyY,bird.z);
+  birdScreenPoint.copy(birdLookPoint).project(camera);
+  if (Math.abs(birdScreenPoint.x) > .52 || Math.abs(birdScreenPoint.y) > .60 || Math.abs(birdScreenPoint.z) > 1) return false;
+  for (let i=1;i<6;i++){
+    birdScreenPoint.copy(camera.position).lerp(birdLookPoint,i/6);
+    if (world.sampleHeight(birdScreenPoint.x,birdScreenPoint.z) > birdScreenPoint.y+.08) return false;
+  }
+  return true;
+}
+function updateBirdCue(blocked = birdCueBlocked()) {
+  const button = $('wildlife-label');
+  const moving = activeInput.forward || activeInput.strafe || activeInput.turn || activeInput.pitch || drag || walkingSpeed > .1;
+  if (blocked) birdCueReady = false;
+  else if (moving) birdCueReady = true;
+  if (blocked || moving || !birdCueReady) {
+    birdCueTarget = null;
+    button.hidden = true;
+    return;
+  }
+  if (!birdCueTarget || !wildlife.alive(birdCueTarget.bird) || !birdInView(birdCueTarget.bird)) {
+    birdCueTarget = wildlife.nearest(BIRD_WATCH_DISTANCE, pilot, bird => !birdCuesSeen.has(bird.kind) && birdInView(bird));
+    birdCueSince = elapsed;
+    button.hidden = true;
+  }
+  const attention = elapsed - birdCueSince;
+  if (!birdCueTarget || attention < BIRD_WATCH_DWELL) return;
+  if (attention > BIRD_WATCH_DWELL + BIRD_CUE_DURATION && document.activeElement !== button) {
+    birdCueTarget = null;
+    button.hidden = true;
+    return;
+  }
+  if (button.hidden) {
+    const {species} = birdCueTarget;
+    birdCuesSeen.add(species.id);
+    text('wildlife-label-text', `Watch ${species.name}`);
+    button.hidden = false;
+  }
+  const shortcut = $('wildlife-label-shortcut');
+  const binding = lastPad?.status === 'ready' ? 'Bottom button' : 'N';
+  if (shortcut.textContent !== binding) shortcut.textContent = binding;
+}
+function watchAttendedBird() {
+  const button = $('wildlife-label');
+  const target = birdCueTarget?.bird;
+  if (button.hidden || birdCueBlocked() || !wildlife?.alive(target) || !birdInView(target)) return false;
+  startWatch(target,false,wildlife);
+  $('watch-close').focus({preventScroll:true});
+  return true;
 }
 /* Bird watching: a follow camera on one bird, its behaviours on buttons, and
    slow motion. The hiker waits outside the bird's alert distance. */
@@ -1093,21 +1154,7 @@ function updateHud(){
   $('land-cover-value').hidden = !landCover;
   if (landCover) text('land-cover-value', `${landCover} · WorldCover 2021`);
   const motion = pilot.mode==='flight' ? condor?.group.userData.motionState : pilot.mode==='walk' ? hiker?.group.userData.motionState : 'Overview';
-  const bird = wildlife?.enabled && !skyLook ? wildlife.nearest(pilot.mode==='walk'?70:140, camera.position) : null;
-  nearestBird = bird;
-  const birdLabel = $('wildlife-label');
-  if (birdLabel) {
-    birdLabel.hidden = !bird;
-    const key = bird ? `${bird.species.id}|${bird.activity}` : '';
-    if (bird && birdLabel.dataset.key !== key) {
-      birdLabel.dataset.key = key;
-      birdLabel.replaceChildren();
-      const name=document.createElement('b'); name.textContent=bird.species.local;
-      const detail=document.createElement('i'); detail.textContent=`${bird.species.name} · ${bird.activity}`;
-      birdLabel.append(name, detail);
-      birdLabel.setAttribute('aria-label', `${bird.species.local}, ${bird.species.name}, ${bird.activity}. Watch it.`);
-    }
-  }
+  updateBirdCue();
   if(watch)renderWatchBar();
   text('flight-motion-label',pilot.mode==='walk' ? `${motion || 'Standing'} · ${pilot.walkPace}×` : motion||'Paused');
   text('map-heading',`${String(heading).padStart(3,'0')}°`);
@@ -1288,6 +1335,7 @@ function pollController(dt, overlay) {
   if (pressed.back && forcedChase()) { travel.cancel(); return null; }
   if (pressed.back && fieldPhotos.view()) return null;
   if (pressed.back) { openFieldCamera(); return null; }
+  if (pressed.flap && !pad.move.x && !pad.move.y && !pad.look.x && !pad.look.y && watchAttendedBird()) return null;
   if (pressed.toggleMap) toggleMap();
   if (pressed.cycleCamera) toggleFlightCamera();
   if (pressed.resetCamera) {
@@ -1477,7 +1525,8 @@ function setupControls(){
     void applyWorkbenchPlants();
   });
   // Small birds are easy to miss: the named bird opens the follow camera on it.
-  on($('wildlife-label'),'click',()=>{ if(nearestBird?.bird) startWatch(nearestBird.bird,false); });
+  on($('wildlife-label'),'click',watchAttendedBird);
+  on(window,'blur',()=>updateBirdCue(true));
   on($('birds-toggle'),'click',()=>togglePanel('birds-panel'));
   on($('birds-calm-toggle'),'change',event=>{wildlife?.setCalm(event.target.checked);renderWatchBar();});
   on($('watch-photo'), 'click', () => fieldCamera.open(camera.position.clone(), null));
@@ -1590,7 +1639,8 @@ function setupControls(){
       return;
     }
     if(isFormTarget(event.target,event.code))return;
-    if (event.code === 'KeyT' && !event.repeat) { event.preventDefault(); contextualTravel(); return; }
+    if (event.code === 'KeyT' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); contextualTravel(); return; }
+    if (event.code === 'KeyN' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && watchAttendedBird()) { event.preventDefault(); return; }
     if (event.code === 'KeyV' && !event.repeat && fieldPhotos.view()) { event.preventDefault(); return; }
     if (['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'].includes(event.code)) expedition?.stopFollowing();
     if(skyLook && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(event.code)){
@@ -2017,9 +2067,7 @@ async function init(){
     scene.add(routes.group);
     renderer.setWorld?.(world);
     loading(88,'Placing lake names and preparing your map…');
-    if(!renderer.isSoftwareRenderer) wildlife=createWildlife(scene,world,{onSighting:card=>{
-      if(!watch&&!fieldCamera?.active&&!expedition?.inBook)toast(`New sighting: ${card.local} · ${card.name}. ${card.notes}`,6500);
-    }});
+    if(!renderer.isSoftwareRenderer) wildlife=createWildlife(scene,world);
     soundscape=createSoundscape({world,wildlife});
     if(!renderer.isSoftwareRenderer){
       fauna=createFauna(scene,world);

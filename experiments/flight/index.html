@@ -62,7 +62,6 @@
         <summary>Position &amp; readings</summary>
         <section class="telemetry" aria-label="Your position">
       <div class="location-heading"><span class="location-rule"></span><span id="mode-label">CONDOR FLIGHT</span><span id="flight-motion-label" class="flight-motion-label">Paused</span></div>
-      <button type="button" id="wildlife-label" class="wildlife-label" title="Follow this bird" hidden></button>
       <div id="location-label" class="location-label">Cajas massif</div>
       <div class="instruments">
         <div class="instrument"><span class="instrument-label">Altitude</span><div><strong id="altitude-value">—</strong><span class="unit">m</span></div></div>
@@ -90,6 +89,10 @@
 
     <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i><span></span></div>
     <div id="world-labels" class="world-labels" aria-hidden="true"></div>
+    <button type="button" id="wildlife-label" class="wildlife-label" aria-keyshortcuts="N" hidden>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 13c3.5.5 6-4.5 10-4.5 2 0 3.3 1 4 2.2l5.5-.9-3.9 3.1C17.4 17.4 14 20 9.5 20 6 20 3.4 17.6 2 13Z"/><path d="M9.5 13.5 13 11"/></svg>
+      <span id="wildlife-label-text"></span><kbd id="wildlife-label-shortcut" aria-hidden="true">N</kbd>
+    </button>
 
     <div id="sky-labels" aria-hidden="true"></div>
     <div id="sky-watchbar" class="glass" hidden><time id="sky-clock"></time><button type="button" id="sky-watch">Look up</button></div>

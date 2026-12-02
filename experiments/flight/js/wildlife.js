@@ -1049,12 +1049,12 @@ export function createWildlife(scene, world, options = {}) {
     sightings.set(b.kind, now);
     options.onSighting?.(speciesCard(b.kind), b);
   }
-  function nearest(maxDistance = 60, cam = observer) {
+  function nearest(maxDistance = 60, cam = observer, matches) {
     let best = null, bestD = maxDistance;
     for (const b of birds) {
       if (!b.visible) continue;
       const d = Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z);
-      if (d < Math.min(bestD, b.sp.visible * .5)) { best = b; bestD = d; }
+      if (d < Math.min(bestD, b.sp.visible * .5) && (!matches || matches(b))) { best = b; bestD = d; }
     }
     return best && { species: speciesCard(best.kind), activity: activityLabel(best), distance: bestD, bird: best };
   }
