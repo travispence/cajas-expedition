@@ -398,7 +398,7 @@ function turnbackLanding(p, world, perchOffset, flightClearance, takeoff) {
   // Several samples can fall on the same bank. Leave room to check other ground.
   const shortlist = [];
   for (const candidate of nearby) {
-    if (shortlist.some(other => horizontal(other.site, candidate.site) < 8)) continue;
+    if (shortlist.some(other => horizontal(other.site, candidate.site) < 12)) continue;
     shortlist.push(candidate);
     if (shortlist.length === TURNBACK_CANDIDATES) break;
   }
