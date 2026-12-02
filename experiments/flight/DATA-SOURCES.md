@@ -28,6 +28,8 @@ The ordinary expedition scatters the botanical walk’s 18 plants in seeded patc
 
 Run `npm run build:studio-assets` from the game checkout to regenerate the studio artwork. Each alternate plant and its distant silhouette are baked after checking the source generator against the approved botanical walk model. [Build instructions](../../README.md#rebuild-the-studio-artwork) · [Taller del Páramo](https://github.com/travispence/taller-del-paramo)
 
+Nearby Polylepis woodland uses three normalized, instanced growth forms baked from [Taller del Páramo at c677214](https://github.com/travispence/taller-del-paramo/commit/c677214). The stage 34 reduced-detail meshes use seed 124296 for the zigzag tree and 405879763 for the leaning and reclining trees. The bark texture comes from Travis Pence’s field photograph. Moss keeps its position on each limb. The crowns share the workshop’s procedural shoot atlas. The game places these illustrative trees using its existing terrain and habitat rules. The [woodland walk](./?watch=woodland) starts 600 m along the Toreadora–Unidas hike.
+
 The Geo Workbench photographs *White-streaked rocks at Laguna Toreadora* and *Rocky path under a red-barked woodland arch* informed the pale seams, exposed slabs and sheltered woodland along the hike. *Blue waters of Lagunas Unidas below the trail* and *Lagunas Unidas from a grassy shore* guided the open tussock slopes, bronze-tipped rosettes and the view across the water. The game draws these features procedurally.
 
 ## Lagoon wildlife

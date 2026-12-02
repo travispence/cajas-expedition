@@ -9,7 +9,7 @@ import { applyControllerSettings, loadControllerSettings } from './controller-se
 import { createSkyControls } from './sky-controls.js';
 import { createExpedition } from './expedition.js';
 import { makeFieldCamera } from './field-camera.js';
-import { bearing } from './expedition-route.js';
+import { bearing, makeHike } from './expedition-route.js';
 import * as THREE from '../vendor/three.module.js';
 import { makeFieldPhotos, drawFieldMap } from './field-photos.js';
 import { nearbyRiver, streamAmbience } from './field-landscape.js';
@@ -1851,9 +1851,16 @@ async function init(){
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
         heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.17});
     }
+    const atWoodland = !skyControls.direct && params.get('watch') === 'woodland';
+    if (atWoodland) {
+      const hike = makeHike(routeData);
+      const spot = hike.at(600);
+      placePilot({mode:'walk', x:spot.x, z:spot.z, y:world.sampleHeight(spot.x, spot.z)+1.85,
+        heading:bearing(spot, hike.at(626)), pitch:.04});
+    }
     const bearVisit = !skyControls.direct && params.get('watch') === 'bear-puya';
     if (bearVisit) expedition.preview();
-    const watching = bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const watching = atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const entryBook = !watching && !skyControls.direct && !params.has('explore');
     if (entryBook) expedition.preview();
     else if (!watching) jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);

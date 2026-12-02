@@ -14,7 +14,7 @@ Use a game controller with either movement mode. The left stick moves or steers,
 
 ## Run locally
 
-With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.
+With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). For a first-person walk through the Polylepis grove, open the [local woodland trail](http://127.0.0.1:8794/experiments/flight/?watch=woodland). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.
 
 GitHub Pages serves the static files from the root of `main`. The game uses WebGL when hardware acceleration is available and a Canvas terrain renderer on software graphics.
 

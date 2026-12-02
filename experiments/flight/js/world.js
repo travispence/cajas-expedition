@@ -3,6 +3,7 @@ import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams } from '.
 import { createWildFlora } from './wild-flora.js';
 import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
 import * as THREE from '../vendor/three.module.js';
+import { loadPolylepis } from './polylepis.js';
 import { createLandscapePlants, loadPlantArtwork, PLANT, treeHabit } from './plant-art.js';
 import { COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, streambedSurface, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, woodlandSuitability } from './scenery.js';
 import { createLakeSurface } from './lake-surface.js';
@@ -541,14 +542,21 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     uWalkingCameraClearance: {value: 0},
     uViewAspect: {value:1},
   };
+  const fieldTrees = withPlantTextures ? await loadPolylepis().catch(error => {
+    console.warn('Using simplified woodland trees:', error);
+    return null;
+  }) : null;
+  const fieldTreeEnd = 27;
   function distanceMaterial(material, layer) {
     const originalCompile = material.onBeforeCompile;
     material.onBeforeCompile = shader => {
       originalCompile.call(material, shader);
       Object.assign(shader.uniforms, distanceUniforms);
-      const treeLayer=['near','tree-art','tree-infill'].includes(layer);
+      const fieldLayer = layer === 'field-wood' || layer === 'field-crown';
+      const fieldTransition = fieldTrees && (fieldLayer || layer === 'tree-infill');
+      const treeLayer = fieldLayer || ['near','tree-art','tree-infill'].includes(layer);
       const grassLayer=['grass','shore-grass','grass-infill'].includes(layer);
-      const screenVarying=treeLayer ? 'varying vec3 vTreeClip;\n' : '';
+      const screenVarying = (treeLayer ? 'varying vec3 vTreeClip;\n' : '') + (fieldTransition ? 'varying float vRootDistance;\n' : '');
       shader.vertexShader = screenVarying + 'varying float vVegetationDistance;\nuniform float uWalkingCameraClearance;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
         ${grassLayer ? `
@@ -562,6 +570,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vec4 vegetationPosition = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           vegetationPosition = instanceMatrix * vegetationPosition;
+          ${fieldTransition ? 'vRootDistance = distance(cameraPosition, (modelMatrix * instanceMatrix[3]).xyz);' : ''}
         #endif
         vegetationPosition = modelMatrix * vegetationPosition;
         vVegetationDistance = length(vegetationPosition.xyz - cameraPosition);
@@ -616,12 +625,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         ${artFade}
         ${infillFade}
         ${closeTrees}
+        ${fieldTransition ? `float simpleTree = smoothstep(16., ${fieldTreeEnd.toFixed(1)}, vRootDistance);
+          if (vegetationDither ${fieldLayer ? '<' : '>='} simpleTree) discard;` : ''}
         ${foregroundFade}
         float worldVisibility = 1.0 - smoothstep(uVegetationView * .88, uVegetationView, vVegetationDistance);
         if (vegetationDither >= worldVisibility) discard;
       `);
     };
-    material.customProgramCacheKey = () => `cajas-vegetation-distance-v3-${layer}`;
+    material.customProgramCacheKey = () => `cajas-vegetation-distance-v4-${layer}-${Boolean(fieldTrees)}`;
     return material;
   }
   const plants = createLandscapePlants(withPlantTextures),
@@ -969,11 +980,20 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const modeledTrees = plants.trees.map((g, i) =>
     bufferedMesh(g, modelMaterial, treeCapacity, `Forked Polylepis ${i + 1}`),
   );
+  const fieldMaterials = fieldTrees ? [distanceMaterial(fieldTrees.wood, 'field-wood'), distanceMaterial(fieldTrees.crown, 'field-crown')] : [];
+  const fieldCapacity = infillCapacity(fieldTreeEnd, INFILL_TREE_SPACING) + 2 * infillCapacity(fieldTreeEnd, TREE_SPACING);
+  const fieldBatches = fieldTrees?.forms.map((parts, i) => parts.map((g, j) =>
+    bufferedMesh(g, fieldMaterials[j], fieldCapacity, `Taller Polylepis ${i + 1} ${j ? 'crown' : 'wood'}`))) ?? [];
+  const fieldGroup = new THREE.Group();
+  for (const batch of fieldBatches.flat()) fieldGroup.add(batch);
+  const fieldCandidates = [];
+  const lastFieldEye = new THREE.Vector3(Infinity, Infinity, Infinity);
   const infillGroup = new THREE.Group();
   infillGroup.name = 'Nearby vegetation';
   infillGroup.visible = false;
   infillGroup.add(infillTussocks, ...puyas, ...modeledTrees);
-  vegetationGroup.add(infillGroup);
+  vegetationGroup.add(infillGroup, fieldGroup);
+  fieldGroup.visible = false;
 
   let infillX = Infinity, infillZ = Infinity;
   let nativeTussocks=0;
@@ -1067,13 +1087,38 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
   function placeModel(x, y, z, turn, h, r) {
-    const mesh = modeledTrees[treeHabit(x, z)];
+    const habit = treeHabit(x, z);
+    const mesh = modeledTrees[habit];
     position.set(x, y, z);
     rotation.setFromAxisAngle(up, turn);
     scale.setScalar(h);
     mesh.setMatrixAt(mesh.count, matrix.compose(position, rotation, scale));
     color.setRGB(0.72 + r * 0.27, 0.76 + r * 0.28, 0.69 + r * 0.28);
     mesh.setColorAt(mesh.count++, color);
+    // The camera can move one infill step on each axis before the next rebuild.
+    if (fieldTrees && Math.hypot(x-infillX, z-infillZ) <= fieldTreeEnd + Math.SQRT2 * INFILL_STEP + 4)
+      fieldCandidates.push({x, y, z, habit, matrix: matrix.clone(), color: color.clone()});
+  }
+
+  function updateFieldTrees(eye) {
+    if (eye.distanceToSquared(lastFieldEye) < 9) return;
+    lastFieldEye.copy(eye);
+    for (const mesh of fieldGroup.children) mesh.count = 0;
+    for (const tree of fieldCandidates) {
+      if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) > fieldTreeEnd + 3) continue;
+      for (const mesh of fieldBatches[tree.habit]) {
+        mesh.setMatrixAt(mesh.count, tree.matrix);
+        mesh.setColorAt(mesh.count++, tree.color);
+      }
+    }
+    for (const mesh of fieldGroup.children) {
+      if (!mesh.count) continue;
+      for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, mesh.count * attr.itemSize);
+        attr.needsUpdate = true;
+      }
+    }
   }
 
   function rebuildDetail(cx,cz) {
@@ -1192,6 +1237,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     return sectors.filter(Boolean).map(({ x, y, z }) => new THREE.Vector3(x, y, z));
   }
   const treePerchPoints = plants.trees.map(geometry => topPoints(geometry, 6, .22));
+  const fieldPerches = fieldTrees?.forms.map(([wood]) => topPoints(wood, 6, .30));
   const puyaTop = topPoints(plants.puyas[1], 1, .02)[0], puyaFlowers = topPoints(plants.puyas[1], 5, .3);
   const perchVector = new THREE.Vector3();
   function perchesNear(cx, cz, range) {
@@ -1230,7 +1276,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     // Plants are only perches while they are drawn.
     if (!vegetationEnabled) return out;
     const addTree = (id, x, y, z, turn, h) => {
-      const points = treePerchPoints[treeHabit(x, z)].map(p => place(p, x, y, z, turn, h));
+      const nearField = fieldGroup.visible && Math.hypot(x-lastFieldEye.x, y-lastFieldEye.y, z-lastFieldEye.z) < 22;
+      const points = (nearField ? fieldPerches : treePerchPoints)[treeHabit(x, z)].map(p => place(p, x, y, z, turn, h));
       out.push({ id, kind: 'tree', x, y: y + h, z, height: h, points });
     };
     visitResidentTrees(cx, cz, range, t => addTree(`tree:${t.x.toFixed(1)},${t.z.toFixed(1)}`, t.x, t.y, t.z, t.turn, t.h));
@@ -1257,6 +1304,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     infillZ = Math.round(cz / INFILL_STEP) * INFILL_STEP;
     floorCenter.value.set(infillX,infillZ);floorData.fill(0);
     nativeTussocks=0;
+    fieldCandidates.length = 0;
+    lastFieldEye.set(Infinity, Infinity, Infinity);
     const { grass, trees } = INFILL_RANGES[quality];
     const pool = workbenchPlants ? artwork.infill : null;
     if (pool) pool.clear();
@@ -1357,6 +1406,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }) : null;
   const sky=makeSky();scene.add(sky.mesh);
   const paintedPlants=[crownMaterial,farCrownMaterial,grassMesh.material,infillTussocks.material,modelMaterial,rosetteMaterial];
+  paintedPlants.push(...fieldMaterials);
   if (shoreGrassMaterial) paintedPlants.push(shoreGrassMaterial);
   if (wildFlora) paintedPlants.push(...wildFlora.materials);
   let nightSky=null;
@@ -1432,6 +1482,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       workbenchPlants:distanceUniforms.uPlantArtwork.value > 0,
       plantArtworkInstances, wildFlora:wildFlora?.stats(),
       nearbyVegetation: {
+        fieldTrees: nativeInfill ? fieldBatches.reduce((sum, [wood]) => sum + wood.count, 0) : 0,
         grassRange: INFILL_RANGES[quality].grass,
         treeRange: INFILL_RANGES[quality].trees,
         tussocks: infillArtwork ? infillArtwork['paramo-tussock'] : nativeInfill ? nativeTussocks : 0,
@@ -1533,6 +1584,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const showInfill = groundDetail && landInInfillRange(camera.position, ground);
     floorVisible.value=Number(showInfill);
     infillGroup.visible = showInfill && !workbenchPlants;
+    fieldGroup.visible = Boolean(fieldTrees) && infillGroup.visible;
     distanceUniforms.uNativeTrees.value = infillGroup.visible ? 1 : 0;
     if (artwork) {
       artwork.group.visible = groundDetail && workbenchPlants;
@@ -1541,10 +1593,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if (showInfill && (Math.abs(camera.position.x - infillX) > INFILL_STEP || Math.abs(camera.position.z - infillZ) > INFILL_STEP)) {
       rebuildInfill(camera.position.x, camera.position.z, workbenchPlants);
     }
+    if (fieldGroup.visible) updateFieldTrees(camera.position);
   }
 
   function dispose() {
     if(disposed)return;disposed=true;
+    for (const texture of fieldTrees?.textures ?? []) texture.dispose();
     artwork?.dispose();
     wildFlora?.dispose();
     groundTexture.value?.dispose();
