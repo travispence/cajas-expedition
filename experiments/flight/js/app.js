@@ -9,6 +9,7 @@ import { applyControllerSettings, loadControllerSettings } from './controller-se
 import { focusPanelControl, navigatePanel } from './panel-navigation.js';
 import { createSkyControls } from './sky-controls.js';
 import { createExpedition } from './expedition.js';
+import { createFreeRoamSave } from './free-roam-save.js';
 import { makeFieldCamera } from './field-camera.js';
 import { bearing, makeHike } from './expedition-route.js';
 import * as THREE from '../vendor/three.module.js';
@@ -86,6 +87,8 @@ const lakeLabels = [];
 const allListeners = [];
 const brook = streamAmbience();
 let fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera, tealCameraObserver;
+let freeRoamSave, openingJournal = false, freeRoamEntryFromOpeningBook = false, visitedFreeRoamMode;
+const visitedFreeRoamPosition = new THREE.Vector3();
 let sceneAtmosphere=preferences.atmosphere, updateFrameCount=0, updateRate=0;
 const motionPref = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1716,7 +1719,8 @@ function setupControls(){
       lastPad = null;
     }
   });
-  on(window,'pagehide',event=>{ if (event.persisted) clearInputs(); else gamepad.dispose(); });
+  on(window,'pagehide',event=>{ flushFreeRoam(); if (event.persisted) clearInputs(); else gamepad.dispose(); });
+  on(document,'visibilitychange',()=>{ if (document.hidden) flushFreeRoam(); });
   on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){travel?.pause();fieldCamera?.cancelCruiseResume();stopFlight();lagoonWildlife.quiet();brook.level(0);}previousTime=performance.now();});
   on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();});
   on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
@@ -1809,6 +1813,24 @@ function setupControls(){
     on(btn,'pointerup',release);on(btn,'pointercancel',release);on(btn,'lostpointercapture',release);
   });
 }
+function captureFreeRoam({ force = false, visited = false } = {}) {
+  if (!freeRoamSave || expedition?.active || watch || skyLook || pilot.mode === 'orbit') return;
+  const perched = travel.phase === 'perched';
+  if (travel.phase && !perched) return;
+  // Movement and deliberately entering Free Explore can establish a position.
+  // A map jump or encounter placement must wait until the player moves there.
+  if (visited) {
+    visitedFreeRoamPosition.copy(pilot);
+    visitedFreeRoamMode = pilot.mode;
+  }
+  if (visitedFreeRoamMode === pilot.mode && visitedFreeRoamPosition.equals(pilot))
+    freeRoamSave.record(pilot, { force, perched });
+}
+function flushFreeRoam(visited = false) {
+  if (!freeRoamSave || mapOn || fieldCamera?.active || toolsOpen() ||
+      document.querySelector('dialog[open], .panel:not([hidden])')) return;
+  captureFreeRoam({ force: true, visited });
+}
 function placePilot(pose) {
   resetFlightDynamics(pilot);
   stopFlight();
@@ -1896,6 +1918,16 @@ function setupExpedition(rawRoutes) {
     }),
     captured:(name,subject)=>expedition.photographed(name,subject)});
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
+    canResumeFreeExplore:()=>{
+      freeRoamEntryFromOpeningBook = openingJournal;
+      return openingJournal && Boolean(freeRoamSave?.initialPose);
+    },
+    enterFreeExplore:({leavingGuided})=>{
+      const firstEntry = freeRoamEntryFromOpeningBook && !leavingGuided;
+      freeRoamEntryFromOpeningBook = false;
+      if (firstEntry && freeRoamSave?.initialPose) placePilot(freeRoamSave.initialPose);
+      flushFreeRoam(firstEntry || leavingGuided);
+    },
     showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject,{requireSubject:true}),
     launch:target=>{
       if (travel.phase && travel.phase !== 'perched') return;
@@ -2001,6 +2033,7 @@ function animate(time){
     pilot.actualSpeed=0;
   }else if(pilot.mode!=='orbit'){
     const wasCruising=pilot.cruising;
+    const oldTravelPhase=travel.phase;
     const steps=Math.max(1,Math.ceil(movementDt/.04));
     let edge=false,protectedGround=false,walkingBlocked=false;
     for(let i=0;i<steps;i++){
@@ -2013,6 +2046,8 @@ function animate(time){
     }
     pilot.edge=edge;pilot.protected=protectedGround;pilot.walkingBlocked=walkingBlocked;
     if(oldX!==pilot.x || oldZ!==pilot.z)expedition?.moved();
+    if (freeRoamSave && (oldX !== pilot.x || oldZ !== pilot.z || (pilot.mode === 'flight' && oldY !== pilot.y) ||
+        oldTravelPhase !== travel.phase)) captureFreeRoam({ visited: true });
     if(wasCruising!==pilot.cruising)updateModeUI();
     if(pilot.edge&&elapsed-lastEdgeToast>5){toast('Edge of the supplied terrain. Turn around or choose a lake.');lastEdgeToast=elapsed;}
     if(pilot.walkingBlocked&&elapsed-lastEdgeToast>5){toast('Water or steep ground ahead. Choose a shore or take flight.');lastEdgeToast=elapsed;}
@@ -2119,6 +2154,8 @@ async function init(){
     $('scenery-sources').hidden = !world.groundImageryAvailable && !world.landCoverAvailable;
     if (world.groundImageryAvailable) await applyGroundStyle(preferences.groundStyle);
     if (!renderer.isSoftwareRenderer && preferences.workbenchPlants) await applyWorkbenchPlants();
+    if (!params.has('watch') && !params.has('practice') && !params.has('notebook') && !skyControls.direct)
+      freeRoamSave = createFreeRoamSave(world);
     ready=true;
     const notebook = setupExpedition(routeData);
     fieldPhotos = makeFieldPhotos(world.field, world, pilot, camera, stopFlight);
@@ -2216,7 +2253,11 @@ async function init(){
       getBirds:()=>({...(wildlife?.diagnostics()??{enabled:false}),watching:watch?{kind:watch.target.kind??watch.target.speciesId,activity:watch.source.describe(watch.target).activity,chase:watch.chase,timeScale:watch.source.timeScale,calm:watch.source.calm,behaviours:watch.source.behaviours(watch.target).map(b=>b.id)}:null})
     }),configurable:false});
     if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'));
-    else if (entryBook) expedition.openBook();
+    else if (entryBook) {
+      openingJournal = true;
+      expedition.openBook();
+      openingJournal = false;
+    }
     if (bearVisit) {
       if (lab) void lab.watchBear().catch(error => toast('Could not open the bear encounter: ' + error.message));
       else toast('The spectacled bear encounter requires WebGL graphics.', 8000);
