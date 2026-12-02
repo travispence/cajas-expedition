@@ -188,7 +188,7 @@ try {
     document.getElementById('fatal-error')?.hidden === false, null, { timeout: 110000 });
   if (await page.locator('#fatal-error').isVisible()) throw new Error(await page.locator('#fatal-error').innerText());
   const start = await page.evaluate(() => window.cajasExplorer.getState());
-  assert.equal(start.renderer, 'webgl', 'The grove silhouette comparison needs hardware WebGL.');
+  assert.equal(start.renderer, 'webgl', 'The grove silhouette comparison needs the WebGL renderer.');
   assert.equal(start.practice, 'polylepis');
   assert.equal(start.walkDistance, distance);
   report.setup = await page.evaluate(() => window.groveReplay.setup());
