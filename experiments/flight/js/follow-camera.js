@@ -121,3 +121,112 @@ export function createFollowCamera() {
     return pose;
   };
 }
+
+// Find the smallest vertical arc that clears the heightfield along the
+// transition. If a cliff needs a large detour, let the new view cut in.
+function perspectiveLift(position, offset, world, clearance) {
+  const length = Math.hypot(offset.x, offset.z);
+  const steps = Math.max(6, Math.ceil(length / .4));
+  let lift = 0;
+  for (let step = 1; step < steps; step++) {
+    const t = step / steps;
+    const floor = surfaceAt(world, position.x + offset.x * t, position.z + offset.z * t) + clearance;
+    const y = position.y + offset.y * t;
+    lift = Math.max(lift, (floor - y) / (4 * t * (1 - t)));
+  }
+  return lift;
+}
+
+/**
+ * Blend between perspectives at the same location. Call start before a local
+ * perspective change and apply after each ordinary camera update, first with
+ * dt=0 and then once per animation frame. Reset for travel and camera ownership
+ * changes (orbit, sky, wildlife watch, field camera). Apply returns true only
+ * while the active blend needs the current player avatar hidden.
+ */
+export function createPerspectiveBlend({ duration = .44 } = {}) {
+  const fromPosition = new THREE.Vector3(), offset = new THREE.Vector3();
+  const lastPilot = new THREE.Vector3(), currentPilot = new THREE.Vector3();
+  const fromRotation = new THREE.Euler(0, 0, 0, 'YXZ');
+  const goalRotation = new THREE.Euler(0, 0, 0, 'YXZ');
+  const turn = new THREE.Vector3();
+  let oldFov, fovDifference, elapsed, lastSpeed, active = false, starting = false;
+
+  function start(camera, pilot) {
+    fromPosition.copy(camera.position);
+    fromRotation.setFromQuaternion(camera.quaternion, 'YXZ');
+    oldFov = camera.fov;
+    lastPilot.set(pilot.x, pilot.y, pilot.z);
+    lastSpeed = pilot.actualSpeed ?? 0;
+    elapsed = 0;
+    active = starting = true;
+  }
+
+  function reset() {
+    active = starting = false;
+  }
+
+  function apply(camera, dt, world, pilot, reducedMotion = false) {
+    if (!active) return false;
+    elapsed += Math.max(0, dt);
+    currentPilot.set(pilot.x, pilot.y, pilot.z);
+    const speed = pilot.actualSpeed ?? 0;
+    const travelBudget = 9 + Math.max(lastSpeed, speed) * Math.min(Math.max(dt, 0), .12);
+    const moved = Math.hypot(currentPilot.x - lastPilot.x, currentPilot.z - lastPilot.z);
+    if (reducedMotion || elapsed >= duration || moved > travelBudget || Math.abs(currentPilot.y - lastPilot.y) > travelBudget + 18) {
+      reset();
+      return false;
+    }
+
+    goalRotation.setFromQuaternion(camera.quaternion, 'YXZ');
+    if (starting) {
+      offset.subVectors(fromPosition, camera.position);
+      turn.set(
+        fromRotation.x - goalRotation.x,
+        wrapAngle(fromRotation.y - goalRotation.y),
+        wrapAngle(fromRotation.z - goalRotation.z),
+      );
+      if (offset.lengthSq() > 36 ** 2 || Math.abs(turn.y) > 1.75 || Math.abs(turn.x) > 1.35) {
+        reset();
+        return false;
+      }
+      fovDifference = oldFov - camera.fov;
+      starting = false;
+    }
+
+    const t = elapsed / duration;
+    const eased = t * t * (3 - 2 * t);
+    const remaining = 1 - eased;
+    const clearance = .40;
+    const lift = perspectiveLift(camera.position, offset, world, clearance);
+    if (lift > 1.55) {
+      reset();
+      return false;
+    }
+    lastPilot.copy(currentPilot);
+    lastSpeed = speed;
+
+    // Blend only the outgoing offset. The destination still receives this
+    // frame's movement, steer, look and any other normal camera adjustments.
+    camera.position.addScaledVector(offset, remaining);
+    const floor = surfaceAt(world, camera.position.x, camera.position.z) + clearance;
+    camera.position.y = Math.max(camera.position.y + lift * 4 * eased * remaining, floor);
+    camera.rotation.set(
+      clamp(goalRotation.x + turn.x * remaining, -Math.PI / 2, Math.PI / 2),
+      goalRotation.y + turn.y * remaining,
+      goalRotation.z + turn.z * remaining,
+      'YXZ',
+    );
+    camera.fov += fovDifference * remaining;
+    camera.updateProjectionMatrix();
+
+    const walking = pilot.mode === 'walk';
+    const bodyHeight = walking
+      ? camera.position.y - world.sampleHeight(pilot.x, pilot.z)
+      : Math.abs(camera.position.y - pilot.y);
+    const bodyDistance = Math.hypot(camera.position.x - pilot.x, camera.position.z - pilot.z);
+    return bodyDistance < (walking ? 1.25 : 1.85) && bodyHeight < (walking ? 2.34 : 1.35);
+  }
+
+  return { start, reset, apply, get active() { return active; } };
+}
