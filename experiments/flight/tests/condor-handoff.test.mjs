@@ -155,12 +155,35 @@ test('approach and takeoff check the whole corridor, including vegetation and ri
     const before = { ...p };
     assert.deepEqual(handoff.startLanding(p, world, { site: { x: 0, z: -30 } }), { ok: false, reason: 'path-blocked' });
     assert.deepEqual(p, before);
-    p.mode = 'walk';
-    p.y = 1.85;
-    assert.deepEqual(handoff.startLaunch(p, world), { ok: false, reason: 'path-blocked' });
-    assert.equal(p.y, 1.85);
-    assert.equal(p.z, 0);
   }
+  const enclosed = makeWorld({ height: (x, z) => Math.hypot(x, z) > 4 && Math.hypot(x, z) < 7 ? 22 : 0 });
+  const handoff = createCondorHandoff(), p = startingPilot();
+  assert.deepEqual(handoff.startLaunch(p, enclosed), { ok: false, reason: 'path-blocked' });
+  assert.equal(p.y, 1.85);
+  assert.equal(p.z, 0);
+});
+
+test('launch accepts dry walking-grade slopes and turns smoothly to leave a blocked lane', () => {
+  const slope = makeWorld({ height: (_x, z) => -.53 * z });
+  const uphill = startingPilot(), direct = createCondorHandoff();
+  assert.equal(direct.startLaunch(uphill, slope).ok, true);
+  advance(direct, uphill, slope, 'airborne');
+  assert.equal(uphill.heading, 0);
+
+  const tree = { x: 0, y: 12, z: -8, kind: 'tree', height: 12, points: [{ x: 2, z: -8 }] };
+  const obstructed = makeWorld({ perches: [tree] });
+  const p = startingPilot(), handoff = createCondorHandoff();
+  assert.equal(handoff.startLaunch(p, obstructed).ok, true);
+  assert.equal(p.heading, 0);
+  handoff.update(p, obstructed, .025);
+  assert.ok(Math.abs(p.heading) < .05);
+  advance(handoff, p, obstructed, 'airborne');
+  assert.ok(Math.abs(p.heading) >= .6);
+  assert.ok(Math.abs(p.x) > 5);
+
+  const shore = makeWorld({ water: x => x > .55 });
+  const walker = startingPilot();
+  assert.deepEqual(createCondorHandoff().startLaunch(walker, shore), { ok: false, reason: 'wet-ground' });
 });
 
 test('cancelling low flight recovers continuously and restores normal flight', () => {

@@ -33,7 +33,7 @@ function surfaceAt(world, x, z) {
   return Math.max(world.sampleHeight(x, z), world.sampleWaterLevel?.(x, z) ?? -Infinity);
 }
 
-function landingSurface(world, x, z) {
+function groundFooting(world, x, z, maxGrade = .34, rings = [.5, 1.6]) {
   if (!inside(world, x, z)) return { reason: 'edge' };
   if (isWet(world, x, z)) return { reason: 'wet-ground' };
   const y = world.sampleHeight(x, z);
@@ -46,13 +46,13 @@ function landingSurface(world, x, z) {
     const angle = i * Math.PI / 4;
     const dx = Math.cos(angle), dz = Math.sin(angle);
     let previous = y, lastRadius = 0;
-    for (const radius of [.5, 1.6]) {
+    for (const radius of rings) {
       const xx = x + dx * radius, zz = z + dz * radius;
       if (!inside(world, xx, zz)) return { reason: 'edge' };
       if (isWet(world, xx, zz)) return { reason: 'wet-ground' };
       const height = world.sampleHeight(xx, zz);
       const grade = Math.abs(height - previous) / (radius - lastRadius);
-      if (!Number.isFinite(grade) || grade > .34) return { reason: 'rough-ground' };
+      if (!Number.isFinite(grade) || grade > maxGrade) return { reason: 'rough-ground' };
       roughness = Math.max(roughness, grade);
       previous = height;
       lastRadius = radius;
@@ -99,28 +99,30 @@ function clearRoute(world, plan, from = 0, to = 1) {
 }
 
 function launchPath(p, world, terrain, flightClearance, perchOffset) {
-  const heading = p.heading;
-  const { fx, fz } = frame(heading);
   const { vegetation } = nearbyFeatures(world, p, 33);
   const x = p.x, z = p.z, y = terrain.y + perchOffset;
-  for (const length of [32, 25, 18]) {
-    const endX = x + fx * length, endZ = z + fz * length;
-    if (!inside(world, endX, endZ)) continue;
-    const height = Math.max(y + 12, surfaceAt(world, endX, endZ) + flightClearance + 1.3);
-    if (!Number.isFinite(height) || height - y > 29) continue;
-    const duration = Math.max(2, length * 2 / 22);
-    const plan = {
-      duration, travel: length * 2, vegetation, airspeed: length * 2 / duration,
-      pose: t => ({
-        x: mix(x, endX, t * t),
-        y: mix(y, height, smooth(t)),
-        z: mix(z, endZ, t * t),
-        heading,
-        pitch: .065 * t + .26 * Math.sin(Math.PI * t),
-        bank: 0,
-      }),
-    };
-    if (clearRoute(world, plan)) return plan;
+  for (const offset of [0, -.3, .3, -.6, .6, -.9, .9, -1.2, 1.2, -Math.PI / 2, Math.PI / 2]) {
+    const heading = wrapAngle(p.heading + offset);
+    const { fx, fz } = frame(heading);
+    for (const length of [32, 25, 18]) {
+      const endX = x + fx * length, endZ = z + fz * length;
+      if (!inside(world, endX, endZ)) continue;
+      const height = Math.max(y + 12, surfaceAt(world, endX, endZ) + flightClearance + 1.3);
+      if (!Number.isFinite(height) || height - y > 29) continue;
+      const duration = Math.max(2, length * 2 / 22);
+      const plan = {
+        duration, travel: length * 2, vegetation, airspeed: length * 2 / duration,
+        pose: t => ({
+          x: mix(x, endX, t * t),
+          y: mix(y, height, smooth(t)),
+          z: mix(z, endZ, t * t),
+          heading,
+          pitch: .065 * t + .26 * Math.sin(Math.PI * t),
+          bank: 0,
+        }),
+      };
+      if (clearRoute(world, plan)) return plan;
+    }
   }
   return null;
 }
@@ -182,7 +184,7 @@ function findLanding(p, world, designated, perchOffset) {
       if (designated) reason = 'approach-site';
       return;
     }
-    const terrain = landingSurface(world, point.x, point.z);
+    const terrain = groundFooting(world, point.x, point.z);
     if (terrain.reason) {
       if (designated) reason = terrain.reason;
       return;
@@ -243,7 +245,9 @@ export function createCondorHandoff({
   function startLaunch(p, world) {
     if (phase && phase !== 'perched') return reject('busy');
     if (p.mode !== 'walk' && phase !== 'perched') return reject('wrong-mode');
-    const terrain = landingSurface(world, p.x, p.z);
+    // Walking-grade footing is sufficient for a launch. The full wing
+    // corridor is checked separately as each heading leaves that footing.
+    const terrain = groundFooting(world, p.x, p.z, .95, [.35, .8]);
     if (terrain.reason) return reject(terrain.reason);
     const launch = launchPath(p, world, terrain, flightClearance, perchOffset);
     if (!launch) return reject('path-blocked');
@@ -252,7 +256,9 @@ export function createCondorHandoff({
     const start = { x: p.x, y: p.y, z: p.z, heading: p.heading, pitch: p.pitch, bank: p.bank };
     const end = launch.pose(0);
     p.cruising = false;
-    begin('unfold', { duration: UNFOLD_SECONDS, launch, start, end, priorPhase });
+    const turn = Math.abs(wrapAngle(end.heading - start.heading));
+    const duration = Math.max(UNFOLD_SECONDS, turn / 1.6 + .30);
+    begin('unfold', { duration, launch, start, end, priorPhase });
     return accepted;
   }
   function startLanding(p, world, { site: designated } = {}) {
@@ -265,14 +271,14 @@ export function createCondorHandoff({
     begin('approach', result.plan);
     return accepted;
   }
-  function settle(p, endY, endPitch, endPhase, endMode, event) {
+  function settle(p, endY, endPitch, endPhase, endMode, event, endHeading = p.heading) {
     const start = { x: p.x, y: p.y, z: p.z, heading: p.heading, pitch: p.pitch, bank: p.bank };
-    const end = { ...start, y: endY, pitch: endPitch, bank: 0 };
+    const end = { ...start, y: endY, heading: endHeading, pitch: endPitch, bank: 0 };
     begin('settle', { start, end, endPhase, endMode, event, duration: SETTLE_SECONDS });
   }
   function startWalk(p, world) {
     if (phase !== 'perched') return reject(phase ? 'busy' : 'not-perched');
-    const terrain = landingSurface(world, p.x, p.z);
+    const terrain = groundFooting(world, p.x, p.z);
     if (terrain.reason) return reject(terrain.reason);
     settle(p, terrain.y + WALK_HEIGHT, -.03, null, 'walk', 'walking');
     return accepted;
@@ -290,7 +296,7 @@ export function createCondorHandoff({
     if (!phase || phase === 'perched') return reject('idle');
     if (phase === 'recover' || (phase === 'settle' && plan.event === 'cancelled')) return reject('busy');
     if (phase === 'unfold') {
-      settle(p, plan.start.y, plan.start.pitch, plan.priorPhase, p.mode, 'cancelled');
+      settle(p, plan.start.y, plan.start.pitch, plan.priorPhase, p.mode, 'cancelled', plan.start.heading);
     } else if (phase === 'settle') {
       settle(p, plan.start.y, plan.start.pitch, 'perched', 'flight', 'cancelled');
     } else {
@@ -316,7 +322,13 @@ export function createCondorHandoff({
     if (phase === 'unfold' || phase === 'settle' || phase === 'recover') {
       const { start, end } = plan;
       const u = smooth(t);
-      const pose = { ...end, y: mix(start.y, end.y, u), pitch: mix(start.pitch, end.pitch, u), bank: mix(start.bank, end.bank, u) };
+      const pose = {
+        ...end,
+        y: mix(start.y, end.y, u),
+        heading: wrapAngle(start.heading + wrapAngle(end.heading - start.heading) * u),
+        pitch: mix(start.pitch, end.pitch, u),
+        bank: mix(start.bank, end.bank, u),
+      };
       apply(p, pose, dt);
     } else {
       if (!clearRoute(world, plan, time / plan.duration, t)) {
