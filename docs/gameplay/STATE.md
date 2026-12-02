@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Latest accepted review: **15 · Return to an independent outing**. High confidence in browser reload and independent saves. The game has one Free Explore position per browser and origin. Long-term return from a changed terrain dataset still depends on safe-pose validation.
+Latest accepted review: **16 · Ruta 1 free return**. High confidence at this terrain patch, the eastern lookout and the eight neighboring solver trials. A dense or steep location can still decline a landing. Measure worst-case planning latency and try additional unprepared banks.
 
 Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.
