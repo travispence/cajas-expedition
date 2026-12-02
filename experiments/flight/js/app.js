@@ -17,15 +17,16 @@ import { nearbyRiver, streamAmbience } from './field-landscape.js';
 import { createWorld } from './world.js';
 import { createLagoonWildlife } from './lagoon-wildlife.js';
 import { createPilot, advancePilot, resetWalkMotion, clamp, wrapAngle, HIKER_PACE } from './motion.js';
+import { createPlayerTravel } from './player-travel.js';
 import { resetFlightDynamics } from './flight-dynamics.js';
 import { SoftwareRenderer } from './software-renderer.js';
-import { createCondor, createHiker } from './characters.js';
+import { createCondor, createHiker, CONDOR_PERCH_OFFSET } from './characters.js';
 import { createWildlife } from './wildlife.js';
 import { createSoundscape } from './sound.js';
 import { createFauna } from './fauna/fauna.js';
 import { createWildlifeLab } from './fauna/lab.js';
 import { SPECIES, SPECIES_ORDER } from './birds.js';
-import { createFollowCamera } from './follow-camera.js';
+import { createFollowCamera, createPerspectiveBlend } from './follow-camera.js';
 import { practicePose, PRACTICE_SITES } from './practice-sites.js';
 import { loadPreferences, savePreferences as persistPreferences } from './preferences.js';
 import { createRoutes, drawRouteLines } from './routes.js';
@@ -49,6 +50,8 @@ pilot.walkPace = preferences.walkPace;
 const keys = new Set();
 const touchKeys = new Set();
 const gamepad = new GamepadInput({ getGamepads: bindControllerSource($('switch-usb'), $('switch-usb-detail')) });
+let travel, flightTarget = null;
+const perspectiveBlend = createPerspectiveBlend();
 const padLook = {yaw:0, pitch:0};
 let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
 const scene = new THREE.Scene();
@@ -200,6 +203,8 @@ function watchSpecies(kind) {
 // The follow camera works with any source that offers alive, describe, viewing,
 // behaviours, trigger, targets, pin, setTimeScale and calm: the birds or the Lab's animals.
 function startWatch(target, place = false, source = watch?.source ?? wildlife) {
+  if (travel?.phase && travel.phase !== 'perched') { toast('Finish or cancel the handoff before following wildlife.'); return; }
+  perspectiveBlend.reset();
   if (!target || !source?.alive(target)) return;
   if (skyLook) setSkyLook(null);
   closePanels(); stopFlight();
@@ -290,16 +295,84 @@ function updateWatchCamera(dt) {
   camera.position.copy(watchCamera);
   camera.up.set(0, 1, 0); camera.lookAt(watchFocus); camera.fov = t.isSoarer ? 55 : 50;
 }
+function birdView() {
+  return pilot.mode === 'flight' || Boolean(travel?.phase);
+}
+function forcedChase() {
+  return Boolean(travel?.phase && travel.phase !== 'perched');
+}
+function syncPlayerVisibility(hideNearby = false) {
+  if (condor) condor.group.visible = !hideNearby && birdView() && (chase || forcedChase());
+  if (hiker) hiker.group.visible = !hideNearby && !birdView() && pilot.mode === 'walk' && !preferences.walkFirstPerson;
+}
+function resetTravel() {
+  travel?.reset();
+  perspectiveBlend.reset();
+  flightTarget = null;
+  padLook.yaw = padLook.pitch = 0;
+  delete document.body.dataset.handoff;
+}
+function beginPerspectiveBlend() {
+  if (ready && !motionPref && !watch && !skyLook && !fieldCamera?.active)
+    perspectiveBlend.start(camera, pilot);
+}
+function requestTravel(kind, options) {
+  const ok = travel?.request(kind, options);
+  if (ok) {
+    clearTimeout(toastTimeout);
+    $('toast').hidden = true;
+    flightTarget = null;
+    padLook.yaw = padLook.pitch = 0;
+    beginPerspectiveBlend();
+    firstFrame = true;
+  }
+  return ok;
+}
+function contextualTravel() {
+  if (pilot.mode === 'orbit') { setMode('walk'); return; }
+  if (travel.phase && travel.phase !== 'perched') {
+    travel.cancel();
+    return;
+  }
+  setMode(pilot.mode === 'walk' ? 'flight' : 'walk');
+}
+function guideFlight(dt) {
+  if (!flightTarget || !pilot.cruising || !expedition.active) return;
+  if (activeInput.turn || activeInput.pitch || activeInput.lift) {
+    flightTarget = null;
+    return;
+  }
+  const bearingToGate = bearing(pilot, flightTarget);
+  const yaw = wrapAngle(bearingToGate - pilot.heading);
+  pilot.heading = wrapAngle(pilot.heading + clamp(yaw, -1.0 * dt, 1.0 * dt));
+  const distance = Math.hypot(flightTarget.x-pilot.x, flightTarget.z-pilot.z);
+  const desired = clamp(Math.atan2(world.sampleHeight(flightTarget.x,flightTarget.z)+110-pilot.y, Math.max(90,distance)), -.32, .40);
+  pilot.pitch += clamp(desired - pilot.pitch, -.50 * dt, .50 * dt);
+  if (distance <= flightTarget.radius) flightTarget = null;
+}
 function updateModeUI() {
-  active('mode-flight', pilot.mode === 'flight');
-  active('mode-walk', pilot.mode === 'walk');
+  const phase = travel?.phase;
+  const movingPhase = phase && phase !== 'perched';
+  if (phase) document.body.dataset.handoff = phase;
+  else delete document.body.dataset.handoff;
+  active('mode-flight', birdView());
+  active('mode-walk', pilot.mode === 'walk' && !phase);
+  const walkAction = movingPhase ? 'Cancel' : pilot.mode === 'flight' && !phase ? 'Land' : 'Walk';
+  setButtonLabel('mode-walk', walkAction);
+  $('mode-walk').title = walkAction + ' · 2';
+  setButtonLabel('mode-flight', phase === 'perched' ? 'Perched' : 'Fly');
+  $('mode-flight').title = phase === 'perched' ? 'Perched condor' : 'Fly · 1';
   active('mode-orbit', pilot.mode === 'orbit');
-  active('fly-button', pilot.cruising);
+
   active('camera-toggle', !chase);
   text('mode-label', pilot.mode === 'flight' ? (pilot.cruising ? 'IN FLIGHT' : 'FLIGHT · PAUSED') : pilot.mode === 'walk' ? 'ON FOOT' : 'TERRAIN OVERVIEW');
   setButtonLabel('fly-button', pilot.cruising ? 'Pause flight' : pilot.mode === 'walk' ? 'Take flight' : pilot.mode === 'orbit' ? 'Enter flight' : 'Start flying');
-  if (condor) condor.group.visible = pilot.mode === 'flight' && chase;
-  if (hiker) hiker.group.visible = pilot.mode === 'walk' && !preferences.walkFirstPerson;
+  if (movingPhase) setButtonLabel('fly-button', (travel.paused ? 'Resume ' : 'Pause ') + travel.actionLabel);
+  if (phase === 'perched') setButtonLabel('fly-button', 'Take off');
+  $('fly-button').querySelector('path').setAttribute('d', pilot.cruising || movingPhase && !travel.paused
+    ? 'M5 4h4v12H5zM12 4h4v12h-4z' : 'm7 4 9 6-9 6Z');
+  $('camera-toggle').hidden = Boolean(movingPhase);
+  syncPlayerVisibility();
   document.body.dataset.mode = pilot.mode;
   const walking = pilot.mode === 'walk';
   for (const [key,label] of [['boost',walking?'Run':'Boost'],['up',walking?'Look up':'Climb'],['down',walking?'Look down':'Descend']]) {
@@ -319,6 +392,8 @@ function stopFlight(message) {
 function toggleCruise() {
   if(skyLook)setSkyLook(null);
   closePanels();
+  if (travel?.phase === 'perched' || pilot.mode === 'walk' && !travel?.phase) { setMode('flight'); return; }
+  if (travel?.phase) { travel.pause(!travel.paused); return; }
   if (pilot.mode !== 'flight') setMode('flight');
   pilot.cruising = !pilot.cruising;
   if (pilot.cruising && Math.abs(pilot.pitch) > .35) pilot.pitch = -.05;
@@ -330,10 +405,22 @@ function toggleCruise() {
 }
 function setMode(mode, placing=false) {
   const leavingExpedition = !placing && expedition?.active && !expedition.allows(mode);
-  if (leavingExpedition) expedition.leave();
   if (!placing && watch) stopWatch();
   if(skyLook)setSkyLook(null);
-  if (!ready || mode === pilot.mode) return;
+  if (!ready) return;
+  if (!placing && mode !== 'orbit' && pilot.mode !== 'orbit') {
+    if (travel?.phase && travel.phase !== 'perched') {
+      if (mode === 'walk') travel.cancel();
+      return;
+    }
+    if (pilot.mode === mode && travel?.phase !== 'perched') return;
+    const kind = mode === 'flight' ? 'launch' : travel?.phase === 'perched' ? 'walk' : 'land';
+    if (requestTravel(kind) && leavingExpedition) expedition.leave('Free Explore · Resume your expedition from Journal.');
+    return;
+  }
+  if (leavingExpedition) expedition.leave();
+  resetTravel();
+  if (mode === pilot.mode) return;
   const oldMode = pilot.mode;
   padLook.yaw = padLook.pitch = 0;
   stopFlight();
@@ -412,6 +499,7 @@ function jumpToLake(lake, announce = true) {
   if(skyLook)setSkyLook(null);
   if (!world || !lake) return;
   resetFlightDynamics(pilot);
+  resetTravel();
   selectedLake = lake;
   selectRoute(null);
   stopFlight();
@@ -459,6 +547,7 @@ function reset() {
   toast('Back over Luspa. Press Space to begin.');
 }
 function jumpToMap(x, z, route = null) {
+  resetTravel();
   resetFlightDynamics(pilot);
   expedition?.leave('Free Explore · Continue your expedition from the journal.');
   if(skyLook)setSkyLook(null);
@@ -702,10 +791,14 @@ function buildCharacters() {
 }
 function updateCharacters(dt, stepDistance = 0, slope = 0) {
   if(!condor||!hiker)return;
-  condor.group.position.set(pilot.x,pilot.y,pilot.z);
-  condor.group.rotation.set(pilot.pitch,-pilot.heading,pilot.bank,'YXZ');
-  condor.update(dt,elapsed,{cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
   const ground=world.sampleHeight(pilot.x,pilot.z);
+  const phase=travel?.pose;
+  const resting = phase === 'unfold' || phase === 'settle' || phase === 'perched' || phase === 'touchdown';
+  condor.group.position.set(pilot.x,resting ? ground+CONDOR_PERCH_OFFSET : pilot.y,pilot.z);
+  condor.group.rotation.set(pilot.pitch,-pilot.heading,pilot.bank,'YXZ');
+  const airPose = !pilot.cruising ? undefined : pilot.flight?.phase === 'flap' ? 'flap' :
+    pilot.pitch < -.25 ? 'dive' : pilot.flight?.phase === 'ridge-lift' ? 'soar' : 'glide';
+  condor.update(dt,elapsed,{phase:phase || airPose,phaseProgress:travel?.progress,cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
   hiker.group.position.set(pilot.x,ground,pilot.z);hiker.group.rotation.y=-walkingFacing;
   hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,distance:stepDistance,slope,running:!!activeInput.boost,reducedMotion:motionPref});
 }
@@ -966,7 +1059,7 @@ function updateHud(){
   const walking = pilot.mode === 'walk';
   const hidden = skyLook || expedition?.inBook || fieldCamera?.active || fieldToolsOpen ||
     document.querySelector('dialog[open], .panel:not([hidden])') || document.body.classList.contains('cinematic');
-  fieldPhotos?.update(!hidden && !watch);
+  fieldPhotos?.update(!hidden && !watch && !travel?.phase);
   if (preferences.streamSounds && walking && !hidden && !document.hidden) {
     let nearest = 30;
     for (const [x,z] of world.field.crossings) nearest = Math.min(nearest, Math.hypot(pilot.x-x,pilot.z-z));
@@ -1072,6 +1165,11 @@ function controlOverlay(overlay, pad, dt) {
     navigatePanel(overlay, pressed);
     return;
   }
+  if (overlay === $('map-container')) {
+    if (pressed.toggleMap || pressed.pause || pressed.back) toggleMap();
+    else navigatePanel(overlay, pressed);
+    return;
+  }
   if (overlay === $('watch-bar')) {
     if (pressed.back || pressed.pause) {
       stopWatch();
@@ -1101,10 +1199,12 @@ function controlOverlay(overlay, pad, dt) {
 }
 
 function openFieldCamera() {
+  perspectiveBlend.reset();
   if (!expedition.openObjectiveCamera()) fieldCamera.open(camera.position.clone(),null);
 }
 
 function controllerLost(message = 'Controller disconnected. Movement paused.') {
+  travel?.pause();
   fieldCamera?.cancelCruiseResume();
   stopFlight(message);
 }
@@ -1146,10 +1246,14 @@ function pollController(dt, overlay) {
   const { pressed } = pad;
   if (overlay) { controlOverlay(overlay, pad, dt); return null; }
   if (pressed.journal) { expedition.openBook(); return null; }
-  if (pressed.objective && expedition.active) { expedition.action(); return null; }
+  if (pressed.objective) {
+    if (expedition.active) expedition.action();
+    else contextualTravel();
+    return null;
+  }
   if (pressed.pause) {
     if (skyLook) setSkyLook(null);
-    else if (pilot.mode === 'flight') { toggleCruise(); gamepad.rearm(); }
+    else if (birdView()) { toggleCruise(); gamepad.rearm(); }
     else {
       guideDevice = 'controller';
       togglePanel('controls-panel');
@@ -1163,6 +1267,7 @@ function pollController(dt, overlay) {
     return null;
   }
   if (pressed.toggleMode) { setMode(pilot.mode === 'walk' ? 'flight' : 'walk'); return null; }
+  if (pressed.back && forcedChase()) { travel.cancel(); return null; }
   if (pressed.back && fieldPhotos.view()) return null;
   if (pressed.back) { openFieldCamera(); return null; }
   if (pressed.toggleMap) toggleMap();
@@ -1205,12 +1310,14 @@ function updateCamera(dt){
     desiredCamera.set(orbit.target.x+Math.sin(orbit.angle)*r,orbit.target.y+Math.sin(orbit.tilt)*orbit.radius,orbit.target.z-Math.cos(orbit.angle)*r);
     desiredCamera.y=Math.max(desiredCamera.y,world.sampleHeight(desiredCamera.x,desiredCamera.z)+120);
     camera.position.copy(desiredCamera);camera.up.set(0,1,0);camera.lookAt(orbit.target);camera.fov=60;
-  }else if(pilot.mode==='walk' && preferences.walkFirstPerson){
+  }else if(!birdView() && pilot.mode==='walk' && preferences.walkFirstPerson){
     camera.position.set(pilot.x,world.sampleHeight(pilot.x,pilot.z)+1.63,pilot.z);
     camera.rotation.set(pilot.pitch,-pilot.heading,0,'YXZ');
     camera.fov=65;
-  }else if(pilot.mode==='walk'||chase){
-    const pose=followCamera(pilot,world,dt,{
+  }else if(pilot.mode==='walk'||chase||forcedChase()){
+    // During unfold, the simulation still owns a hiker pose while the shot follows the grounded condor.
+    const subject = forcedChase() ? { ...pilot, mode:'flight', y:condor.group.position.y } : pilot;
+    const pose=followCamera(subject,world,dt,{
       snap:firstFrame||motionPref,walkDistance:preferences.walkDistance,walkSpeed:walkingSpeed,aspect:camera.aspect,
     });
     camera.position.copy(pose.position);
@@ -1228,13 +1335,18 @@ function updateCamera(dt){
       camera.rotateX(padLook.pitch);
     }
   }
-  camera.updateProjectionMatrix();firstFrame=false;
+  camera.updateProjectionMatrix();
+  if (watch || skyLook || pilot.mode === 'orbit') perspectiveBlend.reset();
+  const nearBody = perspectiveBlend.apply(camera,dt,world,pilot,motionPref);
+  syncPlayerVisibility(nearBody);
+  firstFrame=false;
 }
 function zoomOrbit(factor) {
   orbit.radius = clamp(orbit.radius * factor, 500, 24500);
 }
 function toggleFlightCamera() {
-  if(pilot.mode!=='flight')return;
+  if(pilot.mode!=='flight' || forcedChase())return;
+  beginPerspectiveBlend();
   chase=!chase;preferences.chase=chase;savePreferences(preferences);firstFrame=true;updateModeUI();
 }
 function syncWalkPace() {
@@ -1255,6 +1367,8 @@ function changeWalkPace(value) {
 }
 
 function setWalkFirstPerson(enabled) {
+  if (travel?.phase) return;
+  beginPerspectiveBlend();
   preferences.walkFirstPerson=enabled;
   firstFrame=true;
   syncPreferencesUI();
@@ -1271,7 +1385,7 @@ function setupControls(){
     on($('mode-' + mode), 'click', event => {
       closePanels();
       if (mapOn) toggleMap();
-      setMode(mode);
+      if (mode !== 'flight' || travel?.phase !== 'perched') setMode(mode);
       if (event.detail) event.currentTarget.blur();
     });
   }
@@ -1448,14 +1562,17 @@ function setupControls(){
     if(event.code==='Escape'){
       if(mapOn){toggleMap();$('map-show-button').focus({preventScroll:true});return;}
       if(skyLook){setSkyLook(null);cleanView(false);return;}
+      if (travel?.cancel()) { cleanView(false); return; }
       stopFlight('Paused.');closePanels();cleanView(false);return;
     }
     if (document.querySelector('.panel:not([hidden])')) return;
+    if (mapOn && !['KeyM','Escape'].includes(event.code)) return;
     if (event.code==='KeyM' && mapOn && $('map-container').contains(event.target)) {
       if (!event.repeat) { toggleMap(); $('map-show-button').focus({preventScroll:true}); }
       return;
     }
     if(isFormTarget(event.target,event.code))return;
+    if (event.code === 'KeyT' && !event.repeat) { event.preventDefault(); contextualTravel(); return; }
     if (event.code === 'KeyV' && !event.repeat && fieldPhotos.view()) { event.preventDefault(); return; }
     if (['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'].includes(event.code)) expedition?.stopFollowing();
     if(skyLook && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(event.code)){
@@ -1482,10 +1599,10 @@ function setupControls(){
       if(event.code==='Digit2'){setMode('walk');return;}
       if(event.code==='Digit3'){setMode('orbit');return;}
     }
-    keys.add(event.code);
+    if (!event.repeat) keys.add(event.code);
   });
   on(window,'keyup',event=>keys.delete(event.code));
-  on(window,'blur',()=>{ fieldCamera?.cancelCruiseResume(); stopFlight(); });
+  on(window,'blur',()=>{ travel?.pause(); fieldCamera?.cancelCruiseResume(); stopFlight(); });
   on(window,'gamepadconnected',()=>{nextPadCheck=0;});
   on(window,'pageshow',event=>{if (event.persisted) {lastPad=null;nextPadCheck=0;gamepad.rearm();}});
   on(window,'gamepaddisconnected',event=>{
@@ -1495,7 +1612,7 @@ function setupControls(){
     }
   });
   on(window,'pagehide',event=>{ if (event.persisted) clearInputs(); else gamepad.dispose(); });
-  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){fieldCamera?.cancelCruiseResume();stopFlight();lagoonWildlife.quiet();brook.level(0);}previousTime=performance.now();});
+  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){travel?.pause();fieldCamera?.cancelCruiseResume();stopFlight();lagoonWildlife.quiet();brook.level(0);}previousTime=performance.now();});
   on(window,'resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();});
   on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
   const canvas=renderer.domElement;
@@ -1507,7 +1624,7 @@ function setupControls(){
   }
   on(canvas,'contextmenu',event=>event.preventDefault());
   on(canvas,'pointerdown',event=>{
-    if(!ready)return;
+    if(!ready || mapOn || fieldToolsOpen || expedition?.inBook)return;
     if(pilot.mode==='walk' && !fieldCamera?.active && (event.button!==0 || drag))return;
     closePanels();document.activeElement?.blur();
     const point = {x:event.clientX,y:event.clientY,id:event.pointerId};
@@ -1535,6 +1652,10 @@ function setupControls(){
     else if(watch){watch.yaw-=dx*.005;watch.pitch=clamp(watch.pitch+dy*.004,-.3,1.35);}
     else if(skyLook){skyLook.heading=wrapAngle(skyLook.heading+dx*.003);skyLook.pitch=clamp(skyLook.pitch-dy*.003,-.26,1.53);}
     else if(pilot.mode==='orbit'){orbit.angle-=dx*.004;orbit.tilt=clamp(orbit.tilt+dy*.003,.14,1.48);}
+    else if(birdView()){
+      padLook.yaw=wrapAngle(padLook.yaw+dx*.003);
+      padLook.pitch=clamp(padLook.pitch-dy*.003,-.9,.9);
+    }
     else if(pilot.mode==='walk' && preferences.walkFirstPerson){
       if(dx || dy) expedition?.stopFollowing();
       pilot.heading=wrapAngle(pilot.heading+dx*.006);
@@ -1554,7 +1675,7 @@ function setupControls(){
   on(canvas,'lostpointercapture',endDrag);
   on(canvas,'pointerup',endDrag);
   on(canvas,'pointercancel',endDrag);
-  on(canvas,'dblclick',async()=>{if(pilot.mode==='orbit'||fieldCamera?.active)return;try{await canvas.requestPointerLock?.();}catch{toast('Drag to look around.');}});
+  on(canvas,'dblclick',async()=>{if(pilot.mode==='orbit'||fieldCamera?.active)return;if(birdView()){padLook.yaw=padLook.pitch=0;return;}try{await canvas.requestPointerLock?.();}catch{toast('Drag to look around.');}});
   on(document,'pointerlockchange',()=>{if(!document.pointerLockElement){clearInputs();pilot.cruising=false;updateModeUI();}});
   on(canvas,'wheel',event=>{
     event.preventDefault();
@@ -1641,6 +1762,7 @@ function watchTeals() {
   return true;
 }
 function setupExpedition(rawRoutes) {
+  travel = createPlayerTravel({pilot, world, notice:toast, releaseInputs:clearInputs, changed:updateModeUI});
   renderer.domElement.tabIndex=-1;
   const gallery = makePhotoGallery();
   const notebook = makeWildlifeNotebook();
@@ -1671,10 +1793,14 @@ function setupExpedition(rawRoutes) {
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
     showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject,{requireSubject:true}),
     launch:target=>{
-      setMode('flight',true);
-      pilot.heading=bearing(pilot,target);
-      pilot.pitch=clamp(Math.atan2(world.sampleHeight(target.x,target.z)+130-pilot.y,Math.max(50,Math.hypot(target.x-pilot.x,target.z-pilot.z))),-.25,.35);
-      pilot.cruising=true;firstFrame=true;updateModeUI();
+      if (travel.phase && travel.phase !== 'perched') return;
+      const steer = () => { flightTarget=target; pilot.cruising=true; updateModeUI(); };
+      if (pilot.mode === 'walk' || travel.phase === 'perched') requestTravel('launch', {launched:steer});
+      else steer();
+    },
+    landAtLookout:(target,landed)=>{
+      if (travel.phase === 'perched') requestTravel('walk', {landed});
+      else requestTravel('land', {target,landed});
     },
     night:ms=>{atmosphere('sky',false);skyControls.visitEvening(ms);syncPreferencesUI();updateNightLight();},
     leaveNight:()=>{if(skyLook)setSkyLook(null);skyControls.restoreViewer();atmosphere(preferences.atmosphere,false);syncPreferencesUI();},
@@ -1742,6 +1868,7 @@ function toggleMap() {
   mapOn = !mapOn;
   $('map-container').hidden = !mapOn;
   $('map-show-button').setAttribute('aria-expanded',String(mapOn));
+  clearInputs();
   if (mapOn) { closePanels(); closeTools(); drawMap(); }
 }
 function animate(time){
@@ -1753,13 +1880,13 @@ function animate(time){
   const overlay = $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
     $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
     fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') :
-    document.querySelector('.panel:not([hidden])') ?? (watch ? $('watch-bar') : null);
+    document.querySelector('.panel:not([hidden])') ?? (mapOn ? $('map-container') : watch ? $('watch-bar') : null);
   const pad = pollController(dt, overlay);
   activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);
   // Keep the selected hiking pace through slow frames. Substeps protect the
   // hiker at obstacles, and the cap avoids a leap after a long interruption.
-  const movementDt=pilot.mode==='walk' ? Math.min(rawDt,.5) : dt;
-  const oldX=pilot.x,oldY=pilot.y,oldZ=pilot.z;
+  const movementDt=Math.min(rawDt, pilot.mode==='walk' ? .5 : .25);
+  const oldX=pilot.x,oldY=pilot.y,oldZ=pilot.z, oldView=birdView();
   if(watch || overlay || fieldCamera.active || expedition.inBook){resetWalkMotion(pilot);pilot.actualSpeed=0;}
   else if(skyLook) {
     resetWalkMotion(pilot);
@@ -1772,7 +1899,11 @@ function animate(time){
     const steps=Math.max(1,Math.ceil(movementDt/.04));
     let edge=false,protectedGround=false,walkingBlocked=false;
     for(let i=0;i<steps;i++){
-      if(!expedition?.guided(movementDt/steps,activeInput.boost)) advancePilot(pilot,activeInput,movementDt/steps,world);
+      const step = movementDt / steps;
+      if (!travel.step(step) && !expedition.guided(step,activeInput.boost)) {
+        guideFlight(step);
+        advancePilot(pilot,activeInput,step,world);
+      }
       edge||=pilot.edge;protectedGround||=pilot.protected;walkingBlocked||=pilot.walkingBlocked;
     }
     pilot.edge=edge;pilot.protected=protectedGround;pilot.walkingBlocked=walkingBlocked;
@@ -1790,8 +1921,9 @@ function animate(time){
   const walkTravel = pilot.mode === 'walk' ? Math.hypot(pilot.x-oldX, pilot.z-oldZ) : 0;
   walkingSpeed = movementDt > 0 ? walkTravel / movementDt : 0;
   if(walkingSpeed>.02){const facing=Math.atan2(pilot.x-oldX,-(pilot.z-oldZ));walkingFacing=wrapAngle(walkingFacing+wrapAngle(facing-walkingFacing)*(1-Math.exp(-12*dt)));}
-  if(pilot.mode==='flight'&&!activeInput.turn&&dt>0){const turnRate=wrapAngle(pilot.heading-lastPilotHeading)/dt;if(Math.abs(turnRate)>.04)pilot.bank+=(clamp(-turnRate*.35,-.45,.45)-pilot.bank)*(1-Math.exp(-7*dt));}
+  if(pilot.mode==='flight'&&!travel.phase&&!activeInput.turn&&dt>0){const turnRate=wrapAngle(pilot.heading-lastPilotHeading)/dt;if(Math.abs(turnRate)>.04)pilot.bank+=(clamp(-turnRate*.35,-.45,.45)-pilot.bank)*(1-Math.exp(-7*dt));}
   lastPilotHeading=pilot.heading;
+  if (oldView !== birdView()) { beginPerspectiveBlend(); firstFrame=true; walkingFacing=pilot.heading; }
   updateCharacters(dt, walkTravel, walkTravel > .001 ? (pilot.y-oldY)/walkTravel : 0);
   updateWildlife(dt,movementDt);
   if(fauna){
@@ -1967,7 +2099,7 @@ async function init(){
     }
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
-      getState:()=>({ready,practice:practiceId ?? null,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getState:()=>({ready,practice:practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getWildlife:()=>lagoonWildlife.diagnostics(),

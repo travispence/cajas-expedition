@@ -57,6 +57,7 @@ export function createExpedition({
     evening = false,
     dirty = false,
     lastSave = 0;
+  let activation = 0;
   let lastStage = null,
     lastTitle = '',
     lastAction = '',

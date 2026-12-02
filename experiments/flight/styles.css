@@ -809,3 +809,6 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
   .camera-library button, #camera-notebook { padding-inline: 6px; font-size: .8rem; }
   .camera-header { grid-template-columns: auto minmax(0,1fr) auto; }
 }
+
+body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-command { display: flex; }
+.flight-command button[hidden] { display: none; }

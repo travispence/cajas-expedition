@@ -4,6 +4,7 @@ const modes = {
   walk: {
     title: 'On foot',
     rows: [
+      ['Take flight', 'T or 1', 'Fly', 'Left trigger in Free Explore'],
       ['Walk / step sideways', 'W / S forward and back · A / D sideways', 'Direction pad', 'Left stick'],
       ['Look around', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
@@ -15,12 +16,14 @@ const modes = {
   flight: {
     title: 'Condor flight',
     rows: [
+      ['Land / walk from perch', 'T or 2', 'Land / Walk', 'Left trigger in Free Explore'],
+      ['Cancel approach', 'Escape', 'Cancel', 'Right face button'],
       ['Start or pause', 'Space', 'Flight button', 'Start / +'],
       ['Pitch and turn', 'W / S and A / D', 'Direction pad', 'Left stick'],
       ['Climb / descend', 'E / Q', 'Climb / Descend', 'Right / left shoulder'],
       ['Flap', 'Hold F', 'Hold Flap', 'Hold bottom button'],
       ['Boost', 'Hold Shift', 'Hold Boost', 'Hold right trigger'],
-      ['Look around', 'Drag the landscape', 'Drag the landscape', 'Right stick'],
+      ['Look around', 'Drag · Double-click to recenter', 'Drag the landscape', 'Right stick · Click to recenter'],
       ['First-person view', 'G', 'First person', 'Left face button'],
     ],
   },
