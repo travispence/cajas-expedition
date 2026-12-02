@@ -300,52 +300,105 @@ export function createHiker() {
     mesh(ankle,new THREE.BoxGeometry(.15,.048,.265),sole,'Boot sole',[0,-.074,-.057]);
     mesh(ankle,sphere,boots,'Hiking boot',[0,-.025,-.055],[.078,.073,.145]);
     mesh(ankle,new THREE.BoxGeometry(.09,.018,.065),trim,'Boot laces',[0,.03,-.095]);
-    legs.push({side,thigh,knee,ankle});
+    legs.push({side,thigh,knee,ankle,z:0,lift:0,startZ:0,startLift:0,y:0,toePitch:0});
   }
   const life=lifecycle(group);
-  let phase=0,moveBlend=0,runBlend=0;
-  group.userData.motionState='Standing';group.userData.stridePhase=0;
-  function solveLeg(leg,z,lift,hipHeight){
-    const y=.098+lift-hipHeight;
+  const soleDepth=.098;
+  const legReach=upperLength+lowerLength-.005;
+  let stridePhase=0, bodyMovement=0, gaitBlend=0, runBlend=0, strideSpeed=0, grade=0, wasMoving=false;
+
+  function solveLeg(leg, z, y, anklePitch) {
     const reach=Math.hypot(z,y);
     const kneeAngle=-Math.acos(clamp((reach*reach-upperLength*upperLength-lowerLength*lowerLength)/(2*upperLength*lowerLength),-1,1));
     const upperAngle=Math.atan2(-z,-y)-Math.atan2(lowerLength*Math.sin(kneeAngle),upperLength+lowerLength*Math.cos(kneeAngle));
     leg.thigh.rotation.x=upperAngle;
     leg.knee.rotation.x=kneeAngle;
-    leg.ankle.rotation.x=-upperAngle-kneeAngle;
+    leg.ankle.rotation.x=anklePitch-upperAngle-kneeAngle;
   }
   function update(dt,elapsed,state={}){
-    if(life.isDisposed())return {motionState:'Standing',stridePhase:phase};
+    if(life.isDisposed())return {motionState:'Standing',stridePhase};
     dt=clamp(Number(dt)||0,0,.1);
-    const observedSpeed=Number(state.speed)||0;
-    const running = state.running ?? (observedSpeed > 2.55);
-    const speed=clamp(observedSpeed,0,running?5.8:2.25);
-    const moving=!!state.moving&&speed>.025;
+    const distance=Number.isFinite(state.distance)?Math.max(0,state.distance):null;
+    const speed=Math.max(0,Number(state.speed)||((distance??0)/dt)||0);
+    const travel=distance??speed*dt;
+    const moving=!!state.moving&&travel>0&&dt>0;
     const reduced=!!state.reducedMotion;
-    moveBlend=damp(moveBlend,moving?1:0,9,dt);
-    runBlend=damp(runBlend,running && moving ? 1 : 0,5,dt);
-    if(moving)phase+=dt*speed/(1.55+runBlend*.70)*TAU;
-    const bob=(.012+runBlend*.020)*(1-Math.cos(phase*2))*.5*moveBlend;
-    hips.position.y=.86-runBlend*.032+bob;
-    torso.rotation.x=-.03*moveBlend-.10*runBlend*moveBlend;
-    torso.rotation.y=(reduced?0:.035)*Math.sin(phase)*moveBlend;
-    torso.position.y=.095+(reduced?0:Math.sin((Number(elapsed)||0)*1.55)*.0025)*(1-moveBlend);
+    const gradeTarget=Number.isFinite(state.slope)?clamp(state.slope,-1.5,1.5):0;
+    grade=dt>0?damp(grade,gradeTarget,20,dt):gradeTarget;
+    const groundPitch=Math.atan(grade);
+    const ankleHeight=soleDepth/Math.cos(groundPitch);
+    bodyMovement=damp(bodyMovement,moving?1:0,10,dt);
+
+    if(moving&&!wasMoving){
+      gaitBlend=0;
+      strideSpeed=speed;
+      for(const leg of legs){
+        leg.startZ=leg.z;
+        leg.startLift=leg.lift;
+      }
+    }
+    if(moving){
+      gaitBlend=damp(gaitBlend,1,16,dt);
+      strideSpeed=damp(strideSpeed,speed,10,dt);
+    }
+    const fastWalk=clamp((strideSpeed-2.25)/2.55,0,1);
+    const runTarget=state.running?1:fastWalk*fastWalk*(3-2*fastWalk);
+    runBlend=damp(runBlend,moving?runTarget:0,7,dt);
+    const stance=.64-.21*runBlend;
+    const cycleLength=(.80+clamp((strideSpeed-1)*.27,0,.52)+.96*runBlend)*Math.cos(groundPitch);
+    // During stance, the boot travels back at the same rate the hiker moves forward.
+    // The pace slider also allows travel beyond human running speed. Cap visual
+    // cadence there so the gait stays readable while the game still travels at that pace.
+    if(moving)stridePhase=(stridePhase+Math.min(travel/cycleLength,3.25*dt)*TAU)%TAU;
+    wasMoving=moving;
+
+    const swingHeight=(.102+.10*runBlend)*(reduced?.78:1);
+    const bounce=(.012+.034*runBlend)*(reduced?.3:1);
+    let hipHeight=.875-.065*runBlend-bounce*(1-Math.cos(stridePhase*2))*.5*bodyMovement;
     for(const leg of legs){
-      const t=phase+(leg.side<0?Math.PI:0);
-      const stride=(.20+runBlend*.07)*moveBlend;
-      const z=Math.cos(t)*stride;
-      const lift=Math.max(0,Math.sin(t))*(.10+runBlend*.06)*moveBlend;
-      solveLeg(leg,z,lift,hips.position.y);
+      if(moving){
+        const step=(stridePhase/TAU+(leg.side<0?.5:0))%1;
+        let z=cycleLength*(step-stance*.5), lift=0;
+        leg.toePitch=0;
+        if(step>stance){
+          const swing=(step-stance)/(1-stance);
+          const arc=Math.sin(Math.PI*swing);
+          // The tangent at each end matches the planted foot. Lift and toe pitch
+          // return to the terrain plane before the next contact.
+          const ease=swing*swing*(3-2*swing);
+          z=cycleLength*(stance*(.5-ease)+(1-stance)*swing*(1-swing)*(1-2*swing));
+          lift=swingHeight*arc**1.45;
+          leg.toePitch=.24*Math.cos(Math.PI*swing)*arc**1.45*gaitBlend;
+        }
+        leg.z=THREE.MathUtils.lerp(leg.startZ,z,gaitBlend);
+        leg.lift=THREE.MathUtils.lerp(leg.startLift,lift,gaitBlend);
+      }else{
+        // Keep the boot positions as the last elevated foot lowers to the trail.
+        leg.lift=damp(leg.lift,0,18,dt);
+        leg.toePitch=damp(leg.toePitch,0,18,dt);
+      }
+      leg.y=ankleHeight-grade*leg.z+leg.lift;
+      // Lower the hips when either boot is farther downhill than a straight leg can reach.
+      hipHeight=Math.min(hipHeight,leg.y+Math.sqrt(legReach*legReach-leg.z*leg.z));
     }
+    hips.position.y=hipHeight;
+    const armScale=reduced?.46:1;
+    const breathe=reduced?0:Math.sin((Number(elapsed)||0)*1.55)*.0025*(1-bodyMovement);
+    torso.rotation.x=-groundPitch*.37-(.035+.19*runBlend)*bodyMovement;
+    torso.rotation.y=armScale*.065*Math.sin(stridePhase)*bodyMovement;
+    torso.rotation.z=armScale*.025*Math.cos(stridePhase)*bodyMovement;
+    torso.position.y=.095+breathe;
+    for(const leg of legs)solveLeg(leg,leg.z,leg.y-hipHeight,groundPitch+leg.toePitch);
     for(const arm of arms){
-      const t=phase+(arm.side<0?Math.PI:0);
-      arm.shoulder.rotation.x=Math.cos(t)*(.32+runBlend*.22)*moveBlend;
-      arm.shoulder.rotation.z=arm.side*(.07+.035*runBlend*moveBlend);
-      arm.elbow.rotation.x=-.16-.48*runBlend*moveBlend+.11*Math.max(0,Math.sin(t))*moveBlend;
+      const t=stridePhase+(arm.side<0?Math.PI:0);
+      const counterSwing=-Math.cos(t-.24);
+      arm.shoulder.rotation.x=counterSwing*(.35+runBlend*.24)*bodyMovement*armScale;
+      arm.shoulder.rotation.z=arm.side*(.07+.035*runBlend*bodyMovement);
+      arm.elbow.rotation.x=.12+(.12+.70*runBlend+.14*counterSwing)*bodyMovement*armScale;
     }
-    const motionState=moveBlend<.05?'Standing':runBlend>.5?'Running':'Walking';
-    group.userData.motionState=motionState;group.userData.stridePhase=phase;
-    return {motionState,stridePhase:phase};
+    const motionState=bodyMovement<.05?'Standing':runBlend>.5?'Running':'Walking';
+    group.userData.motionState=motionState;group.userData.stridePhase=stridePhase;
+    return {motionState,stridePhase};
   }
   update(0,0,{moving:false,speed:0});
   return {group,update,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
