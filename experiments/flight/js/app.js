@@ -38,6 +38,7 @@ const practiceId = PRACTICE_SITES.find(site => site.id === params.get('practice'
 const preferences = loadPreferences();
 const savePreferences = practiceId ? () => true : persistPreferences;
 if (practiceId) {
+  if (params.get('walkView') === 'follow') preferences.walkFirstPerson = false;
   for (const [key, fallback, min, max] of [['walkPace', 2, 1, 12], ['speed', 24, 8, 120], ['walkDistance', 7, 3, 18]]) {
     const raw = params.get(key);
     const value = raw?.trim() ? Number(raw) : fallback;
