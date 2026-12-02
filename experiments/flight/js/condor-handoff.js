@@ -111,8 +111,12 @@ function clearPose(world, vegetationAt, pose, centerClearance) {
 
 function clearRoute(world, plan, from = 0, to = 1) {
   const count = Math.max(1, Math.ceil(plan.travel * (to - from) / .45));
-  for (let i = 0; i <= count; i++) {
-    if (!clearPose(world, plan.vegetation, plan.pose(mix(from, to, i / count)), plan.clearance ?? .35)) return false;
+  const clearance = plan.clearance ?? .35;
+  // A narrow or obstructed arrival can fail before sweeping the corridor.
+  if (!clearPose(world, plan.vegetation, plan.pose(from), clearance)) return false;
+  if (!clearPose(world, plan.vegetation, plan.pose(to), clearance)) return false;
+  for (let i = 1; i < count; i++) {
+    if (!clearPose(world, plan.vegetation, plan.pose(mix(from, to, i / count)), clearance)) return false;
   }
   return true;
 }
