@@ -206,7 +206,7 @@
           <input id="walk-pace-slider" type="range" min="1" max="12" step="1" value="2">
           <p class="setting-help" id="walk-pace-speeds">3.3 m/s walking · 8.3 m/s running</p>
         </div>
-        <div class="setting-row"><label for="walk-first-person">First-person walking</label><input type="checkbox" id="walk-first-person" checked></div>
+        <label class="toggle-row" for="walk-first-person"><span>First-person walking</span><input type="checkbox" id="walk-first-person" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <div class="setting-row range-setting"><label for="camera-distance-slider">Follow camera distance</label><output id="camera-distance-setting" for="camera-distance-slider">7 m</output><input id="camera-distance-slider" type="range" min="3" max="18" step="0.5" value="7" aria-describedby="camera-distance-help"><div class="range-captions"><span>Close</span><span>Wide</span></div><p id="camera-distance-help" class="setting-help">Press G to switch walking views. Scroll out from eye level to follow your hiker.</p></div>
         <div class="setting-row range-setting flight-speed-row"><label for="speed-slider">Cruising speed</label><output id="speed-setting" for="speed-slider">24 m/s</output><input id="speed-slider" type="range" min="8" max="120" step="2" value="24"><div class="range-captions"><span>Take your time</span><span>Cover ground</span></div></div>
       </details>
@@ -264,11 +264,11 @@
           <div><dt>Left stick</dt><dd>Walk or steer the condor</dd></div>
           <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
           <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
-          <div><dt>Face buttons</dt><dd>Bottom selects, takes a photo or flaps. Right opens or closes the camera. Top switches walk and flight. Left changes the flight view.</dd></div>
+          <div><dt>Face buttons</dt><dd>Bottom selects, takes a photo or flaps. Right goes back or opens the camera or a nearby field photograph. Top switches walk and flight. Left changes the flight view.</dd></div>
           <div><dt>Shoulders</dt><dd>Right to climb, left to descend. In the camera or orbit view they zoom.</dd></div>
-          <div><dt>D-pad</dt><dd>Choose a journal action. Up or down changes hiking pace. Left or right cycles modes in Free Explore.</dd></div>
+          <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes.</dd></div>
           <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open or close this guide.</dd></div>
-          <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal.</dd></div>
+          <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal and choose Field tools for birds, places, or settings.</dd></div>
         </dl>
         <a href="./controller/index.html">Test or configure your controller</a>
       </details>
@@ -308,7 +308,7 @@
     <div id="book-itinerary">1 km on foot <span>·</span> 2.8 km by condor <span>·</span> Evening sky</div>
     <ol id="book-entries" hidden></ol>
     <p id="book-status" role="status" hidden></p>
-    <p id="book-pad-hint" hidden>D-pad to choose · Bottom button to select</p>
+    <p id="book-pad-hint" hidden>D-pad to choose · Bottom button to select · Right button to go back</p>
     <div class="book-actions">
       <button type="button" id="book-continue" class="book-primary" hidden>Continue expedition</button>
       <button type="button" id="book-start" class="book-primary">Start expedition</button>
@@ -316,6 +316,7 @@
       <button type="button" id="book-free">Free Explore</button>
       <button type="button" id="book-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Field notebook</button>
       <button type="button" id="book-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Photo gallery</button>
+      <button type="button" id="book-tools" aria-controls="tools-popover">Field tools</button>
       <a href="./botanical/index.html" style="align-self:center;color:inherit;padding:.5em">Botanical walk</a>
     </div>
   </dialog>

@@ -6,6 +6,7 @@ import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
 import { applyControllerSettings, loadControllerSettings } from './controller-settings.js';
+import { focusPanelControl, navigatePanel } from './panel-navigation.js';
 import { createSkyControls } from './sky-controls.js';
 import { createExpedition } from './expedition.js';
 import { makeFieldCamera } from './field-camera.js';
@@ -1011,44 +1012,80 @@ function inputState(){
 }
 // Dialogs use their existing buttons, so confirming a new run goes through the same save protection.
 function controlJournal(dialog, pressed) {
-  if (pressed.back || pressed.journal) { dialog.close(); return; }
+  if (pressed.back || pressed.journal) {
+    dialog.close();
+    if (pressed.back && toolOpened(dialog)) openFieldTools(fieldToolInvoker);
+    else {
+      const restored = document.activeElement;
+      const parent = restored?.closest('dialog[open], #field-camera:not([hidden])');
+      if (parent) focusPanelControl(parent, restored);
+    }
+    return;
+  }
+  if (dialog.id === 'field-print' && (pressed.right || pressed.left)) {
+    const page = $(pressed.right ? 'print-next' : 'print-prev');
+    if (!page.hidden) page.click();
+    return;
+  }
   if (dialog.id === 'wildlife-notebook' && document.activeElement === $('notebook-species') && (pressed.right || pressed.left)) {
     const select = $('notebook-species');
     select.selectedIndex = (select.selectedIndex + (pressed.right ? 1 : -1) + select.length) % select.length;
     select.dispatchEvent(new Event('change'));
+    focusPanelControl(dialog, select);
     return;
   }
-  const step = Number(pressed.down || pressed.right) - Number(pressed.up || pressed.left);
-  if (!step && !pressed.flap && !pressed.pause) return;
-  const selector = dialog.id === 'wildlife-notebook' ? 'button,select,textarea' : ['field-print','photo-gallery','gallery-confirm'].includes(dialog.id) ? 'button' : '.book-actions button';
-  const choices = [...dialog.querySelectorAll(selector)].filter(button => button.getClientRects().length && !button.disabled);
-  if (!choices.length) return;
-  const current = choices.includes(document.activeElement) ? document.activeElement :
-    choices.find(button => button.autofocus) ?? choices[0];
-  if (step) {
-    dialog.dataset.padNav = '';
-    choices[(choices.indexOf(current) + step + choices.length) % choices.length].focus();
-  } else current.click();
+  navigatePanel(dialog, pressed, pressed.flap || pressed.pause);
 }
 
 function controlOverlay(overlay, pad, dt) {
   const { pressed } = pad;
   if (overlay.tagName === 'DIALOG') { controlJournal(overlay, pressed); return; }
   if (overlay === $('field-camera')) {
-    if (pressed.back || pressed.pause) { fieldCamera.close(); return; }
-    if (pressed.journal) { $('camera-gallery').click(); return; }
+    if (pressed.back || pressed.pause) {
+      fieldCamera.close();
+      if (!fieldCamera.active && toolOpened(overlay)) openFieldTools(fieldToolInvoker);
+      return;
+    }
+    if (pressed.journal) {
+      const gallery = $('camera-gallery');
+      focusPanelControl(overlay, gallery);
+      gallery.click();
+      return;
+    }
     if (pressed.resetCamera) fieldCamera.resetFraming();
     const delta = gamepadLookDelta(pad, dt);
     if (delta.yaw || delta.pitch) fieldCamera.turn(delta.yaw, delta.pitch);
     if (pressed.ascend || pressed.descend) fieldCamera.stepZoom(pressed.ascend ? 1 : -1);
-    if (pressed.flap) void fieldCamera.shutter();
+    if (pressed.flap && !overlay.contains(document.activeElement)) focusPanelControl(overlay, $('photo-shutter'));
+    navigatePanel(overlay, pressed);
+    return;
+  }
+  if (overlay === $('watch-bar')) {
+    if (pressed.back || pressed.pause) {
+      stopWatch();
+      if (['birds-panel','lab-panel'].includes(fieldToolInvoker?.getAttribute('aria-controls'))) fieldToolInvoker.click();
+      return;
+    }
+    if (pressed.journal) { expedition.openBook(); return; }
+    const { yaw, pitch } = gamepadLookDelta(pad, dt);
+    watch.yaw -= yaw;
+    watch.pitch = clamp(watch.pitch - pitch, -.3, 1.35);
+    if (pressed.ascend || pressed.descend) watch.distance = clamp(watch.distance * (pressed.ascend ? .8 : 1.25), .5, 160);
+    navigatePanel(overlay, pressed);
     return;
   }
   if (pressed.pause || pressed.back) {
+    const fromTool = toolOpened(overlay);
     closeTools(); closePanels(); clearInputs();
-  } else if ((overlay === $('help-panel') || overlay === $('controls-panel')) && (pressed.up || pressed.down)) {
-    overlay.scrollBy(0, (pressed.up ? -1 : 1) * overlay.clientHeight * .55);
-  }
+    if (fromTool) openFieldTools(fieldToolInvoker);
+    else if (overlay === $('tools-popover') && fieldToolsFromBook) {
+      expedition.openBook();
+      focusPanelControl($('journey-book'), $('book-tools'));
+    }
+  } else if (pressed.journal) {
+    closeTools(); closePanels();
+    expedition.openBook();
+  } else navigatePanel(overlay, pressed);
 }
 
 function openFieldCamera() {
@@ -1634,7 +1671,19 @@ function setupExpedition(rawRoutes) {
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
   return notebook;
 }
-let fieldToolsOpen = false;
+let fieldToolsOpen = false, fieldToolsFromBook = false, fieldToolInvoker = null;
+function toolOpened(overlay) {
+  return fieldToolInvoker?.getAttribute('aria-controls') === overlay.id;
+}
+function openFieldTools(preferred, fromBook = fieldToolsFromBook) {
+  const trigger = $('tools-toggle');
+  if (!toolsOpen()) {
+    trigger.focus({ preventScroll: true });
+    trigger.click();
+  }
+  fieldToolsFromBook = fromBook;
+  focusPanelControl($('tools-popover'), preferred ?? $('places-toggle'));
+}
 function toolsOpen() {
   const menu = $('tools-popover');
   return typeof menu.hidePopover === 'function' ? menu.matches(':popover-open') : !menu.hidden;
@@ -1664,7 +1713,17 @@ function setupFieldTools() {
       if (!menu.contains(event.target) && !trigger.contains(event.target)) closeTools();
     });
   }
-  on(trigger,'click',()=>{ clearInputs(); closePanels(); if (mapOn) toggleMap(); });
+  on($('book-tools'),'click',()=>{
+    $('journey-book').close();
+    if (document.body.classList.contains('cinematic')) cleanView(false);
+    openFieldTools(null, true);
+  });
+  on(trigger,'click',()=>{
+    fieldToolsFromBook = false;
+    fieldToolInvoker = null;
+    clearInputs(); closePanels(); if (mapOn) toggleMap();
+  });
+  on(menu,'click',event=>{ fieldToolInvoker = event.target.closest('button[aria-controls]'); }, true);
   on(menu,'click',event=>{ if (event.target.closest('button')) closeTools(); });
 }
 function toggleMap() {
@@ -1681,7 +1740,8 @@ function animate(time){
   const dt=Math.min(rawDt,.1);elapsed+=dt;
   const overlay = $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
     $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
-    fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') : document.querySelector('.panel:not([hidden])');
+    fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') :
+    document.querySelector('.panel:not([hidden])') ?? (watch ? $('watch-bar') : null);
   const pad = pollController(dt, overlay);
   activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);
   // Keep the selected hiking pace through slow frames. Substeps protect the

@@ -449,12 +449,18 @@ body[data-journey="active"]:not([data-stargazing="true"]) #sky-watchbar {
 #controller-status { overflow-wrap: anywhere; }
 #controller-guide a { display: inline-block; padding-block: 8px; }
 #controller-status, #book-pad-hint { color: var(--muted); font-size: .85rem; }
-dialog[data-pad-nav] .book-actions button:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+[data-pad-focus]:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[data-pad-focus]:focus:not(:focus-visible) { outline: 2px solid var(--accent); }
+#wildlife-notebook [data-pad-focus]:focus { outline-color: #305c44; }
+:is(.toggle-row, .input-method) input[data-pad-focus]:focus + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.input-method input[data-pad-focus]:focus + span { outline-color: var(--ink); outline-offset: -3px; }
+.search-field:has(input[data-pad-focus]:focus) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 #photo-mote { position:absolute; z-index:2; pointer-events:none; width:9px; height:9px; border-radius:50%; transform:translate(-50%,-50%); background:#fff7c6; border:1px solid #fffbe9; box-shadow:0 0 0 3px #bda25280,0 0 12px 5px #fff2ad99; }
 #field-photo-open, #field-photo-clue { position:absolute; bottom:22%; left:50%; transform:translateX(-50%); z-index:6; background:#19352e; color:#fff0bc; white-space:nowrap; }
 #field-photo-clue { display:flex; align-items:center; gap:8px; margin:0; padding:7px 12px; border:1px solid var(--line); border-radius:9px; font-size:.875rem; }
 #field-photo-bearing { display:inline-block; min-width:1em; font-size:1.25rem; text-align:center; line-height:1; }
+body:has(#field-print[open]) #field-photo-open { visibility:hidden; }
 #field-print { width:min(850px,94vw); max-height:92dvh; padding:0; margin:auto; overflow:auto; color:var(--ink); background:#162c25; border:1px solid var(--line); border-radius:12px; overscroll-behavior:contain; }
 #field-print::backdrop { background:#081a16ca; overscroll-behavior:contain; overflow:hidden; }
 #field-print .book-close { top:10px; right:10px; z-index:1; background:#152b25ed; border-radius:50%; }

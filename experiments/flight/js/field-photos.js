@@ -35,7 +35,10 @@ export function makeFieldPhotos(field, world, pilot, camera, pause) {
     gallery = within(radius);
     if (!gallery.length) return false;
     index = 0;
-    pause(); show(); dialog.showModal();
+    pause();
+    show();
+    open.focus({ preventScroll: true });
+    dialog.showModal();
     return true;
   }
   open.addEventListener('click', view);
@@ -63,7 +66,7 @@ export function makeFieldPhotos(field, world, pilot, camera, pause) {
     const inReach = walkTarget && nearest.distance <= radius;
     // At walking range, point at the same site that opens first in the print viewer.
     const visible = walkTarget ? canSee(nearest.photo) : nearby.some(({photo}) => canSee(photo));
-    open.hidden = !inReach;
+    open.hidden = !inReach && !dialog.open;
     mote.hidden = !visible;
     clue.hidden = !walkTarget || inReach || visible;
     if (visible) {
