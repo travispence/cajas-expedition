@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Latest accepted review: **10 · Reading the wind**. Medium confidence in rendered legibility, high in the data flow. The keyboard hint was still appearing on a touch layout. The next pass addresses input-specific prompts.
+Latest accepted review: **11 · Quiet bird observation**. High confidence in attention gating and activation. The bird was held still by the browser fixture. The frequency of natural encounters in long free walks still needs field testing.
 
 Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.
