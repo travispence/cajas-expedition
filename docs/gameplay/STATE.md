@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Latest accepted review: **11 · Quiet bird observation**. High confidence in attention gating and activation. The bird was held still by the browser fixture. The frequency of natural encounters in long free walks still needs field testing.
+Latest accepted review: **15 · Return to an independent outing**. High confidence in browser reload and independent saves. The game has one Free Explore position per browser and origin. Long-term return from a changed terrain dataset still depends on safe-pose validation.
 
 Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.
