@@ -1,6 +1,6 @@
 # Gameplay director handoff
 
-GitHub Pages published the Polylepis camera at `939f0f5` and direct follow-camera practice links at `a6b5e13`. On the public grove replay, branches covered 0%, 1.6% and 0% of the hiker at the three Ruta 1 turns. The continuing integration branch is `codex/gameplay-expedition`. The original gameplay baseline was `45fde6b`.
+GitHub Pages published the camera-lowering gesture, the caracara Watch framing and the revised landing search from `main` at `1872db8`. In the [live Polylepis grove](https://travispence.github.io/cajas-expedition/experiments/flight/?practice=polylepis&walkView=follow&walkPace=2&walkDistance=7), a WebGL playtest saved a photo, returned to the hiker at the same position and opened Watch on a caracara. The continuing integration branch is `codex/gameplay-expedition`. The original gameplay baseline was `45fde6b`.
 
 ## Current build
 
@@ -21,15 +21,17 @@ The [capability matrix](./CAPABILITIES.md) covers maturity and input support. Th
 
 - Start the [Polylepis grove](../../experiments/flight/index.html?practice=polylepis&walkView=follow&walkPace=2&walkDistance=7) directly in the follow view. Walk Ruta 1 from 600 m to 652 m. Look right at 612 m and 632 m, then left at 648 m. Against the standalone server, `node tools/replay-grove.mjs` repeats the same inputs and records how much of the hiker each turn hides. Use `--distance 3.5` for the shorter follow camera or `--url` for another server.
 - Stop in third person, press P, aim and take a photo with C. Escape returns to the hiker lowering the camera. Press W or reopen P during the gesture to interrupt it.
+- For a resident bird within 40 m, stop with it in view for about 2.4 seconds. If the brief Watch offer passes, look away and back, or leave the encounter and return. A new pause can offer the same bird again. Press N or tap the offer to watch from your current footing.
 - Start the flat Ruta 1 launch, take flight and request a landing after flying northeast for several seconds. A small turn toward a clear bank can be part of the assisted approach. Pause with Space, then resume, inspect from the perch, walk away, and relaunch. The portable browser replay is `node tools/replay-handoff.mjs --trail-return`.
+- Run `node experiments/flight/bench-landing.mjs` from a Git checkout to compare the two planners on the five recorded flight poses. It checks the decisions and touchdowns against bundled terrain and reports timings for the local Node process.
 - Start at the eastern lookout to compare the simpler forward approach. Use the same script without the trail flag, or add `--canvas --reduced-motion` to compare the fallback. Both browser tools accept `--url` and `--out`. Optional `--trace-only` skips screenshots when measuring motion or sharing a busy graphics device.
 - Run `node tools/replay-expedition.cjs` against a running player for a fresh guided trip. Optional named fixtures can begin farther along the route. The trace identifies when a fixture was used. Install Playwright separately or supply `PLAYWRIGHT_MODULE`. Use `CAJAS_BROWSER_CHANNEL=chrome` to select an installed Chrome.
 - The field-gesture and Watch changes passed all 121 tests plus the sky and itinerary validations. The wildlife, sound and fauna checks also passed on the field-gesture checkpoint.
 
 ## Next development wave
 
-1. Compare the revised landing search with the recorded Pixel 7 baseline at the same five poses when the device is available. The desktop comparison and the Ruta 1 round trip passed. A physical post-change timing and Land tap are still open.
-2. Try a second ordinary-pace field outing, using visible or audible wildlife cues to choose where to stop. The first 717 m walk found one natural caracara and a woodland photograph. Habitat and viewing direction affect both.
+1. Measure the five landing requests in Firefox on the Pixel 7 and try the Land button by touch when a dedicated game session is available. Paired runs with the real terrain on desktop and captured terrain lookups in QuickJS on the Pixel reproduced four perches and the dense-grove refusal. The phone’s Firefox timing is still from the earlier planner.
+2. Try choosing a stop by ear during an ordinary field outing. Two visual walks from Toreadora found a woodland caracara and a foraging cinclodes by the lake. On the second walk the player used only the visible scene to choose the four stops.
 3. Extend the physical controller playtest to deliberate stick and button input and a cable reconnect when available. The existing capture covers neutral USB reports and the input adapter’s recovery after a gap.
 
 The practice sliders expose pace, flight speed and follow distance. Water and elevation are illustrative at local scales, and the wind is an approximation.
