@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Gameplay lab · Cajas Expedition</title>
+  <link rel="icon" href="../../../studio/icons.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./lab.css">
+  <script type="module" src="./lab.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="back" href="../">← Cajas Expedition</a>
+      <h1>Gameplay lab</h1>
+      <p class="lede">Choose a fixed start in Cajas to replay a movement or transition. Reopen the same link to start over.</p>
+    </header>
+
+    <fieldset id="settings">
+      <legend>Optional launch settings</legend>
+      <div class="settings-grid">
+        <div>
+          <label for="walkPace">Hiking pace</label>
+          <select id="walkPace" name="walkPace">
+            <option value="">Practice default</option>
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+            <option value="12">12×</option>
+          </select>
+        </div>
+        <div>
+          <label for="speed">Flight speed</label>
+          <select id="speed" name="speed">
+            <option value="">Practice default</option>
+            <option value="8">8 m/s</option>
+            <option value="16">16 m/s</option>
+            <option value="24">24 m/s</option>
+            <option value="40">40 m/s</option>
+            <option value="80">80 m/s</option>
+          </select>
+        </div>
+        <div>
+          <label for="walkDistance">Third-person walk camera</label>
+          <select id="walkDistance" name="walkDistance">
+            <option value="">Practice default</option>
+            <option value="3">3 m</option>
+            <option value="5">5 m</option>
+            <option value="7">7 m</option>
+            <option value="12">12 m</option>
+            <option value="18">18 m</option>
+          </select>
+        </div>
+      </div>
+    </fieldset>
+
+    <noscript><p>Enable JavaScript to open the practice starts.</p></noscript>
+    <div class="starts">
+      <section>
+        <h2>Hiking</h2>
+        <ul id="hiking-sites" role="list"></ul>
+      </section>
+      <div class="air-and-handoffs">
+        <section>
+          <h2>Flight</h2>
+          <ul id="flight-sites" role="list"></ul>
+        </section>
+        <section>
+          <h2>Takeoff and landing</h2>
+          <ul id="handoff-sites" role="list"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
