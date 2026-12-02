@@ -10,3 +10,79 @@ The test for Free Explore is a round trip. Choose a feature from the trail, reac
 - Preserve the current journal schema. Recover to a dry walking pose or a safe airborne pose. A camera photograph, species observation and route progress have distinct storage and can survive independent changes.
 - The existing hiker and condor are articulated procedural models in characters.js. The resident bird system supplies examples of anticipating takeoff, flaring and finding perches. The player and the small wildlife have different sizes and clearance requirements. Taller del Páramo supplies pinned plant/teal artwork with attribution in DATA-SOURCES.md. Stay with the existing rig unless there is a measured reason to import an asset.
 - Keep resident animation independent of player input, so the observer can stay still to watch. Visual or biological approximations belong in the source notes when they affect what a player might infer about the park.
+
+## From footing to flight
+
+One action can carry a player from the trail into the air, back onto a dry surface, and onto their feet. The field journal uses the same movement. A guided objective can supply a destination and a continuation after touchdown. Free Explore leaves the choice to the pilot.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Standing
+    Standing --> Walking: movement intent
+    Walking --> Running: run held
+    Running --> Walking: run released
+    Walking --> Standing: decelerate and plant feet
+    Standing --> Observing: look while stationary
+    Observing --> Standing: recenter
+    Standing --> Preparing: take flight on suitable footing
+    Walking --> Preparing: take flight on suitable footing
+    Preparing --> Standing: cancel on the ground
+    Preparing --> Airborne: launch clears the terrain
+    Perched --> Standing: walk from the perch
+```
+
+```mermaid
+stateDiagram-v2
+    Unfold --> Launch
+    Launch --> FreeFlight
+    FreeFlight --> FreeFlight: flap, glide, soar, bank or dive
+    FreeFlight --> Guide: turn toward a clear final approach
+    FreeFlight --> Approach: clear final approach ahead
+    Guide --> Approach
+    Approach --> Flare
+    Flare --> Perched: touchdown and fold
+    Perched --> Unfold: take off
+    Perched --> Settle: become the hiker
+    Settle --> Walking
+    Approach --> Recover: cancel or obstruction
+    Guide --> Recover: cancel or obstruction
+    Flare --> Recover: cancel or obstruction
+    Recover --> PausedFlight
+```
+
+A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bird moves forward. The condor's torso rests 0.46 m above a valid surface. The hiker's eyes return to 1.85 m at the same horizontal coordinates. A broad rock backed by the terrain can serve as a perch. The planner checks ground slope, water, edge margin, nearby plants and both wingtips along the path. Local approaches are preferred. The distant guided lookout can use a curved descent to a nearby terrace. Rejections leave the pilot in control. Pause freezes a transition; cancelling an airborne approach gives the bird room to recover.
+
+## Actions and ownership
+
+| Intention | Keyboard and mouse | Touch | Standard gamepad |
+| --- | --- | --- | --- |
+| Walk, steer, accelerate | WASD, Shift | Direction pad, Run or Boost | Left stick, right trigger |
+| Look around | Drag or arrow keys on foot, drag in flight | Drag landscape | Right stick |
+| Take flight, land, dismount | T in the world, or 1 and 2 | Fly, Land, Walk | Left trigger in Free Explore |
+| Follow the guided objective | Objective button | Objective button | Left trigger in the expedition |
+| Flap, climb, descend | F, E, Q | Flap, Climb, Descend | Bottom face, right shoulder, left shoulder |
+| Pause a handoff, cancel it | Space, Escape | Flight action, Cancel | Start, right face |
+| Switch eye level and follow view | G | Settings on foot, First person in flight | Left face |
+| Inspect a field print, watch an attended bird | V, N | Context button | Right face for print, bottom face for bird |
+| Photograph, map, journal | P, M, J | Camera, Map, Journal | Right face, Select, left-stick click |
+
+Adapters feed intent into one motion loop. The loop budgets short simulation steps, preserving response on slow frames and limiting the jump after an interruption. The field camera owns aim and shutter. The journal, map and panels suspend traversal. Explicit travel from the map, a place or a checkpoint is a relocation. Opening Orbit to inspect the current area keeps the physical position. Camera follow, free look and character facing have distinct state. A disconnect releases buttons and stops motion before rearming.
+
+## Animation and camera reference
+
+| Subject | Pose drivers | Framing and limits |
+| --- | --- | --- |
+| Hiker | Horizontal distance drives stride phase. Settled feet, sole probes and leg joints follow sampled ground. Speed and grade blend walk, run and forward lean. | First person at eye height or a 3–18 m over-the-shoulder follow camera. The follow boom checks the ground and water. Dense branches can still cross the subject. |
+| Condor in flight | Speed, flap input, pitch, bank, vertical speed and local lift drive shoulders, outer primaries, tail and body. | Chase looks ahead into turns and keeps the horizon readable. Free look preserves the flight direction. First person clears the model from view. |
+| Condor at a surface | Unfold, push-off, launch strokes, approach, flare, touchdown, wing fold and perch share the articulated model. | A brief chase view makes the wing and terrain relationship visible. During perspective changes the camera blends for 0.44 s. Reduced motion snaps to the chosen viewpoint and keeps the underlying travel controllable. |
+| Photography or notebook | The field camera and reading panels own input and pause travel. | The viewfinder owns its zoom and aim. Handheld-camera and notebook poses on the hiker are future animation work. |
+
+In the camera comparison, the immediate change made contact difficult to follow. A longer move kept the camera travelling after the player had already turned. The short blend stays anchored to the moving pilot and ends at the chosen perspective. The timing sheet is listed in the review evidence.
+
+Tracking of Andean condors in Patagonia found flapping particularly concentrated around takeoff. This informed the emphasis on launch strokes and sustained gliding. Cajas ridge lift uses a fixed illustrative wind over the terrain; it does not predict local weather. [Williams and colleagues, PNAS (2020)](https://pmc.ncbi.nlm.nih.gov/articles/PMC7395523/)
+
+## Source and extension boundaries
+
+The player uses its own hiker and condor rigs. The resident birds demonstrate folded, flaring and perched silhouettes. The resident birds can use branches that could not support a player condor. The Taller plant and teal assets keep their existing pinned sources. No additional animation pack is required. When sharing a new rig, specify units, forward direction, root/contact height, joints and pose inputs in its module. Keep rendered motion observational so changing a pose never moves the pilot. [Scenery and asset provenance](../../experiments/flight/DATA-SOURCES.md)
+
+The source uses `motion.js` for locomotion intent, `flight-dynamics.js` for air motion, `condor-handoff.js` for validated routes, `player-travel.js` for action ownership and callbacks, `follow-camera.js` for view placement, and `characters.js` for posing. Use the practice starts before expanding a shared API. Commit an isolated change, integrate it, replay the same location and record the residual problem.

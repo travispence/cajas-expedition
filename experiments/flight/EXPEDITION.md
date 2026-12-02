@@ -10,6 +10,16 @@ Choose **Walk**, **Fly** or **Orbit** on the bottom bar to change views. **Camer
 
 Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Tools → Settings**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. The field camera saves the framed area at full Canvas resolution.
 
+## Free Explore
+
+Choose **Free Explore** in the opening journal. At walking pace, follow a bank, stop at a field photograph or wait for a bird to settle in view. A nearby print gives a brief direction and distance. A bird you quietly observe may offer **Watch**. Use the field camera to add a recognizable plant or animal to your notebook.
+
+Choose **Fly** or press **T** on dry ground. The condor unfolds and launches along a clear path. In flight, release Flap to glide. Watch the compass readout for rising or sinking air and height above ground. Close to a dry bank or a broad rock, choose **Land** or press **T** again. The condor lines up, flares, touches down and folds its wings. **Walk** or **T** steps off the perch. **Take off** launches again. Space or the flight action pauses a moving transition. Escape or **Cancel** interrupts it. If there is too little room or you are too high, the player gives you a reason to try another spot.
+
+**Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** in the opening journal restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.
+
+The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings.
+
 ## Controls
 
 - **Walk** at eye level with W/S to move forward or back and A/D to step sideways. Drag or use the arrow keys to look around. Hold Shift to run. Press G or use **Settings → First-person walking** to switch to the follow camera. The minus and plus keys adjust pace. **Follow trail** walks the same ground and follows its bends. Use **Stop walking** or a direction key to take over.
@@ -22,7 +32,7 @@ Open **Map** (M) for the route layers or **Tools** for places, sky, settings and
 
 Connect by USB or Bluetooth, open the game, press and release a button, then centre the sticks. The browser’s standard gamepad mapping uses physical positions across controller brands. A Switch Pro Controller or Joy-Con pair exposed as one standard device uses the defaults.
 
-Choose **Start** or **Continue expedition** with the bottom face button. The left stick moves or steers and the right looks around. Hold the right trigger to run or boost. The left trigger activates the current expedition objective, including following the hike, opening the Unidas camera, launching toward a ridge and recording the sky observation. In the field camera, aim with the right stick, zoom with the shoulders and take the photo with the bottom button. Click the right stick to reset framing, or click the left stick in the camera to open the gallery. Click the left stick to reopen the journal.
+Choose **Start** or **Continue expedition** with the bottom face button. The left stick moves or steers and the right looks around. Hold the right trigger to run or boost. The left trigger activates the current expedition objective, including following the hike, opening the Unidas camera, launching toward a ridge and recording the sky observation. In the field camera, aim with the right stick, zoom with the shoulders and take the photo with the bottom button. Click the right stick to reset framing, or click the left stick in the camera to open the gallery. Click the left stick to reopen the journal. In Free Explore, the left trigger takes flight, lands or dismounts according to your current position. The left face button switches perspective. From a perch, the flight action launches again.
 
 In **Controls → Controller**, see all bindings or open the [controller check](controller/index.html). The check displays the raw axes and buttons and can save tuning and an explicit mapping for that controller in this browser. Separate Joy-Cons need a combined device mapping to play as one controller. A disconnect pauses movement. Release held controls and centre the sticks when returning to the game.
 

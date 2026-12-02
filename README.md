@@ -8,13 +8,15 @@ Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Uni
 
 Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.
 
-Switch between **Walk**, **Fly** and **Orbit** from the bottom bar. **Camera** opens the viewfinder. **Controls** shows bindings for the current view on keyboard, touch or controller.
+Choose **Free Explore** for an open-ended outing. Walk a trail, take flight from a dry patch, ride the rising air on a ridge, and land where the condor has room to spread its wings. From a perch you can take a photograph, walk away or launch again. **Orbit** lets you look across the massif and return to the same place. The opening journal offers **Resume Free Explore** after you have saved a position in this browser.
 
-Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
+Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective or changes between walking, flight and perching in Free Explore. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
 
 ## Run locally
 
 With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). For a first-person walk through the Polylepis grove, open the [local woodland trail](http://127.0.0.1:8794/experiments/flight/?watch=woodland). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.
+
+The [gameplay lab](experiments/flight/gameplay-lab/index.html) opens twelve repeatable starts in the ordinary player, including a windward ridge, a dry launch on Ruta 1, a stream bank and the eastern lookout. [Development handoff](docs/gameplay/STATE.md)
 
 GitHub Pages serves the static files from the root of `main`. The game uses WebGL when hardware acceleration is available and a Canvas terrain renderer on software graphics.
 
