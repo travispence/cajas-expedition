@@ -23,7 +23,7 @@ import { createSoundscape } from './sound.js';
 import { createFauna } from './fauna/fauna.js';
 import { createWildlifeLab } from './fauna/lab.js';
 import { SPECIES, SPECIES_ORDER } from './birds.js';
-import { walkingCamera, condorCamera, resolveTerrainBoom } from './follow-camera.js';
+import { createFollowCamera } from './follow-camera.js';
 import { loadPreferences, savePreferences } from './preferences.js';
 import { createRoutes, drawRouteLines } from './routes.js';
 
@@ -1138,6 +1138,7 @@ function pollController(dt, overlay) {
   return pad;
 }
 
+const followCamera = createFollowCamera();
 function updateCamera(dt){
   if(fieldCamera?.active){fieldCamera.apply();return;}
   if(watch&&!skyLook){
@@ -1155,23 +1156,24 @@ function updateCamera(dt){
     camera.position.set(pilot.x,world.sampleHeight(pilot.x,pilot.z)+1.63,pilot.z);
     camera.rotation.set(pilot.pitch,-pilot.heading,0,'YXZ');
     camera.fov=65;
-  }else if(pilot.mode==='walk'){
-    const pose=walkingCamera(pilot,world,preferences.walkDistance);
-    if(firstFrame||motionPref)camera.position.copy(pose.position);else camera.position.lerp(pose.position,1-Math.exp(-9*dt));
-    camera.position.copy(resolveTerrainBoom(pose.target,camera.position,world));
-    camera.up.set(0,1,0);camera.lookAt(pose.target);camera.fov=60;
-  }else if(chase){
-    const pose=condorCamera(pilot,world);
-    if(firstFrame||motionPref)camera.position.copy(pose.position);else camera.position.lerp(pose.position,1-Math.exp(-9*dt));
-    camera.position.y=Math.max(camera.position.y,world.sampleHeight(camera.position.x,camera.position.z)+2);
-    camera.up.set(0,1,0);camera.lookAt(pose.target);camera.fov=63;
+  }else if(pilot.mode==='walk'||chase){
+    const pose=followCamera(pilot,world,dt,{
+      snap:firstFrame||motionPref,walkDistance:preferences.walkDistance,walkSpeed:walkingSpeed,aspect:camera.aspect,
+    });
+    camera.position.copy(pose.position);
+    camera.rotation.order='YXZ';
+    camera.up.set(0,1,0);camera.lookAt(pose.target);camera.fov=pose.fov;
   }else{
     camera.position.set(pilot.x,pilot.y,pilot.z);
     camera.rotation.order='YXZ';camera.rotation.set(pilot.pitch,-pilot.heading,!motionPref?pilot.bank*.20:0,'YXZ');camera.fov=68;
   }
-  if (pilot.mode === 'flight' && !skyLook && (padLook.yaw || padLook.pitch)) {
-    camera.rotateY(-padLook.yaw);
-    camera.rotateX(padLook.pitch);
+  if (pilot.mode === 'flight' && !watch && !skyLook && (padLook.yaw || padLook.pitch)) {
+    if (chase) {
+      camera.rotation.set(clamp(camera.rotation.x+padLook.pitch,-1.48,1.48),camera.rotation.y-padLook.yaw,0,'YXZ');
+    } else {
+      camera.rotateY(-padLook.yaw);
+      camera.rotateX(padLook.pitch);
+    }
   }
   camera.updateProjectionMatrix();firstFrame=false;
 }

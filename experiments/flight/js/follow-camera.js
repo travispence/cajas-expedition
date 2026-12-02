@@ -1,44 +1,123 @@
 import * as THREE from '../vendor/three.module.js';
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+import { clamp, wrapAngle } from './motion.js';
 
-/** Keep the boom above the actual terrain, shortening it if a ridge occludes the avatar. */
-export function resolveTerrainBoom(target, desired, world, clearance = .55) {
-  const end = desired.clone();
-  end.x = clamp(end.x, -world.width / 2 + 20, world.width / 2 - 20);
-  end.z = clamp(end.z, -world.depth / 2 + 20, world.depth / 2 - 20);
-  end.y = Math.max(end.y, world.sampleHeight(end.x, end.z) + clearance);
-  const distance = target.distanceTo(end), count = Math.max(8, Math.ceil(distance / .45));
+const damp = (current, target, rate, dt) => current + (target - current) * (1 - Math.exp(-rate * dt));
+
+function surfaceAt(world, x, z) {
+  return Math.max(world.sampleHeight(x, z), world.sampleWaterLevel?.(x, z) ?? -Infinity);
+}
+
+// Sweep from the body through to the camera. A small amount of lift clears
+// shallow obstacles before shortening becomes necessary. The first hit wins.
+function sweepTerrainBoom(anchor, end, world, clearance, maxLift) {
+  const dx = end.x - anchor.x, dz = end.z - anchor.z;
+  const length = Math.hypot(dx, dz);
+  const steps = Math.max(8, Math.ceil(length / .35));
+  const startClearance = clamp(anchor.y - surfaceAt(world, anchor.x, anchor.z) - .04, 0, clearance);
+  const maxEndY = end.y + maxLift;
   let safe = 1;
-  for (let i = 1; i <= count; i++) {
-    const t = i / count;
-    const x = target.x + (end.x - target.x) * t;
-    const y = target.y + (end.y - target.y) * t;
-    const z = target.z + (end.z - target.z) * t;
-    if (y < world.sampleHeight(x, z) + clearance) { safe = Math.max(.12, (i - 1) / count); break; }
+
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    // A low perch need only clear the ground at the subject itself. Reach
+    // the full clearance over the first few metres of the boom.
+    const padding = startClearance + (clearance - startClearance) * Math.min(1, t * length / 2.5);
+    const floor = surfaceAt(world, anchor.x + dx * t, anchor.z + dz * t) + padding;
+    const requiredEndY = anchor.y + (floor - anchor.y) / t;
+    if (requiredEndY > maxEndY) {
+      safe = (i - 1) / steps;
+      break;
+    }
+    end.y = Math.max(end.y, requiredEndY);
   }
-  end.lerpVectors(target, end, safe);
-  end.y = Math.max(end.y, world.sampleHeight(end.x, end.z) + clearance);
-  return end;
+  return safe;
 }
 
-export function walkingCamera(pilot, world, distance = 7) {
-  const ground = world.sampleHeight(pilot.x, pilot.z);
-  const target = new THREE.Vector3(pilot.x, ground + 1.2, pilot.z);
-  const tilt = clamp(.23 - pilot.pitch, .08, 1.14);
-  const horizontal = Math.cos(tilt) * distance;
-  const desired = new THREE.Vector3(
-    pilot.x - Math.sin(pilot.heading) * horizontal,
-    target.y + Math.sin(tilt) * distance + .55,
-    pilot.z + Math.cos(pilot.heading) * horizontal,
-  );
-  return {target, position: resolveTerrainBoom(target, desired, world)};
-}
+export function createFollowCamera() {
+  const anchor = new THREE.Vector3(), end = new THREE.Vector3();
+  const pose = { position: new THREE.Vector3(), target: new THREE.Vector3(), fov: 60 };
+  let mode, heading = 0, pitch = 0, speed = 0, bank = 0, grade = 0;
+  let boomFraction = 1, boomLift = 0;
 
-export function condorCamera(pilot, world, distance = 7.8) {
-  const forward = new THREE.Vector3(Math.sin(pilot.heading) * Math.cos(pilot.pitch), Math.sin(pilot.pitch), -Math.cos(pilot.heading) * Math.cos(pilot.pitch));
-  const desired = new THREE.Vector3(pilot.x, pilot.y, pilot.z).addScaledVector(forward, -distance);
-  desired.y += 2.1;
-  const target = new THREE.Vector3(pilot.x, pilot.y + .15, pilot.z).addScaledVector(forward, 5.2);
-  desired.y = Math.max(desired.y, world.sampleHeight(desired.x, desired.z) + 2);
-  return {target, position: desired};
+  return (pilot, world, dt, { snap = false, walkDistance = 7, walkSpeed = 0, aspect = 1.6 } = {}) => {
+    const walking = pilot.mode === 'walk';
+    snap ||= mode !== pilot.mode;
+    mode = pilot.mode;
+    const yawError = wrapAngle(pilot.heading - heading);
+    const moving = walking ? walkSpeed : pilot.actualSpeed;
+    heading = snap ? pilot.heading : wrapAngle(heading + damp(0, yawError, walking ? 15 : 13, dt));
+    pitch = snap ? pilot.pitch : damp(pitch, pilot.pitch, 12, dt);
+    speed = snap ? moving : damp(speed, moving, 8, dt);
+    bank = snap ? pilot.bank : damp(bank, pilot.bank, 10, dt);
+
+    const forwardX = Math.sin(heading), forwardZ = -Math.cos(heading);
+    const rightX = -forwardZ, rightZ = forwardX;
+    const ground = world.sampleHeight(pilot.x, pilot.z);
+    const narrow = clamp((1.15 - aspect) * 8, 0, 5);
+    let behind, rise, shoulder, ahead, focusHeight, focusSide, clearance, maxLift, minBoom;
+
+    if (walking) {
+      anchor.set(pilot.x, ground + 1.14, pilot.z);
+      const pace = clamp(speed / 12, 0, 1);
+      const tilt = clamp(.16 - pitch * .57, .035, .76);
+      const distance = walkDistance * (1 + pace * .13);
+      const nextGround = world.sampleHeight(pilot.x + forwardX * 3.2, pilot.z + forwardZ * 3.2);
+      const slope = clamp((nextGround - ground) / 3.2, -.78, .78);
+      grade = snap ? slope : damp(grade, slope, 9, dt);
+      const turn = snap ? 0 : clamp(yawError * 2.2, -.6, .6);
+      behind = Math.cos(tilt) * distance;
+      rise = Math.sin(tilt) * distance + .64 + grade * .35;
+      shoulder = Math.min(1.22, walkDistance * .15) - turn * .35;
+      ahead = 1 + walkDistance * .22 + pace * 1.25;
+      focusHeight = .02 + grade * ahead * .55 + pitch * Math.min(1.42, walkDistance * .24);
+      focusSide = Math.min(.55, walkDistance * .09) + turn * .45;
+      pose.fov = 59 + pace * 3 + narrow;
+      clearance = .65;
+      maxLift = 1.65;
+      minBoom = 1.65;
+    } else {
+      anchor.set(pilot.x, pilot.y, pilot.z);
+      const pace = clamp((speed - 12) / 100, 0, 1);
+      const aboveSurface = pilot.y - Math.max(ground, world.sampleWaterLevel?.(pilot.x, pilot.z) ?? -Infinity);
+      const nearGround = clamp((29 - aboveSurface) / 26, 0, 1);
+      const distance = 7.65 + pace * 2.85 + Math.abs(bank) * 1.4 - nearGround * .9;
+      behind = Math.cos(pitch * .27) * distance;
+      rise = Math.max(.85 + nearGround * .25, 1.45 + pace * .46 + nearGround * .70 - Math.sin(pitch * .30) * distance);
+      shoulder = .51 - bank * 1.7 + nearGround * .25;
+      ahead = 3.65 + pace * 2.3;
+      focusHeight = .14 + Math.tan(pitch * .33) * ahead - nearGround * .58;
+      focusSide = -.84 * bank;
+      pose.fov = 62 + pace * 4 + narrow;
+      clearance = .95;
+      maxLift = 2.1;
+      minBoom = 2.05;
+    }
+
+    end.set(
+      clamp(anchor.x - forwardX * behind + rightX * shoulder, -world.width / 2 + 20, world.width / 2 - 20),
+      anchor.y + rise,
+      clamp(anchor.z - forwardZ * behind + rightZ * shoulder, -world.depth / 2 + 20, world.depth / 2 - 20),
+    );
+    const safe = sweepTerrainBoom(anchor, end, world, clearance, maxLift);
+    const lift = end.y - anchor.y - rise;
+    // Respond immediately when obstructed, then ease back out as the way clears.
+    boomFraction = snap ? safe : Math.min(safe, damp(boomFraction, safe, 6, dt));
+    boomLift = snap ? lift : Math.max(lift, damp(boomLift, lift, 7, dt));
+    pose.position.lerpVectors(anchor, end, boomFraction);
+    const horizontal = Math.hypot(pose.position.x - anchor.x, pose.position.z - anchor.z);
+    pose.position.y = anchor.y + rise * boomFraction + boomLift;
+    if (pose.position.distanceToSquared(anchor) < minBoom ** 2) {
+      pose.position.y = anchor.y + Math.sqrt(minBoom ** 2 - horizontal ** 2);
+    }
+
+    // Pull the aim back toward the character if the boom has been forced in.
+    const room = clamp((horizontal - minBoom) / (minBoom * 1.15), 0, 1);
+    const framing = .15 + .85 * room;
+    pose.target.set(
+      anchor.x + (forwardX * ahead + rightX * focusSide) * framing,
+      anchor.y + focusHeight * framing,
+      anchor.z + (forwardZ * ahead + rightZ * focusSide) * framing,
+    );
+    return pose;
+  };
 }
