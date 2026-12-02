@@ -26,11 +26,23 @@ import { createFauna } from './fauna/fauna.js';
 import { createWildlifeLab } from './fauna/lab.js';
 import { SPECIES, SPECIES_ORDER } from './birds.js';
 import { createFollowCamera } from './follow-camera.js';
-import { loadPreferences, savePreferences } from './preferences.js';
+import { practicePose, PRACTICE_SITES } from './practice-sites.js';
+import { loadPreferences, savePreferences as persistPreferences } from './preferences.js';
 import { createRoutes, drawRouteLines } from './routes.js';
 
 const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const practiceId = PRACTICE_SITES.find(site => site.id === params.get('practice'))?.id;
 const preferences = loadPreferences();
+const savePreferences = practiceId ? () => true : persistPreferences;
+if (practiceId) {
+  for (const [key, fallback, min, max] of [['walkPace', 2, 1, 12], ['speed', 24, 8, 120], ['walkDistance', 7, 3, 18]]) {
+    const raw = params.get(key);
+    const value = raw?.trim() ? Number(raw) : fallback;
+    preferences[key] = Number.isFinite(value) ? clamp(value, min, max) : fallback;
+  }
+  preferences.walkPace = Math.round(preferences.walkPace);
+}
 const pilot = createPilot();
 pilot.speed = preferences.speed;
 pilot.walkPace = preferences.walkPace;
@@ -1873,7 +1885,7 @@ async function init(){
     ready=true;
     const notebook = setupExpedition(routeData);
     fieldPhotos = makeFieldPhotos(world.field, world, pilot, camera, stopFlight);
-    const params = new URLSearchParams(location.search);
+    const practice = practicePose(practiceId, world, routeData);
     const watchingTeals = !skyControls.direct && params.get('watch') === 'teals' && watchTeals();
     const atCascade = !skyControls.direct && params.get('watch') === 'cascade';
     if (atCascade) {
@@ -1930,8 +1942,9 @@ async function init(){
     const bearVisit = !skyControls.direct && params.get('watch') === 'bear-puya';
     if (bearVisit) expedition.preview();
     const watching = atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
-    const entryBook = !watching && !skyControls.direct && !params.has('explore');
-    if (entryBook) expedition.preview();
+    const entryBook = !practice && !watching && !skyControls.direct && !params.has('explore');
+    if (practice) placePilot(practice);
+    else if (entryBook) expedition.preview();
     else if (!watching) jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
     clearTimeout(toastTimeout);if($('toast'))$('toast').hidden=true;
     if(skyControls.direct)skyControls.aimSky();
@@ -1954,7 +1967,7 @@ async function init(){
     }
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
-      getState:()=>({ready,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getState:()=>({ready,practice:practiceId ?? null,renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getWildlife:()=>lagoonWildlife.diagnostics(),
