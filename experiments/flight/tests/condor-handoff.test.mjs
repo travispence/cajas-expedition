@@ -267,3 +267,45 @@ test('guided landing preserves position if its route cannot begin', () => {
   assert.deepEqual(handoff.startGuidedLanding(p, submerged, { site: target }), { ok: false, reason: 'no-site' });
   assert.equal(handoff.phase, null);
 });
+
+test('free landing turns back into a cleared approach when the only dry ground is behind', () => {
+  const bank = { x: 3, z: 36 };
+  const world = makeWorld({ water: (x, z) => Math.hypot(x - bank.x, z - bank.z) > 9 });
+  const p = startingPilot({ mode: 'flight', y: 18, cruising: true, actualSpeed: 22 });
+  const handoff = createCondorHandoff();
+  assert.equal(handoff.startLanding(p, world).ok, true);
+  assert.equal(handoff.phase, 'guide');
+  assert.ok(handoff.site.z > 20);
+  assert.equal(p.heading, 0);
+  assert.equal(p.z, 0);
+  let bankAngle = 0, previous = { ...p }, event;
+  for (let i = 0; !event && i < 400; i++) {
+    ({ event } = handoff.update(p, world, .05));
+    assert.ok(Math.hypot(p.x - previous.x, p.y - previous.y, p.z - previous.z) < 4);
+    const turn = ((p.heading - previous.heading + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    assert.ok(Math.abs(turn) < .4, 'heading should change continuously while turning');
+    bankAngle = Math.max(bankAngle, Math.abs(p.bank));
+    previous = { ...p };
+  }
+  assert.equal(event, 'perched');
+  assert.ok(bankAngle > .12, 'the condor should bank into the turn');
+  assert.equal(p.y, .46);
+  assert.equal(world.sampleWater(p.x, p.z), false);
+});
+
+test('the wider free approach search rejects cliffs, water, edges, and excess height in place', () => {
+  const cases = [
+    [makeWorld({ height: x => x * .75 }), { y: 18 }, 'no-site'],
+    [makeWorld({ water: () => true }), { y: 18 }, 'no-site'],
+    [makeWorld(), { y: 18, x: 326 }, 'edge'],
+    [makeWorld(), { y: 88 }, 'descend'],
+  ];
+  for (const [world, pose, reason] of cases) {
+    const p = startingPilot({ mode: 'flight', cruising: true, ...pose });
+    const before = { ...p };
+    const handoff = createCondorHandoff();
+    assert.deepEqual(handoff.startLanding(p, world), { ok: false, reason });
+    assert.deepEqual(p, before);
+    assert.equal(handoff.phase, null);
+  }
+});
