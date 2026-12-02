@@ -168,8 +168,9 @@ function updateWildlife(dt, frameDt = dt) {
   wildlife.update(dt, elapsed, {observer, frameDt, flying: pilot.mode !== 'walk', camera, reducedMotion: motionPref});
 }
 const BIRD_WATCH_DISTANCE = 40, BIRD_WATCH_DWELL = 2.4, BIRD_CUE_DURATION = 5.5;
+const BIRD_WATCH_REARM_DISTANCE = BIRD_WATCH_DISTANCE + 2;
 const birdLookPoint = new THREE.Vector3(), birdScreenPoint = new THREE.Vector3();
-const birdCuesSeen = new Set();
+const offeredBirdCues = new Set();
 let birdCueReady = false, birdCueTarget = null, birdCueSince = 0;
 function birdCueBlocked() {
   return !ready || !wildlife?.enabled || pilot.mode !== 'walk' || watch || mapOn || fieldToolsOpen || skyLook ||
@@ -177,11 +178,17 @@ function birdCueBlocked() {
     document.body.dataset.handoff || document.body.classList.contains('cinematic') || !$('toast').hidden ||
     document.querySelector('dialog[open], .panel:not([hidden]), #field-photo-open:not([hidden]), #field-photo-clue:not([hidden])');
 }
-function birdInView(bird) {
-  if (!bird.visible || bird.mode === 'air' || bird.fleeing || Math.hypot(bird.x-pilot.x,bird.y-pilot.y,bird.z-pilot.z) > BIRD_WATCH_DISTANCE) return false;
+function birdInAttentionCone(bird, margin = 0) {
   birdLookPoint.set(bird.x,bird.y+bird.model.restBodyY,bird.z);
   birdScreenPoint.copy(birdLookPoint).project(camera);
-  if (Math.abs(birdScreenPoint.x) > .52 || Math.abs(birdScreenPoint.y) > .60 || Math.abs(birdScreenPoint.z) > 1) return false;
+  return Math.abs(birdScreenPoint.x) <= .52 + margin && Math.abs(birdScreenPoint.y) <= .60 + margin && Math.abs(birdScreenPoint.z) <= 1;
+}
+function birdWatchDistance(bird) {
+  return Math.hypot(bird.x-pilot.x,bird.y-pilot.y,bird.z-pilot.z);
+}
+function birdInView(bird) {
+  if (!bird.visible || bird.mode === 'air' || bird.fleeing || birdWatchDistance(bird) > BIRD_WATCH_DISTANCE) return false;
+  if (!birdInAttentionCone(bird)) return false;
   for (let i=1;i<6;i++){
     birdScreenPoint.copy(camera.position).lerp(birdLookPoint,i/6);
     if (world.sampleHeight(birdScreenPoint.x,birdScreenPoint.z) > birdScreenPoint.y+.08) return false;
@@ -192,27 +199,40 @@ function updateBirdCue(blocked = birdCueBlocked()) {
   const button = $('wildlife-label');
   const moving = activeInput.forward || activeInput.strafe || activeInput.turn || activeInput.pitch || drag || walkingSpeed > .1;
   if (blocked) birdCueReady = false;
-  else if (moving) birdCueReady = true;
+  else if (moving) {
+    birdCueReady = true;
+    // Rearm an individual after a clear change in framing or distance.
+    // The margins keep small movements from repeating the offer.
+    for (const bird of offeredBirdCues) {
+      if (!wildlife.alive(bird) || birdWatchDistance(bird) > BIRD_WATCH_REARM_DISTANCE || !birdInAttentionCone(bird, .12)) {
+        offeredBirdCues.delete(bird);
+      }
+    }
+  }
   if (blocked || moving || !birdCueReady) {
     birdCueTarget = null;
     button.hidden = true;
     return;
   }
   if (!birdCueTarget || !wildlife.alive(birdCueTarget.bird) || !birdInView(birdCueTarget.bird)) {
-    birdCueTarget = wildlife.nearest(BIRD_WATCH_DISTANCE, pilot, bird => !birdCuesSeen.has(bird.kind) && birdInView(bird));
+    if (!button.hidden) birdCueReady = false;
+    birdCueTarget = birdCueReady
+      ? wildlife.nearest(BIRD_WATCH_DISTANCE, pilot, bird => !offeredBirdCues.has(bird) && birdInView(bird))
+      : null;
     birdCueSince = elapsed;
     button.hidden = true;
   }
   const attention = elapsed - birdCueSince;
   if (!birdCueTarget || attention < BIRD_WATCH_DWELL) return;
   if (attention > BIRD_WATCH_DWELL + BIRD_CUE_DURATION && document.activeElement !== button) {
+    birdCueReady = false;
     birdCueTarget = null;
     button.hidden = true;
     return;
   }
   if (button.hidden) {
     const {species} = birdCueTarget;
-    birdCuesSeen.add(species.id);
+    offeredBirdCues.add(birdCueTarget.bird);
     text('wildlife-label-text', `Watch ${species.name}`);
     button.hidden = false;
   }
