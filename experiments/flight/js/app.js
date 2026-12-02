@@ -117,7 +117,7 @@ function isFormTarget(target, code) {
     (['Space','Enter'].includes(code) && target.closest('button,a')));
 }
 function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
-function clearInputs() { resetWalkMotion(pilot); keys.clear(); touchKeys.clear(); drag = null; gamepad.rearm(); }
+function clearInputs() { resetWalkMotion(pilot); keys.clear(); touchKeys.clear(); drag = null; gamepad.rearm(); hiker?.cancelCameraLowering(); }
 function active(id, value) {
   const element = $(id);
   if (!element) return;
@@ -895,7 +895,7 @@ function updateCharacters(dt, stepDistance = 0, slope = 0, look = false) {
   condor.update(dt,elapsed,{phase:phase || airPose,phaseProgress:travel?.progress,cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
   hiker.group.position.set(pilot.x,ground,pilot.z);hiker.group.rotation.y=-walkingFacing;
   const {facingDelta}=hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,distance:stepDistance,slope,
-    running:!!activeInput.boost,reducedMotion:motionPref,groundHeight:world.sampleHeight,
+    running:!!activeInput.boost,reducedMotion:motionPref,groundHeight:world.sampleHeight,canLowerCamera:look,
     lookYaw:look?wrapAngle(pilot.heading-walkingFacing):undefined,lookPitch:look?pilot.pitch+.12:undefined,
     aiming:!!(activeInput.turn||activeInput.forward||activeInput.strafe||drag)});
   if(facingDelta)walkingFacing=wrapAngle(walkingFacing+facingDelta);
@@ -1912,7 +1912,10 @@ function setupExpedition(rawRoutes) {
   fieldCamera=makeFieldCamera({camera,renderer,world,
     controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
-    resume:cruising=>{tealCameraObserver=null;clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();},
+    resume:cruising=>{
+      tealCameraObserver=null;clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();
+      if(!motionPref&&pilot.mode==='walk'&&!preferences.walkFirstPerson)hiker?.lowerFieldCamera();
+    },
     hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
     draw:()=>{world.update(0,elapsed,camera,motionPref);renderer.render(scene,camera,true);},
     identify:(copy,frame)=>identifySubjects({
@@ -2067,7 +2070,9 @@ function animate(time){
   if(pilot.mode==='flight'&&!travel.phase&&!activeInput.turn&&dt>0){const turnRate=wrapAngle(pilot.heading-lastPilotHeading)/dt;if(Math.abs(turnRate)>.04)pilot.bank+=(clamp(-turnRate*.35,-.45,.45)-pilot.bank)*(1-Math.exp(-7*dt));}
   lastPilotHeading=pilot.heading;
   if (oldView !== birdView()) { beginPerspectiveBlend(); firstFrame=true; walkingFacing=pilot.heading; }
-  const canLook=pilot.mode==='walk'&&!preferences.walkFirstPerson&&!overlay&&!watch&&!skyLook&&!travel.phase&&
+  // Controller Back can close the viewfinder after this frame's overlay snapshot.
+  const controlsCovered=fieldCamera.active||fieldToolsOpen||(overlay&&overlay.id!=='field-camera');
+  const canLook=pilot.mode==='walk'&&!preferences.walkFirstPerson&&!controlsCovered&&!watch&&!skyLook&&!travel.phase&&
     !expedition.following&&!perspectiveBlend.active&&document.hasFocus();
   updateCharacters(dt, walkTravel, walkTravel > .001 ? (pilot.y-oldY)/walkTravel : 0, canLook);
   updateWildlife(dt,movementDt);

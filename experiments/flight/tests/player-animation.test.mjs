@@ -142,6 +142,55 @@ test('an interrupted turn lowers the lifted boot and leaves the hiker facing in 
   hiker.dispose();
 });
 
+test('lowering a field camera keeps the prop in the hands and returns to the same idle stance', () => {
+  const hiker = createHiker();
+  const prop = hiker.group.getObjectByName('Handheld field camera');
+  const shoulders = ['Left arm', 'Right arm'].map(name => hiker.group.getObjectByName(name));
+  const startShoulders = shoulders.map(arm => arm.quaternion.clone());
+  const startFeet = soles(hiker);
+  assert.equal(prop.visible, false);
+  hiker.lowerFieldCamera();
+  for (let frame=0;frame<12;frame++) {
+    assert.equal(hiker.update(dt,frame*dt,{canLowerCamera:true}).motionState,'Lowering camera');
+    assert.equal(prop.visible,true);
+    shoulders.forEach((arm,i)=>{
+      const grip=prop.localToWorld(new Vector3(i===0?-.092:.092,-.023,.005));
+      const hand=arm.getObjectByName('Hand').getWorldPosition(new Vector3());
+      assert.ok(grip.distanceTo(hand)<.004,`hand ${i} missed the prop at frame ${frame}`);
+    });
+  }
+  const raised = prop.position.y;
+  for (let frame=12;frame<40;frame++) hiker.update(dt,frame*dt,{canLowerCamera:true});
+  assert.equal(prop.visible,true);
+  assert.ok(raised-prop.position.y>.21);
+  for (let frame=40;frame<75;frame++) hiker.update(dt,frame*dt,{canLowerCamera:true});
+  assert.equal(prop.visible,false);
+  assert.equal(hiker.group.userData.motionState,'Standing');
+  shoulders.forEach((arm,i)=>assert.ok(arm.quaternion.angleTo(startShoulders[i])<.0001));
+  soles(hiker).forEach((foot,i)=>assert.ok(foot.distanceTo(startFeet[i])<.0001));
+  hiker.dispose();
+});
+
+test('camera lowering cancels for movement, reopened viewfinder, overlays, and reduced motion', () => {
+  for (const interruptedBy of [{moving:true,speed:1}, {aiming:true}, {canLowerCamera:false}, {reducedMotion:true}]) {
+    const hiker = createHiker();
+    const prop = hiker.group.getObjectByName('Handheld field camera');
+    hiker.lowerFieldCamera();
+    hiker.update(dt,0,{canLowerCamera:true});
+    assert.equal(prop.visible,true);
+    hiker.update(dt,dt,{canLowerCamera:true,...interruptedBy});
+    assert.equal(prop.visible,false);
+    hiker.update(dt,dt*2,{canLowerCamera:true});
+    assert.equal(prop.visible,false);
+    hiker.lowerFieldCamera();
+    hiker.update(dt,dt*3,{canLowerCamera:true});
+    assert.equal(prop.visible,true);
+    hiker.cancelCameraLowering();
+    assert.equal(prop.visible,false);
+    hiker.dispose();
+  }
+});
+
 const phases = ['perched', 'prepare', 'launch', 'glide', 'approach', 'flare', 'touchdown', 'perched'];
 const condorRig = condor => condor.group.getObjectByName('Condor animated rig');
 const condorBounds = condor => new Box3().setFromObject(condorRig(condor), true);

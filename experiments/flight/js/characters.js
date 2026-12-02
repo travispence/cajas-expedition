@@ -426,14 +426,27 @@ export function createHiker() {
   }
   mesh(torso,new THREE.BoxGeometry(.30,.035,.016),strap,'Chest strap',[0,.34,-.165]);
   const arms=[];
+  const upperArmLength=.255, forearmLength=.267;
   for(const side of [-1,1]){
     const shoulder=new THREE.Group();shoulder.name=side<0?'Left arm':'Right arm';shoulder.position.set(side*.232,.43,0);torso.add(shoulder);
     const upper=mesh(shoulder,new THREE.CapsuleGeometry(.064,.17,3,7),jacket,'Upper sleeve',[0,-.13,0]);
-    const elbow=new THREE.Group();elbow.position.y=-.255;elbow.name='Elbow';shoulder.add(elbow);
+    const elbow=new THREE.Group();elbow.position.y=-upperArmLength;elbow.name='Elbow';shoulder.add(elbow);
     mesh(elbow,new THREE.CapsuleGeometry(.052,.165,3,7),jacketDark,'Forearm sleeve',[0,-.12,0]);
-    mesh(elbow,small,skin,'Hand',[0,-.267,-.003],[.044,.063,.045]);
+    mesh(elbow,small,skin,'Hand',[0,-forearmLength,0],[.044,.063,.045]);
     shoulder.rotation.z=side*.08;arms.push({side,shoulder,elbow});
   }
+  // Compact camera: the lens faces forward and the rear screen faces the hiker.
+  const fieldCamera=new THREE.Group();fieldCamera.name='Handheld field camera';torso.add(fieldCamera);
+  const cameraShell=material('#2a3437'), cameraGlass=material('#354d53',{roughness:.25,metalness:.16});
+  mesh(fieldCamera,new THREE.BoxGeometry(.170,.101,.056),cameraShell,'Camera body');
+  mesh(fieldCamera,new THREE.BoxGeometry(.127,.022,.054),trim,'Camera top',[0,.049,0]);
+  mesh(fieldCamera,new THREE.BoxGeometry(.102,.059,.006),cameraGlass,'Rear display',[-.017,-.006,.029]);
+  const lens=mesh(fieldCamera,new THREE.CylinderGeometry(.036,.039,.031,12),cameraShell,'Camera lens',[-.024,-.004,-.037]);
+  lens.rotation.x=Math.PI*.5;
+  const glass=mesh(fieldCamera,new THREE.CylinderGeometry(.027,.028,.006,12),cameraGlass,'Lens glass',[-.024,-.004,-.055]);
+  glass.rotation.x=Math.PI*.5;
+  fieldCamera.visible=false;
+
   const legs=[];
   const upperLength=.39,lowerLength=.40,halfStance=.105;
   for(const side of [-1,1]){
@@ -455,6 +468,39 @@ export function createHiker() {
 
   const anklePose=new THREE.Quaternion(), ankleAngles=new THREE.Euler(0,0,0,'YXZ');
   let gazeYaw=0, gazePitch=0, lastLookYaw=0, turnWait=0, pivot=null, onTurnFooting=false;
+
+  const armDown=new THREE.Vector3(0,-1,0), armReach=new THREE.Vector3(), bend=new THREE.Vector3();
+  const elbowAt=new THREE.Vector3(), grip=new THREE.Vector3();
+  const upperTurn=new THREE.Quaternion(), forearmTurn=new THREE.Quaternion(), invUpperTurn=new THREE.Quaternion();
+  const lowerCameraDuration=1.02;
+  let cameraLowering=-1;
+  function lowerFieldCamera() { cameraLowering=0; }
+  function cancelCameraLowering() { cameraLowering=-1;fieldCamera.visible=false; }
+  function armToGrip(arm, weight) {
+    // Aim each arm at the same rigid prop with the elbows bent down and out.
+    grip.set(arm.side*.092,-.023,.005).applyQuaternion(fieldCamera.quaternion).add(fieldCamera.position);
+    armReach.subVectors(grip,arm.shoulder.position);
+    const length=clamp(armReach.length(),.02,upperArmLength+forearmLength-.001);
+    armReach.normalize();
+    bend.set(arm.side*.85,-1,.34).addScaledVector(armReach,-bend.dot(armReach)).normalize();
+    const along=(upperArmLength**2-forearmLength**2+length**2)/(2*length);
+    elbowAt.copy(armReach).multiplyScalar(along).addScaledVector(bend,Math.sqrt(upperArmLength**2-along**2));
+    upperTurn.setFromUnitVectors(armDown,bend.copy(elbowAt).normalize());
+    forearmTurn.setFromUnitVectors(armDown,bend.copy(armReach).multiplyScalar(length).sub(elbowAt).normalize());
+    forearmTurn.premultiply(invUpperTurn.copy(upperTurn).invert());
+    arm.shoulder.quaternion.slerp(upperTurn,weight);
+    arm.elbow.quaternion.slerp(forearmTurn,weight);
+  }
+  function poseLowering(progress) {
+    const lower=ease(progress,.10,.67), stow=ease(progress,.69,.84);
+    fieldCamera.position.set(mix(mix(.275,.335,lower),.169,stow),mix(mix(.58,.24,lower),.158,stow),mix(-.207,-.125,stow));
+    fieldCamera.rotation.set(-.41*lower,-.12-.27*lower,.055-.27*lower,'YXZ');
+    fieldCamera.visible=progress<.84;
+    const follow=1-ease(progress,.76,1);
+    torso.rotation.y-=.15*follow;
+    neckRig.rotation.x-=.29*Math.sin(Math.PI*clamp(progress/.85,0,1));
+    for(const arm of arms)armToGrip(arm,arm.side<0?1-ease(progress,.42,.68):1-ease(progress,.84,1));
+  }
 
   function solveLeg(leg, y, anklePitch) {
     const dx=leg.x-leg.side*halfStance;
@@ -531,7 +577,12 @@ export function createHiker() {
     const groundPitch=Math.atan(grade);
     const ankleHeight=soleDepth/Math.cos(groundPitch);
     bodyMovement=damp(bodyMovement,moving?1:0,10,dt);
-    const observing=!moving&&Number.isFinite(state.lookYaw);
+    if(cameraLowering>=0){
+      if(reduced||moving||state.aiming||!state.canLowerCamera||cameraLowering>=lowerCameraDuration)cancelCameraLowering();
+      else cameraLowering+=dt;
+    }
+    const lowering=cameraLowering>=0;
+    const observing=!moving&&!lowering&&Number.isFinite(state.lookYaw);
     const lookYaw=observing?state.lookYaw:0;
     const lookPitch=observing&&Number.isFinite(state.lookPitch)?state.lookPitch:0;
     if(!observing||reduced)pivot=null;
@@ -621,17 +672,18 @@ export function createHiker() {
     for(const arm of arms){
       const t=stridePhase+(arm.side<0?Math.PI:0);
       const counterSwing=-Math.cos(t-.24);
-      arm.shoulder.rotation.x=counterSwing*(.35+runBlend*.24)*bodyMovement*armScale;
-      arm.shoulder.rotation.z=arm.side*(.07+.035*runBlend*bodyMovement);
-      arm.elbow.rotation.x=.12+(.12+.70*runBlend+.14*counterSwing)*bodyMovement*armScale;
+      arm.shoulder.rotation.set(counterSwing*(.35+runBlend*.24)*bodyMovement*armScale,0,arm.side*(.07+.035*runBlend*bodyMovement));
+      arm.elbow.rotation.set(.12+(.12+.70*runBlend+.14*counterSwing)*bodyMovement*armScale,0,0);
     }
+    if(lowering)poseLowering(clamp(cameraLowering/lowerCameraDuration,0,1));
     let motionState=bodyMovement<.05?'Standing':runBlend>.5?'Running':'Walking';
-    if(turning)motionState='Turning';
+    if(lowering)motionState='Lowering camera';
+    else if(turning)motionState='Turning';
     else if(observing&&(Math.abs(gazeYaw)>.13||Math.abs(gazePitch)>.13))motionState='Observing';
     group.userData.motionState=motionState;group.userData.stridePhase=stridePhase;
     return {motionState,stridePhase,facingDelta};
   }
   update(0,0,{moving:false,speed:0});
   const sightline=[head,hips,...legs.map(leg=>leg.boot)];
-  return {group,update,sightline,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
+  return {group,update,sightline,lowerFieldCamera,cancelCameraLowering,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
 }
