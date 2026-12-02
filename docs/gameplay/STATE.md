@@ -4,6 +4,6 @@ Integration branch: `codex/gameplay-expedition`. Use `git log -1` on that branch
 
 ## Current work
 
-Latest accepted review: **02 · Hiker foot placement**. Medium confidence in visible gait, high in synthetic contact tests. The woodland view still directs too much attention to the ground. Idle transition continues briefly after release.
+Latest accepted review: **03 · Follow cameras**. Medium confidence in framing. The automatic wildlife sighting toast still covers the character at this size. Keep field notes away from the subject.
 
 Consult [the review history](./REVIEW.md) for the implementations, evidence and confidence. The player, lab and documentation ship together on this branch.
