@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PerspectiveCamera, Raycaster, Scene, Vector3 } from './vendor/three.module.js';
 import { createWorld } from './js/world.js';
+import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
+import { mamamagLayout, buildMamamagStudy } from './js/mamamag-study.js';
 import { makeTrailFootprint } from './js/trail-surface.js';
 import { PLANT } from './js/plant-art.js';
 import { SoftwareRenderer } from './js/software-renderer.js';
@@ -31,6 +33,23 @@ const routes = JSON.parse(await readFile(file('./data/routes.json')));
 const hike = makeHike(routes);
 const scene = new Scene();
 const world = await createWorld(scene, {trailData:routes,withPlantTextures:false,withFieldSites:true});
+
+// Check the optional dressing on the same bundled terrain as the player.
+const mamamag=mamamagLayout(world);
+assert(mamamag && !world.sampleWater(mamamag.poses.walk.x,mamamag.poses.walk.z));
+assert(!world.streams.contains(mamamag.poses.walk.x,mamamag.poses.walk.z));
+assert(mamamag.poses.condor.y-world.sampleHeight(mamamag.poses.condor.x,mamamag.poses.condor.z)>8);
+assert(Object.values(mamamag.rows).every(row=>row.length>0));
+assert(mamamag.rows.puffballs.every(p=>!world.streams.contains(p.x,p.z)));
+assert(mamamag.logs.every(log=>[log.a,log.b].every(p=>!world.streams.contains(p.x,p.z))));
+const outletLoader=new GLTFLoader();
+const mamamagProps=await buildMamamagStudy(mamamag,{loader:{async loadAsync(url){
+  const bytes=await readFile(new URL(url));
+  return outletLoader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+}}});
+assert.equal(mamamagProps.children.filter(mesh=>mesh.isInstancedMesh).length,5);
+assert.equal(mamamagProps.children.length,5+mamamag.logs.length);
+assert(mamamagProps.children.every(mesh=>mesh.geometry.attributes.position.count>0));
 
 // Sources share the same south-to-north DEM grid and north-negative world Z.
 assert(world.streamMesh.geometry.index.count > 0);

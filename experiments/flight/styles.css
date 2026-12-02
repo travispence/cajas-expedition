@@ -896,3 +896,19 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
 
 body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-command { display: flex; }
 .flight-command button[hidden] { display: none; }
+
+/* Scoped to the optional outlet study, not the expedition HUD. */
+#mamamag-study {
+  position:absolute; top:calc(var(--hud-top, 22px) + 66px); left:var(--hud-left, 22px);
+  z-index:4; max-width:min(250px,calc(100vw - 26px)); border-radius:11px; padding:10px 12px;
+}
+#mamamag-study h2 {font-size:.94rem;font-weight:650;line-height:1.2;margin:0 0 7px}
+#mamamag-state {font-size:.72rem;color:#ccd6c9;line-height:1.4;margin:6px 0 0}
+.mamamag-actions {display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+.mamamag-actions button {min-height:34px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:#142d26;font-size:.76rem}
+.mamamag-actions button:hover {background:#284b3a}
+.mamamag-actions button[aria-pressed="true"] {background:var(--accent);color:var(--accent-ink);border-color:transparent}
+@media (max-width:600px) {
+  #mamamag-study {top:calc(var(--hud-top, 9px) + 58px);left:9px;padding:8px;max-width:194px}
+  .mamamag-actions button {min-height:36px}
+}

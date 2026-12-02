@@ -69,6 +69,28 @@ On 77 reaches the second terrain pass cut a shallow trough and graded its banks.
 
 The next pass tested all 81 reaches still above 1 m. At the start of Río Llaviucu, the Mamamag / Taita Chugo water plane is 3,543 m. The old course climbed to 3,562.2 m after 218 m of travel. On a 5 m sampling grid, the lowest pass between the outlet and the downstream valley in a 2.2 × 1.75 km local window was also about 3,562.2 m. The coarse surface had lost the low passage. In the archived Cuenca contours, the 3,545 m line passes about 22 m from the old crest. A route fitted to that terrain reduces the initial outlet rise to 0.30 m. The maximum across the full river is 0.77 m at the standard sampling interval and 0.80 m at 0.1 m spacing. [Inspect the Río Llaviucu outlet](./?watch=llaviucu).
 
+### Upper Mamamag scenery comparison
+
+[Walk the comparison](./?watch=llaviucu&scenery=after) or [start in the condor view](./?watch=llaviucu&scenery=after&sceneryView=condor).
+This reach drains upper Laguna Mamamag / Taitachugo, not the downstream lake
+also named Llaviucu. **Before** hides the whole added prop group at the current
+camera position; **After** restores it. **On foot** and **Condor view** return to
+the two starting points; ordinary movement works afterward.
+
+The scene dresses one existing modeled step and its upstream approach. The
+[Wikiexplora field account](https://www.wikiexplora.com/Laguna_Taitachugo_por_Llaviuco#Descripci%C3%B3n_de_la_ruta) describes a cascade just downstream of its second ford, with a documented track
+error on the far bank. It informs the sequence, not a surveyed pin or verified
+crossing. The dressing uses embedded cobbles, larger mossy boulders and ledge
+rocks, fungi mounted on deadwood, and puffballs on dry litter. The walk spawn
+is on a dry bank. Collision, terrain, water and fitted drainage remain unchanged;
+the added props are visual only. No third-party images are bundled.
+
+The five local GLBs are baked from [Taller del Páramo's merged rock and fungi studies](https://github.com/travispence/taller-del-paramo/tree/be166615e4225aeacdf6045a9684f7228be0fad6/lab).
+Run `node tools/build-mamamag-assets.mjs /path/to/taller-del-paramo` to regenerate
+them from that pinned checkout. Small draw batches reuse each model; only the
+outlet comparison loads these assets. The normal expedition is unaffected.
+
+
 The contour refinement uses a bounded extract of the local `curvas_nivel_5m(1).gpkg` layer (5 m contour interval, EPSG:32717, elevation field `elevacion`, archived SHA-256 `eaf0ed89138aae195d2936ccad4cb95f996a0dfebaaa6238cd04c72a91747b3e`). `tools/build-channel-contours.py` triangulates the contours and samples them at 5 m spacing. `tools/data/channel-contours.bin` contains the source elevations for the problem areas. Pass the GeoPackage path to that script to refresh the same extract. The drainage builder uses lower ground supported by this surface in narrow corridors and tapers the adjustments into the existing hillside. It records the source-based changes separately in `contourOffsets`. The 4 m cap applies to modeled erosion on top of that terrain. Contour interpolation is an estimate between measured lines.
 
 The final check placed 35 additional reaches strictly below 1 m, bringing the total to 327 of 373. The worst remaining climb is 16.2 m on Río Cajas. Reaches and their inferred connectors retain their downhill endpoint checks. Tributaries share the revised ground at confluences.

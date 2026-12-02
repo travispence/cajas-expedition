@@ -88,6 +88,7 @@ const lakeLabels = [];
 const allListeners = [];
 const brook = streamAmbience();
 let fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera, tealCameraObserver;
+let mamamagStudy = null;
 let freeRoamSave, openingJournal = false, freeRoamEntryFromOpeningBook = false, visitedFreeRoamMode;
 const visitedFreeRoamPosition = new THREE.Vector3();
 let sceneAtmosphere=preferences.atmosphere, updateFrameCount=0, updateRate=0;
@@ -2265,6 +2266,53 @@ async function init(){
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
         heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.17});
     }
+    if (atBend && params.get('watch') === 'llaviucu') {
+      try {
+        const {mamamagLayout,buildMamamagStudy} = await import('./mamamag-study.js');
+        const layout=mamamagLayout(world);
+        if(layout){
+          if(renderer.isSoftwareRenderer){
+            $('mamamag-study').hidden=false;
+            for(const key of ['before','after','walk','condor'])$('mamamag-'+key).disabled=true;
+            text('mamamag-state','The scenery comparison requires WebGL. The original landscape is shown.');
+          }else{
+            const props=await buildMamamagStudy(layout);
+            scene.add(props);
+            let variant=params.get('scenery')==='before'?'before':'after';
+            let view=params.get('sceneryView')==='condor'?'condor':'walk';
+            function save(){
+              const url=new URL(location.href);
+              url.searchParams.set('scenery',variant);
+              url.searchParams.set('sceneryView',view);
+              history.replaceState(null,'',url);
+            }
+            function showVariant(){
+              props.visible=variant==='after';
+              $('mamamag-before').setAttribute('aria-pressed',String(!props.visible));
+              $('mamamag-after').setAttribute('aria-pressed',String(props.visible));
+              text('mamamag-state',props.visible?'Illustrative rocks and fungi. The terrain and water are unchanged.':'Original scenery. Switch to After at the same camera position.');
+            }
+            for(const name of ['before','after'])on($('mamamag-'+name),'click',()=>{
+              variant=name;showVariant();save();
+            });
+            for(const name of ['walk','condor'])on($('mamamag-'+name),'click',()=>{
+              view=name;placePilot(layout.poses[name]);save();
+            });
+            showVariant();
+            placePilot(layout.poses[view]);
+            mamamagStudy=()=>({variant,view,visible:props.visible,drawGroups:props.children.length,
+              pieces:Object.fromEntries(Object.entries(layout.rows).map(([key,row])=>[key,row.length])),
+              logs:layout.logs.length});
+            $('mamamag-study').hidden=false;
+          }
+        }
+      }catch(error){
+        console.warn('Mamamag outlet study unavailable',error);
+        $('mamamag-study').hidden=false;
+        for(const key of ['before','after','walk','condor'])$('mamamag-'+key).disabled=true;
+        text('mamamag-state','Scenery comparison unavailable. The original landscape is shown.');
+      }
+    }
     const atWoodland = !skyControls.direct && params.get('watch') === 'woodland';
     if (atWoodland) {
       const hike = makeHike(routeData);
@@ -2302,6 +2350,7 @@ async function init(){
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
       getState:()=>({ready,practice:practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getMamamagStudy:()=>mamamagStudy?.()??null,
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getWildlife:()=>lagoonWildlife.diagnostics(),
