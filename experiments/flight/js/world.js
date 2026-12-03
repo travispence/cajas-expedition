@@ -1,8 +1,16 @@
+import { makeShoreline } from './togllacocha.js';
+import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js';
+import {crustFinish} from './taller-boulders/growth.js';
+import {createLlaviucuBoulders, createStreamBoulders} from './llaviucu-boulders.js';
+import {osohuaycuField, osohuaycuBed} from './osohuaycu.js';
 import { cutCascadeBed, cutMeadowBank, makeBankFringe } from './meadow-bank.js';
-import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams } from './field-landscape.js';
+import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams, streamBoulderBanks } from './field-landscape.js';
 import { createWildFlora } from './wild-flora.js';
 import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
 import * as THREE from '../vendor/three.module.js';
+import {mineralGrain} from './mineral-grain.js';
+import {rockForm, sediment, fungusHabitat, barkForms, ledgeForms} from './rock-habitat.js';
+import { fieldRockForms, loadFieldProps, seatRock, colonyMatrices } from './field-props.js';
 import { loadPolylepis } from './polylepis.js';
 import { createLandscapePlants, loadPlantArtwork, PLANT, treeHabit } from './plant-art.js';
 import { COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, streambedSurface, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, woodlandSuitability } from './scenery.js';
@@ -149,7 +157,7 @@ function bufferedMesh(geometry, material, capacity, name) {
   return mesh;
 }
 
-export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, withPlantTextures = typeof document !== 'undefined', trailData } = {}) {
+export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', trailData } = {}) {
   onProgress(8, 'Reading the real terrain');
   const [meta, buffer, shoreData, lakeBuffer, trails] = await Promise.all([
     fetch(new URL('../data/terrain.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Terrain metadata: ${r.status}`); return r.json(); }),
@@ -163,7 +171,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const scenery = await loadSceneryManifest(meta);
   const landCover = await loadLandCover(scenery);
   const coverClasses = landCover?.classes;
-  const field = withFieldSites ? await loadFieldLandscape(meta) : null;
+  let field = withFieldSites ? await loadFieldLandscape(meta) : null;
+  if (field && osohuaycuPilot) field = await osohuaycuField(field);
   const fieldCell = (x,z) => field?.zones[Math.round((depth/2-z)/cell)*nx + Math.round((x+width/2)/cell)] || 0;
   const localZone = (x,z) => {
     const value = fieldCell(x,z);
@@ -187,8 +196,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   for(const [node,offset] of field?.drainage?.contourOffsets ?? [])relief.set(node,(relief.get(node)||0)+offset);
   const beds = streambedSurface(meta, [...relief], originalGrid, (x,y)=>Boolean(hills.pattern(x,y)), shore.patchAt);
   const cascadeBed=cutCascadeBed(field?.drainage?.lines,meta,drainageGrid,(x,y)=>Boolean(hills.pattern(x,y)));
+  const osoBed=osohuaycuBed(field?.profiles,meta,drainageGrid,(x,y)=>Boolean(hills.pattern(x,y)));
   let meadowBank=null;
-  const terrainPatch = (x,y,side) => meadowBank?.patchAt(x,y,side) ?? cascadeBed?.patchAt(x,y,side) ?? beds?.patchAt(x,y,side) ?? shore.patchAt(x,y,side) ?? hills.patchAt(x,y,side);
+  const terrainPatch = (x,y,side) => meadowBank?.patchAt(x,y,side) ?? osoBed?.patchAt(x,y,side) ?? cascadeBed?.patchAt(x,y,side) ?? beds?.patchAt(x,y,side) ?? shore.patchAt(x,y,side) ?? hills.patchAt(x,y,side);
   const trailGroups = trails ? [...trails.network, ...trails.etapa] : [];
   const onTrail = makeTrailFootprint(trailGroups);
   const nearTrail = makeTrailFootprint(trailGroups, 17);
@@ -199,7 +209,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     return bedGrid(gx,gy)-(meadowBank?.depthAt(gx,gy)||0);
   }
   function bedGrid(gx,gy) {
-    return drainageGrid(gx,gy)-(cascadeBed?.depthAt(gx,gy)||0);
+    return drainageGrid(gx,gy)-(osoBed?.depthAt(gx,gy)||0)-(cascadeBed?.depthAt(gx,gy)||0);
   }
   function drainageGrid(gx,gy) {
     return originalGrid(gx,gy)-(beds?.depthAt(gx,gy)||0);
@@ -220,9 +230,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   const rockSurface = createRockSurface(meta);
   const sampleBase = (x, z) => sampleGrid((x + width / 2) / cell, (depth / 2 - z) / cell) - BASE;
-  const sampleHeight = (x, z) => rockSurface.heightAt(x,z,sampleBase(x,z));
-  const sampleWater = (x, z) => shore.waterAt((x + width / 2) / cell, (depth / 2 - z) / cell) !== undefined;
-  const sampleWaterLevel = (x, z) => { const h = shore.waterAt((x + width / 2) / cell, (depth / 2 - z) / cell); return h === undefined ? undefined : h - BASE; };
+  const lakeLevelAt = (x,z) => shore.waterAt((x+width/2)/cell,(depth/2-z)/cell);
+  const bendLevel=lakeLevelAt(30,-109);
+  let togllacocha=null;
+  const sampleHeight = (x,z) => rockSurface.heightAt(x,z,Math.max(sampleBase(x,z),togllacocha?.heightAt(x,z)??-Infinity));
+  const sampleWaterLevel = (x,z) => {
+    const level=lakeLevelAt(x,z);
+    if(level!==undefined && (togllacocha?.heightAt(x,z)??-Infinity)<=level-BASE)return level-BASE;
+  };
+  const sampleWater = (x,z) => sampleWaterLevel(x,z)!==undefined;
   const sampleLandCover = (x, z) => {
     const gx = Math.round((x + width / 2) / cell), gy = Math.round((depth / 2 - z) / cell);
     if (gx < 0 || gy < 0 || gx >= nx || gy >= ny) return '';
@@ -233,12 +249,21 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
 
   const lakeMesh = createLakeSurface(shore, shoreData.surface, lakeBuffer, meta, BASE, noiseGLSL);
   const waterMaterial = lakeMesh.material;
+  const walkModels=mappedStreamReaches(withMappedReaches || withConnectedStream ? field?.drainage?.lines : null,sampleBase,withConnectedStream);
+  const mappedWalkViews=streamWalkViews(walkModels);
+  const mappedReaches=withMappedReaches ? walkModels : new Map();
   const streams = field ? makeStreams(field, sampleBase, sampleWater, noise, waterMaterial.uniforms, noiseGLSL,
     (x,z)=>{
       const gx=Math.floor((x+width/2)/cell),gy=Math.floor((depth/2-z)/cell);
-      return beds?.has(gx,gy) || cascadeBed?.has(gx,gy);
-    }) : null;
-  meadowBank=cutMeadowBank(streams?.cutbank,meta,bedGrid,BASE,(x,y)=>Boolean(hills.pattern(x,y)));
+      return beds?.has(gx,gy) || osoBed?.has(gx,gy) || cascadeBed?.has(gx,gy);
+    }, toreadoraPilot,mappedReaches) : null;
+  meadowBank=cutMeadowBank(streams?.cutbank,meta,bedGrid,BASE,(x,y)=>Boolean(hills.pattern(x,y)),mappedReaches);
+  togllacocha=Number.isFinite(bendLevel) ? makeShoreline(THREE,bendLevel-BASE,{lowDetail:!withPlantTextures,groundAt:sampleBase,
+    clearanceAt:(x,z)=>Math.min(onTrail.clearance(x,z),streams?.contains.clearance(x,z)??Infinity)}) : null;
+  for(const patch of togllacocha?.patches??[]){
+    terrainGroup.add(patch.mat);
+    vegetationGroup.add(patch.detail);
+  }
   const bankFringe=meadowBank && makeBankFringe(streams.cutbank,sampleBase,hash);
   if(bankFringe)vegetationGroup.add(bankFringe);
   const shoreHabitat = makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLevel, sampleBankHeight: sampleBase });
@@ -372,8 +397,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       shader.uniforms.uGroundImageryMix = groundImageryMix;
       shader.uniforms.uGroundImageScale = { value: new THREE.Vector2(1 / width, -1 / depth) };
     }
-    shader.vertexShader = 'varying vec3 vGroundWorld,vSlopeNormal;\n' + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundWorld=(modelMatrix*vec4(position,1.0)).xyz; vSlopeNormal=normal;');
+    shader.vertexShader = 'attribute float streamBank; varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundWorld=(modelMatrix*vec4(position,1.0)).xyz; vSlopeNormal=normal; vStreamBank=streamBank;');
     const imageryUniforms = groundImageryAvailable
       ? 'uniform sampler2D uGroundImagery;\nuniform float uGroundImageryMix;\nuniform vec2 uGroundImageScale;\n'
       : '';
@@ -382,7 +407,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     shader.uniforms.uGroundGrid = {value:new THREE.Vector2(1/(cell*nx),-1/(cell*ny))};
     shader.uniforms.uTurf = {value:surfaces.turf}; shader.uniforms.uStone = {value:surfaces.stone};
     shader.uniforms.uFloor = {value:floorTexture}; shader.uniforms.uFloorCenter=floorCenter;shader.uniforms.uFloorVisible=floorVisible;
-    shader.fragmentShader = 'varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible;\n' + imageryUniforms + noiseGLSL + shader.fragmentShader;
+    shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible;\n' + imageryUniforms + noiseGLSL + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${imageryCode}
@@ -440,9 +465,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         float face=1.-smoothstep(.54,.85,normalize(vSlopeNormal).y);
         ground=mix(ground,vec3(.056,.033,.018)*(.72+.49*tuft),face);
       }
+      if(abs(vStreamBank)>.001) {
+        float grain=n2(p*16.)*.5+n2(p*4.)*.3+n2(p*.7)*.2;
+        vec3 slab=texture2D(uStone,p*.63).rgb*(.44+.43*grain);
+        vec3 gravel=mix(vec3(.11,.096,.082),vec3(.31,.28,.23),grain);
+        ground=mix(ground,vStreamBank>0. ? slab : gravel,abs(vStreamBank));
+      }
       diffuseColor.rgb=ground*mix(vec3(1.0),vec3(.39,.34,.29),rootShade);
     `);
   };
+  terrainMaterial.defaultAttributeValues={streamBank:[0]};
   terrainMaterial.customProgramCacheKey = () => `cajas-ground-${groundImageryAvailable ? 'imagery' : 'illustrated'}`;
   const CHUNK = 64;
   let terrainTriangles = 0;
@@ -496,7 +528,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
             if (!patch.bed) patchNormals.push(u * normals[a * 3 + k] + v * normals[b * 3 + k] + w * normals[c * 3 + k]);
           }
           if (patch.bed) {
-            const e=meadowBank?.has(gx,gy) || cascadeBed?.has(gx,gy) ? .004 : .025;
+            const e=meadowBank?.has(gx,gy) || osoBed?.has(gx,gy) || cascadeBed?.has(gx,gy) ? .004 : .025;
             const dx=(sampleGrid(x+e,y)-sampleGrid(x-e,y))/(2*e*cell);
             const dz=(sampleGrid(x,y-e)-sampleGrid(x,y+e))/(2*e*cell);
             const length=Math.hypot(dx,1,dz);
@@ -507,7 +539,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
         const a = y * vx + x, b = a + 1, c = a + vx, d = c + 1;
         const gx = sx + x, gy = sy + y, ga = gy * nx + gx;
-        if (meadowBank?.has(gx,gy) || cascadeBed?.has(gx,gy) || beds?.has(gx,gy)) {
+        if (meadowBank?.has(gx,gy) || osoBed?.has(gx,gy) || cascadeBed?.has(gx,gy) || beds?.has(gx,gy)) {
           addPatch(terrainPatch(gx,gy,0),gx,gy,0,ga,ga+1,ga+nx);
           addPatch(terrainPatch(gx,gy,1),gx,gy,1,ga+1,ga+nx+1,ga+nx);
           continue;
@@ -530,7 +562,21 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         return new THREE.BufferAttribute(merged, 3);
       }
       const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', joinAttribute(positions, patchPositions));
+      const terrainPositions=joinAttribute(positions, patchPositions);
+      geometry.setAttribute('position',terrainPositions);
+      for(const reach of mappedReaches.values()) {
+        const [west,east,south,north]=reach.bounds;
+        if(east<sx*cell-width/2 || west>(sx+cw)*cell-width/2 ||
+           north<depth/2-(sy+ch)*cell || south>depth/2-sy*cell)continue;
+        const weights=geometry.getAttribute('streamBank')?.array ?? new Int8Array(terrainPositions.count);
+        for(let i=0;i<weights.length;i++) {
+          const x=terrainPositions.getX(i),z=terrainPositions.getZ(i);
+          if(x<west || x>east || z<south || z>north)continue;
+          const {station,cross}=reach.project(x,z);
+          weights[i]=Math.round(127*reach.substrate(station,cross));
+        }
+        geometry.setAttribute('streamBank',new THREE.BufferAttribute(weights,1,true));
+      }
       geometry.setAttribute('normal', joinAttribute(n, patchNormals));
       geometry.setAttribute('color', joinAttribute(c, patchColors));
       geometry.setIndex(indices); geometry.computeBoundingSphere();
@@ -780,6 +826,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const shapes = Object.fromEntries(
     ['shelf', 'pavement', 'erratic', 'split', 'block'].map(form => [form, createRockGeometry(form)]),
   );
+  const fieldProps = await loadFieldProps(withPlantTextures);
+  for (const form of fieldRockForms) shapes[form] = fieldProps[form];
+  const fieldRockMaterial = distanceMaterial(mineralGrain(new THREE.MeshLambertMaterial({vertexColors:true})), 'field-rock');
   const wetOrBuilt = (x, z) => {
     const gx = Math.round((x + width / 2) / cell),
       gy = Math.round((depth / 2 - z) / cell),
@@ -802,35 +851,77 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   for (const geometry of crags.geometries) summitGroup.add(new THREE.Mesh(geometry, bedrockMaterial));
   terrainGroup.add(summitGroup);
 
-  const stoneTiles = new Map(),
-    tileColumns = Math.ceil(nx / 64);
-  let globalRocks = 0;
-  function addStone(form, x, z, size, aspect, turn, seed, bankStone=false) {
+  const bankRockMaterial = field && distanceMaterial(
+    crustFinish(mineralGrain(new THREE.MeshLambertMaterial({vertexColors:true}))), 'bank-crust');
+  const bankOptions = {
+    ground:sampleBase, dry:(x,z)=>!wetOrBuilt(x,z), trailClearance:nearTrail.clearance,
+    surface:rockSurface, material:bankRockMaterial, software:!withPlantTextures,
+  };
+  const llaviucuBoulders = field && createLlaviucuBoulders(bankOptions);
+  // Keep walkable banks within the movement bounds, away from project edges.
+  const dryBank=(x,z)=>Math.abs(x)<width/2-145 && Math.abs(z)<depth/2-145 && bankOptions.dry(x,z);
+  const streamBoulders = streams && createStreamBoulders(
+    streamBoulderBanks(field,sampleBase,streams.contains,dryBank),
+    {...bankOptions,dry:dryBank,cover:sampleLandCover,groundColor:sampleGroundColor,fieldProps});
+  for (const patches of [llaviucuBoulders,streamBoulders]) {
+    if (!patches) continue;
+    terrainGroup.add(patches.rocks);
+    vegetationGroup.add(patches.fringe);
+  }
+  const stoneTiles = new Map();
+  let globalRocks = (llaviucuBoulders?.count ?? 0) + (streamBoulders?.count ?? 0);
+  function colonyHabitat(i, bank) {
+    return fungusHabitat(habitat[i*4+1]/255, habitat[i*4+2]/255, habitat[i*4]/255, bank);
+  }
+  function addStone(form, x, z, size, aspect, turn, seed, setting='slope', deposit=null) {
+    const bankStone = ['lake-bank','stream-bar','stream-sill','stream-margin','trail'].includes(setting);
     if (Math.abs(x)>width/2-40 || Math.abs(z)>depth/2-40) return;
     const gx=Math.round((x+width/2)/cell), gy=Math.round((depth/2-z)/cell), i=gy*nx+gx;
     if (coverClasses?.[i]===COVER.built || sampleWater(x,z)) return;
     const unit = field?.geology[field.zones[i] >> 4];
+    const prominence = heights[i] - (groundAtIndex(gx+12,gy)+groundAtIndex(gx-12,gy)
+      +groundAtIndex(gx,gy+12)+groundAtIndex(gx,gy-12))/4;
+    const roll = hash(Math.round(x*3)+157,Math.round(z*3)-239);
+    form = rockForm(form,setting,unit,slopes[i],prominence,habitat[i*4]/255,roll);
+    const detailed = fieldRockForms.includes(form);
+    // Studio meshes already carry nominal metre dimensions. The scatter's
+    // size describes a procedural block radius and can't be used as their scale.
+    if (deposit) {
+      const bounds=shapes[form].boundingBox;
+      size=deposit.diameter/(bounds.max.x-bounds.min.x);
+    } else if (detailed) size = clamp(.58 + .14*size + .35*seed,.60,1.65);
     if (!bankStone && unit === 'Glaciar') aspect *= 1.16;
-    if (!bankStone && (unit === 'Diorita' || unit === 'Granodiorita') && seed > .65) form = 'split';
     const shape=shapes[form], bounds=shape.boundingBox;
     const reach=size*Math.hypot(Math.max(-bounds.min.x,bounds.max.x)*aspect,Math.max(-bounds.min.z,bounds.max.z));
+    if (llaviucuBoulders?.overlaps(x,z,reach) || streamBoulders?.overlaps(x,z,reach)) return;
+    if (detailed && setting!=='stream-margin' && (wetBed(x,z) || nearTrail.clearance(x,z) < reach+.6)) return;
     if (bankStone ? nearTrail.clearance(x,z)<reach+.6 : nearTrail(x,z)||coverClasses?.[i]===COVER.water) return;
     if (reach>1.5 && [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dz])=>sampleWater(x+reach*dx,z+reach*dz))) return;
     const ground = sampleBase(x, z);
     if (rockSurface.heightAt(x, z, ground) > ground + 0.2) return;
-    position.set(x, ground - size * (0.075 + 0.19 * Math.sin((slopes[i] * Math.PI) / 180)), z);
+    const burial = deposit ? deposit.burial*size : (0.075 + 0.19 * Math.sin((slopes[i] * Math.PI) / 180)) * size;
+    position.set(x, ground - (detailed ? burial*bounds.max.y : burial), z);
     rotation.setFromAxisAngle(up, turn);
     scale.set(size * aspect, size * (0.81 + seed * 0.45), size * (0.77 + seed * 0.26));
     const transform = new THREE.Matrix4().compose(position, rotation, scale);
+    if (detailed) seatRock(shape,transform,sampleBase);
     // Instance buffers use floats. Use those same coefficients for ground
     // contact, especially on almost-vertical faces at large world coordinates.
     transform.elements = transform.elements.map(Math.fround);
-    const stone = { form, geometry: shape, matrix: transform, seed, bankStone };
+    const sheltered = colonyHabitat(i,setting==='lake-bank' || setting==='stream-bar');
+    const colonyRoll = hash(Math.round(x*4)+813,Math.round(z*4)+17);
+    const fungus = detailed && reach > .46 && sheltered > .27 && !['talus','stream-sill'].includes(setting)
+      && !['scree','cobble'].includes(form) && colonyRoll < .52*sheltered
+      ? ledgeForms[Math.floor(hash(gx+153,gy-72)*ledgeForms.length)] : null;
+    const stone = { form, geometry: shape, distantGeometry: detailed ? fieldProps[form+'-far'] : null,
+      matrix: transform, seed, bankStone, fungus, setting, wetTint:deposit?.light ?? 1 };
     rockSurface.add(shape, transform, stone);
-    const key = Math.floor(gx / 64) + Math.floor(gy / 64) * tileColumns + ':' + form;
+    const tileCells = detailed ? 16 : 64;
+    const key = Math.floor(gx/tileCells) + Math.floor(gy/tileCells)*Math.ceil(nx/tileCells) + ':' + form;
     if (!stoneTiles.has(key)) stoneTiles.set(key, []);
     stoneTiles.get(key).push(stone);
     globalRocks++;
+    return stone;
   }
   function talus(x, z, downX, downZ, reach, count, seedX, seedZ) {
     for (let k = 0; k < count; k++) {
@@ -840,15 +931,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const px = x + downX * reach * t + downZ * spread,
         pz = z + downZ * reach * t - downX * spread;
       const size = (0.48 + 2.65 * hash(seedX + 37 * k, seedZ + 59) ** 1.7) * (1.22 - 0.59 * t);
-      addStone(seed > 0.74 ? 'split' : 'block', px, pz, size, 1 + 0.35 * seed, seed * 6.283, seed);
+      addStone(seed > 0.74 ? 'split' : 'block', px, pz, size, 1 + 0.35 * seed, seed * 6.283, seed, 'talus');
     }
   }
-  function stonePocket(x,z,turn,size,seed) {
-    addStone('pavement',x,z,size,1.40+.43*seed,turn,seed,true);
+  function stonePocket(x,z,turn,size,seed,setting) {
+    addStone('pavement',x,z,size,1.40+.43*seed,turn,seed,setting);
     for(let j=0;j<3;j++) {
       const t=hash(x+21*j,z+103), angle=turn+1.5+t*3.6, r=size*(1.55+.72*j);
       addStone(j===0?'split':'block',x+Math.sin(angle)*r,z+Math.cos(angle)*r,
-        size*(.15+t*.37),1.12,angle+.3,t,true);
+        size*(.15+t*.37),1.12,angle+.3,t,setting);
     }
   }
   visitBankSites(meta,hash,(x,z,nx,nz,seed,lake)=>{
@@ -857,7 +948,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     for(const sign of [1,-1]) {
       const px=x+nx*offset*sign,pz=z+nz*offset*sign;
       if(sampleWater(px,pz)) continue;
-      stonePocket(px,pz,Math.atan2(nz,nx),.9+1.45*seed,seed);
+      stonePocket(px,pz,Math.atan2(nz,nx),.9+1.45*seed,seed,'lake-bank');
       break;
     }
   });
@@ -870,7 +961,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const seed=hash(j+91,244), side=j%3===1?-1:1;
       const spread=(j===0?6.5:5.4+seed*6.4)*side;
       stonePocket(a.x-dz/len*spread,a.z+dx/len*spread,Math.atan2(-dz,dx)+seed*.65,
-        (station<280?1.5:1.0)+seed*.84,seed);
+        (station<280?1.5:1.0)+seed*.84,seed,'trail');
     }
   }
   for (const { gx, gy, x, z, dx, dz, breadth, length, seed } of crags.summits) {
@@ -910,13 +1001,63 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       if (exposure > 0.31 && type > 0.81)
         talus(x, z, Math.sin(turn), Math.cos(turn), 17 + seed * 32, 4 + Math.floor(seed * 6), gx, gy);
     }
+  for(const reach of mappedReaches.values()) {
+    if(reach.stairs) {
+      let rockCount=0;
+      for(const [lip] of reach.lips) {
+        for(const [offset,side,diameter] of [[-.45,-.95,1.65],[.18,.83,1.35],[.90,-.34,.86]]) {
+          const s=lip+offset, [x,z]=reach.at(s,side*reach.width(s));
+          const seed=hash(x,z);
+          const stone=addStone(side>0?'split':'pavement',x,z,1,1.24,seed*3,seed,'stream-margin',
+            {diameter,burial:.19,light:.73});
+          if(stone && !reach.course)streams.mesh.material.uniforms.sillRocks.value[rockCount++].set(x,z,reach.start+s,diameter*.55);
+        }
+      }
+    } else {
+      for(let i=0;i<(reach.course ? 42 : 140);i++) {
+        const s=4+(reach.length-8)*hash(i,51), w=reach.width(s);
+        const bar=reach.bar(s);
+        // Exposed gravel narrows to a point. Thin out stones with the bar
+        // there instead of stringing cobbles along a nearly straight bank.
+        if(!bar || (reach.course && .5*hash(i,131)>Math.abs(bar)))continue;
+        const u=Math.sign(bar)*(1-Math.abs(bar)*hash(i,77));
+        const [x,z]=reach.at(s,w*u);
+        const seed=hash(i,94);
+        addStone('cobble',x,z,1,1.15,seed*6,seed,'stream-margin',
+          {diameter:.06+.23*seed*seed,burial:.12,light:.88});
+      }
+    }
+  }
+  for (const {x,z,tx,tz,grade,side} of streams?.rockMargins || []) {
+    const seed=hash(x,z);
+    // One angular slab and its smaller neighbours interrupt only one bank.
+    for(let j=0;j<3;j++) {
+      const chip=hash(x+j*29,z+31);
+      const along=(j-1.4)*1.15,across=side*(chip-.50)*1.50;
+      addStone(j===1?'split':'cobble',x+tx*along+tz*across,z+tz*along-tx*across,
+        1,1.18,Math.atan2(tx,tz)+chip*2,chip,'stream-margin',
+        {diameter:.22+chip*.65,burial:.18,light:.50+chip*.25});
+    }
+    addStone('pavement',x,z,1,1.24,Math.atan2(tx,tz)+seed,seed,'stream-margin',
+      {diameter:.55+Math.min(.75,grade)*1.4+seed*.45,burial:.18,light:.57+.15*seed});
+  }
+  for (const {x,z,tx,tz,side,width} of streams?.gravelBars || []) {
+    const reach=Math.min(7,Math.max(2,width*1.65));
+    for (let k=0;k<18;k++) {
+      const seed=hash(x+k*17,z-93), along=2*hash(x+k*13,z+37)-1;
+      const cross=hash(x+k*41,z-71);
+      const offset=side*(cross*(1-along*along)*reach*.46+along*along*.45);
+      addStone('cobble',x+tx*along*reach+tz*offset,z+tz*along*reach-tx*offset,
+        1,1.08,Math.atan2(tx,tz)+seed,seed,'stream-bar',sediment(cross,seed));
+    }
+  }
   for (const {x,z,tx,tz,width,rise} of streams?.ledges || []) {
     const seed = hash(x,z), side = seed > .5 ? 1 : -1;
     const turn = Math.atan2(tx,tz);
     for (const bank of [-1,1]) {
       const offset = bank*width*(bank===side ? .7 : 1.13);
       addStone(bank===side ? 'pavement' : 'erratic',x+tz*offset,z-tx*offset,
-        .46+rise*.65+seed*.27,1.12,turn+bank*.89,seed,true);
+        .46+rise*.65+seed*.27,1.12,turn+bank*.89,seed,'stream-sill');
     }
     // A broken sill leaves slots for the fall. Smaller angular stones trail
     // down one flank, keeping the middle of the receiving pool open.
@@ -927,17 +1068,20 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const across=(j===1 ? -side : side)*width*(.26+.59*fleck);
       const form=j<2 ? 'pavement' : 'split';
       addStone(form,x+tx*along+tz*across,z+tz*along-tx*across,
-        .43+rise*.51+fleck*.36,1.2,turn+1.8*(fleck-.5),fleck,true);
+        .43+rise*.51+fleck*.36,1.2,turn+1.8*(fleck-.5),fleck,'stream-sill');
     }
-    addStone('block',x+tx*2-tz*width*.45,z+tz*2+tx*width*.45,.42+rise*.48,1.1,turn+.72,seed,true);
+    addStone('block',x+tx*2-tz*width*.45,z+tz*2+tx*width*.45,.42+rise*.48,1.1,turn+.72,seed,'stream-sill');
   }
   for (const sites of stoneTiles.values()) {
-    const mesh = new THREE.InstancedMesh(sites[0].geometry, sites[0].form==='pavement'?shoreRockMaterial:rockMaterialSolid, sites.length);
-    mesh.name = 'Boulders: ' + sites[0].form;
+    const form = sites[0].form;
+    const material = fieldRockForms.includes(form) ? fieldRockMaterial : form==='pavement' ? shoreRockMaterial : rockMaterialSolid;
+    const mesh = new THREE.InstancedMesh(sites[0].geometry, material, sites.length);
+    mesh.name = 'Boulders: ' + form;
+    if (fieldRockForms.includes(form)) mesh.userData.fieldForm = form;
     mesh.userData.talus = sites[0].form === 'block';
-    sites.forEach(({ matrix, seed }, j) => {
+    sites.forEach(({ matrix, seed, wetTint }, j) => {
       mesh.setMatrixAt(j, matrix);
-      mesh.setColorAt(j, color.setRGB(0.82 + seed * 0.25, 0.85 + seed * 0.2, 0.87 + seed * 0.18));
+      mesh.setColorAt(j, color.setRGB(0.82 + seed * 0.25, 0.85 + seed * 0.2, 0.87 + seed * 0.18).multiplyScalar(wetTint));
     });
     mesh.computeBoundingSphere();
     terrainGroup.add(mesh);
@@ -1043,6 +1187,27 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     bufferedMesh(g, fieldMaterials[j], fieldCapacity, `Taller Polylepis ${i + 1} ${j ? 'crown' : 'wood'}`))) ?? [];
   const fieldGroup = new THREE.Group();
   for (const batch of fieldBatches.flat()) fieldGroup.add(batch);
+  const fungiMaterial = withPlantTextures ? new THREE.MeshLambertMaterial({vertexColors:true}) : null;
+  function fungiBatches(forms,capacity) {
+    return forms.map(form => bufferedMesh(fieldProps[form],fungiMaterial,capacity,form));
+  }
+  const barkFungi = fungiMaterial ? fungiBatches(barkForms,fieldCapacity*3) : [];
+  const rockFungi = fungiMaterial ? fungiBatches(ledgeForms,96) : [];
+  for (const mesh of [...rockFungi,...barkFungi]) vegetationGroup.add(mesh);
+  const rockColonies = new WeakMap();
+  function fungiOnStone(stone) {
+    if (!stone.fungus) return [];
+    if (!rockColonies.has(stone)) {
+      const geometry=fieldProps[stone.fungus];
+      const colony=colonyMatrices(stone.geometry,stone.matrix,false,stone.contacts)
+        .filter(({elements:e}) => e[13] >= sampleBase(e[12],e[14]))
+        .map(matrix => ({geometry,matrix}));
+      rockColonies.set(stone,colony);
+    }
+    return rockColonies.get(stone);
+  }
+  let lastColonyVersion=-1;
+  const lastRockEye = new THREE.Vector3(Infinity,Infinity,Infinity);
   const fieldCandidates = [];
   const lastFieldEye = new THREE.Vector3(Infinity, Infinity, Infinity);
   const infillGroup = new THREE.Group();
@@ -1067,7 +1232,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
-  const bankPlantable = (i, land) => !nonVegetated(land) || (land===COVER.water && banks.peat[i]>.13);
+  const bankPlantable = (i,land,x,z) => (!nonVegetated(land) || (land===COVER.water && banks.peat[i]>.13)) && !togllacocha?.onWaterline(x,z);
   function groundArtwork(zone, elevation, variation, land) {
     if (land === COVER.pasture || land === COVER.agriculture) return 'paramo-tussock';
     if ((land === COVER.shrubAndHerb || land === COVER.nativeForest) && variation > .52 && elevation < 3940) return 'gynoxys-shrub';
@@ -1119,7 +1284,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const trailPlantTiles = makeTrailPlantTiles(meta,banks,{
     hash, noise, ground:sampleBase,
     canGrow(x,z,i) {
-      if (!bankPlantable(i,coverClasses?.[i]) || slopes[i]>43 || onTrail(x,z) || wetBed(x,z)) return false;
+      if (!bankPlantable(i,coverClasses?.[i],x,z) || slopes[i]>43 || onTrail(x,z) || wetBed(x,z)) return false;
       const y=sampleBase(x,z);
       return rockSurface.heightAt(x,z,y)<y+.10;
     },
@@ -1153,21 +1318,33 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     color.setRGB(0.72 + r * 0.27, 0.76 + r * 0.28, 0.69 + r * 0.28);
     mesh.setColorAt(mesh.count++, color);
     // The camera can move one infill step on each axis before the next rebuild.
-    if (fieldTrees && Math.hypot(x-infillX, z-infillZ) <= fieldTreeEnd + Math.SQRT2 * INFILL_STEP + 4)
-      fieldCandidates.push({x, y, z, habit, matrix: matrix.clone(), color: color.clone()});
+    if (fieldTrees && Math.hypot(x-infillX, z-infillZ) <= fieldTreeEnd + Math.SQRT2 * INFILL_STEP + 4) {
+      const i=Math.round((depth/2-z)/cell)*nx+Math.round((x+width/2)/cell);
+      const sheltered=colonyHabitat(i,false);
+      const fungus=hash(x,z) < .08+.50*sheltered ? Math.floor(hash(x+143,z+331)*barkForms.length) : -1;
+      fieldCandidates.push({x, y, z, habit, fungus, matrix: matrix.clone(), color: color.clone()});
+    }
   }
 
   function updateFieldTrees(eye) {
     if (eye.distanceToSquared(lastFieldEye) < 9) return;
     lastFieldEye.copy(eye);
+    for (const batch of barkFungi) batch.count=0;
     for (const mesh of fieldGroup.children) mesh.count = 0;
     for (const tree of fieldCandidates) {
       if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) > fieldTreeEnd + 3) continue;
+      if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) < 16 && tree.fungus >= 0) {
+        const batch=barkFungi[tree.fungus];
+        for (const mount of colonyMatrices(fieldTrees.forms[tree.habit][0],tree.matrix,true)) {
+          batch.setMatrixAt(batch.count++,mount);
+        }
+      }
       for (const mesh of fieldBatches[tree.habit]) {
         mesh.setMatrixAt(mesh.count, tree.matrix);
         mesh.setColorAt(mesh.count++, tree.color);
       }
     }
+    for (const batch of barkFungi) batch.instanceMatrix.needsUpdate=true;
     for (const mesh of fieldGroup.children) {
       if (!mesh.count) continue;
       for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
@@ -1201,7 +1378,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     for(const {x,z,ix,iz,r,i,distance,slope,forest,zone,land} of candidates) {
       const y=sampleBase(x,z);
       if(rockSurface.heightAt(x,z,y)>y+.14)continue;
-      if (vegetationEnabled && bankPlantable(i,land) && slope < 41 && r > (land === COVER.agriculture ? .58 : .15) && ng < grassMesh.instanceMatrix.count) {
+      if (vegetationEnabled && bankPlantable(i,land,x,z) && slope < 41 && r > (land === COVER.agriculture ? .58 : .15) && ng < grassMesh.instanceMatrix.count) {
         const shortGrass = (land === COVER.pasture && banks.meadow[i]<.35) || land === COVER.agriculture;
         const s = (.6 + hash(ix + 51, iz + 18) * .8) * (shortGrass ? .58 : 1);
         placeGround(grassMesh,ng++,groundForm(i,x,z,r),x,y,z,r*6.283,s*(forest>1?.77:1));
@@ -1262,7 +1439,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const meadow=banks.meadow[i];
     const tussockBank=meadow*smoothstep(.30,.72,clumps);
     const density = (land === COVER.agriculture ? cover * .44 : land === COVER.shrubAndHerb ? cover * .72 : cover)+tussockBank*.17;
-    if (!bankPlantable(i,land) || slopes[i] > 38 || variation > density) return null;
+    if (!bankPlantable(i,land,x,z) || slopes[i] > 38 || variation > density) return null;
     const seed=hash(x + 761, z + 994);
     const size = (.60 + seed * .77) * (shortGrass ? .58 : 1)*(1+tussockBank*.38);
     const turn = hash(x+277,z+61) * Math.PI * 2;
@@ -1448,7 +1625,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     parent:vegetationGroup, software:!withPlantTextures, scatter:scatterInfill, ground:sampleBase, hash,
     habitatAt(i,x,z) {
       const land=coverClasses?.[i];
-      if(!bankPlantable(i,land) || land===COVER.agriculture || slopes[i]>36 || heights[i]>4450) return null;
+      if(!bankPlantable(i,land,x,z) || land===COVER.agriculture || slopes[i]>36 || heights[i]>4450) return null;
       if(banks.peat[i]>.49 || land===COVER.pasture) return 'wet';
       const ecosystem = (field?.zones[i] || 0) & 15;
       if (ecosystem === 3) return noise(x/34,z/34) < .42 ? null : 'subnival';
@@ -1601,6 +1778,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0,hikerSightline=null) {
     if(disposed)return;
+    if(togllacocha){
+      const low=camera.position.y-sampleBase(camera.position.x,camera.position.z)<55;
+      for(const patch of togllacocha.patches)patch.detail.visible=low && patch.near(camera.position.x,camera.position.z,70);
+    }
+    llaviucuBoulders?.update(camera.position);
+    streamBoulders?.update(camera.position);
     const animationTime=reducedMotion?0:elapsed;
     sky.mesh.position.copy(camera.position);sky.uniforms.uTime.value=animationTime;waterMaterial.uniforms.uTime.value=animationTime;wind.value=animationTime;
     distanceUniforms.uWalkingCameraClearance.value = walkingCameraClearance;
@@ -1622,8 +1805,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     localRocks.visible=groundDetail;
     const rockRange=quality==='low'?3100:5200;
     for(const tile of rockTiles) {
-      const range=tile.userData.talus ? rockRange*.40 : rockRange;
-      tile.visible=camera.position.distanceTo(tile.boundingSphere.center)<range+tile.boundingSphere.radius;
+      const distance=camera.position.distanceTo(tile.boundingSphere.center)-tile.boundingSphere.radius;
+      const form=tile.userData.fieldForm;
+      if (form) tile.geometry=fieldProps[distance<110 ? form : form+'-far'];
+      const small = form==='cobble' || form==='scree';
+      const range=small ? 480 : tile.userData.talus ? rockRange*.40 : rockRange;
+      tile.visible=distance<range;
     }
     if(groundDetail&&elapsed-lastDetailAt>.08&&(Math.abs(camera.position.x-lastDetailX)>48||Math.abs(camera.position.z-lastDetailZ)>48)) {
       rebuildDetail(camera.position.x,camera.position.z);lastDetailAt=elapsed;
@@ -1654,12 +1841,31 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if (showInfill && (Math.abs(camera.position.x - infillX) > INFILL_STEP || Math.abs(camera.position.z - infillZ) > INFILL_STEP)) {
       rebuildInfill(camera.position.x, camera.position.z, workbenchPlants);
     }
+    for (const batch of barkFungi) batch.visible=fieldGroup.visible;
     if (fieldGroup.visible) updateFieldTrees(camera.position);
+    for (const batch of rockFungi) batch.visible=groundDetail;
+    if (groundDetail && (camera.position.distanceToSquared(lastRockEye)>4 || lastColonyVersion!==streamBoulders?.colonyVersion)) {
+      lastColonyVersion=streamBoulders?.colonyVersion;
+      lastRockEye.copy(camera.position);
+      for (const batch of rockFungi) batch.count=0;
+      for (const stone of rockSurface.nearbyBoulders(lastRockEye.x,lastRockEye.z,18)) {
+        const centre = new THREE.Vector3().setFromMatrixPosition(stone.matrix);
+        if (centre.distanceToSquared(lastRockEye) >= 18**2) continue;
+        for (const {matrix} of fungiOnStone(stone)) {
+          const batch=rockFungi[ledgeForms.indexOf(stone.fungus)];
+          if (batch.count < batch.instanceMatrix.count) batch.setMatrixAt(batch.count++,matrix);
+        }
+      }
+      for (const batch of rockFungi) batch.instanceMatrix.needsUpdate=true;
+    }
   }
 
   function dispose() {
     if(disposed)return;disposed=true;
     for (const texture of fieldTrees?.textures ?? []) texture.dispose();
+    llaviucuBoulders?.dispose();
+    streamBoulders?.dispose();
+    togllacocha?.patches[0].mat.material.map.dispose();
     artwork?.dispose();
     wildFlora?.dispose();
     groundTexture.value?.dispose();
@@ -1670,15 +1876,18 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     for(const group of [terrainGroup,vegetationGroup,waterGroup,sky.mesh]) {
       group.traverse(obj=>{if(obj.isInstancedMesh)obj.dispose();if(obj.geometry)geometries.add(obj.geometry);if(obj.material)materials.add(obj.material);});scene.remove(group);
     }
+    for(const g of Object.values(fieldProps))geometries.add(g);
+    materials.add(fieldRockMaterial);
+    if (bankRockMaterial) materials.add(bankRockMaterial);
     for(const g of [plants.woodland,plants.distant,...plants.trees])geometries.add(g);
     for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
   }
   onProgress(90, 'The Cajas world is ready');
   await yieldFrame();
   return {
-    field,localZone,streams,streamMesh,bankFringe,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
+    field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
-    summitGroup,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
+    llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },

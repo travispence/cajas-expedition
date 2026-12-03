@@ -13,6 +13,7 @@ const rgb = color => {
   const c = color.clone().convertLinearToSRGB();
   return [c.r * 255, c.g * 255, c.b * 255];
 };
+const white = new THREE.Color(0xffffff);
 const wildlifeFaceColours = new WeakMap();
 
 function actorFaceColour(material, vertexColours, a, b, c) {
@@ -216,8 +217,8 @@ function drawShoreReeds(target, camera, frustum, viewPoint, paintFace) {
 
 // Each stone keeps its transformed corners and normals across frames. The same
 // projection, near-plane clipping and depth test draw both rocks and terrain.
-function boulderBatch(stone) {
-  const position = stone.geometry.attributes.position,
+function boulderBatch(stone, geometry = stone.geometry) {
+  const position = geometry.attributes.position,
     point = new THREE.Vector3();
   const points = [],
     faces = [],
@@ -232,13 +233,19 @@ function boulderBatch(stone) {
     }
     indices.push(corners.get(key));
   }
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = indices[i],
-      b = indices[i + 1],
-      c = indices[i + 2];
+  const triangles = geometry.index?.array;
+  const count = triangles?.length ?? indices.length;
+  const colors = geometry.attributes.color;
+  for (let i = 0; i < count; i += 3) {
+    const ia = triangles?.[i] ?? i, ib = triangles?.[i+1] ?? i+1, ic = triangles?.[i+2] ?? i+2;
+    const a = indices[ia], b = indices[ib], c = indices[ic];
     const normal = triangleNormal(points[a], points[b], points[c]);
-    const color =
-      stone.form === 'pavement' ? (normal[1] > 0.66 ? [150, 147, 133] : [102, 100, 91]) : [113, 112, 105];
+    const color = triangles && colors ? actorFaceColour({vertexColors:true,color:white},colors,ia,ib,ic)
+      : stone.form === 'pavement' ? (normal[1] > 0.66 ? [150, 147, 133] : [102, 100, 91]) : [113, 112, 105];
+    if (stone.wetTint < 1) {
+      const shade=stone.wetTint**(1/2.2);
+      for (let k=0;k<3;k++) color[k]*=shade;
+    }
     faces.push({ a, b, c, normal, color });
   }
   return {
@@ -463,6 +470,8 @@ export class SoftwareRenderer {
   setWorld(world) {
     this.world = world;
     this.boulderCache = new WeakMap();
+    this.distantBoulderCache = new WeakMap();
+    this.rockCacheCentre = new THREE.Vector3(Infinity,Infinity,Infinity);
     this.points = [];
     this.faces = [];
     // Close terrain and every clipped lake shore use the walking triangles.
@@ -571,7 +580,7 @@ export class SoftwareRenderer {
     };
     // Reuse the indexed ledges directly. Each corner is projected once.
     for (const mesh of [...world.summitGroup.children, ...(world.bankFringe ? [world.bankFringe] : []), ...(world.streamMesh ? [world.streamMesh] : [])]) {
-      const {current,flowing,wetSide,margin} = mesh.geometry.attributes;
+      const {current,flowing,wetSide,margin,bedrock} = mesh.geometry.attributes;
       const pool = [63,65,57], riffle = [105,144,143], whitewater = [176,194,187], rock = [100,99,95];
       const positions=mesh.geometry.attributes.position.array,indices=mesh.geometry.index.array,offset=this.points.length;
       if (current) this.streamSurface=streamTexture(current,wetSide,offset);
@@ -581,7 +590,7 @@ export class SoftwareRenderer {
         const rough = current ? (current.getZ(indices[i])+current.getZ(indices[i+1])+current.getZ(indices[i+2]))/3 : 0;
         const fringe=mesh===world.bankFringe;
         const bank=margin && (margin.getX(indices[i])+margin.getX(indices[i+1])+margin.getX(indices[i+2]))>.001;
-        const color = fringe ? mesh.userData.colors[indices[i]] : bank ? [95,82,65] : current ? (rough>.64 ? whitewater : rough>.22 ? riffle : pool) : rock;
+        const color = fringe ? mesh.userData.colors[indices[i]] : bank ? (bedrock?.getX(indices[i])>.5 ? [64,69,68] : [95,82,65]) : current ? (rough>.64 ? whitewater : rough>.22 ? riffle : pool) : rock;
         addToTile({a,b,c,fringe,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),stream:current && !bank ? Math.round(rough*7) : undefined,water:false});
       }
     }
@@ -802,19 +811,46 @@ export class SoftwareRenderer {
       }
       hasGeometry = true;
     }
+    for(const bend of this.world.togllacocha?.patches??[]){
+      if(!bend.near(camera.position.x,camera.position.z,1500) || !frustum.intersectsObject(bend.mat))continue;
+      this.bendBatches ??= new WeakMap();
+      for(const mesh of [bend.mat,bend.detail]){
+        if(mesh===bend.detail && (!mesh.visible || !this.world.vegetationEnabled))continue;
+        let batch=this.bendBatches.get(mesh);
+        if(!batch){batch=boulderBatch(mesh);this.bendBatches.set(mesh,batch)}
+        points=batch.points;view=batch.views;screen=batch.screen;projectedAt=batch.projectedAt;
+        paintBatch(batch);
+      }
+    }
     const heightAboveGround=camera.position.y-this.world.sampleHeight(camera.position.x,camera.position.z);
     if (heightAboveGround<180) {
+      // Static park instances live for the entire expedition. Retain transformed
+      // software batches around the viewer rather than every rock ever visited.
+      if (camera.position.distanceToSquared(this.rockCacheCentre)>140**2) {
+        this.boulderCache = new WeakMap();
+        this.distantBoulderCache = new WeakMap();
+        this.rockCacheCentre.copy(camera.position);
+      }
       const sphere=new THREE.Sphere();
       for (const stone of this.world.nearbyBoulders(camera.position.x,camera.position.z,140)) {
         stone.geometry.boundingBox.getBoundingSphere(sphere).applyMatrix4(stone.matrix);
         if (!frustum.intersectsSphere(sphere)) continue;
-        let batch=this.boulderCache.get(stone);
-        if (!batch) {
-          batch=boulderBatch(stone);
-          this.boulderCache.set(stone,batch);
+        const distance = camera.position.distanceTo(sphere.center);
+        const models = this.world.vegetationEnabled && distance<18
+          ? [stone,...this.world.fungiOnStone(stone)] : [stone];
+        for (const model of models) {
+          const distant = model.distantGeometry && distance>Math.max(12,sphere.radius*10);
+          const cache=distant ? this.distantBoulderCache : this.boulderCache;
+          let batch=cache.get(model);
+          const geometry=distant ? model.distantGeometry : model.geometry;
+          if (batch?.geometry !== geometry) {
+            batch=boulderBatch(model,geometry);
+            batch.geometry=geometry;
+            cache.set(model,batch);
+          }
+          points=batch.points; view=batch.views; screen=batch.screen; projectedAt=batch.projectedAt;
+          paintBatch(batch);
         }
-        points=batch.points; view=batch.views; screen=batch.screen; projectedAt=batch.projectedAt;
-        paintBatch(batch);
       }
       if (heightAboveGround<90 && this.world.vegetationEnabled) drawTrailGrass(this,camera,m,scaleX,scaleY,shade);
     }
@@ -861,6 +897,11 @@ export class SoftwareRenderer {
           const a = index ? index.getX(i) : i;
           const b = index ? index.getX(i + 1) : i + 1;
           const c = index ? index.getX(i + 2) : i + 2;
+          // Leave the park floor visible through the thinner colony margins.
+          if(vertexColours?.itemSize===4 && material.transparent){
+            const opacity=(vertexColours.getW(a)+vertexColours.getW(b)+vertexColours.getW(c))/3;
+            if(opacity < ((Math.imul(i+1,2654435761)>>>0)+.5)/4294967296)continue;
+          }
           let colour = colours?.[i];
           if (!colour) {
             colour = actorFaceColour(material, vertexColours, a, b, c);
@@ -870,6 +911,8 @@ export class SoftwareRenderer {
         }
       });
     }
+    paintActors(this.world.llaviucuBoulders?.fringe,true);
+    paintActors(this.world.streamBoulders?.fringe,true);
     paintActors(scene.getObjectByName('Player characters'));
     paintActors(scene.getObjectByName('Lagoon wildlife'), true);
     paintActors(scene.getObjectByName('Botanical specimens'), true);

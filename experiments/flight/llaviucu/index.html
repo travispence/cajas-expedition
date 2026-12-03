@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="../../../studio/icons.svg" type="image/svg+xml"><title>Llaviucu field walk · Cajas Expedition</title><link rel="stylesheet" href="./walk.css"></head>
+<body>
+<main>
+<canvas aria-label="Three-dimensional view of the Llaviucu valley"></canvas>
+<header><a href="../index.html">← Expedition</a><span>Llaviucu field walk</span></header>
+<section class="walk" aria-label="Field walk controls">
+<nav aria-label="Viewpoints"><button data-stop="0" aria-pressed="true">Moraine</button><button data-stop="1" aria-pressed="false">Gravel bar</button><button data-stop="2" aria-pressed="false">Moss seam</button></nav>
+<h1 id="title">Across the moraine</h1><p id="note">Follow the low arc of boulders across the valley floor.</p>
+<div class="transport"><button id="play" disabled>Walk</button><input id="distance" type="range" aria-label="Distance along the walk" min="0" max="100" step=".1" value="0" disabled><output for="distance" id="metres">0 m</output></div>
+<button id="compare" aria-haspopup="dialog">Field photographs ↗</button>
+<span id="status" role="status">Loading terrain…</span></section>
+<dialog aria-labelledby="ref-title"><form method="dialog"><button aria-label="Close photographs" autofocus>Close</button></form>
+<h2 id="ref-title">Field photographs</h2><div id="photos"></div><p class="source">The terrain uses Copernicus GLO-30. The bend follows Cuenca’s 2010 aerial photograph. The crest profile, sediment and fungi are modeled interpretations. The supplied photographs have no recorded camera positions here. <a href="../DATA-SOURCES.md">Sources and credits</a></p></dialog>
+</main><script type="module" src="./walk.js"></script></body></html>
