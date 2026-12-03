@@ -11,6 +11,7 @@ import { createSkyControls } from './sky-controls.js';
 import { createExpedition } from './expedition.js';
 import { createFreeRoamSave } from './free-roam-save.js';
 import { makeFieldCamera } from './field-camera.js';
+import { fieldLessons, setLessonLink } from './field-lessons.js';
 import { bearing, makeHike } from './expedition-route.js';
 import * as THREE from '../vendor/three.module.js';
 import { makeFieldPhotos, drawFieldMap } from './field-photos.js';
@@ -692,6 +693,7 @@ function jumpToLake(lake, announce = true) {
   expedition?.leave('Free Explore · Continue your expedition from the journal.');
   if(skyLook)setSkyLook(null);
   if (!world || !lake) return;
+  showWalkLesson();
   resetFlightDynamics(pilot);
   resetTravel();
   selectedLake = lake;
@@ -741,6 +743,7 @@ function reset() {
   toast('Back over Luspa. Press Space to begin.');
 }
 function jumpToMap(x, z, route = null) {
+  showWalkLesson();
   resetTravel();
   resetFlightDynamics(pilot);
   expedition?.leave('Free Explore · Continue your expedition from the journal.');
@@ -1004,6 +1007,15 @@ const searchKey = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, ''
 function lakeElevationLabel(lake) {
   return `${Math.round(lake.waterLevel).toLocaleString()} m${lake.waterLevel === lake.level ? '' : ' estimated'}`;
 }
+const streamBankStops = [
+  ['low-bank', 'Low bank', fieldLessons.boulders],
+  ['inside-bend', 'Inside bend', fieldLessons.boulders],
+  ['steep-bank', 'Steep bank', fieldLessons.boulders],
+  ['red-litter', 'Scarlet caps in moss', fieldLessons.fungi],
+  ['brown-ground', 'Brown cap in litter', fieldLessons.fungi],
+  ['pale-wood', 'Shelves on fallen wood', fieldLessons.fungi],
+];
+
 function populatePlaces() {
   const wetlandButton=$('visit-togllacocha');
   wetlandButton.hidden=!world.togllacocha;
@@ -1012,22 +1024,21 @@ function populatePlaces() {
   });
   const boulders = $('visit-llaviucu-boulders');
   boulders.hidden = !world.llaviucuBoulders?.view;
-  function walkToBank(view) {
+  function walkToBank(view, lesson) {
     expedition?.leave('Free Explore · Continue your expedition from the journal.');
     resetTravel();
     closePanels();
-    visitBoulderBank(view);
+    visitBoulderBank(view, lesson);
   }
   on(boulders,'click',()=>walkToBank(world.llaviucuBoulders.view));
   const bankList = $('stream-bank-list');
-  for (const [kind,label] of [['low-bank','Low bank'],['inside-bend','Inside bend'],['steep-bank','Steep bank'],
-    ['red-litter','Scarlet caps in moss'],['brown-ground','Brown cap in litter'],['pale-wood','Shelves on fallen wood']]) {
+  for (const [kind, label, lesson] of streamBankStops) {
     const view = world.streamBoulders?.views[kind];
     if (!view) continue;
     const button=document.createElement('button'), name=document.createElement('span'), type=document.createElement('small');
     button.type='button';button.className='place-item';
     name.className='place-name';name.textContent=view.name;type.textContent=label;
-    button.append(name,type);on(button,'click',()=>walkToBank(view));bankList.append(button);
+    button.append(name,type);on(button,'click',()=>walkToBank(view, lesson));bankList.append(button);
   }
   bankList.parentElement.hidden = !bankList.childElementCount;
   const named = world.lakes.filter(l => l.name).sort((a,b) => a.name.localeCompare(b.name));
@@ -1994,7 +2005,12 @@ function flushFreeRoam(visited = false) {
       document.querySelector('dialog[open], .panel:not([hidden])')) return;
   captureFreeRoam({ force: true, visited });
 }
-function placePilot(pose) {
+function showWalkLesson(lesson) {
+  setLessonLink($('walk-lesson'), lesson);
+  setLessonLink($('camera-lesson'), lesson);
+}
+function placePilot(pose, lesson) {
+  showWalkLesson(lesson);
   resetFlightDynamics(pilot);
   stopFlight();
   if (skyLook) setSkyLook(null);
@@ -2005,12 +2021,12 @@ function placePilot(pose) {
   firstFrame=true; updateModeUI();updateCharacters(0);updateCamera(1);updateHud();
   renderer.domElement.focus({preventScroll:true});
 }
-function visitBoulderBank(view) {
+function visitBoulderBank(view, lesson = fieldLessons.boulders) {
   if (!view) return false;
   const {x,z} = dryPoint(view.bank.x,view.bank.z);
   const dx=view.target.x-x, dz=view.target.z-z, ground=world.sampleHeight(x,z);
   placePilot({mode:'walk',x,z,y:ground+1.85,heading:Math.atan2(dx,-dz),
-    pitch:Math.atan2(view.target.y-ground-1.63,Math.hypot(dx,dz))});
+    pitch:Math.atan2(view.target.y-ground-1.63,Math.hypot(dx,dz))}, lesson);
   return true;
 }
 function visitTogllacocha(view,shoreline=false) {
@@ -2021,7 +2037,7 @@ function visitTogllacocha(view,shoreline=false) {
   if(walking)preferences.walkFirstPerson=true;
   else chase=false;
   placePilot({mode:walking?'walk':'flight',x,z,y:walking?ground+1.85:y,
-    heading:Math.atan2(tx-x,z-tz),pitch:Math.atan2(bend.level+lookHeight-y,Math.hypot(tx-x,tz-z))});
+    heading:Math.atan2(tx-x,z-tz),pitch:Math.atan2(bend.level+lookHeight-y,Math.hypot(tx-x,tz-z))}, fieldLessons.wetland);
   return true;
 }
 function visitWetlandOutlet() {
@@ -2040,7 +2056,7 @@ function visitWetlandOutlet() {
   const dx=upstream[0]-x,dz=upstream[1]-z,len=Math.hypot(dx,dz);
   const bank=dryPoint(x+(dx*8+dz*4)/len,z+(dz*8-dx*4)/len);
   placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
-    heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.12});
+    heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.12}, fieldLessons.streams);
   return true;
 }
 function watchTeals() {
@@ -2061,8 +2077,9 @@ function watchTeals() {
   if (onTutorial) {
     expedition.stopFollowing();
     tealCameraObserver = position;
+    setLessonLink($('camera-lesson'), fieldLessons.shore);
   } else {
-    placePilot({ x: position.x, y: position.y, z: position.z, heading, pitch, mode: 'walk' });
+    placePilot({ x: position.x, y: position.y, z: position.z, heading, pitch, mode: 'walk' }, fieldLessons.shore);
   }
   $('tools-toggle').focus({ preventScroll: true });
   // Lift the camera over the shoreline tussocks while the hiker stays on the bank.
@@ -2094,6 +2111,7 @@ function setupExpedition(rawRoutes) {
     resume:cruising=>{
       // The Tools return belongs to this camera session.
       if (toolOpened($('field-camera'))) fieldToolInvoker = null;
+      if (tealCameraObserver) setLessonLink($('camera-lesson'));
       tealCameraObserver=null;clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();
       if(!motionPref&&pilot.mode==='walk'&&!preferences.walkFirstPerson)hiker?.lowerFieldCamera();
     },
@@ -2355,7 +2373,7 @@ async function init(){
     if (atCascade) {
       // A walkable bank below a modeled rock step in this terrain revision.
       const x=3978.66, z=-5815.38;
-      placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:-2.9213,pitch:.03});
+      placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:-2.9213,pitch:.03}, fieldLessons.streams);
     }
     const atWetland = !skyControls.direct && params.get('watch') === 'wetland' && visitWetlandOutlet();
     const cut = world.field?.drainage?.report.carving?.ranked.find(r=>r.after<r.before);
@@ -2366,7 +2384,7 @@ async function init(){
       const [x,z]=course.reduce((a,b)=>distance(a)<distance(b)?a:b);
       const bank=dryPoint(x-14,z+15);
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
-        heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.16});
+        heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.16}, fieldLessons.streams);
     }
     const erosion=world.field?.drainage?.report.erosion;
     let bend=params.get('watch')==='riverbend' ? erosion : null;
@@ -2393,6 +2411,7 @@ async function init(){
     };
     bend=world.mappedWalkViews[params.get('watch')] ?? streamViews[params.get('watch')] ?? bend;
     const atBend=!skyControls.direct && bend?.example;
+    const mamamag = atBend && params.get('watch') === 'llaviucu';
     if(atBend){
       const [x,z]=bend.example, [dx,dz]=bend.direction;
       // The steep wall at Llaviucu is best viewed from the opposite, lower bank.
@@ -2400,9 +2419,10 @@ async function init(){
       banks.sort((a,b)=>world.sampleHeight(a.x,a.z)-world.sampleHeight(b.x,b.z));
       const bank=bend.bank ? dryPoint(...bend.bank) : params.get('watch')==='gravelbar' ? dryPoint(5855.4,2912.1) : params.get('watch')==='llaviucu' ? banks[0] : banks[1];
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
-        heading:Math.atan2(x-bank.x,bank.z-z),pitch:bend.bank ? Math.atan2(world.sampleBase(x,z)+.16-world.sampleHeight(bank.x,bank.z)-1.63,Math.hypot(x-bank.x,z-bank.z)) : -.17});
+        heading:Math.atan2(x-bank.x,bank.z-z),pitch:bend.bank ? Math.atan2(world.sampleBase(x,z)+.16-world.sampleHeight(bank.x,bank.z)-1.63,Math.hypot(x-bank.x,z-bank.z)) : -.17},
+        mamamag ? fieldLessons.boulders : fieldLessons.streams);
     }
-    if (atBend && params.get('watch') === 'llaviucu') {
+    if (mamamag) {
       try {
         const {mamamagLayout,buildMamamagStudy} = await import('./mamamag-study.js');
         const layout=mamamagLayout(world);
@@ -2432,10 +2452,10 @@ async function init(){
               variant=name;showVariant();save();
             });
             for(const name of ['walk','condor'])on($('mamamag-'+name),'click',()=>{
-              view=name;placePilot(layout.poses[name]);save();
+              view=name;placePilot(layout.poses[name], fieldLessons.boulders);save();
             });
             showVariant();
-            placePilot(layout.poses[view]);
+            placePilot(layout.poses[view], fieldLessons.boulders);
             mamamagStudy=()=>({variant,view,visible:props.visible,drawGroups:props.children.length,
               pieces:Object.fromEntries(Object.entries(layout.rows).map(([key,row])=>[key,row.length])),
               logs:layout.logs.length});
@@ -2452,13 +2472,14 @@ async function init(){
     const bankKey=params.get('watch');
     const bankView=bankKey==='llaviucu-boulders' ? world.llaviucuBoulders?.view
       : Object.hasOwn(world.streamBoulders?.views ?? {},bankKey) && world.streamBoulders.views[bankKey];
-    const atBoulders = !skyControls.direct && visitBoulderBank(bankView);
+    const bankLesson = streamBankStops.find(([kind]) => kind === bankKey)?.[2];
+    const atBoulders = !skyControls.direct && visitBoulderBank(bankView, bankLesson);
     const atWoodland = !skyControls.direct && params.get('watch') === 'woodland';
     if (atWoodland) {
       const hike = makeHike(routeData);
       const spot = hike.at(600);
       placePilot({mode:'walk', x:spot.x, z:spot.z, y:world.sampleHeight(spot.x, spot.z)+1.85,
-        heading:bearing(spot, hike.at(626)), pitch:.04});
+        heading:bearing(spot, hike.at(626)), pitch:.04}, fieldLessons.woodland);
     }
     const bearVisit = !skyControls.direct && params.get('watch') === 'bear-puya';
     if (bearVisit) expedition.preview();
