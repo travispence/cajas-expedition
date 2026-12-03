@@ -176,6 +176,9 @@
 
     <section id="places-panel" class="panel places-panel" aria-labelledby="places-title" hidden>
       <div class="panel-header"><div><div class="eyebrow">Find your next view</div><h2 id="places-title">Places to explore</h2></div><button class="close-button" data-close="places-panel" type="button" aria-label="Close places"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <button type="button" id="visit-llaviucu-boulders" class="place-item" hidden><span class="place-name">Llaviucu boulder bank</span><small>Walk here</small></button>
+      <button type="button" id="visit-togllacocha" class="place-item" hidden><span class="place-name">Togllacocha wetland bend</span><small>Walk here</small></button>
+      <details><summary>More stream banks</summary><div id="stream-bank-list"></div></details>
       <div class="places-sections" role="group" aria-label="Find places by type">
         <button id="places-lakes-button" type="button" aria-pressed="true" aria-controls="places-lakes">Lakes</button>
         <button id="places-routes-button" type="button" aria-pressed="false" aria-controls="places-routes">Routes</button>
@@ -310,6 +313,16 @@
       <p class="help-tip">Gold dots on the map mark places where field photographs were taken. On foot, follow the glint or the arrow to a nearby site, then choose <strong>View field photograph</strong> (V, or the controller’s right face button). Teal lines trace mapped watercourses.</p>
       <p class="help-tip">Open <strong>Journal</strong> (J) for your expedition, or the <strong>Field camera</strong> (P) for a photograph. Use <strong>Places</strong> to find a lake or hiking route, or click the overview map to move anywhere in the landscape. The map legend switches the two route layers on and off. Turn on <strong>Route color guides</strong> in World settings to see the gold and cyan lines in the 3D scene.</p>
       <p>Plant artwork and Andean teal models from <a href="https://github.com/travispence/taller-del-paramo" target="_blank" rel="noopener noreferrer">Taller del Páramo</a>. <a href="https://github.com/travispence/cajas-expedition/blob/main/experiments/flight/DATA-SOURCES.md" target="_blank" rel="noopener noreferrer">Full credits and data licenses</a>. Made for exploration and perspective. Use appropriate maps for a trip in the park.</p>
+      <details class="source-details"><summary>Stream walks</summary><div>
+        <p>Quebrada Coles Surcu · <a href="?watch=coles-surcu-cascades&amp;walkView=first">Walk downstream inside Cajas National Park</a>. At the junction about 120 m downstream, turn right and follow Coles Surcu to the meadow. Start at the <a href="?watch=coles-surcu-transition&amp;walkView=first">lower cascades</a> or the <a href="?watch=coles-surcu-meadow&amp;walkView=first">meadow</a> for a shorter walk.</p>
+        <p>Río Cajas · <a href="?watch=rio-cajas-cascades&amp;walkView=first">Walk downstream from the cascades</a>. Keep the water on your right as you follow the 603 m course, or start at the <a href="?watch=rio-cajas-transition&amp;walkView=first">last rock steps</a> or the <a href="?watch=rio-cajas-meadow&amp;walkView=first">meadow</a>.</p>
+        <p>Río Soldados · A 732 m course from a meadow tributary to the map edge. The walking boundary crosses the river near 670 m. Start at the <a href="?watch=soldados-headwater&amp;walkView=first">headwater</a>, <a href="?watch=soldados-cascades&amp;walkView=first">cascades</a> or <a href="?watch=soldados-junction&amp;walkView=first">river junction</a>. <a href="?watch=soldados-headwater&amp;walkView=first&amp;stream=original">Compare the original headwater</a>.</p>
+        <p><a href="?watch=toreadora-staircase&amp;walkView=first">Walk the Toreadora staircase</a> · Four short drops between blocks.</p>
+        <p><a href="?watch=taitachugo-meadow&amp;walkView=first">Walk the Taitachugo meadow</a> · A quiet bend with a gravel bar and cut turf bank.</p>
+        <p>Toreadora west · <a href="?watch=toreadora-stream">Trail crossing</a> · <a href="?watch=toreadora-mouth">Lake approach</a> · <a href="?watch=toreadora-stream&amp;stream=original">Original crossing</a></p>
+        <p>Quebrada Osohuaycu · <a href="?watch=osohuaycu">Contour-guided confluence</a> · <a href="?watch=osohuaycu&amp;bed=original">Original bed</a></p>
+        <p>The confluence walk uses two mapped tributaries and an experimental terrain profile. Waterway geometry © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+      </div></details>
       <details class="source-details" id="sound-credits"><summary>Sound credits</summary><div>
         <p>Bird calls are short clips from <a href="https://xeno-canto.org/" target="_blank" rel="noopener">xeno-canto</a> recordings, found through GBIF. Frog calls come from <a href="https://www.inaturalist.org/" target="_blank" rel="noopener">iNaturalist</a> observations. Wind, water, rain and thunder come from Wikimedia Commons. Clips were trimmed and loops crossfaded for the game; each source keeps its licence, and the share-alike (SA) licences apply to the trimmed clips. NC licences allow non-commercial use only.</p>
         <ul id="sound-credit-list"><li>Loading credits…</li></ul>
@@ -347,6 +360,7 @@
       <button type="button" id="book-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Field notebook</button>
       <button type="button" id="book-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Photo gallery</button>
       <button type="button" id="book-tools" aria-controls="tools-popover">Field tools</button>
+      <a href="./llaviucu/index.html" style="align-self:center;color:inherit;padding:.5em">Llaviucu field walk</a>
       <a href="./botanical/index.html" style="align-self:center;color:inherit;padding:.5em">Botanical walk</a>
     </div>
   </dialog>

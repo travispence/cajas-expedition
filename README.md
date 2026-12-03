@@ -28,7 +28,7 @@ GitHub Pages serves the static files from the root of `main`. The game uses WebG
 
 ## Rebuild the studio artwork
 
-Taller del Páramo supplies the botanical models, plant illustrations and Andean teal animations. The player serves its own copies. [Taller del Páramo](https://github.com/travispence/taller-del-paramo)
+Taller del Páramo supplies the botanical models, plant illustrations and Andean teal animations. The player serves its own copies. The [workshop map](https://travispence.github.io/taller-del-paramo/) gathers every Taller experiment by where it belongs in the game. It shows what each one taught, whether it is already in Cajas or waiting for a game trial, and the lesson behind its technique. [Taller del Páramo source](https://github.com/travispence/taller-del-paramo)
 
 For authoring, install Git, ImageMagick 7 (`magick`) and Python with NumPy. With Python 3.12, the following commands set up a local environment and rebuild the assets from the project root.
 

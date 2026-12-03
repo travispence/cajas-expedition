@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PerspectiveCamera, Raycaster, Scene, Vector3 } from './vendor/three.module.js';
+import {bankFungiForms,ledgeForms} from './js/rock-habitat.js';
+import {fieldRockForms} from './js/field-props.js';
 import { createWorld } from './js/world.js';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { mamamagLayout, buildMamamagStudy } from './js/mamamag-study.js';
@@ -14,6 +16,7 @@ import { figureDirection, parseSkyDate, SKY_FIGURES, skyAt } from './js/night-sk
 
 const file = (name) => new URL(name, import.meta.url);
 const assets = new Map([
+  ...[...fieldRockForms,...fieldRockForms.map(form=>form+'-far'),...ledgeForms,...bankFungiForms].map(form => [form+'.glb', file('./data/field-props/'+form+'.glb')]),
   ['sites.json', file('./data/field/sites.json')],
   ['zones.bin', file('./data/field/zones.bin')],
   ['terrain.json', file('./data/terrain.json')],
@@ -62,6 +65,30 @@ assert(after.worstAdverseM < routed.worstAdverseM && after.totalAscentM < routed
 assert(carving.ranked.every(r=>r.after<=r.before));
 assert(drainage.bedCuts.every(([,cm])=>cm>0 && cm<=carving.maxDepthM*100));
 const ray=new Raycaster(), down=new Vector3(0,-1,0);
+// Verify broad distribution and contact on the playable map using real instances.
+const quadrantForms = Array.from({length:4},()=>new Set());
+const rockColonies = new Set();
+for (const stone of world.nearbyBoulders(0,0,Math.max(world.width,world.depth))) {
+  if (stone.setting==='trail') continue;
+  const e=stone.matrix.elements;
+  quadrantForms[Number(e[12]>0)+2*Number(e[14]>0)].add(stone.form);
+  if (stone.fungus && world.fungiOnStone(stone).length) rockColonies.add(stone.fungus);
+}
+for(const forms of quadrantForms) assert(fieldRockForms.every(form=>forms.has(form)));
+assert(ledgeForms.every(form=>rockColonies.has(form)));
+for (const form of fieldRockForms) {
+  const mesh = world.terrainGroup.children.find(child => child.name === 'Boulders: '+form);
+  assert(mesh?.count > 0, 'No field placement for '+form);
+  const centre = new Vector3();
+  const placement = mesh.matrix.clone();
+  mesh.getMatrixAt(0, placement);
+  centre.setFromMatrixPosition(placement);
+  ray.set(centre.clone().add(new Vector3(0,20,0)), down);
+  const hit = ray.intersectObject(mesh)[0];
+  assert(hit, 'Ray missed '+form);
+  assert(Math.abs(world.sampleHeight(centre.x,centre.z) -
+    Math.max(world.sampleBase(centre.x,centre.z),hit.point.y)) < .002, 'Walk surface disagrees with '+form);
+}
 for(const {peak:[x,z],before,after:residual} of carving.ranked) {
   if(residual>=before)continue;
   ray.set(new Vector3(x,3000,z),down);
@@ -127,6 +154,82 @@ assert.equal(underOne-erosion.underOne,audit.newlyUnderOne);
 assert(audit.llaviucu.after<1 && audit.llaviucu.upperRise<1);
 assert.equal(world.field.rivers[audit.llaviucu.reach].name,'Río Llaviucu');
 assert(drainage.contourOffsets.length>0);
+
+// The field-study seed must survive a Taller refresh, and every visible stone
+// must still participate in the walking surface after a park terrain update.
+const bankStudy=world.llaviucuBoulders;
+const mainBoulder=bankStudy.view.target;
+const meadowRocks=[...world.nearbyBoulders(mainBoulder.x,mainBoulder.z,12)]
+  .filter(stone=>stone.setting==='llaviucu-bank');
+assert.equal(meadowRocks.length,18);
+assert(meadowRocks.some(stone=>stone.seed===4171015352 && world.fungiOnStone(stone).length>0));
+for (const stone of meadowRocks) {
+  const [x,,z]=stone.matrix.elements.slice(12);
+  assert(!world.sampleWater(x,z) && !world.streams.contains(x,z));
+  assert(world.sampleHeight(x,z)>world.sampleBase(x,z)+.04);
+}
+
+// Network placements must stay dry and walkable, even outside detail range.
+const streamBanks=world.streamBoulders;
+assert(new Set(streamBanks.banks.map(b=>b.reach)).size>10);
+for (const bank of streamBanks.banks) {
+  assert(bank.poses.length>=3);
+  for (const p of bank.poses) {
+    assert(!world.streams.contains(p.x,p.z) && !world.sampleWater(p.x,p.z));
+    assert(world.sampleHeight(p.x,p.z)>world.sampleBase(p.x,p.z)+p.size*.07);
+  }
+}
+for (const kind of ['steep-bank','inside-bend','low-bank']) {
+  const view=streamBanks.views[kind], eye=view.bank;
+  streamBanks.update(new Vector3(eye.x,world.sampleBase(eye.x,eye.z)+1.85,eye.z));
+  const bank=streamBanks.banks.find(b=>b.kind===kind && b.detail?.visible);
+  assert(bank?.detail.children.length>0);
+  assert(bank.poses.every(p=>p.mesh.geometry!==p.shape.support));
+  // Software tufts retain a complete nine-vertex blade and both basal corners.
+  for (const grass of bank.detail.children) {
+    if(grass===bank.colony) continue;
+    const pos=grass.geometry.attributes.position;
+    for (let i=0;i<pos.count;i+=9*19) {
+      const x=(pos.getX(i)+pos.getX(i+1))/2,z=(pos.getZ(i)+pos.getZ(i+1))/2;
+      assert(Math.abs(pos.getY(i)-world.sampleBase(x,z))<.035);
+      assert(!world.streams.contains(x,z));
+    }
+  }
+}
+for(const preset of bankFungiForms) {
+  const {bank:eye}=streamBanks.views[preset];
+  streamBanks.update(new Vector3(eye.x,world.sampleBase(eye.x,eye.z)+1.85,eye.z));
+  const bank=streamBanks.banks.find(b=>b.colony?.visible && b.colony.name===preset);
+  assert(bank?.colony.children.length>=2);
+  const {x,z}=bank.colonySite;
+  assert(!world.streams.contains(x,z) && !world.sampleWater(x,z));
+  const host=bank.colony.children[0];
+  bank.colony.updateMatrixWorld(true);
+  for(const body of bank.colony.children.slice(1)) {
+    const root=new Vector3().setFromMatrixPosition(body.matrixWorld);
+    const normal=new Vector3(0,preset==='pale-wood'?0:1,preset==='pale-wood'?1:0).transformDirection(body.matrixWorld);
+    const ray=new Raycaster(root.clone().addScaledVector(normal,.005),normal.negate());
+    assert(ray.intersectObject(host).some(hit=>hit.faceIndex<host.geometry.userData.hostFaces && Math.abs(hit.distance-.005)<.0001));
+  }
+}
+// Re-entering a bank must reproduce the same attached colony after detail eviction.
+const bendView=streamBanks.views['inside-bend'].bank;
+const bendEye=new Vector3(bendView.x,world.sampleBase(bendView.x,bendView.z)+1.85,bendView.z);
+function bendColony() {
+  streamBanks.update(bendEye);
+  const bank=streamBanks.banks.find(b=>b.kind==='inside-bend' && b.detail?.visible);
+  return bank.poses.flatMap(p=>world.fungiOnStone(p.stone).map(body=>{
+    assert(p.stone.contacts.length>0 && p.mesh.geometry.hasAttribute('lichenCover'));
+    assert(body.matrix.elements[13]>world.sampleBase(body.matrix.elements[12],body.matrix.elements[14]));
+    return [p.seed,p.stone.fungus,...body.matrix.elements];
+  }));
+}
+const initialColony=bendColony();
+assert(initialColony.length>0);
+streamBanks.update(new Vector3(0,10000,0));
+assert.deepEqual(bendColony(),initialColony);
+streamBanks.update(new Vector3(0,10000,0));
+assert(streamBanks.banks.every(b=>!b.detail && !b.group.visible));
 
 const {position: streamPosition,flowing} = world.streamMesh.geometry.attributes;
 const connections = world.streamMesh.geometry.index.array;

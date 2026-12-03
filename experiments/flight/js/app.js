@@ -32,11 +32,17 @@ import { practicePose, PRACTICE_SITES } from './practice-sites.js';
 import { loadPreferences, savePreferences as persistPreferences } from './preferences.js';
 import { createRoutes, drawRouteLines } from './routes.js';
 
+import { courseForWalk } from './mapped-stream-reaches.js';
+
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+const streamCourse=courseForWalk(params.get('watch'));
 const practiceId = PRACTICE_SITES.find(site => site.id === params.get('practice'))?.id;
 const preferences = loadPreferences();
 const savePreferences = practiceId ? () => true : persistPreferences;
+if (params.get('walkView')==='first' && (streamCourse || ['toreadora-staircase','taitachugo-meadow'].includes(params.get('watch')))) {
+  preferences.walkFirstPerson=true;
+}
 if (practiceId) {
   if (params.get('walkView') === 'follow') preferences.walkFirstPerson = false;
   for (const [key, fallback, min, max] of [['walkPace', 2, 1, 12], ['speed', 24, 8, 120], ['walkDistance', 7, 3, 18]]) {
@@ -999,6 +1005,31 @@ function lakeElevationLabel(lake) {
   return `${Math.round(lake.waterLevel).toLocaleString()} m${lake.waterLevel === lake.level ? '' : ' estimated'}`;
 }
 function populatePlaces() {
+  const wetlandButton=$('visit-togllacocha');
+  wetlandButton.hidden=!world.togllacocha;
+  on(wetlandButton,'click',()=>{
+    expedition?.leave('Free Explore');resetTravel();closePanels();visitTogllacocha('walk');
+  });
+  const boulders = $('visit-llaviucu-boulders');
+  boulders.hidden = !world.llaviucuBoulders?.view;
+  function walkToBank(view) {
+    expedition?.leave('Free Explore · Continue your expedition from the journal.');
+    resetTravel();
+    closePanels();
+    visitBoulderBank(view);
+  }
+  on(boulders,'click',()=>walkToBank(world.llaviucuBoulders.view));
+  const bankList = $('stream-bank-list');
+  for (const [kind,label] of [['low-bank','Low bank'],['inside-bend','Inside bend'],['steep-bank','Steep bank'],
+    ['red-litter','Scarlet caps in moss'],['brown-ground','Brown cap in litter'],['pale-wood','Shelves on fallen wood']]) {
+    const view = world.streamBoulders?.views[kind];
+    if (!view) continue;
+    const button=document.createElement('button'), name=document.createElement('span'), type=document.createElement('small');
+    button.type='button';button.className='place-item';
+    name.className='place-name';name.textContent=view.name;type.textContent=label;
+    button.append(name,type);on(button,'click',()=>walkToBank(view));bankList.append(button);
+  }
+  bankList.parentElement.hidden = !bankList.childElementCount;
   const named = world.lakes.filter(l => l.name).sort((a,b) => a.name.localeCompare(b.name));
   const featuredNames = ['Luspa','Toreadora','Mamamag / Taita Chugo','Lagarto Cocha','Oso Huayco','Sunin Cocha Grande'];
   const featured = $('featured-places');
@@ -1974,6 +2005,25 @@ function placePilot(pose) {
   firstFrame=true; updateModeUI();updateCharacters(0);updateCamera(1);updateHud();
   renderer.domElement.focus({preventScroll:true});
 }
+function visitBoulderBank(view) {
+  if (!view) return false;
+  const {x,z} = dryPoint(view.bank.x,view.bank.z);
+  const dx=view.target.x-x, dz=view.target.z-z, ground=world.sampleHeight(x,z);
+  placePilot({mode:'walk',x,z,y:ground+1.85,heading:Math.atan2(dx,-dz),
+    pitch:Math.atan2(view.target.y-ground-1.63,Math.hypot(dx,dz))});
+  return true;
+}
+function visitTogllacocha(view,shoreline=false) {
+  const bend=world.togllacocha;
+  if(!bend)return false;
+  const {eye:[x,z],look:[tx,tz],lookHeight,above}= (shoreline?bend.shorelineViews:bend.views)[view];
+  const walking=view==='walk',ground=world.sampleHeight(x,z),y=ground+above;
+  if(walking)preferences.walkFirstPerson=true;
+  else chase=false;
+  placePilot({mode:walking?'walk':'flight',x,z,y:walking?ground+1.85:y,
+    heading:Math.atan2(tx-x,z-tz),pitch:Math.atan2(bend.level+lookHeight-y,Math.hypot(tx-x,tz-z))});
+  return true;
+}
 function visitWetlandOutlet() {
   // Choose the nearest inferred wetland outlet to the expedition trailhead.
   const drainage=world.field.drainage, lake=world.lakes[197];
@@ -2262,7 +2312,8 @@ async function init(){
     loading(15,'Reading the real Cajas elevation model…');
     const trailData = fetch(new URL('../data/routes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Hiking routes: ${r.status}`); return r.json(); });
     const [loadedWorld, routeData] = await Promise.all([
-      createWorld(scene,{trailData,withWildFlora:true,withFieldSites:true,withGroundImagery:!renderer.isSoftwareRenderer,withPlantTextures:!renderer.isSoftwareRenderer,onProgress:(a,b)=>{
+      createWorld(scene,{trailData,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
+        toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:true,withFieldSites:true,withGroundImagery:!renderer.isSoftwareRenderer,withPlantTextures:!renderer.isSoftwareRenderer,onProgress:(a,b)=>{
         if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
         else if(typeof a==='string')loading(60,a);
       }}),
@@ -2335,15 +2386,21 @@ async function init(){
         }
       }
     }
+    const streamViews={
+      'osohuaycu':{example:[4453.59,2612.37],direction:[.9,.32]},
+      'toreadora-stream':{example:[2449.4,-2669.4],direction:[.98,.18],bank:[2456.3,-2671.6]},
+      'toreadora-mouth':{example:[2655.9,-2535.1],direction:[.96,.24],bank:[2646.6,-2540.9]},
+    };
+    bend=world.mappedWalkViews[params.get('watch')] ?? streamViews[params.get('watch')] ?? bend;
     const atBend=!skyControls.direct && bend?.example;
     if(atBend){
       const [x,z]=bend.example, [dx,dz]=bend.direction;
       // The steep wall at Llaviucu is best viewed from the opposite, lower bank.
       const banks=[-1,1].map(side=>dryPoint(x-8*dx+side*11*dz,z-8*dz-side*11*dx));
       banks.sort((a,b)=>world.sampleHeight(a.x,a.z)-world.sampleHeight(b.x,b.z));
-      const bank=params.get('watch')==='gravelbar' ? dryPoint(5855.4,2912.1) : params.get('watch')==='llaviucu' ? banks[0] : banks[1];
+      const bank=bend.bank ? dryPoint(...bend.bank) : params.get('watch')==='gravelbar' ? dryPoint(5855.4,2912.1) : params.get('watch')==='llaviucu' ? banks[0] : banks[1];
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
-        heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.17});
+        heading:Math.atan2(x-bank.x,bank.z-z),pitch:bend.bank ? Math.atan2(world.sampleBase(x,z)+.16-world.sampleHeight(bank.x,bank.z)-1.63,Math.hypot(x-bank.x,z-bank.z)) : -.17});
     }
     if (atBend && params.get('watch') === 'llaviucu') {
       try {
@@ -2392,6 +2449,10 @@ async function init(){
         text('mamamag-state','Scenery comparison unavailable. The original landscape is shown.');
       }
     }
+    const bankKey=params.get('watch');
+    const bankView=bankKey==='llaviucu-boulders' ? world.llaviucuBoulders?.view
+      : Object.hasOwn(world.streamBoulders?.views ?? {},bankKey) && world.streamBoulders.views[bankKey];
+    const atBoulders = !skyControls.direct && visitBoulderBank(bankView);
     const atWoodland = !skyControls.direct && params.get('watch') === 'woodland';
     if (atWoodland) {
       const hike = makeHike(routeData);
@@ -2401,7 +2462,11 @@ async function init(){
     }
     const bearVisit = !skyControls.direct && params.get('watch') === 'bear-puya';
     if (bearVisit) expedition.preview();
-    const watching = atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const shoreWatch=params.get('watch');
+    const shoreView={'togllacocha':'walk','togllacocha-condor':'condor',
+      'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'}[shoreWatch];
+    const atTogllacocha=!skyControls.direct && ['walk','condor'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
+    const watching = atTogllacocha || atBoulders || atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const entryBook = !practice && !watching && !skyControls.direct && !params.has('explore');
     if (practice) placePilot(practice);
     else if (entryBook) expedition.preview();

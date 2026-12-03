@@ -9,17 +9,20 @@ const types = {
   html: 'text/html; charset=utf-8',
   css: 'text/css',
   js: 'text/javascript',
+  mjs: 'text/javascript',
   gltf: 'model/gltf+json',
   json: 'application/json',
   bin: 'application/octet-stream',
   glb: 'model/gltf-binary',
   mp3: 'audio/mpeg',
   webp: 'image/webp',
+  png: 'image/png',
   svg: 'image/svg+xml',
   md: 'text/plain; charset=utf-8',
   txt: 'text/plain',
 };
 const home = '/experiments/flight/';
+const atlas = '/docs/waterways/';
 const server = createServer(async (req, res) => {
   if (req.method !== 'GET' || !['127.0.0.1:' + port, 'localhost:' + port].includes(req.headers.host)) {
     res.writeHead(403);
@@ -32,7 +35,12 @@ const server = createServer(async (req, res) => {
     res.end();
     return;
   }
-  const file = pathname === home ? home + 'index.html' : pathname;
+  if (pathname === '/docs/waterways') {
+    res.writeHead(302, { Location: atlas + search });
+    res.end();
+    return;
+  }
+  const file = [home, atlas].includes(pathname) ? pathname + 'index.html' : pathname;
   if (!files.has(file)) {
     res.writeHead(file === home + 'data/scenery.json' ? 204 : 404);
     res.end();

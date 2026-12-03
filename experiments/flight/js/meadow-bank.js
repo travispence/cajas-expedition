@@ -38,13 +38,14 @@ export function cutCascadeBed(lines,meta,bedGrid,hillCell) {
 
 // Excavate from the old water edge to the new toe. The original outer meadow
 // supplies the top of the bank, and the unmodified riverbed supplies its foot.
-export function cutMeadowBank(rows,meta,bedGrid,base,hillCell) {
-  if (!rows?.length) return null;
+export function cutMeadowBank(rows,meta,bedGrid,base,hillCell,mappedReaches=new Map()) {
+  if (!rows?.length && !mappedReaches.size) return null;
+  rows=rows ?? [];
   const n=128, step=meta.cell/n, columns=(meta.nx-1)*n+1;
   const halfX=(meta.nx-1)*meta.cell/2, halfZ=(meta.ny-1)*meta.cell/2;
   const xmin=Math.min(...rows.map(p=>p.x))-8, xmax=Math.max(...rows.map(p=>p.x))+8;
   const zmin=Math.min(...rows.map(p=>p.z))-8, zmax=Math.max(...rows.map(p=>p.z))+8;
-  const nodes=[];
+  const nodes=new Map();
   for(let u=Math.floor((xmin+halfX)/step);u<=Math.ceil((xmax+halfX)/step);u++)
     for(let v=Math.floor((halfZ-zmax)/step);v<=Math.ceil((halfZ-zmin)/step);v++) {
       const x=u*step-halfX,z=halfZ-v*step;
@@ -63,9 +64,21 @@ export function cutMeadowBank(rows,meta,bedGrid,base,hillCell) {
         depth=Math.max(0,bedGrid(u/n,v/n)-base-floor)*across*innerFade;
       }
       const cm=Math.round(100*depth);
-      if(cm>0)nodes.push([v*columns+u,cm]);
+      if(cm>0)nodes.set(v*columns+u,cm);
     }
-  return streambedSurface(meta,nodes,bedGrid,hillCell,null,n);
+  for(const reach of mappedReaches.values()) {
+    const [west,east,south,north]=reach.bounds;
+    for(let u=Math.floor((west+halfX)/step);u<=Math.ceil((east+halfX)/step);u++)
+      for(let v=Math.floor((halfZ-north)/step);v<=Math.ceil((halfZ-south)/step);v++) {
+        const {station,cross}=reach.project(u*step-halfX,halfZ-v*step);
+        if(Math.abs(cross)>7 || !reach.fade(station))continue;
+        const key=v*columns+u,source=bedGrid(u/n,v/n)-base;
+        const prior=source-(nodes.get(key)??0)/100;
+        const cm=Math.round(100*(source-reach.terrain(station,cross,prior)));
+        if(cm)nodes.set(key,cm);else nodes.delete(key);
+      }
+  }
+  return streambedSurface(meta,[...nodes],bedGrid,hillCell,null,n);
 }
 
 // Flat ribbons form the hanging blades and scalloped moss mats. Their roots
