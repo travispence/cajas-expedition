@@ -15,15 +15,110 @@ const SIGHT_RANGE = 120;
 const HEARING_RANGE = 48;
 const STARTLE_RANGE = 10.5;
 const SWIM_SPEED = .76;
+const SWIM_STEP = 1 / 60;
+const MIN_SPACING = .51;
+const STAND_CLEARANCE = .67;
+const TURN_RATE = 2.65;
+const DENSE_REEDS = .55;
 const APPROACH_SECONDS = 3.1;
 const INITIAL_PAIR = [.205, .278];
 const FLIGHT_SECONDS = 7;
 const smooth = THREE.MathUtils.smoothstep;
+const { clamp, lerp, euclideanModulo } = THREE.MathUtils;
+const angleDelta = (from, to) => euclideanModulo(to - from + Math.PI, TAU) - Math.PI;
+
+function reedDensity(world, x, z) {
+  return world.shoreHabitat?.densityAt(x, z) ?? 0;
+}
+
+function openWater(world, x, z) {
+  return world.sampleWater(x, z) && reedDensity(world, x, z) < DENSE_REEDS;
+}
+
+function randomFor(id, event) {
+  let value = Math.imul(id + 257, 0x7feb352d) ^ Math.imul(event + 109, 0x846ca68b);
+  value = Math.imul(value ^ value >>> 16, 0x7feb352d);
+  return ((value ^ value >>> 15) >>> 0) / 4294967296;
+}
 
 function patrol(world, x, z, angle, major, minor) {
   const curve = new THREE.EllipseCurve(x, z, major, minor, 0, TAU, false, angle);
   if (curve.getSpacedPoints(96).some(point => !world.sampleWater(point.x, point.y))) return null;
-  return { curve, period: curve.getLength() / SWIM_SPEED };
+  const length = curve.getLength();
+  return { curve, length, period: length / SWIM_SPEED };
+}
+
+function reedRail(world, patch) {
+  let best, score = -Infinity;
+  for (const side of [1, -1]) {
+    const nx = -patch.uz * side, nz = patch.ux * side;
+    for (const offset of [.52, .72, .92].map(fraction => fraction * patch.halfWidth)) {
+      const rail = [-(patch.halfLength + .9), 0, patch.halfLength + .9].map(along =>
+        new THREE.Vector2(patch.x + patch.ux * along + nx * offset, patch.z + patch.uz * along + nz * offset));
+      const water = rail.every(p => [0, 1.4, 2.7].every(out => openWater(world, p.x + nx * out, p.y + nz * out)));
+      if (!water) continue;
+      const density = reedDensity(world, rail[1].x, rail[1].y);
+      const merit = 1 - Math.abs(.24 - density);
+      if (density > .035 && merit > score) {
+        score = merit;
+        best = { rail, nx, nz, patch };
+      }
+    }
+  }
+  return best;
+}
+
+function forageLoop(world, rails) {
+  const near = rails.flatMap(entry => entry.rail);
+  const returning = rails.slice().reverse().flatMap(({ rail, nx, nz }) => rail.slice().reverse().map(point =>
+    new THREE.Vector2(point.x + nx * 2.7, point.y + nz * 2.7)));
+  const curve = new THREE.SplineCurve([...near, ...returning, near[0]]);
+  const length = curve.getLength();
+  let fringe = 0, open = 0;
+  for (const point of curve.getSpacedPoints(Math.ceil(length / .28))) {
+    if (!openWater(world, point.x, point.y)) return null;
+    if (reedDensity(world, point.x, point.y) > .025) fringe++;
+    else open++;
+  }
+  if (fringe < 12 || open < 12) return null;
+  return { curve, length, period: length / SWIM_SPEED, foraging: true, centre: rails[0].rail[1],
+    stands: rails.length };
+}
+
+function shoreTracks(world, name, x, z) {
+  const patches = world.shoreHabitat?.patchesNear?.(x, z, 175).filter(patch => patch.lakeName === name) ?? [];
+  patches.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || a.seed - b.seed);
+  const rails = patches.slice(0, 8).map(patch => reedRail(world, patch)).filter(Boolean);
+  const tracks = [], used = new Set();
+  for (const a of rails) {
+    if (used.has(a.patch.seed)) continue;
+    for (const b of rails) {
+      if (a === b || used.has(b.patch.seed) || a.patch.ringIndex !== b.patch.ringIndex || a.rail[1].distanceTo(b.rail[1]) > 60) continue;
+      let best;
+      for (const orderA of [a.rail, a.rail.slice().reverse()]) {
+        for (const orderB of [b.rail, b.rail.slice().reverse()]) {
+          const gap = orderA[2].distanceTo(orderB[0]);
+          if ((!best || gap < best.gap) && gap <= 47) {
+            const track = forageLoop(world, [{ ...a, rail: orderA }, { ...b, rail: orderB }]);
+            if (track) best = { gap, track };
+          }
+        }
+      }
+      if (best) {
+        tracks.push(best.track);
+        used.add(a.patch.seed);
+        used.add(b.patch.seed);
+        break;
+      }
+    }
+    if (!used.has(a.patch.seed)) {
+      const track = forageLoop(world, [a]);
+      if (track) tracks.push(track);
+      used.add(a.patch.seed);
+    }
+    if (tracks.length >= 3) break;
+  }
+  return tracks;
 }
 
 function habitats(world) {
@@ -40,28 +135,163 @@ function habitats(world) {
                            9.5 + i * 1.5, 2.3 + i * .48);
       if (track) tracks.push(track);
     }
-    return [{ name, x, z, y: lake.worldY, tracks, flock: [] }];
+    return [{ name, x, z, y: lake.worldY, tracks, forageTracks: shoreTracks(world, name, x, z), flock: [],
+      tick: 0, remainder: 0, lastFrame: null }];
   });
 }
 
-function resizeFlock(site, count, time) {
+function trackSeed(duck, phase, world, nearby) {
+  const point = new THREE.Vector2(), tangent = new THREE.Vector2();
+  for (let i = 0; i < 44; i++) {
+    const u = (phase + i * .071) % 1;
+    duck.track.curve.getPointAt(u, point);
+    if (!openWater(world, point.x, point.y) || nearby.some(other => Math.hypot(other.x - point.x, other.z - point.y) < 1.05)) continue;
+    duck.track.curve.getTangentAt(u, tangent);
+    return { x: point.x, z: point.y, heading: Math.atan2(tangent.y, tangent.x), speed: SWIM_SPEED,
+      phase: u, stroke: duck.id * .55, pairResponse: 0, shoreResponse: 0 };
+  }
+  return null;
+}
+
+function resizeFlock(site, count, time, world) {
   const firstVisit = site.flock.length === 0;
   const residents = Math.max(2, Math.ceil(count * .57));
   site.flock.length = Math.min(site.flock.length, count);
+  const occupied = site.flock.flatMap(duck => duck.swim ? [duck.swim] : []);
   while (site.flock.length < count) {
-    const index = site.flock.length;
-    const track = site.tracks[index < 2 ? 0 : index % site.tracks.length];
-    const phase = INITIAL_PAIR[index] ?? (index * .61803398875) % 1;
-    const due = firstVisit && index < residents ? null : time + 1.7 + (index - 2) * .42;
-    site.flock.push({
-      track, phase: THREE.MathUtils.euclideanModulo(phase - time / track.period, 1),
-      stroke: index * .55, due, arrival: null, departure: null,
-    });
+    const id = site.flock.length;
+    const legacyTrack = site.tracks[id < 2 ? 0 : id % site.tracks.length];
+    const shorelineBand = id - (site.name === 'Toreadora' ? 4 : 2);
+    const forage = shorelineBand >= 0 && (id < 8 || id % 3 === 0) && site.forageTracks.length;
+    const track = forage ? site.forageTracks[shorelineBand % site.forageTracks.length] : legacyTrack;
+    const phase = INITIAL_PAIR[id] ?? (id * .61803398875) % 1;
+    const duck = { id, track, legacyTrack, phase, swim: null, due: null, arrival: null, departure: null, scares: 0,
+      rhythm: randomFor(id, 1) * TAU };
+    if (firstVisit && id < residents) duck.swim = trackSeed(duck, phase, world, occupied);
+    if (duck.swim) { duck.swim.track = track; occupied.push(duck.swim); }
+    else duck.due = time + 1.7 + Math.max(0, id - 2) * .42;
+    site.flock.push(duck);
   }
 }
 
-function patrolPhase(duck, time) {
-  return THREE.MathUtils.euclideanModulo(time / duck.track.period + duck.phase, 1);
+const WATER_TURN_OFFSETS = [0, .33, -.33, .65, -.65, 1.03, -1.03, 1.48, -1.48, 2.13, -2.13, Math.PI];
+
+function shorelineCost(world, bird, heading, speed) {
+  // Sweep the turn as well as its destination, following the limited heading rate.
+  const segment = .29;
+  const turn = angleDelta(bird.heading, heading);
+  let x = bird.x, z = bird.z, pressure = 0;
+  for (let i = 0; i < 5; i++) {
+    const angle = bird.heading + clamp(turn, -(i + .5) * segment * TURN_RATE, (i + .5) * segment * TURN_RATE);
+    x += Math.cos(angle) * speed * segment;
+    z += Math.sin(angle) * speed * segment;
+    if (!world.sampleWater(x, z)) return 1;
+    const density = reedDensity(world, x, z);
+    if (density >= DENSE_REEDS) return 1;
+    pressure = Math.max(pressure, density);
+  }
+  return pressure;
+}
+
+function neighborCost(bird, neighbors, heading, speed) {
+  const vx = Math.cos(heading) * speed, vz = Math.sin(heading) * speed;
+  let pressure = 0;
+  for (const other of neighbors) {
+    const dx = other.x - bird.x, dz = other.z - bird.z;
+    const dvx = (other.vx ?? 0) - vx, dvz = (other.vz ?? 0) - vz;
+    const relativeSpeed = dvx * dvx + dvz * dvz;
+    const closest = clamp(-(dx * dvx + dz * dvz) / Math.max(relativeSpeed, .0001), .16, 1.55);
+    const gap = Math.hypot(dx + dvx * closest, dz + dvz * closest);
+    const future = Math.hypot(dx + dvx * .85, dz + dvz * .85);
+    pressure = Math.max(pressure, smooth(.96 - gap, 0, .7) + .32 * smooth(.91 - future, 0, .65));
+  }
+  return pressure;
+}
+
+function steerSwimmer(world, bird, neighbors, heading, speed) {
+  const pairResponse = neighborCost(bird, neighbors, heading, speed);
+  const shoreResponse = shorelineCost(world, bird, heading, speed);
+  if (bird.bankTurn) {
+    const align = Math.abs(angleDelta(bird.heading, bird.bankTurn.heading)) < .28;
+    if (align) bird.bankTurn.remaining -= SWIM_STEP;
+    const direction = bird.bankTurn.heading;
+    if (bird.bankTurn.remaining <= 0) bird.bankTurn = null;
+    return { heading: direction, speed: align ? .46 : 0, pairResponse, shoreResponse: 1 };
+  }
+  if (pairResponse < .015 && shoreResponse < .40) return { heading, speed, pairResponse, shoreResponse };
+  let best = Infinity, direction = bird.heading + .85, pace = 0;
+  for (const factor of [1, .56]) {
+    for (const offset of WATER_TURN_OFFSETS) {
+      const at = heading + offset, velocity = speed * factor;
+      const shore = shorelineCost(world, bird, at, velocity);
+      if (shore === 1) continue;
+      const pair = neighborCost(bird, neighbors, at, velocity);
+      // Teals on reciprocal courses favor their own right-hand opening.
+      const cost = pair * 3.9 + smooth(shore, .25, DENSE_REEDS) * 1.05 + Math.abs(offset) * .26 + (1 - factor) * .62 +
+        Math.abs(angleDelta(bird.heading, at)) * .06 + (offset < 0 ? .05 : 0);
+      if (cost < best) { best = cost; direction = at; pace = velocity; }
+    }
+  }
+  return { heading: direction, speed: pace, pairResponse, shoreResponse };
+}
+
+function bankTurn(world, bird) {
+  for (const offset of [1.03, -1.03, 1.48, -1.48, 2.13, -2.13, Math.PI]) {
+    const heading = bird.targetHeading + offset;
+    const dx = Math.cos(heading), dz = Math.sin(heading);
+    if ([.001, .01, .045, .16, .35, .65, .9].every(distance => openWater(world, bird.x + dx * distance, bird.z + dz * distance))) {
+      return { heading, remaining: 1.1 };
+    }
+  }
+  return { heading: bird.heading + Math.PI, remaining: .75 };
+}
+
+// A fixed step, independent of rendering and camera location. All swimmers make
+// their decisions from the same prior positions. The final sweep enforces physical
+// spacing and water, even at a crowded landing or a very narrow opening.
+export function advanceTealSwimming(swimmers, world, time, reservations = []) {
+  const poses = swimmers.map(bird => ({ x: bird.x, z: bird.z, vx: bird.speed * Math.cos(bird.heading), vz: bird.speed * Math.sin(bird.heading) }));
+  const proposals = swimmers.map((bird, i) => {
+    const neighbors = poses.filter((other, j) => i !== j && Math.hypot(other.x - bird.x, other.z - bird.z) < 3.9);
+    for (const marker of reservations) {
+      if (Math.hypot(marker.x - bird.x, marker.z - bird.z) < 3.9) neighbors.push(marker);
+    }
+    const { targetHeading, targetSpeed } = bird;
+    const guide = steerSwimmer(world, bird, neighbors, targetHeading, targetSpeed);
+    const heading = bird.heading + clamp(angleDelta(bird.heading, guide.heading), -TURN_RATE * SWIM_STEP, TURN_RATE * SWIM_STEP);
+    const speed = bird.speed + clamp(guide.speed - bird.speed, -1.65 * SWIM_STEP, .76 * SWIM_STEP);
+    return { x: bird.x + Math.cos(heading) * speed * SWIM_STEP, z: bird.z + Math.sin(heading) * speed * SWIM_STEP,
+      heading, speed, pairResponse: guide.pairResponse, shoreResponse: guide.shoreResponse };
+  });
+  // Rotate priority so one bird does not always get to enter a small gap first.
+  const first = Math.round(time / SWIM_STEP) % Math.max(1, swimmers.length);
+  for (let i = 0; i < swimmers.length; i++) {
+    const index = (first + i) % swimmers.length;
+    const bird = swimmers[index], next = proposals[index];
+    const reservation = reservations.some(marker => Math.hypot(next.x - marker.x, next.z - marker.z) < STAND_CLEARANCE);
+    const neighbor = poses.some((other, j) => index !== j && Math.hypot(next.x - other.x, next.z - other.z) < MIN_SPACING);
+    const safeWater = openWater(world, next.x, next.z);
+    if (!safeWater && !bird.bankTurn) bird.bankTurn = bankTurn(world, bird);
+    const clear = !reservation && !neighbor && safeWater;
+    bird.heading = next.heading;
+    bird.pairResponse = Math.min(1, next.pairResponse);
+    bird.shoreResponse = next.shoreResponse;
+    bird.speed = clear ? next.speed : Math.max(0, bird.speed - 3.2 * SWIM_STEP);
+    if (clear) { bird.x = next.x; bird.z = next.z; }
+    bird.stroke += SWIM_STEP * clamp((clear ? bird.speed : 0) / .63, .18, 1.55);
+    poses[index].x = bird.x; poses[index].z = bird.z;
+  }
+}
+
+function arrivalReservations(arrival, duration) {
+  // Reserve the complete low flare, including before either foot meets water.
+  const cutoff = Math.cbrt(.46 / .94);
+  const length = cutoff * (SWIM_SPEED * duration + 4.3 * cutoff);
+  const steps = Math.ceil(length / .82);
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const distance = length * step / steps;
+    return { x: arrival.x - arrival.dx * distance, z: arrival.z - arrival.dz * distance };
+  });
 }
 
 // Distances are measured back from the point where the final paddle stroke begins.
@@ -77,34 +307,34 @@ function arrivalMotion(age, landingDuration) {
   return { distance: remaining * (atFlare + 4.3 * remaining), height: .94 * remaining ** 3 };
 }
 
-function planArrival(site, duck, time, pilot, world, duration) {
+function planArrival(site, duck, time, pilot, world, duration, track = duck.track) {
   const finish = time + APPROACH_SECONDS + duration;
-  const preferred = patrolPhase(duck, finish);
-  const point = new THREE.Vector2();
-  const tangent = new THREE.Vector2();
-  for (let i = 0; i < 20; i++) {
+  const preferred = (duck.phase + finish / track.period) % 1;
+  const point = new THREE.Vector2(), tangent = new THREE.Vector2();
+  const protectedWater = site.flock.flatMap(other => other.arrival ? other.arrival.reservations : other.swim ? [other.swim] : []);
+  for (let i = 0; i < 32; i++) {
     const phase = (preferred + i * .071) % 1;
-    duck.track.curve.getPointAt(phase, point);
-    duck.track.curve.getTangentAt(phase, tangent);
+    track.curve.getPointAt(phase, point);
+    track.curve.getTangentAt(phase, tangent);
     if (Math.hypot(point.x - pilot.x, point.y - pilot.z, (site.y - pilot.y) * 1.65) < STARTLE_RANGE + 1.3) continue;
-    if (site.flock.some(other => other !== duck && other.arrival &&
-        Math.hypot(other.arrival.x - point.x, other.arrival.z - point.y) < 2.1)) continue;
+    const arrival = { time, finish, phase, track, x: point.x, z: point.y, dx: tangent.x, dz: tangent.y,
+      heading: Math.atan2(tangent.y, tangent.x) };
+    arrival.reservations = arrivalReservations(arrival, duration);
+    if (arrival.reservations.some(marker => !openWater(world, marker.x, marker.z) ||
+        protectedWater.some(other => Math.hypot(marker.x - other.x, marker.z - other.z) < 1.10))) continue;
     let clear = true;
-    for (let step = 0; step <= 24; step++) {
-      const age = step * (APPROACH_SECONDS + duration) / 24;
+    for (let step = 0; step <= 32; step++) {
+      const age = step * (APPROACH_SECONDS + duration) / 32;
       const { distance, height } = arrivalMotion(age, duration);
       const x = point.x - tangent.x * distance, z = point.y - tangent.y * distance;
-      if (height < .35 ? !world.sampleWater(x, z) : world.sampleHeight(x, z) > site.y + height - .2) {
+      if (height < .35 ? !openWater(world, x, z) : world.sampleHeight(x, z) > site.y + height - .2) {
         clear = false;
         break;
       }
     }
-    if (clear) {
-      return { time, finish, phase, x: point.x, z: point.y, dx: tangent.x, dz: tangent.y,
-        heading: Math.atan2(tangent.y, tangent.x) };
-    }
+    if (clear) return arrival;
   }
-  return null;
+  return track !== duck.legacyTrack ? planArrival(site, duck, time, pilot, world, duration, duck.legacyTrack) : null;
 }
 
 function makeCalls(camera) {
@@ -219,13 +449,17 @@ function makeRig(bytes, software) {
   };
 }
 
-function flightHeading(world, x, z, away) {
-  // Prefer an escape over water close to the direction away from the player.
-  for (const offset of [0, .32, -.32, .65, -.65, .95, -.95]) {
-    const angle = away + offset;
-    if (world.sampleWater(x + Math.cos(angle) * 14, z + Math.sin(angle) * 14)) return angle;
+function flightHeading(world, x, z, away, neighbors) {
+  // Prefer clear water away from the player and leave room for the takeoff stroke.
+  let heading = away, best = Infinity;
+  for (const offset of [0, .32, -.32, .65, -.65, .95, -.95, 1.5, -1.5]) {
+    const angle = away + offset, dx = Math.cos(angle), dz = Math.sin(angle);
+    const water = world.sampleWater(x + dx * 2, z + dz * 2) && world.sampleWater(x + dx * 14, z + dz * 14);
+    const crowd = neighborCost({ x, z }, neighbors, angle, SWIM_SPEED);
+    const penalty = Math.abs(offset) + (water ? 0 : 2.6) + crowd * 4.8;
+    if (penalty < best) { best = penalty; heading = angle; }
   }
-  return away;
+  return heading;
 }
 
 function approaching(pilot, previous, duck) {
@@ -255,8 +489,9 @@ function departurePose(site, launch, time, dt, model, world) {
   const dx = Math.cos(launch.heading), dz = Math.sin(launch.heading);
   const x = launch.x + travel * dx, z = launch.z + travel * dz;
   const climb = site.y + model.launchOffset.y + 3.0 * air;
-  const terrain = world.sampleHeight(x + 4 * dx, z + 4 * dz) + .18 + .27 * smooth(air, 0, .26);
-  launch.rise = Math.max(climb, terrain, launch.rise - dt * .3);
+  const terrain = world.sampleHeight(x + 4 * dx, z + 4 * dz) + .45;
+  const floor = world.sampleHeight(x, z) + .18;
+  launch.rise = Math.max(climb, floor, lerp(climb, terrain, smooth(air, 0, .42)), launch.rise - dt * .3);
   return { state: 'flight', clip: 'Flight', age: air, x, y: launch.rise, z, heading: launch.heading };
 }
 
@@ -274,14 +509,16 @@ function incomingPose(site, arrival, time, duration) {
 export function createLagoonWildlife(scene, camera, world, { software = false, density = 8 } = {}) {
   const sites = habitats(world);
   const calls = makeCalls(camera);
+  const forageRoutes = sites.map(site => ({ lake: site.name, tracks: site.forageTracks.map(track => ({
+    x: track.centre.x, z: track.centre.y, length: track.length, stands: track.stands,
+  })) }));
   const group = new THREE.Group();
   group.name = 'Lagoon wildlife';
   const soundAnchor = new THREE.Object3D();
   group.add(soundAnchor);
   scene.add(group);
-  const previous = new THREE.Vector3();
-  const tangent = new THREE.Vector2();
-  const point = new THREE.Vector2();
+  const previous = new THREE.Vector3(), lastStepObserver = new THREE.Vector3(), stepObserver = new THREE.Vector3();
+  const tangent = new THREE.Vector2(), point = new THREE.Vector2();
   const frustum = new THREE.Frustum();
   const projection = new THREE.Matrix4();
   const bounds = new THREE.Sphere(new THREE.Vector3(), .47);
@@ -316,38 +553,94 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     });
   }
 
-  function advanceDuck(duck, time, dt, pilot, model) {
+  function updateDuckState(duck, time, pilot, model) {
     const flightEnds = model.takeoffDuration + FLIGHT_SECONDS;
-    if (duck.departure) {
-      if (time < duck.departure.time + flightEnds) return departurePose(active, duck.departure, time, dt, model, world);
-      duck.departure = null;
-    }
-
+    if (duck.departure && time >= duck.departure.time + flightEnds) duck.departure = null;
     if (duck.arrival && time >= duck.arrival.finish) {
-      duck.phase = THREE.MathUtils.euclideanModulo(duck.arrival.phase - duck.arrival.finish / duck.track.period, 1);
-      duck.stroke = -duck.arrival.finish;
+      const { x, z, heading, phase, track } = duck.arrival;
+      duck.swim = { x, z, heading, phase, track, speed: SWIM_SPEED, stroke: 0, pairResponse: 0, shoreResponse: 0 };
       duck.arrival = null;
     }
-
-    if (duck.due !== null) {
-      if (time < duck.due) return { state: 'away' };
+    if (!duck.departure && duck.due !== null && time >= duck.due) {
       duck.arrival = planArrival(active, duck, time, pilot, world, model.landingDuration);
       duck.due = duck.arrival ? null : time + 2.4;
-      if (!duck.arrival) return { state: 'away' };
     }
-    if (duck.arrival) return incomingPose(active, duck.arrival, time, model.landingDuration);
+    const bird = duck.swim;
+    if (!bird) return;
+    bird.y = active.y;
+    if (approaching(pilot, lastStepObserver, bird)) {
+      const away = Math.atan2(bird.z - pilot.z, bird.x - pilot.x);
+      const neighbors = active.flock.flatMap(other => {
+        if (other === duck || !other.swim || Math.hypot(other.swim.x - bird.x, other.swim.z - bird.z) > 3.9) return [];
+        const { x, z, speed, heading } = other.swim;
+        return [{ x, z, vx: speed * Math.cos(heading), vz: speed * Math.sin(heading) }];
+      });
+      duck.departure = { time, x: bird.x, z: bird.z, from: bird.heading, stroke: bird.stroke,
+        heading: flightHeading(world, bird.x, bird.z, away, neighbors), rise: active.y };
+      duck.due = time + flightEnds + 18 + randomFor(duck.id, ++duck.scares + 3) * 15;
+      duck.swim = null;
+      return;
+    }
+    const { track } = bird, { rhythm } = duck;
+    const foraging = smooth(Math.sin(time * .29 + rhythm), .43, .98);
+    bird.targetSpeed = (track.foraging ? .62 : .72) + .085 * Math.sin(time * .83 + rhythm) - .22 * foraging;
+    bird.phase = (bird.phase + bird.targetSpeed * SWIM_STEP / track.length) % 1;
+    const ahead = track.foraging ? .92 + .23 * foraging : 1.7 + .85 * foraging;
+    const guidePhase = (bird.phase + ahead / track.length) % 1;
+    track.curve.getPointAt(guidePhase, point);
+    track.curve.getTangentAt(guidePhase, tangent);
+    const drift = (.34 * Math.sin(time * .49 + rhythm) + .39 * foraging) * (track.foraging ? .30 : 1);
+    bird.targetHeading = Math.atan2(point.y - bird.z + drift * tangent.x, point.x - bird.x - drift * tangent.y);
+  }
 
-    const u = patrolPhase(duck, time);
-    duck.track.curve.getPointAt(u, point);
-    duck.track.curve.getTangentAt(u, tangent);
-    const pose = { state: 'swim', clip: 'Swim', age: time + duck.stroke,
-      x: point.x, y: active.y, z: point.y, heading: Math.atan2(tangent.y, tangent.x) };
-    if (!approaching(pilot, previous, pose)) return pose;
-    const away = Math.atan2(pose.z - pilot.z, pose.x - pilot.x);
-    duck.departure = { time, x: pose.x, z: pose.z, from: pose.heading,
-      heading: flightHeading(world, pose.x, pose.z, away), rise: active.y };
-    duck.due = time + flightEnds + 18 + Math.random() * 15;
-    return departurePose(active, duck.departure, time, dt, model, world);
+  function duckPose(duck, time, dt, model) {
+    if (duck.departure) return departurePose(active, duck.departure, time, dt, model, world);
+    if (duck.arrival) return incomingPose(active, duck.arrival, time, model.landingDuration);
+    const bird = duck.swim;
+    if (!bird) return { state: 'away' };
+    return { state: 'swim', clip: 'Swim', age: bird.stroke, x: bird.x, y: active.y, z: bird.z,
+      heading: bird.heading, speed: bird.speed, pairResponse: bird.pairResponse, shoreResponse: bird.shoreResponse };
+  }
+
+  function advanceSite(delta, pilot, model) {
+    if (!active.current || active.current.length !== active.flock.length) {
+      active.current = active.flock.map(duck => duckPose(duck, active.tick * SWIM_STEP, 0, model));
+      active.prior = active.current;
+    }
+    const remainder = active.remainder;
+    active.remainder += delta;
+    let offset = SWIM_STEP - remainder;
+    while (active.remainder + 1e-9 >= SWIM_STEP) {
+      active.remainder = Math.max(0, active.remainder - SWIM_STEP);
+      const time = ++active.tick * SWIM_STEP;
+      stepObserver.copy(previous).lerp(pilot, clamp(offset / delta, 0, 1));
+      offset += SWIM_STEP;
+      const swimmers = [], reservations = [];
+      for (const duck of active.flock) {
+        updateDuckState(duck, time, stepObserver, model);
+        if (duck.swim) swimmers.push(duck.swim);
+        if (duck.arrival) reservations.push(...duck.arrival.reservations);
+        const launch = duck.departure;
+        if (launch && time - launch.time < model.takeoffDuration) {
+          reservations.push(launch, { x: launch.x + .40 * Math.cos(launch.heading), z: launch.z + .40 * Math.sin(launch.heading) });
+        }
+      }
+      advanceTealSwimming(swimmers, world, time, reservations);
+      lastStepObserver.copy(stepObserver);
+      active.prior = active.current;
+      active.current = active.flock.map(duck => duckPose(duck, time, SWIM_STEP, model));
+    }
+    if (active.remainder < 1e-9) active.remainder = 0;
+    const fraction = active.remainder / SWIM_STEP;
+    return active.current.map((pose, index) => {
+      const prior = active.prior[index];
+      const sameState = pose.state === prior.state;
+      const touchesDown = (prior.state === 'approach' && pose.state === 'landing') || (prior.state === 'landing' && pose.state === 'swim');
+      if (pose.state === 'away' || (!sameState && !touchesDown)) return pose;
+      return { ...pose, x: lerp(prior.x, pose.x, fraction), y: lerp(prior.y, pose.y, fraction), z: lerp(prior.z, pose.z, fraction),
+        heading: prior.heading + angleDelta(prior.heading, pose.heading) * fraction,
+        age: sameState ? lerp(prior.age, pose.age, fraction) : pose.age };
+    });
   }
 
   function drawDuck(index, duck, pose, time) {
@@ -361,44 +654,47 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     rig.root.position.set(pose.x, pose.y, pose.z);
     rig.root.rotation.y = -pose.heading;
     rig.root.visible = true;
-    rig.pose(pose.clip, pose.age, (duck.departure?.time ?? time) + duck.stroke, time);
+    rig.pose(pose.clip, pose.age, duck.departure?.stroke ?? pose.age, time);
     if (rig.wake) {
       const settling = pose.state === 'landing' && pose.y - active.y < .12;
       rig.wake.visible = pose.state === 'swim' || settling;
       rig.wake.position.y = active.y - pose.y;
       rig.wake.scale.setScalar(settling ? 1.5 : 1);
-      rig.wake.material.opacity = settling ? .56 : .25 + .11 * Math.sin(TAU * (time + duck.stroke));
+      rig.wake.material.opacity = settling ? .56 : .19 + .13 * smooth(pose.speed ?? 0, .10, SWIM_SPEED) + .08 * Math.sin(TAU * pose.age);
     }
     drawn++;
   }
 
-  function update(dt, time, pilot, exploring) {
+  function update(_dt, time, pilot, exploring) {
     const observer = active;
     active = exploring && sites.find(site =>
-      Math.abs(site.y - pilot.y) < 75 && Math.hypot(site.x - pilot.x, site.z - pilot.z) < SIGHT_RANGE);
+      Math.abs(site.y - pilot.y) < 75 && (Math.hypot(site.x - pilot.x, site.z - pilot.z) < SIGHT_RANGE ||
+        site.forageTracks.some(track => Math.hypot(track.centre.x - pilot.x, track.centre.y - pilot.z) < SIGHT_RANGE)));
     if (active !== observer) {
       calls.quiet();
       speaker = -1;
       nextCall = time + 5 + Math.random() * 7;
+      lastStepObserver.copy(pilot);
     }
     group.visible = Boolean(active);
     poses = [];
     drawn = 0;
     if (!active || !assets) {
-      if (active) load();
-      previous.set(pilot.x, pilot.y, pilot.z);
+      if (active) { load(); active.lastFrame = time; }
+      previous.copy(pilot);
       return;
     }
 
-    resizeFlock(active, density, time);
+    const delta = active === observer && active.lastFrame !== null ? clamp(time - active.lastFrame, 0, .25) : 0;
+    active.lastFrame = time;
+    resizeFlock(active, density, active.tick * SWIM_STEP, world);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let caller = -1;
     let callerDistance = HEARING_RANGE;
-    const model = rigs[0];
+    poses = advanceSite(delta, pilot, rigs[0]);
     active.flock.forEach((duck, index) => {
-      const pose = advanceDuck(duck, time, dt, pilot, model);
-      poses.push(pose);
+      const pose = poses[index];
       drawDuck(index, duck, pose, time);
       if (pose.state === 'swim') {
         const distance = Math.hypot(pose.x - pilot.x, pose.y - pilot.y, pose.z - pilot.z);
@@ -434,16 +730,19 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     const site = sites.find(site => site.name === 'Toreadora');
     const x = 2938, z = -2474.5;
     if (!site || world.sampleWater(x, z)) return null;
-    // A new viewing session starts with swimmers and a staggered set of arrivals.
-    site.flock.length = 0;
-    resizeFlock(site, density, time);
+    // The viewing bank points to the same flock already using this lagoon.
+    resizeFlock(site, density, site.tick * SWIM_STEP, world);
+    const pair = site.flock.flatMap(duck => duck.swim ? [duck.swim] : []).slice(0, INITIAL_PAIR.length);
     const centre = new THREE.Vector2();
-    for (let index = 0; index < INITIAL_PAIR.length; index++) {
-      centre.add(site.tracks[0].curve.getPointAt(INITIAL_PAIR[index]));
+    if (pair.length) {
+      for (const bird of pair) { centre.x += bird.x; centre.y += bird.z; }
+      centre.divideScalar(pair.length);
+    } else {
+      site.tracks[0].curve.getPointAt(INITIAL_PAIR[0], centre);
     }
-    centre.divideScalar(INITIAL_PAIR.length);
     const position = new THREE.Vector3(x, world.sampleHeight(x, z) + 1.85, z);
     previous.copy(position);
+    lastStepObserver.copy(position);
     calls.quiet();
     speaker = -1;
     nextCall = time + 5 + Math.random() * 7;
@@ -469,8 +768,9 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     setCalls: enabled => calls.setEnabled(enabled),
     quiet: () => calls.quiet(),
     diagnostics: () => ({
-      lake: active?.name ?? null, density, drawn,
-      flock: poses.map(({ state, x, y, z, heading }) => ({ state, x, y, z, heading })),
+      lake: active?.name ?? null, density, drawn, simulationTime: active ? active.tick * SWIM_STEP : null,
+      forageRoutes,
+      flock: poses.map(({ state, x, y, z, heading, speed, pairResponse, shoreResponse }, id) => ({ id, state, x, y, z, heading, speed, pairResponse, shoreResponse })),
       calling: calls.playing(),
     }),
   };

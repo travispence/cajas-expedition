@@ -1,0 +1,264 @@
+import * as THREE from '../vendor/three.module.js';
+
+const tileSize = 320;
+const bufferRadius = 24;
+const maxNearClumps = 760;
+const rootFootprint = [[.30, 0], [-.30, 0], [0, .30], [0, -.30],
+  [.21, .21], [-.21, .21], [.21, -.21], [-.21, -.21]];
+const qualityRanges = {
+  low: [52, 1450],
+  medium: [66, 2250],
+  high: [80, 3200],
+};
+const TAU = Math.PI * 2;
+
+function randomFor(seed) {
+  let state = (seed | 0) || 104729;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+
+/** Stable, water-checked clump positions for both renderers and both detail levels. */
+export function createReedSites(sampleWaterLevel) {
+  const cache = new WeakMap();
+  return patch => {
+    if (cache.has(patch)) return cache.get(patch);
+    const random = randomFor(patch.seed);
+    const count = Math.round(Math.min(35, Math.max(3,
+      Math.PI * patch.halfLength * patch.halfWidth * (.29 + .72 * patch.density))));
+    const phase = TAU * random();
+    const shoreAngle = Math.atan2(-patch.uz, patch.ux);
+    const sites = [];
+    for (let i = 0; i < count; i++) {
+      // An irregular spiral keeps gaps and smaller outlying clumps inside the patch.
+      const r = .93 * Math.sqrt((i + .53) / count);
+      const angle = phase + i * 2.399963 + (random() - .5) * .45;
+      const along = Math.cos(angle) * r * patch.halfLength;
+      const across = Math.sin(angle) * r * patch.halfWidth;
+      const x = patch.x + patch.ux * along - patch.uz * across;
+      const z = patch.z + patch.uz * along + patch.ux * across;
+      const water = sampleWaterLevel(x, z);
+      if (!Number.isFinite(water) || Math.abs(water - patch.y) > .08 ||
+          rootFootprint.some(([dx, dz]) => !Number.isFinite(sampleWaterLevel(x + dx, z + dz)))) continue;
+      // No bathymetry is inferred. Root the illustration just under the wet surface.
+      const y = water - .075;
+      const height = (.45 + .60 * random() + .19 * patch.density) * (1 - .18 * r);
+      sites.push({
+        x, y, z, height, turn: shoreAngle + (random() - .5) * 1.25,
+        // Coarser crowns overlap chiefly along the shore, within the stand's gaps.
+        width: .62 + .47 * patch.density + .33 * random(),
+        depth: .32 + .32 * patch.density + .21 * random(),
+        colour: random(),
+      });
+    }
+    cache.set(patch, sites);
+    return sites;
+  };
+}
+
+function createGeometry(build) {
+  const xyz = [], rgb = [];
+  const triangle = (a, b, c, colourA, colourB = colourA, colourC = colourB) => {
+    xyz.push(...a, ...b, ...c);
+    for (const colour of [colourA, colourB, colourC]) rgb.push(colour.r, colour.g, colour.b);
+  };
+  build(triangle);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function nearGeometry() {
+  const random = randomFor(90841);
+  const root = new THREE.Color('#625e40');
+  const green = new THREE.Color('#7d8750');
+  const straw = new THREE.Color('#b7a56c');
+  const seeds = new THREE.Color('#a18650');
+  return createGeometry(triangle => {
+    for (let stem = 0; stem < 10; stem++) {
+      const angle = stem * 2.399963 + random() * .6;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const radius = .215 * Math.sqrt((stem + .6) / 10) * (.70 + .30 * random());
+      const height = .48 + .60 * random();
+      const lean = .016 + .18 * random() ** 1.2;
+      const broad = .005 + .006 * random();
+      const colour = green.clone().lerp(straw, random() ** 1.6);
+      function stalk(t, side, cross) {
+        const span = side * broad * (1 - .80 * t);
+        const reach = radius + t * t * lean;
+        return [
+          dx * reach + span * (cross ? dx : -dz),
+          height * t,
+          dz * reach + span * (cross ? dz : dx),
+        ];
+      }
+      for (let cross = 0; cross < 2; cross++) {
+        const a = stalk(0, -1, cross), b = stalk(0, 1, cross);
+        const c = stalk(.59, -1, cross), d = stalk(.59, 1, cross);
+        const tip = stalk(1, 0, cross);
+        triangle(a, b, c, root, root, colour);
+        triangle(b, d, c, root, colour, colour);
+        triangle(c, d, tip, colour, colour, straw);
+      }
+      const t = .32 + .22 * random();
+      const foot = stalk(t, 0, false);
+      const span = (.059 + random() * .11) * (stem % 2 ? -1 : 1);
+      const mid = [foot[0] - dz * span * .5, foot[1] + .11, foot[2] + dx * span * .5];
+      const point = [foot[0] - dz * span + dx * .042, foot[1] + .23, foot[2] + dx * span + dz * .042];
+      const width = .013 + .009 * random();
+      triangle(foot, [mid[0] - dx * width, mid[1], mid[2] - dz * width], point, colour, straw, colour);
+      triangle(foot, point, [mid[0] + dx * width, mid[1], mid[2] + dz * width], colour);
+      if (stem % 3 !== 0) {
+        const base = stalk(.82, 0, false), mid = stalk(.92, 0, false), tip = stalk(1.015, 0, false);
+        const width = .011 + .012 * random();
+        const a = [mid[0] - dz * width, mid[1], mid[2] + dx * width];
+        const b = [mid[0] + dz * width, mid[1] - .03, mid[2] - dx * width];
+        triangle(base, a, tip, seeds, straw, seeds);
+        triangle(base, tip, b, seeds);
+      }
+    }
+  });
+}
+
+function farGeometry() {
+  const random = randomFor(44179);
+  const dark = new THREE.Color('#625e37');
+  const reed = new THREE.Color('#7f8950');
+  const crest = new THREE.Color('#a5a16a');
+  return createGeometry(triangle => {
+    // Several uneven inclined facets stay visible from above and retain a soft edge.
+    const rim = [], shoulders = [];
+    for (let i = 0; i < 6; i++) {
+      const angle = i * TAU / 6;
+      const radius = .71 + .29 * random();
+      const x = radius * Math.cos(angle), z = radius * Math.sin(angle);
+      rim.push([x, .07 + .18 * random(), z]);
+      shoulders.push([x * .52, .62 + .38 * random(), z * .62]);
+    }
+    for (let i = 0; i < 6; i++) {
+      const next = (i + 1) % 6;
+      const crestColour = crest.clone().lerp(reed, random() * .65);
+      triangle(rim[i], rim[next], shoulders[i], dark, reed, crestColour);
+      triangle(rim[next], shoulders[next], shoulders[i], dark, reed, crestColour);
+      triangle(shoulders[i], shoulders[next], [.11, .82, -.09], reed, crestColour, crest);
+    }
+  });
+}
+
+function reedMaterial(uniforms, near) {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = 'uniform float uReedTime;\nvarying float vReedDistance;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      #ifdef USE_INSTANCING
+        ${near ? `float reedPhase = dot(instanceMatrix[3].xz, vec2(.14, .09));
+          transformed.x += sin(uReedTime * 1.65 + reedPhase) * transformed.y * transformed.y * .062;
+          transformed.z += cos(uReedTime * 1.23 + reedPhase) * transformed.y * transformed.y * .025;` : ''}
+        vReedDistance = distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition);
+      #endif
+      #include <project_vertex>
+    `);
+    shader.fragmentShader = 'varying float vReedDistance;\nuniform float uReedNear, uReedFar;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+      #include <clipping_planes_fragment>
+      float reedNoise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
+      float reedDetail = 1.0 - smoothstep(uReedNear * .70, uReedNear, vReedDistance);
+      ${near ? 'if (reedNoise >= reedDetail) discard;'
+        : 'if (reedNoise < reedDetail || reedNoise >= 1.0 - smoothstep(uReedFar * .82, uReedFar, vReedDistance)) discard;'}
+    `);
+  };
+  material.customProgramCacheKey = () => `cajas-shore-reeds-${near}`;
+  return material;
+}
+
+/** Resident distant tiles and a single capped detailed mesh around the camera. */
+export function createShoreReeds(parent, habitat, sitesFor, wind) {
+  const uniforms = { uReedTime: wind, uReedNear: { value: 52 }, uReedFar: { value: 1450 } };
+  const clumps = new Map();
+  for (const patch of habitat.patches) {
+    const key = Math.floor(patch.x / tileSize) + '/' + Math.floor(patch.z / tileSize);
+    if (!clumps.has(key)) clumps.set(key, []);
+    for (const site of sitesFor(patch)) clumps.get(key).push(site);
+  }
+
+  const transform = new THREE.Object3D(), colour = new THREE.Color();
+  function place(mesh, i, site, near) {
+    transform.position.set(site.x, site.y, site.z);
+    transform.rotation.y = near ? site.turn + TAU * site.colour : site.turn;
+    const spread = .68 + site.colour * .63;
+    transform.scale.set(
+      near ? spread : site.width, site.height + (near ? 0 : .12), near ? 1.16 - site.colour * .25 : site.depth,
+    );
+    transform.updateMatrix();
+    mesh.setMatrixAt(i, transform.matrix);
+    const shade = .74 + site.colour * .22;
+    colour.setRGB(shade * (1.04 - .13 * site.colour), shade, shade * .82);
+    mesh.setColorAt(i, colour);
+  }
+  const farShape = farGeometry(), farMaterial = reedMaterial(uniforms, false), farTiles = [];
+  for (const sites of clumps.values()) {
+    if (!sites.length) continue;
+    const mesh = new THREE.InstancedMesh(farShape, farMaterial, sites.length);
+    mesh.name = 'Distant shoreline reed clumps';
+    mesh.visible = false;
+    sites.forEach((site, i) => place(mesh, i, site, false));
+    mesh.computeBoundingSphere();
+    parent.add(mesh);
+    farTiles.push(mesh);
+  }
+  const nearMesh = new THREE.InstancedMesh(nearGeometry(), reedMaterial(uniforms, true), maxNearClumps);
+  nearMesh.name = 'Rooted shoreline reed stems';
+  nearMesh.frustumCulled = false;
+  nearMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  nearMesh.count = 0;
+  parent.add(nearMesh);
+  const nearEye = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const farEye = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const candidates = [];
+  let lastQuality = null, visibleTiles = 0;
+  const farCount = farTiles.reduce((sum, tile) => sum + tile.count, 0);
+
+  function update(eye, quality, viewDistance) {
+    const [near, range] = qualityRanges[quality];
+    const far = Math.min(range, viewDistance);
+    const changed = quality !== lastQuality || uniforms.uReedFar.value !== far;
+    lastQuality = quality;
+    uniforms.uReedFar.value = far;
+    if (changed || farEye.distanceToSquared(eye) > 72 ** 2) {
+      farEye.copy(eye);
+      visibleTiles = 0;
+      for (const tile of farTiles) {
+        tile.visible = tile.boundingSphere.center.distanceTo(eye) < far + tile.boundingSphere.radius + 96;
+        if (tile.visible) visibleTiles++;
+      }
+    }
+    if (!changed && nearEye.distanceToSquared(eye) <= 14 ** 2) return;
+    nearEye.copy(eye);
+    candidates.length = 0;
+    for (const patch of habitat.patchesNear(eye.x, eye.z, near + bufferRadius)) {
+      if (Math.abs(patch.y - eye.y) > near + bufferRadius) continue;
+      for (const site of sitesFor(patch)) {
+        const distance = Math.hypot(site.x - eye.x, site.y - eye.y, site.z - eye.z);
+        if (distance <= near + bufferRadius) candidates.push({ site, distance });
+      }
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    nearMesh.count = Math.min(maxNearClumps, candidates.length);
+    // Where the near pool has reached its limit, keep far clumps visible outside
+    // the fully represented radius even as the camera moves inside its buffer.
+    uniforms.uReedNear.value = Math.max(1, Math.min(near, (candidates[maxNearClumps]?.distance ?? Infinity) - 16));
+    for (let i = 0; i < nearMesh.count; i++) place(nearMesh, i, candidates[i].site, true);
+    if (nearMesh.count) {
+      nearMesh.instanceMatrix.needsUpdate = true;
+      nearMesh.instanceColor.needsUpdate = true;
+    }
+  }
+  return { update, stats: () => ({ nearClumps: nearMesh.count, farClumps: farCount, farTiles: farTiles.length, visibleTiles }) };
+}

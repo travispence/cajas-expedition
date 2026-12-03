@@ -10,6 +10,8 @@ Photograph a plant, bird or other animal to open its page in the **Field noteboo
 
 Choose **Free Explore** for an open-ended outing. Walk a trail, take flight from a dry patch, ride the rising air on a ridge, and land where the condor has room to spread its wings. From a perch you can take a photograph, walk away or launch again. **Orbit** lets you look across the massif and return to the same place. The opening journal offers **Resume Free Explore** after you have saved a position in this browser.
 
+Look for short fringes of reeds around sheltered lake inlets. From the air, compare them with the open, steeper banks. Land on dry ground and watch Andean teal work the edges and swim out into the openings. Toreadora’s **Tools → Watch teals** is the quickest way to photograph a flock. [Three shores to explore and replay](docs/gameplay/shore-habitat/README.md)
+
 Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective or changes between walking, flight and perching in Free Explore. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
 
 If the game is quiet, open **Tools → Settings → Wildlife & sound** and tap **Enable sound** when shown. If the full soundscape is still silent, choose **Use basic audio** to play a wind loop through the browser’s media player. Basic audio uses your device volume and omits wildlife and water effects. **Use full soundscape** restores the normal mix.

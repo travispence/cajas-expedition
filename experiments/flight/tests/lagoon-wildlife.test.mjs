@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
 import { fitShorelines } from '../js/shoreline.js';
-import { createLagoonWildlife } from '../js/lagoon-wildlife.js';
+import { advanceTealSwimming, createLagoonWildlife } from '../js/lagoon-wildlife.js';
 import { sanitizePreferences } from '../js/preferences.js';
 
 const dataPath = name => new URL('../data/' + name, import.meta.url);
@@ -31,15 +31,15 @@ const world = {
   },
 };
 
-async function example(t, density) {
+async function example(t, density, software = false) {
   t.mock.method(globalThis, 'fetch', async url => new Response(await readFile(url)));
   const camera = new THREE.PerspectiveCamera(65, 1.6);
-  const wildlife = createLagoonWildlife(new THREE.Scene(), camera, world, { density });
+  const wildlife = createLagoonWildlife(new THREE.Scene(), camera, world, { density, software });
   const { position, subject } = wildlife.prepareObservation(0);
   camera.position.copy(position).add(new THREE.Vector3(0, 1, 0));
   camera.lookAt(subject.x, subject.y, subject.z);
-  const step = (time, pilot = position) => {
-    wildlife.update(.05, time, pilot, true);
+  const step = (time, pilot = position, exploring = true) => {
+    wildlife.update(.05, time, pilot, exploring);
     return wildlife.diagnostics();
   };
   for (let i = 0; i < 50; i++) {
@@ -65,7 +65,12 @@ test('increasing flock density schedules arrivals and landings on fitted water',
     ({ flock } = step(time));
     for (const duck of flock) {
       visited.add(duck.state);
-      if (duck.state === 'swim') assert(world.sampleWater(duck.x, duck.z));
+      if (duck.state !== 'swim') continue;
+      assert(world.sampleWater(duck.x, duck.z));
+      for (const other of flock) {
+        if (other.id === duck.id || (other.state !== 'swim' && other.state !== 'landing')) continue;
+        assert.ok(Math.hypot(duck.x-other.x,duck.y-other.y,duck.z-other.z)>=.49);
+      }
     }
   }
   assert(visited.has('approach'));
@@ -85,4 +90,87 @@ test('a spooked duck takes off, leaves, then flies back before rejoining the flo
     if (states.at(-1) !== state) states.push(state);
   }
   assert.deepEqual(states, ['takeoff', 'flight', 'away', 'approach', 'landing', 'swim']);
+});
+
+test('Canvas presents the same visible teal photo subjects without a wake mesh', async t => {
+  const { wildlife, step } = await example(t, 2, true);
+  step(.1);
+  const subjects = [...wildlife.photoTargets()];
+  assert.ok(subjects.length > 0);
+  for (const target of subjects) {
+    assert.equal(target.place,'Toreadora');
+    assert.equal(target.state,'swim');
+    assert.ok(world.sampleWater(target.center.x,target.center.z));
+    assert.ok(target.objects.length > 0);
+  }
+});
+
+const morningSwimmer = (x,z,heading) => ({ x, z, heading, speed:.68, stroke:0, targetHeading:heading, targetSpeed:.68 });
+
+test('predictive swimming lets opposing teals pass with continuous headings and no contact', () => {
+  const swimmers = [morningSwimmer(-.94,0,0), morningSwimmer(.94,0,Math.PI)];
+  let nearest = Infinity, response = 0;
+  for (let frame=1;frame<=420;frame++) {
+    const [a,b]=swimmers;
+    a.targetHeading=Math.atan2(-a.z,4-a.x);
+    b.targetHeading=Math.atan2(-b.z,-4-b.x);
+    const headings=swimmers.map(bird=>bird.heading);
+    advanceTealSwimming(swimmers,{sampleWater:()=>true},frame/60);
+    nearest=Math.min(nearest,Math.hypot(a.x-b.x,a.z-b.z));
+    response=Math.max(response,a.pairResponse,b.pairResponse);
+    swimmers.forEach((bird,i)=>assert.ok(Math.abs(bird.heading-headings[i])<.046));
+  }
+  assert.ok(nearest>.75, `opposing ducks came within ${nearest} m`);
+  assert.ok(response>.4);
+  assert.ok(swimmers[0].x>3&&swimmers[1].x<-3, 'both birds continued on through the opening');
+});
+
+test('a swimmer follows the wet opening instead of crossing dense reeds or stalling at the edge', () => {
+  const shore={sampleWater:(_x,z)=>z>=0&&z<2.5,shoreHabitat:{densityAt:(x,z)=>x>1.6&&x<3&&z<1.05?.94:0}};
+  const bird=morningSwimmer(0,.56,0);
+  let avoided=false;
+  for (let frame=1;frame<=720;frame++) {
+    bird.targetHeading=Math.atan2(.56-bird.z,8.5-bird.x);
+    advanceTealSwimming([bird],shore,frame/60);
+    assert.ok(shore.sampleWater(bird.x,bird.z));
+    assert.ok(shore.shoreHabitat.densityAt(bird.x,bird.z)<.55);
+    avoided ||= bird.shoreResponse>.6;
+  }
+  assert.ok(avoided);
+  assert.ok(bird.x>5.4 && bird.z<1.3);
+});
+
+test('lagoon tracks and arrivals match across frame rates and pause while out of range', async t => {
+  const a=await example(t,8), b=await example(t,8);
+  let f30,f120,previous,approachSteps=0;
+  for(let frame=1;frame<=3600;frame++) {
+    f120=b.step(frame/120);
+    if(frame%4===0) f30=a.step(frame/120);
+    if(previous&&frame%2===0){
+      for(const bird of f120.flock){
+        const prior=previous[bird.id];
+        if(prior.state==='approach'&&bird.state==='landing'){
+          approachSteps++;
+          assert.ok(Math.hypot(bird.x-prior.x,bird.y-prior.y,bird.z-prior.z)<.16);
+        }
+        if(prior.state==='landing'&&bird.state==='swim') {
+          assert.ok(Math.hypot(bird.x-prior.x,bird.y-prior.y,bird.z-prior.z)<.04);
+        }
+      }
+    }
+    if(frame%2===0) previous=f120.flock;
+  }
+  assert.ok(approachSteps>0);
+  assert.equal(f120.simulationTime,30);
+  assert.equal(f120.simulationTime,f30.simulationTime);
+  f120.flock.forEach((bird,i)=>{
+    assert.equal(bird.id,i);
+    assert.equal(bird.state,f30.flock[i].state);
+    assert.ok(Math.hypot(bird.x-f30.flock[i].x,bird.z-f30.flock[i].z)<1e-6);
+  });
+  assert.deepEqual(a.step(31,a.position,false).flock,[]);
+  const resumed=a.step(80);
+  assert.equal(resumed.simulationTime,f30.simulationTime);
+  assert.deepEqual(resumed.flock,f30.flock);
+  assert.deepEqual(a.step(80+1/30).flock,b.step(30+1/30).flock);
 });
