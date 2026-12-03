@@ -141,14 +141,41 @@ function syncWildlife() {
   if (!wildlife.enabled) stopWatch();
   text('wildlife-note', sceneAtmosphere === 'sky' ? 'Roosting until daylight' : 'Páramo, lake and shrub birds react as you approach');
 }
+// Basic audio deliberately bypasses Web Audio and its spatial mixer.
+let basicAttempt = 0, basicStarting = false, basicFailed = false;
 function unlockSound() {
-  if (soundscape && preferences.sound) soundscape.unlock();
+  if (!preferences.sound || document.hidden) return;
+  if (!preferences.basicAudio) return soundscape?.unlock();
+  const player = $('basic-audio-player');
+  if (basicStarting || !player.paused) return;
+  if (!player.hasAttribute('src')) player.src = new URL('../data/audio/ambient/wind-open.mp3', import.meta.url);
+  else if (player.error) player.load();
+  basicStarting = true;
+  basicFailed = false;
+  const attempt = ++basicAttempt;
+  const played = player.play(); // Keep the call inside the original click/tap.
+  syncSoundStatus();
+  return played.then(() => finishBasic(), () => finishBasic(true));
+  function finishBasic(failed = false) {
+    if (attempt !== basicAttempt) return;
+    basicStarting = false;
+    basicFailed = failed;
+    syncSoundStatus();
+  }
 }
 function syncSoundStatus() {
   const sound = soundscape?.diagnostics();
   if (!sound) return;
-  const needsTap = preferences.sound && !sound.unsupported && sound.ambientState !== 'failed' && sound.state !== 'running';
+  const basic = preferences.basicAudio;
+  const player = $('basic-audio-player');
+  const needsTap = preferences.sound && (basic
+    ? player.paused && !basicStarting
+    : !sound.unsupported && sound.ambientState !== 'failed' && sound.state !== 'running');
   const message = !preferences.sound ? 'Sound is off.'
+    : basic ? (basicFailed ? 'Basic audio did not start. Tap Enable sound to retry.'
+      : basicStarting ? 'Starting basic audio…'
+      : player.paused ? 'Tap Enable sound to play the wind loop.'
+      : 'Basic audio playing: wind only. Use your device’s volume buttons.')
     : sound.unsupported ? 'This browser could not open game audio.'
     : sound.ambientState === 'failed' ? 'Could not load the soundscape. Reload to try again.'
     : sound.state === 'interrupted' ? 'Audio was interrupted. Tap Enable sound to resume.'
@@ -161,10 +188,23 @@ function syncSoundStatus() {
   $('enable-sound').hidden = !needsTap;
 }
 function syncSound() {
-  soundscape?.setEnabled(preferences.sound && !document.hidden);
+  const basic = preferences.basicAudio;
+  soundscape?.setEnabled(preferences.sound && !document.hidden && !basic);
   soundscape?.setVolume(preferences.soundVolume);
-  if ($('sound-toggle')) $('sound-toggle').checked = preferences.sound;
-  if ($('sound-volume')) { $('sound-volume').value = preferences.soundVolume; $('sound-volume').disabled = !preferences.sound; }
+  if (!basic || !preferences.sound || document.hidden) {
+    basicAttempt++;
+    basicStarting = basicFailed = false;
+    $('basic-audio-player').pause();
+  }
+  lagoonWildlife?.setCalls(preferences.wildlifeCalls && !basic);
+  if (basic) brook.level(0);
+  $('sound-toggle').checked = preferences.sound;
+  $('sound-volume').value = preferences.soundVolume;
+  $('sound-volume').disabled = !preferences.sound || basic;
+  $('sound-volume').closest('.sound-volume-row').hidden = basic;
+  $('wildlife-calls-toggle').disabled = $('stream-sounds').disabled = basic;
+  $('audio-mode-toggle').hidden = !preferences.sound;
+  text('audio-mode-toggle', basic ? 'Use full soundscape' : 'Use basic audio');
   text('sound-volume-setting', `${Math.round(preferences.soundVolume * 100)}%`);
   syncSoundStatus();
 }
@@ -1230,7 +1270,7 @@ function updateHud(){
     text('flight-readout-altitude', Math.round(altitude).toLocaleString());
   }
   fieldPhotos?.update(!hidden && !watch && !mapOn && !travel?.phase);
-  if (preferences.streamSounds && walking && !hidden && !document.hidden) {
+  if (!preferences.basicAudio && preferences.streamSounds && walking && !hidden && !document.hidden) {
     let nearest = 30;
     for (const [x,z] of world.field.crossings) nearest = Math.min(nearest, Math.hypot(pilot.x-x,pilot.z-z));
     brook.level(.44 * (1 - nearest / 30) ** 2);
@@ -1648,9 +1688,24 @@ function setupControls(){
   on($('sound-volume'),'input',event=>{preferences.soundVolume=Number(event.target.value);syncSound();savePreferences(preferences);});
   on($('sound-credits'),'toggle',renderSoundCredits);
   on($('enable-sound'),'click',unlockSound);
+  on($('audio-mode-toggle'),'click',()=>{
+    preferences.basicAudio = !preferences.basicAudio;
+    syncSound();
+    unlockSound();
+    savePreferences(preferences);
+  });
+  const player = $('basic-audio-player');
+  on(player,'pause',syncSoundStatus);
+  on(player,'error',()=>{
+    if (preferences.basicAudio && preferences.sound) {
+      basicFailed = true;
+      syncSoundStatus();
+    }
+  });
   // Touch and pen activate on release, not pointerdown. Keep mouse and keyboard controls.
   const unlockOnGesture = event => {
-    if (!event.isTrusted || event.target?.closest?.('#enable-sound, label[for="sound-toggle"]')) return;
+    if (!event.isTrusted || (preferences.basicAudio && basicFailed)
+        || event.target?.closest?.('#enable-sound, #audio-mode-toggle, label[for="sound-toggle"]')) return;
     if (event.type === 'pointerdown' && event.pointerType !== 'mouse') return;
     if (event.type === 'pointerup' && event.pointerType === 'mouse') return;
     unlockSound();
@@ -1666,7 +1721,7 @@ function setupControls(){
   });
   on($('wildlife-calls-toggle'), 'change', event => {
     preferences.wildlifeCalls = event.target.checked;
-    lagoonWildlife.setCalls(preferences.wildlifeCalls);
+    lagoonWildlife.setCalls(preferences.wildlifeCalls && !preferences.basicAudio);
     if (preferences.wildlifeCalls) lagoonWildlife.unlockCalls();
     savePreferences(preferences);
   });
@@ -1676,7 +1731,7 @@ function setupControls(){
     savePreferences(preferences);
   });
   const unlockWildlifeCalls = event => {
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || preferences.basicAudio) return;
     lagoonWildlife.unlockCalls();
     if (preferences.streamSounds) brook.unlock();
   };
@@ -2215,7 +2270,7 @@ async function init(){
     ]);
     world = loadedWorld;
     lagoonWildlife = createLagoonWildlife(scene, camera, world, { software: Boolean(renderer.isSoftwareRenderer), density: preferences.tealCount });
-    lagoonWildlife.setCalls(preferences.wildlifeCalls);
+    lagoonWildlife.setCalls(preferences.wildlifeCalls && !preferences.basicAudio);
     skyControls=createSkyControls({preferences,reduced:motionPref,software:!!renderer.isSoftwareRenderer,
       observer:()=>{const pos=skyLook?.position||(pilot.mode==='orbit'?camera.position:pilot);return world.worldToGeo(pos.x,pos.z);},
       save:()=>savePreferences(preferences),look:setSkyLook,isLooking:()=>!!skyLook,
@@ -2382,7 +2437,9 @@ async function init(){
       getSources:()=>world.meta.sources,
       getPerches:(range=60)=>{const list=world.perchesNear(pilot.x,pilot.z,range);const count={};for(const p of list)count[p.kind]=(count[p.kind]??0)+1;return {count,sample:list.slice(0,3).map(p=>({kind:p.kind,height:Math.round(p.height*10)/10,points:p.points?.length??(p.flowers?.length??0)}))};},
       getFauna:()=>fauna?.diagnostics()??null,
-      getSound:()=>soundscape?.diagnostics()??null,
+      getSound:()=>soundscape ? {...soundscape.diagnostics(),
+        mode:preferences.basicAudio ? 'basic' : 'full',
+        basicPlaying:!$('basic-audio-player').paused && !basicStarting && !basicFailed} : null,
       getBirds:()=>({...(wildlife?.diagnostics()??{enabled:false}),watching:watch?{kind:watch.target.kind??watch.target.speciesId,activity:watch.source.describe(watch.target).activity,chase:watch.chase,timeScale:watch.source.timeScale,calm:watch.source.calm,behaviours:watch.source.behaviours(watch.target).map(b=>b.id)}:null})
     }),configurable:false});
     if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'));

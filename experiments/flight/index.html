@@ -258,6 +258,11 @@
         <label class="toggle-row" for="sound-toggle"><span>Sound<small id="sound-note">Bird calls, frogs, wind and water around you</small></span><input id="sound-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <p class="setting-help" id="sound-status" role="status">Waiting for a tap to start audio.</p>
         <button class="tool-button" type="button" id="enable-sound" aria-describedby="sound-status" hidden>Enable sound</button>
+        <div class="setting-row">
+          <button class="tool-button" type="button" id="audio-mode-toggle" aria-describedby="sound-mode-help" hidden>Use basic audio</button>
+          <p class="setting-help" id="sound-mode-help">If the full soundscape is silent, try basic audio. It plays wind without the wildlife or water effects.</p>
+        </div>
+        <audio id="basic-audio-player" preload="none" loop playsinline hidden></audio>
         <div class="setting-row range-setting sound-volume-row"><label for="sound-volume">Volume</label><output id="sound-volume-setting" for="sound-volume">80%</output><input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.8"></div>
         <label class="toggle-row" for="wildlife-calls-toggle"><span>Wildlife calls</span><input id="wildlife-calls-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <label class="toggle-row" for="stream-sounds"><span>Stream sounds at trail crossings</span><input id="stream-sounds" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
