@@ -112,6 +112,203 @@ export function visitBankSites(meta, hash, visit) {
   });
 }
 
+const reedTileSize = 32;
+const bankProbes = [0.6, 1.4, 2.8, 5.2];
+const fetchProbes = [4, 9, 17, 28, 43, 62, 86, 115, 150, 195, 245];
+const fetchAngles = [[1, 0], [Math.cos(0.56), Math.sin(0.56)], [Math.cos(0.56), -Math.sin(0.56)]];
+const unit = value => Math.max(0, Math.min(1, value));
+const smooth = (low, high, value) => {
+  const t = unit((value - low) / (high - low));
+  return t * t * (3 - 2 * t);
+};
+
+function reedSeed(seed, index) {
+  let value = seed ^ Math.imul(index + 1, 0x9e3779b9);
+  value = Math.imul(value ^ (value >>> 16), 0x21f0aaad);
+  value = Math.imul(value ^ (value >>> 15), 0x735a2d97);
+  return (value ^ (value >>> 15)) >>> 0;
+}
+
+const reedRoll = (seed, index) => reedSeed(seed, index) / 0x100000000;
+
+function reedBankAt(x, z, ux, uz, sampleWater) {
+  for (const offset of bankProbes) {
+    const before = sampleWater(x + uz * offset, z - ux * offset);
+    const after = sampleWater(x - uz * offset, z + ux * offset);
+    if (before === after) continue;
+    const sign = after ? 1 : -1;
+    const nx = -uz * sign, nz = ux * sign;
+    let dry = -offset, wet = offset;
+    // Reconcile the mapped ring with the exact fitted triangle boundary.
+    for (let i = 0; i < 6; i++) {
+      const middle = (dry + wet) / 2;
+      if (sampleWater(x + nx * middle, z + nz * middle)) wet = middle;
+      else dry = middle;
+    }
+    return { x: x + nx * wet, z: z + nz * wet, nx, nz };
+  }
+  return null;
+}
+
+function reedBankGrade(bank, level, sampleWater, sampleBankHeight) {
+  let grade = 0, lastHeight = level, lastDistance = 0;
+  for (const distance of [3, 8, 15]) {
+    const x = bank.x - bank.nx * distance, z = bank.z - bank.nz * distance;
+    if (sampleWater(x, z)) break;
+    const height = sampleBankHeight(x, z);
+    if (!Number.isFinite(height)) return Infinity;
+    grade = Math.max(grade, Math.abs(height - lastHeight) / (distance - lastDistance));
+    lastHeight = height;
+    lastDistance = distance;
+  }
+  return lastDistance ? grade : Infinity;
+}
+
+function reedFetch(bank, level, sampleWaterLevel) {
+  // Three short water-side rays measure enclosure. This fetch proxy uses neither
+  // local wind records nor underwater slope. Probes on islands end a ray.
+  let sum = 0;
+  for (const [cos, sin] of fetchAngles) {
+    const dx = bank.nx * cos - bank.nz * sin, dz = bank.nz * cos + bank.nx * sin;
+    let length = 0;
+    for (const distance of fetchProbes) {
+      const surface = sampleWaterLevel(bank.x + dx * distance, bank.z + dz * distance);
+      if (!Number.isFinite(surface) || Math.abs(surface - level) > 0.08) {
+        length = (length + distance) / 2;
+        break;
+      }
+      length = distance;
+    }
+    sum += length;
+  }
+  return sum / fetchAngles.length;
+}
+
+function reedRingSegments(ring, meta) {
+  let length = 0;
+  const segments = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const dx = (b[0] - a[0]) * meta.cell, dz = (a[1] - b[1]) * meta.cell;
+    const metres = Math.hypot(dx, dz);
+    if (!metres) continue;
+    segments.push({
+      x: (a[0] - (meta.nx - 1) / 2) * meta.cell,
+      z: ((meta.ny - 1) / 2 - a[1]) * meta.cell,
+      ux: dx / metres, uz: dz / metres, start: length, end: length + metres,
+    });
+    length += metres;
+  }
+  return { segments, length };
+}
+
+function reedFootprint(patch, x, z) {
+  const dx = x - patch.x, dz = z - patch.z;
+  return ((dx * patch.ux + dz * patch.uz) / patch.halfLength) ** 2 +
+    ((dz * patch.ux - dx * patch.uz) / patch.halfWidth) ** 2;
+}
+
+/** Illustrative emergent reed cover along the fitted lakes, including island shores. */
+export function makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLevel, sampleBankHeight = sampleHeight }) {
+  const patches = [], tiles = new Map();
+  const tile = coordinate => Math.floor(coordinate / reedTileSize);
+  const key = (x, z) => x + ',' + z;
+  const limits = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  function add(patch) {
+    patches.push(patch);
+    const extentX = Math.hypot(patch.ux * patch.halfLength, patch.uz * patch.halfWidth);
+    const extentZ = Math.hypot(patch.uz * patch.halfLength, patch.ux * patch.halfWidth);
+    const minX = tile(patch.x - extentX), maxX = tile(patch.x + extentX);
+    const minZ = tile(patch.z - extentZ), maxZ = tile(patch.z + extentZ);
+    limits.minX = Math.min(limits.minX, minX);
+    limits.maxX = Math.max(limits.maxX, maxX);
+    limits.minZ = Math.min(limits.minZ, minZ);
+    limits.maxZ = Math.max(limits.maxZ, maxZ);
+    for (let iz = minZ; iz <= maxZ; iz++) {
+      for (let ix = minX; ix <= maxX; ix++) {
+        const id = key(ix, iz);
+        if (!tiles.has(id)) tiles.set(id, []);
+        tiles.get(id).push(patch);
+      }
+    }
+  }
+  for (const [lakeIndex, lake] of meta.lakes.entries()) {
+    for (const [ringIndex, ring] of [lake.outline, ...(lake.islands ?? [])].entries()) {
+      const { segments, length } = reedRingSegments(ring, meta);
+      const ringSeed = reedSeed(Number.isInteger(lake.sourceId) ? lake.sourceId : lakeIndex, ringIndex);
+      let start = 0, segment = 0, pocket = 0;
+      while (length - start >= 12) {
+        const seed = reedSeed(ringSeed, pocket++);
+        const slotLength = Math.min(length - start, 18 + 25 * reedRoll(seed, 0));
+        const offset = slotLength * (0.42 + 0.16 * reedRoll(seed, 1));
+        const shoreStation = start + offset;
+        start += slotLength;
+        while (segments[segment].end < shoreStation) segment++;
+        const { x, z, ux, uz, start: from } = segments[segment];
+        const bank = reedBankAt(x + ux * (shoreStation - from), z + uz * (shoreStation - from), ux, uz, sampleWater);
+        if (!bank) continue;
+        const surface = sampleWaterLevel(bank.x + bank.nx * 0.2, bank.z + bank.nz * 0.2);
+        if (!Number.isFinite(surface)) continue;
+        const bankGrade = reedBankGrade(bank, surface, sampleWater, sampleBankHeight);
+        const gentle = 1 - smooth(0.12, 0.56, bankGrade);
+        if (!gentle) continue;
+        const fetch = reedFetch(bank, surface, sampleWaterLevel);
+        const shelter = 1 - smooth(22, 180, fetch);
+        const suitability = gentle * (0.12 + 0.72 * shelter);
+        if (reedRoll(seed, 2) >= suitability) continue;
+
+        // One patch per slot, with its ends held well inside the slot. A rejected
+        // site opens the full slot. The fitted water mask trims every query.
+        const halfLength = Math.min(10, 0.65 * Math.min(offset, slotLength - offset),
+          2.7 + 7 * (0.28 + 0.72 * shelter) * (0.42 + 0.58 * reedRoll(seed, 3)));
+        const halfWidth = 0.55 + 1.18 * gentle * (0.25 + 0.75 * shelter) * reedRoll(seed, 4);
+        const inset = halfWidth + 0.33 + 0.42 * reedRoll(seed, 5);
+        const cx = bank.x + bank.nx * inset, cz = bank.z + bank.nz * inset;
+        const y = sampleWaterLevel(cx, cz);
+        if (!sampleWater(cx, cz) || !Number.isFinite(y) || Math.abs(y - surface) > 0.08) continue;
+        const density = 0.32 + 0.58 * gentle * (0.25 + 0.75 * shelter) * (0.55 + 0.45 * reedRoll(seed, 6));
+        add({
+          x: cx, z: cz, y, ux, uz, halfLength, halfWidth, density, seed,
+          lakeIndex, lakeName: lake.name, ringIndex, shoreStation, bankGrade, fetch,
+        });
+      }
+    }
+  }
+  function densityAt(x, z) {
+    const local = tiles.get(key(tile(x), tile(z)));
+    if (!local) return 0;
+    let density = 0, surface;
+    for (const patch of local) {
+      const d = reedFootprint(patch, x, z);
+      if (d >= 1) continue;
+      if (surface === undefined) {
+        surface = sampleWaterLevel(x, z);
+        if (!Number.isFinite(surface)) return 0;
+      }
+      if (Math.abs(surface - patch.y) <= 0.08) density = Math.max(density, patch.density * (1 - smooth(0.16, 1, d)));
+    }
+    return density;
+  }
+  function patchesNear(x, z, radius) {
+    if (!(Number.isFinite(x) && Number.isFinite(z) && Number.isFinite(radius) && radius >= 0)) return [];
+    const nearby = new Set();
+    const maxZ = Math.min(limits.maxZ, tile(z + radius));
+    const maxX = Math.min(limits.maxX, tile(x + radius));
+    for (let iz = Math.max(limits.minZ, tile(z - radius)); iz <= maxZ; iz++) {
+      for (let ix = Math.max(limits.minX, tile(x - radius)); ix <= maxX; ix++) {
+        for (const patch of tiles.get(key(ix, iz)) ?? []) {
+          const dx = x - patch.x, dz = z - patch.z;
+          const along = Math.max(0, Math.abs(dx * patch.ux + dz * patch.uz) - patch.halfLength);
+          const across = Math.max(0, Math.abs(dz * patch.ux - dx * patch.uz) - patch.halfWidth);
+          if (along * along + across * across <= radius * radius) nearby.add(patch);
+        }
+      }
+    }
+    return [...nearby];
+  }
+  return { patches, densityAt, patchesNear };
+}
+
 // A persistent layer fills the middle distance on the hike. Both renderers use these sites.
 export function makeTrailPlantTiles(meta, fields, { hash, noise, canGrow, ground }) {
   if (!fields.bounds) return [];

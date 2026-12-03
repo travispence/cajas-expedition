@@ -7,7 +7,8 @@ import { loadPolylepis } from './polylepis.js';
 import { createLandscapePlants, loadPlantArtwork, PLANT, treeHabit } from './plant-art.js';
 import { COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, streambedSurface, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, woodlandSuitability } from './scenery.js';
 import { createLakeSurface } from './lake-surface.js';
-import { makeShoreHabitat, makeTrailPlantTiles, visitBankSites } from './shore-habitat.js';
+import { makeReedHabitat, makeShoreHabitat, makeTrailPlantTiles, visitBankSites } from './shore-habitat.js';
+import { createReedSites, createShoreReeds } from './shore-reeds.js';
 import { fitShorelines } from './shoreline.js';
 import { makeTrailFootprint } from './trail-surface.js';
 
@@ -240,6 +241,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   meadowBank=cutMeadowBank(streams?.cutbank,meta,bedGrid,BASE,(x,y)=>Boolean(hills.pattern(x,y)));
   const bankFringe=meadowBank && makeBankFringe(streams.cutbank,sampleBase,hash);
   if(bankFringe)vegetationGroup.add(bankFringe);
+  const shoreHabitat = makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLevel, sampleBankHeight: sampleBase });
+  const shoreReedSites = createReedSites(sampleWaterLevel);
   const slopes = new Float32Array(heights.length), forests = new Float32Array(heights.length), zones = new Uint8Array(heights.length);
   const habitat = new Uint8Array(heights.length * 4);
   const colors = new Float32Array(heights.length * 3), normals = new Float32Array(heights.length * 3);
@@ -689,6 +692,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   const plants = createLandscapePlants(withPlantTextures),
     wind = { value: 0 };
+  const shoreReeds = withPlantTextures && shoreHabitat.patches.length
+    ? createShoreReeds(vegetationGroup, shoreHabitat, shoreReedSites, wind) : null;
   const crownMaterial = distanceMaterial(plants.material('woodland'), 'near');
   const farCrownMaterial = distanceMaterial(plants.material('distant'), 'far');
   function rockMaterial(layer) {
@@ -1533,6 +1538,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       groundStyle, groundImageryAvailable, landCoverAvailable: Boolean(landCover),
       workbenchPlants:distanceUniforms.uPlantArtwork.value > 0,
       plantArtworkInstances, wildFlora:wildFlora?.stats(),
+      shoreReeds: { patches: shoreHabitat.patches.length, ...shoreReeds?.stats() },
       nearbyVegetation: {
         fieldTrees: nativeInfill ? fieldBatches.reduce((sum, [wood]) => sum + wood.count, 0) : 0,
         grassRange: INFILL_RANGES[quality].grass,
@@ -1606,6 +1612,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       wildFlora.update(camera,vegetationEnabled && lowEnough,quality);
     }
     if(!withPlantTextures)return;
+    if (vegetationEnabled) shoreReeds?.update(camera.position, quality, viewDistance);
     const grassRange=distanceUniforms.uShoreGrassEnd.value;
     for (const tile of trailPlantTiles) {
       tile.mesh.visible=vegetationEnabled && camera.position.distanceTo(tile.mesh.boundingSphere.center)<grassRange+tile.mesh.boundingSphere.radius;
@@ -1670,7 +1677,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   await yieldFrame();
   return {
     field,localZone,streams,streamMesh,bankFringe,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
-    trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
+    shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     summitGroup,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,

@@ -1,0 +1,2744 @@
+{
+  "baselineCommit": "b5b24988760c2830372cd7e1cfea6d14ed4873fc",
+  "researchCommit": "cb1dbf7824e3795fcb4abb2429297b1b2511e938",
+  "sourceSha256": {
+    "lagoon-wildlife.js": "bd19b7b720624d74aa547100f60fbb4cd3f468f7c35f1d146cbaf47d3c272a11",
+    "shore-habitat.js": "92bdf819a5000d25466c565522bacfc8ef404d1db7a12dcf8185b0e1be70425c",
+    "world.js": "37e8e7fe2452f265d41fa046d0ab8f50359be281af8ca631ff80f9fcc6d80cee"
+  },
+  "flockSeconds": 180,
+  "samplesPerSecond": 60,
+  "seed": 7682579,
+  "shoreCoverage": {
+    "network": {
+      "pockets": 1308,
+      "lakesWithPockets": 277,
+      "metres": 245776.25299132764,
+      "covered": 12302.65823313565,
+      "openRings": 13783.997933040095,
+      "gaps": {
+        "count": 1326,
+        "min": 1.990536547383851,
+        "p25": 21.995965145286362,
+        "median": 59.99150212639598,
+        "p75": 199.93105657679328,
+        "p90": 441.4067853915491,
+        "max": 2907.103908996858
+      }
+    },
+    "lakes": [
+      {
+        "name": "Laguna del Riñón",
+        "lakeIndex": 100,
+        "metres": 1749.6402877727844,
+        "covered": 89.98150051402891,
+        "pockets": 9,
+        "gaps": {
+          "count": 9,
+          "min": 9.997944501558768,
+          "p25": 45.99054470717033,
+          "median": 79.98355601247015,
+          "p75": 293.93956834582775,
+          "p90": 751.8454265172193,
+          "max": 751.8454265172193
+        }
+      },
+      {
+        "name": "Luspa",
+        "lakeIndex": 186,
+        "metres": 5161.2799190952655,
+        "covered": 133.90244973996735,
+        "pockets": 17,
+        "gaps": {
+          "count": 17,
+          "min": 15.995825647260608,
+          "p25": 51.98643335359697,
+          "median": 147.65260962834878,
+          "p75": 477.8752912119107,
+          "p90": 883.7693670111486,
+          "max": 1255.6723133099576
+        }
+      },
+      {
+        "name": "Toreadora",
+        "lakeIndex": 197,
+        "metres": 2557.8452065031465,
+        "covered": 215.69070230860575,
+        "pockets": 25,
+        "gaps": {
+          "count": 25,
+          "min": 13.994550105852825,
+          "p25": 27.98910021170565,
+          "median": 53.68941862366126,
+          "p75": 155.93927260807433,
+          "p90": 239.90657324319127,
+          "max": 283.889445004443
+        }
+      },
+      {
+        "name": "Laguna Larga",
+        "lakeIndex": 217,
+        "metres": 2936.388385848946,
+        "covered": 63.96489336090284,
+        "pockets": 9,
+        "gaps": {
+          "count": 10,
+          "min": 1.9989029175282138,
+          "p25": 59.967087525846416,
+          "median": 169.90674798989818,
+          "p75": 229.8738355157446,
+          "p90": 1021.4393908569173,
+          "max": 1021.4393908569173
+        }
+      },
+      {
+        "name": "Unidas",
+        "lakeIndex": 257,
+        "metres": 1252.6763473502162,
+        "covered": 49.947222781109105,
+        "pockets": 5,
+        "gaps": {
+          "count": 5,
+          "min": 13.98522237871055,
+          "p25": 13.98522237871055,
+          "median": 153.83744616581603,
+          "p75": 319.6622257990982,
+          "p90": 701.2590078467717,
+          "max": 701.2590078467717
+        }
+      },
+      {
+        "name": "Toreador",
+        "lakeIndex": 263,
+        "metres": 1365.6697497454463,
+        "covered": 41.98984589261255,
+        "pockets": 5,
+        "gaps": {
+          "count": 5,
+          "min": 45.988878834766126,
+          "p25": 81.98017531414831,
+          "median": 193.95309769444845,
+          "p75": 237.94246005813778,
+          "p90": 763.815291951333,
+          "max": 763.815291951333
+        }
+      }
+    ]
+  },
+  "toreadoraPairAt30Seconds": {
+    "before": {
+      "frame": 1800,
+      "timeSeconds": 30,
+      "ids": [
+        2,
+        3
+      ],
+      "metres": 0.007902909473912263,
+      "horizontalMetres": 0.007902909473912263,
+      "headingSeparationRadians": 3.076419237007838,
+      "birds": [
+        [
+          2,
+          "swim",
+          2910.2171319792933,
+          917,
+          -2469.5951904292256,
+          -1.80849258135826,
+          null,
+          null,
+          null
+        ],
+        [
+          3,
+          "swim",
+          2910.2093252313757,
+          917,
+          -2469.5939613380556,
+          1.398273488813489,
+          null,
+          null,
+          null
+        ]
+      ],
+      "environment": [
+        {
+          "mappedWet": true,
+          "fittedWaterLevelMetres": 917,
+          "waterlineOffsetMetres": 0,
+          "terrainHeightMetres": 917,
+          "terrainOffsetMetres": 0,
+          "directionXZ": {
+            "x": -0.23546428220696125,
+            "z": -0.971883003146346
+          },
+          "outline": {
+            "metres": 13.594668879452405,
+            "ringIndex": 0,
+            "station": 2184.1207101413106
+          },
+          "reedFringe": null
+        },
+        {
+          "mappedWet": true,
+          "fittedWaterLevelMetres": 917,
+          "waterlineOffsetMetres": 0,
+          "terrainHeightMetres": 917,
+          "terrainOffsetMetres": 0,
+          "directionXZ": {
+            "x": 0.17166827871510762,
+            "z": 0.9851548112266377
+          },
+          "outline": {
+            "metres": 13.59756022426019,
+            "ringIndex": 0,
+            "station": 2184.113355135984
+          },
+          "reedFringe": null
+        }
+      ]
+    },
+    "after": {
+      "frame": 1800,
+      "timeSeconds": 30,
+      "ids": [
+        2,
+        3
+      ],
+      "metres": 4.618106913812252,
+      "horizontalMetres": 4.618106913812252,
+      "headingSeparationRadians": 3.003459918723515,
+      "birds": [
+        [
+          2,
+          "swim",
+          2910.663448880439,
+          917,
+          -2467.7281113911,
+          4.231993412816422,
+          0.8029526465330983,
+          0,
+          0
+        ],
+        [
+          3,
+          "swim",
+          2909.264475950297,
+          917,
+          -2472.1292233197073,
+          1.2285334940929071,
+          0.6885265696835565,
+          0,
+          0
+        ]
+      ],
+      "environment": [
+        {
+          "mappedWet": true,
+          "fittedWaterLevelMetres": 917,
+          "waterlineOffsetMetres": 0,
+          "terrainHeightMetres": 917,
+          "terrainOffsetMetres": 0,
+          "directionXZ": {
+            "x": -0.4621300058288545,
+            "z": -0.886812188522814
+          },
+          "outline": {
+            "metres": 11.758510473446252,
+            "ringIndex": 0,
+            "station": 2183.5606162037348
+          },
+          "reedFringe": {
+            "metres": 10.321076488337155,
+            "ringIndex": 0,
+            "shoreStation": 2192.2951981598676,
+            "bankGrade": 0.24649002357879604,
+            "fetchMetres": 36.833333333333336
+          }
+        },
+        {
+          "mappedWet": true,
+          "fittedWaterLevelMetres": 917,
+          "waterlineOffsetMetres": 0,
+          "terrainHeightMetres": 917,
+          "terrainOffsetMetres": 0,
+          "directionXZ": {
+            "x": 0.3356195326121037,
+            "z": 0.9419976270295127
+          },
+          "outline": {
+            "metres": 14.064544542367395,
+            "ringIndex": 0,
+            "station": 2231.5165424933143
+          },
+          "reedFringe": {
+            "metres": 14.580295900421593,
+            "ringIndex": 0,
+            "shoreStation": 2192.2951981598676,
+            "bankGrade": 0.24649002357879604,
+            "fetchMetres": 36.833333333333336
+          }
+        }
+      ]
+    }
+  },
+  "flocks": [
+    {
+      "lake": "Toreadora",
+      "count": 8,
+      "before": {
+        "minRootMetres": 0.007902909473912263,
+        "minSwimmingMetres": 0.007902909473912263,
+        "minTimeSeconds": 30,
+        "minIDs": [
+          2,
+          3
+        ],
+        "finalSwimmers": 8,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 213,
+        "wetSwimSamples": 85016,
+        "denseSamples": 0,
+        "sparseSamples": 1770,
+        "coverToOpen": 10,
+        "nearshorePocketGapSamples": 944,
+        "nearshoreLongBareSamples": 449,
+        "distanceToReedFringeMetres": {
+          "samples": 2840,
+          "minimum": 0,
+          "median": 7.537203674126397,
+          "p90": 20.049488954890844
+        },
+        "shoreResponseSamples": 0
+      },
+      "after": {
+        "minRootMetres": 0.8889330901539364,
+        "minSwimmingMetres": 0.8889330901539364,
+        "minTimeSeconds": 108.75,
+        "minIDs": [
+          2,
+          3
+        ],
+        "finalSwimmers": 8,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 0,
+        "wetSwimSamples": 85016,
+        "denseSamples": 0,
+        "sparseSamples": 7793,
+        "coverToOpen": 18,
+        "nearshorePocketGapSamples": 981,
+        "nearshoreLongBareSamples": 261,
+        "distanceToReedFringeMetres": {
+          "samples": 2840,
+          "minimum": 0,
+          "median": 3.2186610452680955,
+          "p90": 11.978120235526275
+        },
+        "shoreResponseSamples": 9418
+      }
+    },
+    {
+      "lake": "Toreadora",
+      "count": 32,
+      "before": {
+        "minRootMetres": 0.0041611625407021605,
+        "minSwimmingMetres": 0.0041611625407021605,
+        "minTimeSeconds": 75.28333333333333,
+        "minIDs": [
+          27,
+          28
+        ],
+        "finalSwimmers": 32,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 1176,
+        "wetSwimSamples": 333372,
+        "denseSamples": 0,
+        "sparseSamples": 4199,
+        "coverToOpen": 23,
+        "nearshorePocketGapSamples": 3868,
+        "nearshoreLongBareSamples": 2166,
+        "distanceToReedFringeMetres": {
+          "samples": 11137,
+          "minimum": 0,
+          "median": 9.84284766682979,
+          "p90": 20.760236358634003
+        },
+        "shoreResponseSamples": 0
+      },
+      "after": {
+        "minRootMetres": 0.8300636413840702,
+        "minSwimmingMetres": 0.8300636413840702,
+        "minTimeSeconds": 152.43333333333334,
+        "minIDs": [
+          9,
+          21
+        ],
+        "finalSwimmers": 32,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 1100,
+        "wetSwimSamples": 333373,
+        "denseSamples": 0,
+        "sparseSamples": 23234,
+        "coverToOpen": 44,
+        "nearshorePocketGapSamples": 3608,
+        "nearshoreLongBareSamples": 1468,
+        "distanceToReedFringeMetres": {
+          "samples": 11137,
+          "minimum": 0,
+          "median": 6.451238674446521,
+          "p90": 20.033608577392144
+        },
+        "shoreResponseSamples": 27008
+      }
+    },
+    {
+      "lake": "Unidas",
+      "count": 8,
+      "before": {
+        "minRootMetres": 0.00790290947371487,
+        "minSwimmingMetres": 0.00790290947371487,
+        "minTimeSeconds": 30,
+        "minIDs": [
+          2,
+          3
+        ],
+        "finalSwimmers": 7,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 195,
+        "wetSwimSamples": 80287,
+        "denseSamples": 0,
+        "sparseSamples": 0,
+        "coverToOpen": 0,
+        "nearshorePocketGapSamples": 0,
+        "nearshoreLongBareSamples": 1662,
+        "distanceToReedFringeMetres": {
+          "samples": 2682,
+          "minimum": 9.841484858835436,
+          "median": 23.001750782653186,
+          "p90": 35.15160247053596
+        },
+        "shoreResponseSamples": 0
+      },
+      "after": {
+        "minRootMetres": 1.299703264430267,
+        "minSwimmingMetres": 1.299703264430267,
+        "minTimeSeconds": 97.33333333333333,
+        "minIDs": [
+          0,
+          1
+        ],
+        "finalSwimmers": 8,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 112,
+        "wetSwimSamples": 85016,
+        "denseSamples": 0,
+        "sparseSamples": 15456,
+        "coverToOpen": 19,
+        "nearshorePocketGapSamples": 0,
+        "nearshoreLongBareSamples": 722,
+        "distanceToReedFringeMetres": {
+          "samples": 2840,
+          "minimum": 0,
+          "median": 2.7832691633882956,
+          "p90": 20.540584585531867
+        },
+        "shoreResponseSamples": 17007
+      }
+    },
+    {
+      "lake": "Unidas",
+      "count": 32,
+      "before": {
+        "minRootMetres": 0.0041611625403861945,
+        "minSwimmingMetres": 0.0041611625403861945,
+        "minTimeSeconds": 75.28333333333333,
+        "minIDs": [
+          27,
+          28
+        ],
+        "finalSwimmers": 30,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 822,
+        "wetSwimSamples": 305135,
+        "denseSamples": 0,
+        "sparseSamples": 0,
+        "coverToOpen": 0,
+        "nearshorePocketGapSamples": 0,
+        "nearshoreLongBareSamples": 5226,
+        "distanceToReedFringeMetres": {
+          "samples": 10195,
+          "minimum": 9.841030750607775,
+          "median": 24.631122497029608,
+          "p90": 37.42258436084812
+        },
+        "shoreResponseSamples": 0
+      },
+      "after": {
+        "minRootMetres": 0.8631734113713015,
+        "minSwimmingMetres": 0.870555750427393,
+        "minTimeSeconds": 153.65,
+        "minIDs": [
+          20,
+          26
+        ],
+        "finalSwimmers": 32,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 387,
+        "wetSwimSamples": 324909,
+        "denseSamples": 0,
+        "sparseSamples": 34538,
+        "coverToOpen": 48,
+        "nearshorePocketGapSamples": 0,
+        "nearshoreLongBareSamples": 2797,
+        "distanceToReedFringeMetres": {
+          "samples": 10855,
+          "minimum": 0,
+          "median": 13.48607179742816,
+          "p90": 35.20192143321309
+        },
+        "shoreResponseSamples": 37648
+      }
+    },
+    {
+      "lake": "Luspa",
+      "count": 8,
+      "before": {
+        "minRootMetres": 0.007902909473155955,
+        "minSwimmingMetres": 0.007902909473155955,
+        "minTimeSeconds": 30,
+        "minIDs": [
+          2,
+          3
+        ],
+        "finalSwimmers": 8,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 73,
+        "wetSwimSamples": 85016,
+        "denseSamples": 0,
+        "sparseSamples": 0,
+        "coverToOpen": 0,
+        "nearshorePocketGapSamples": 791,
+        "nearshoreLongBareSamples": 0,
+        "distanceToReedFringeMetres": {
+          "samples": 2840,
+          "minimum": 3.6714459388014635,
+          "median": 14.97319446614423,
+          "p90": 33.93591335511299
+        },
+        "shoreResponseSamples": 0
+      },
+      "after": {
+        "minRootMetres": 0.8171496311046484,
+        "minSwimmingMetres": 0.8171496311046484,
+        "minTimeSeconds": 24.833333333333332,
+        "minIDs": [
+          3,
+          6
+        ],
+        "finalSwimmers": 8,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 286,
+        "wetSwimSamples": 85016,
+        "denseSamples": 0,
+        "sparseSamples": 15516,
+        "coverToOpen": 26,
+        "nearshorePocketGapSamples": 678,
+        "nearshoreLongBareSamples": 475,
+        "distanceToReedFringeMetres": {
+          "samples": 2840,
+          "minimum": 0,
+          "median": 2.708024434855327,
+          "p90": 8.628070940500056
+        },
+        "shoreResponseSamples": 17616
+      }
+    },
+    {
+      "lake": "Luspa",
+      "count": 32,
+      "before": {
+        "minRootMetres": 0.004161162540506098,
+        "minSwimmingMetres": 0.004161162540506098,
+        "minTimeSeconds": 75.28333333333333,
+        "minIDs": [
+          27,
+          28
+        ],
+        "finalSwimmers": 32,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 212,
+        "wetSwimSamples": 333372,
+        "denseSamples": 0,
+        "sparseSamples": 0,
+        "coverToOpen": 0,
+        "nearshorePocketGapSamples": 2241,
+        "nearshoreLongBareSamples": 0,
+        "distanceToReedFringeMetres": {
+          "samples": 11137,
+          "minimum": 3.671444328932129,
+          "median": 20.0627595431619,
+          "p90": 34.52242839028171
+        },
+        "shoreResponseSamples": 0
+      },
+      "after": {
+        "minRootMetres": 0.7493173108622314,
+        "minSwimmingMetres": 0.7493173108622314,
+        "minTimeSeconds": 60.11666666666667,
+        "minIDs": [
+          6,
+          21
+        ],
+        "finalSwimmers": 32,
+        "lowDrySamples": 0,
+        "belowTerrainSamples": 0,
+        "airborneOverLandSamples": 297,
+        "wetSwimSamples": 333373,
+        "denseSamples": 0,
+        "sparseSamples": 31821,
+        "coverToOpen": 46,
+        "nearshorePocketGapSamples": 1860,
+        "nearshoreLongBareSamples": 871,
+        "distanceToReedFringeMetres": {
+          "samples": 11137,
+          "minimum": 0,
+          "median": 10.860837261503704,
+          "p90": 34.081772702702104
+        },
+        "shoreResponseSamples": 35186
+      }
+    }
+  ],
+  "renderProfiles": [
+    {
+      "profile": "desktop",
+      "before": {
+        "sourceSha256": null,
+        "adapter": {
+          "mode": "webgl2",
+          "vendor": "Google Inc. (Apple)",
+          "name": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+          "kind": "hardware adapter"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 1120,
+          "height": 720
+        },
+        "views": [
+          {
+            "id": "luspa-inlet-shore",
+            "pose": {
+              "id": "luspa-inlet-shore",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "walk",
+              "x": -1579.13,
+              "z": 161.57,
+              "heading": -2.99,
+              "pitch": -0.1
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 14.799999997019768,
+                "median": 16.69999998807907,
+                "p90": 16.799999997019768,
+                "max": 18.5
+              },
+              "renderCpuMs": {
+                "min": 0.7000000029802322,
+                "median": 1,
+                "p90": 1.1000000089406967,
+                "max": 1.2999999970197678
+              },
+              "calls": {
+                "min": 158,
+                "median": 158,
+                "p90": 158,
+                "max": 158
+              },
+              "triangles": {
+                "min": 2364649,
+                "median": 2364649,
+                "p90": 2364649,
+                "max": 2364649
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-air",
+            "pose": {
+              "id": "luspa-inlet-air",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1647.74,
+              "z": 340.23,
+              "heading": 0.44,
+              "pitch": -0.53,
+              "waterClearance": 130
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 15.299999997019768,
+                "median": 16.700000002980232,
+                "p90": 16.799999997019768,
+                "max": 18.100000008940697
+              },
+              "renderCpuMs": {
+                "min": 0.7999999970197678,
+                "median": 1.0999999940395355,
+                "p90": 1.5,
+                "max": 1.6000000089406967
+              },
+              "calls": {
+                "min": 160,
+                "median": 160,
+                "p90": 160,
+                "max": 160
+              },
+              "triangles": {
+                "min": 2381001,
+                "median": 2381001,
+                "p90": 2381001,
+                "max": 2381001
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-low",
+            "pose": {
+              "id": "luspa-inlet-low",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1609.33,
+              "z": 244.1,
+              "heading": 0.44,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 16.5,
+                "median": 16.69999998807907,
+                "p90": 16.700000002980232,
+                "max": 16.799999997019768
+              },
+              "renderCpuMs": {
+                "min": 0.699999988079071,
+                "median": 1.1000000089406967,
+                "p90": 1.300000011920929,
+                "max": 1.5999999940395355
+              },
+              "calls": {
+                "min": 161,
+                "median": 161,
+                "p90": 161,
+                "max": 161
+              },
+              "triangles": {
+                "min": 2372476,
+                "median": 2372476,
+                "p90": 2372476,
+                "max": 2372476
+              }
+            }
+          },
+          {
+            "id": "toreadora-shore",
+            "pose": {
+              "id": "toreadora-shore",
+              "lake": 197,
+              "name": "Toreadora",
+              "anchor": [
+                2662.98,
+                -2531.5
+              ],
+              "note": "Steeper northwest bank facing open water",
+              "mode": "walk",
+              "x": 2657.64,
+              "z": -2534.23,
+              "heading": 2.6,
+              "pitch": -0.11
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 15.200000002980232,
+                "median": 16.700000002980232,
+                "p90": 16.799999997019768,
+                "max": 18.099999994039536
+              },
+              "renderCpuMs": {
+                "min": 0.7999999970197678,
+                "median": 0.9000000059604645,
+                "p90": 1.1000000089406967,
+                "max": 1.2000000029802322
+              },
+              "calls": {
+                "min": 183,
+                "median": 183,
+                "p90": 183,
+                "max": 183
+              },
+              "triangles": {
+                "min": 2734208,
+                "median": 2734208,
+                "p90": 2734208,
+                "max": 2734208
+              }
+            }
+          },
+          {
+            "id": "toreadora-air",
+            "pose": {
+              "id": "toreadora-air",
+              "lake": 197,
+              "name": "Toreadora",
+              "anchor": [
+                2662.98,
+                -2531.5
+              ],
+              "note": "Steeper northwest bank facing open water",
+              "mode": "flight",
+              "x": 2846.13,
+              "z": -2507.52,
+              "heading": -1.44,
+              "pitch": -0.56,
+              "waterClearance": 130
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 15,
+                "median": 16.700000002980232,
+                "p90": 16.80000001192093,
+                "max": 18.299999997019768
+              },
+              "renderCpuMs": {
+                "min": 0.7999999970197678,
+                "median": 1.2999999970197678,
+                "p90": 1.6000000089406967,
+                "max": 2.0999999940395355
+              },
+              "calls": {
+                "min": 169,
+                "median": 169,
+                "p90": 169,
+                "max": 169
+              },
+              "triangles": {
+                "min": 2722508,
+                "median": 2722508,
+                "p90": 2722508,
+                "max": 2722508
+              }
+            }
+          },
+          {
+            "id": "toreadora-fringe-shore",
+            "pose": {
+              "id": "toreadora-fringe-shore",
+              "lake": 197,
+              "name": "Toreadora",
+              "anchor": [
+                3198.03,
+                -2110.11
+              ],
+              "note": "Dense shallows across from the exposed bank",
+              "mode": "walk",
+              "x": 3202.73,
+              "z": -2103.64,
+              "heading": -0.53,
+              "pitch": -0.16
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 15,
+                "median": 16.69999998807907,
+                "p90": 16.899999991059303,
+                "max": 18.299999997019768
+              },
+              "renderCpuMs": {
+                "min": 0.7000000029802322,
+                "median": 1.0999999940395355,
+                "p90": 1.2999999970197678,
+                "max": 1.5
+              },
+              "calls": {
+                "min": 145,
+                "median": 145,
+                "p90": 145,
+                "max": 145
+              },
+              "triangles": {
+                "min": 2382424,
+                "median": 2382424,
+                "p90": 2382424,
+                "max": 2382424
+              }
+            }
+          },
+          {
+            "id": "unidas-inlet-shore",
+            "pose": {
+              "id": "unidas-inlet-shore",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "walk",
+              "x": 3628.16,
+              "z": -3151.79,
+              "heading": 0.15,
+              "pitch": -0.12
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 15.700000002980232,
+                "median": 16.700000002980232,
+                "p90": 16.799999997019768,
+                "max": 17.599999994039536
+              },
+              "renderCpuMs": {
+                "min": 0.7000000029802322,
+                "median": 0.9000000059604645,
+                "p90": 1.2000000029802322,
+                "max": 1.4000000059604645
+              },
+              "calls": {
+                "min": 121,
+                "median": 121,
+                "p90": 121,
+                "max": 121
+              },
+              "triangles": {
+                "min": 2102071,
+                "median": 2102071,
+                "p90": 2102071,
+                "max": 2102071
+              }
+            }
+          },
+          {
+            "id": "unidas-inlet-air",
+            "pose": {
+              "id": "unidas-inlet-air",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "flight",
+              "x": 3696.77,
+              "z": -3330.45,
+              "heading": -2.7,
+              "pitch": -0.53,
+              "waterClearance": 130
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 16.5,
+                "median": 16.69999998807907,
+                "p90": 16.799999997019768,
+                "max": 16.900000005960464
+              },
+              "renderCpuMs": {
+                "min": 0.7999999970197678,
+                "median": 1.2000000029802322,
+                "p90": 1.7999999970197678,
+                "max": 2.1000000089406967
+              },
+              "calls": {
+                "min": 224,
+                "median": 224,
+                "p90": 224,
+                "max": 224
+              },
+              "triangles": {
+                "min": 3026672,
+                "median": 3026672,
+                "p90": 3026672,
+                "max": 3026672
+              }
+            }
+          },
+          {
+            "id": "unidas-inlet-low",
+            "pose": {
+              "id": "unidas-inlet-low",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "flight",
+              "x": 3658.36,
+              "z": -3234.32,
+              "heading": -2.7,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 16.5,
+                "median": 16.700000002980232,
+                "p90": 16.799999997019768,
+                "max": 16.900000005960464
+              },
+              "renderCpuMs": {
+                "min": 0.8999999910593033,
+                "median": 1.4000000059604645,
+                "p90": 2.2000000029802322,
+                "max": 2.2000000029802322
+              },
+              "calls": {
+                "min": 227,
+                "median": 227,
+                "p90": 227,
+                "max": 227
+              },
+              "triangles": {
+                "min": 2815396,
+                "median": 2815396,
+                "p90": 2815396,
+                "max": 2815396
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256": {
+          "lagoon-wildlife.js": "4fc747b4db6130911b779a21b5a79a9e4583af816c97939583df8fa0c31ab032",
+          "world.js": "37e8e7fe2452f265d41fa046d0ab8f50359be281af8ca631ff80f9fcc6d80cee",
+          "software-renderer.js": "9c9c48f419ea689093028f3af8ce1f88e6e1a2adefd1c072d391ba0eb197df3c",
+          "shore-habitat.js": "92bdf819a5000d25466c565522bacfc8ef404d1db7a12dcf8185b0e1be70425c",
+          "shore-reeds.js": "6fdb35549bae9a57629882613a455eda8131d899887f8b341bc51ae50afd0577"
+        },
+        "adapter": {
+          "mode": "webgl2",
+          "vendor": "Google Inc. (Apple)",
+          "name": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+          "kind": "hardware adapter"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 1120,
+          "height": 720
+        },
+        "views": [
+          {
+            "id": "luspa-inlet-shore",
+            "pose": {
+              "id": "luspa-inlet-shore",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "walk",
+              "x": -1579.13,
+              "z": 161.57,
+              "heading": -2.99,
+              "pitch": -0.1
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15,
+                "median": 16.69999998807907,
+                "p90": 17.399999991059303,
+                "max": 18.200000002980232
+              },
+              "renderCpuMs": {
+                "min": 1,
+                "median": 1.2000000029802322,
+                "p90": 1.4000000059604645,
+                "max": 1.5
+              },
+              "calls": {
+                "min": 177,
+                "median": 177,
+                "p90": 177,
+                "max": 177
+              },
+              "triangles": {
+                "min": 2378503,
+                "median": 2378503,
+                "p90": 2378503,
+                "max": 2378503
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-air",
+            "pose": {
+              "id": "luspa-inlet-air",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1647.74,
+              "z": 340.23,
+              "heading": 0.44,
+              "pitch": -0.53,
+              "waterClearance": 130
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15.200000002980232,
+                "median": 16.69999998807907,
+                "p90": 17.399999991059303,
+                "max": 18.099999994039536
+              },
+              "renderCpuMs": {
+                "min": 1,
+                "median": 1.2000000029802322,
+                "p90": 1.4000000059604645,
+                "max": 1.6000000089406967
+              },
+              "calls": {
+                "min": 180,
+                "median": 180,
+                "p90": 180,
+                "max": 180
+              },
+              "triangles": {
+                "min": 2398785,
+                "median": 2398785,
+                "p90": 2398785,
+                "max": 2398785
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-low",
+            "pose": {
+              "id": "luspa-inlet-low",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1609.33,
+              "z": 244.1,
+              "heading": 0.44,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15,
+                "median": 16.600000008940697,
+                "p90": 16.900000005960464,
+                "max": 18.5
+              },
+              "renderCpuMs": {
+                "min": 0.7999999970197678,
+                "median": 1.0999999940395355,
+                "p90": 1.2999999970197678,
+                "max": 1.3999999910593033
+              },
+              "calls": {
+                "min": 181,
+                "median": 181,
+                "p90": 181,
+                "max": 181
+              },
+              "triangles": {
+                "min": 2393696,
+                "median": 2393696,
+                "p90": 2393696,
+                "max": 2393696
+              }
+            }
+          },
+          {
+            "id": "toreadora-shore",
+            "pose": {
+              "id": "toreadora-shore",
+              "lake": 197,
+              "name": "Toreadora",
+              "anchor": [
+                2662.98,
+                -2531.5
+              ],
+              "note": "Steeper northwest bank facing open water",
+              "mode": "walk",
+              "x": 2657.64,
+              "z": -2534.23,
+              "heading": 2.6,
+              "pitch": -0.11
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15.799999997019768,
+                "median": 16.700000002980232,
+                "p90": 16.900000005960464,
+                "max": 17.5
+              },
+              "renderCpuMs": {
+                "min": 1.0999999940395355,
+                "median": 1.2000000029802322,
+                "p90": 1.7000000029802322,
+                "max": 1.7000000029802322
+              },
+              "calls": {
+                "min": 203,
+                "median": 203,
+                "p90": 203,
+                "max": 203
+              },
+              "triangles": {
+                "min": 2756252,
+                "median": 2756252,
+                "p90": 2756252,
+                "max": 2756252
+              }
+            }
+          },
+          {
+            "id": "toreadora-air",
+            "pose": {
+              "id": "toreadora-air",
+              "lake": 197,
+              "name": "Toreadora",
+              "anchor": [
+                2662.98,
+                -2531.5
+              ],
+              "note": "Steeper northwest bank facing open water",
+              "mode": "flight",
+              "x": 2846.13,
+              "z": -2507.52,
+              "heading": -1.44,
+              "pitch": -0.56,
+              "waterClearance": 130
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 14.599999994039536,
+                "median": 16.700000002980232,
+                "p90": 17.700000002980232,
+                "max": 18.700000002980232
+              },
+              "renderCpuMs": {
+                "min": 1,
+                "median": 1.2000000029802322,
+                "p90": 1.5,
+                "max": 1.5999999940395355
+              },
+              "calls": {
+                "min": 186,
+                "median": 186,
+                "p90": 186,
+                "max": 186
+              },
+              "triangles": {
+                "min": 2745368,
+                "median": 2745368,
+                "p90": 2745368,
+                "max": 2745368
+              }
+            }
+          },
+          {
+            "id": "toreadora-fringe-shore",
+            "pose": {
+              "id": "toreadora-fringe-shore",
+              "lake": 197,
+              "name": "Toreadora",
+              "anchor": [
+                3198.03,
+                -2110.11
+              ],
+              "note": "Dense shallows across from the exposed bank",
+              "mode": "walk",
+              "x": 3202.73,
+              "z": -2103.64,
+              "heading": -0.53,
+              "pitch": -0.16
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15.699999988079071,
+                "median": 16.700000002980232,
+                "p90": 16.900000005960464,
+                "max": 17.700000002980232
+              },
+              "renderCpuMs": {
+                "min": 1,
+                "median": 1.2999999970197678,
+                "p90": 1.5999999940395355,
+                "max": 1.6000000089406967
+              },
+              "calls": {
+                "min": 171,
+                "median": 171,
+                "p90": 171,
+                "max": 171
+              },
+              "triangles": {
+                "min": 2415344,
+                "median": 2415344,
+                "p90": 2415344,
+                "max": 2415344
+              }
+            }
+          },
+          {
+            "id": "unidas-inlet-shore",
+            "pose": {
+              "id": "unidas-inlet-shore",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "walk",
+              "x": 3628.16,
+              "z": -3151.79,
+              "heading": 0.15,
+              "pitch": -0.12
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": "Unidas",
+              "density": 8,
+              "drawn": 1
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15.799999997019768,
+                "median": 16.600000008940697,
+                "p90": 16.900000005960464,
+                "max": 18.599999994039536
+              },
+              "renderCpuMs": {
+                "min": 1.0999999940395355,
+                "median": 1.2999999970197678,
+                "p90": 1.5,
+                "max": 1.7000000029802322
+              },
+              "calls": {
+                "min": 146,
+                "median": 146,
+                "p90": 146,
+                "max": 146
+              },
+              "triangles": {
+                "min": 2127409,
+                "median": 2127409,
+                "p90": 2127409,
+                "max": 2127409
+              }
+            }
+          },
+          {
+            "id": "unidas-inlet-air",
+            "pose": {
+              "id": "unidas-inlet-air",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "flight",
+              "x": 3696.77,
+              "z": -3330.45,
+              "heading": -2.7,
+              "pitch": -0.53,
+              "waterClearance": 130
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 16,
+                "median": 16.600000008940697,
+                "p90": 16.899999991059303,
+                "max": 17.5
+              },
+              "renderCpuMs": {
+                "min": 1.0999999940395355,
+                "median": 1.2999999970197678,
+                "p90": 1.5,
+                "max": 1.5999999940395355
+              },
+              "calls": {
+                "min": 244,
+                "median": 244,
+                "p90": 244,
+                "max": 244
+              },
+              "triangles": {
+                "min": 3057830,
+                "median": 3057830,
+                "p90": 3057830,
+                "max": 3057830
+              }
+            }
+          },
+          {
+            "id": "unidas-inlet-low",
+            "pose": {
+              "id": "unidas-inlet-low",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "flight",
+              "x": 3658.36,
+              "z": -3234.32,
+              "heading": -2.7,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": "Unidas",
+              "density": 8,
+              "drawn": 5
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15,
+                "median": 16.69999998807907,
+                "p90": 17,
+                "max": 18.100000008940697
+              },
+              "renderCpuMs": {
+                "min": 1.7000000029802322,
+                "median": 1.7999999970197678,
+                "p90": 2,
+                "max": 2.1000000089406967
+              },
+              "calls": {
+                "min": 318,
+                "median": 318,
+                "p90": 318,
+                "max": 318
+              },
+              "triangles": {
+                "min": 2907152,
+                "median": 2907152,
+                "p90": 2907152,
+                "max": 2907152
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "profile": "unidasWithTeal",
+      "before": {
+        "sourceSha256": {
+          "world.js": "fd36ceeb480343a1e183e03a4a0bc7cf9c4c7b1cb6cd67461919ee1f2b00114a",
+          "lagoon-wildlife.js": "6fee1068087a9a4d11f172bde1730f4eb1bc64451d47d92914e586cdc5cd3710",
+          "software-renderer.js": "9784b61081a2d7d606cb1a52f923c9fdc913ee4db65b9b0141cff4293215c471",
+          "shore-habitat.js": "d7a9e3fd8669653386b9ef05bcd7933a05797c8f102795a2be3acb9761045729"
+        },
+        "adapter": {
+          "mode": "webgl2",
+          "vendor": "Google Inc. (Apple)",
+          "name": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+          "kind": "hardware adapter"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 1120,
+          "height": 720
+        },
+        "views": [
+          {
+            "id": "unidas-inlet-low",
+            "pose": {
+              "id": "unidas-inlet-low",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "flight",
+              "x": 3658.36,
+              "z": -3234.32,
+              "heading": -2.7,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15,
+                "median": 16.700000002980232,
+                "p90": 17.799999997019768,
+                "max": 18.5
+              },
+              "renderCpuMs": {
+                "min": 0.800000011920929,
+                "median": 1.199999988079071,
+                "p90": 1.5,
+                "max": 2.7000000029802322
+              },
+              "calls": {
+                "min": 227,
+                "median": 227,
+                "p90": 227,
+                "max": 227
+              },
+              "triangles": {
+                "min": 2815396,
+                "median": 2815396,
+                "p90": 2815396,
+                "max": 2815396
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256": {
+          "world.js": "37e8e7fe2452f265d41fa046d0ab8f50359be281af8ca631ff80f9fcc6d80cee",
+          "lagoon-wildlife.js": "bd19b7b720624d74aa547100f60fbb4cd3f468f7c35f1d146cbaf47d3c272a11",
+          "software-renderer.js": "9c9c48f419ea689093028f3af8ce1f88e6e1a2adefd1c072d391ba0eb197df3c",
+          "shore-reeds.js": "6fdb35549bae9a57629882613a455eda8131d899887f8b341bc51ae50afd0577",
+          "shore-habitat.js": "92bdf819a5000d25466c565522bacfc8ef404d1db7a12dcf8185b0e1be70425c"
+        },
+        "adapter": {
+          "mode": "webgl2",
+          "vendor": "Google Inc. (Apple)",
+          "name": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+          "kind": "hardware adapter"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 1120,
+          "height": 720
+        },
+        "views": [
+          {
+            "id": "unidas-inlet-low",
+            "pose": {
+              "id": "unidas-inlet-low",
+              "lake": 257,
+              "name": "Unidas",
+              "anchor": [
+                3628.58,
+                -3159.78
+              ],
+              "note": "Narrow wet fringe next to an open shallow basin",
+              "mode": "flight",
+              "x": 3658.36,
+              "z": -3234.32,
+              "heading": -2.7,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              1120,
+              720
+            ],
+            "flock": {
+              "lake": "Unidas",
+              "density": 8,
+              "drawn": 5
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 14.599999994039536,
+                "median": 16.700000002980232,
+                "p90": 18,
+                "max": 18.799999997019768
+              },
+              "renderCpuMs": {
+                "min": 1.3999999910593033,
+                "median": 1.9000000059604645,
+                "p90": 2.2999999970197678,
+                "max": 2.9000000059604645
+              },
+              "calls": {
+                "min": 318,
+                "median": 318,
+                "p90": 318,
+                "max": 318
+              },
+              "triangles": {
+                "min": 2907152,
+                "median": 2907152,
+                "p90": 2907152,
+                "max": 2907152
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "profile": "phoneViewport",
+      "before": {
+        "sourceSha256": null,
+        "adapter": {
+          "mode": "webgl2",
+          "vendor": "Google Inc. (Apple)",
+          "name": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+          "kind": "hardware adapter"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "views": [
+          {
+            "id": "luspa-inlet-shore",
+            "pose": {
+              "id": "luspa-inlet-shore",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "walk",
+              "x": -1579.13,
+              "z": 161.57,
+              "heading": -2.99,
+              "pitch": -0.1
+            },
+            "buffer": [
+              390,
+              844
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 13.100000008940697,
+                "median": 16.700000002980232,
+                "p90": 18,
+                "max": 19.799999997019768
+              },
+              "renderCpuMs": {
+                "min": 0.5999999940395355,
+                "median": 0.8999999910593033,
+                "p90": 1.1000000089406967,
+                "max": 1.4000000059604645
+              },
+              "calls": {
+                "min": 84,
+                "median": 84,
+                "p90": 84,
+                "max": 84
+              },
+              "triangles": {
+                "min": 1992238,
+                "median": 1992238,
+                "p90": 1992238,
+                "max": 1992238
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-low",
+            "pose": {
+              "id": "luspa-inlet-low",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1609.33,
+              "z": 244.1,
+              "heading": 0.44,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              390,
+              844
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 15.299999997019768,
+                "median": 16.700000002980232,
+                "p90": 17.30000001192093,
+                "max": 17.5
+              },
+              "renderCpuMs": {
+                "min": 0.5999999940395355,
+                "median": 1,
+                "p90": 1.1000000089406967,
+                "max": 1.2999999970197678
+              },
+              "calls": {
+                "min": 89,
+                "median": 89,
+                "p90": 89,
+                "max": 89
+              },
+              "triangles": {
+                "min": 1974218,
+                "median": 1974218,
+                "p90": 1974218,
+                "max": 1974218
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256": {
+          "world.js": "37e8e7fe2452f265d41fa046d0ab8f50359be281af8ca631ff80f9fcc6d80cee",
+          "lagoon-wildlife.js": "4fc747b4db6130911b779a21b5a79a9e4583af816c97939583df8fa0c31ab032",
+          "software-renderer.js": "9c9c48f419ea689093028f3af8ce1f88e6e1a2adefd1c072d391ba0eb197df3c",
+          "shore-reeds.js": "6fdb35549bae9a57629882613a455eda8131d899887f8b341bc51ae50afd0577",
+          "shore-habitat.js": "92bdf819a5000d25466c565522bacfc8ef404d1db7a12dcf8185b0e1be70425c"
+        },
+        "adapter": {
+          "mode": "webgl2",
+          "vendor": "Google Inc. (Apple)",
+          "name": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+          "kind": "hardware adapter"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "views": [
+          {
+            "id": "luspa-inlet-shore",
+            "pose": {
+              "id": "luspa-inlet-shore",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "walk",
+              "x": -1579.13,
+              "z": 161.57,
+              "heading": -2.99,
+              "pitch": -0.1
+            },
+            "buffer": [
+              390,
+              844
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15.600000008940697,
+                "median": 16.600000008940697,
+                "p90": 16.900000005960464,
+                "max": 17.599999994039536
+              },
+              "renderCpuMs": {
+                "min": 0.5999999940395355,
+                "median": 0.7999999970197678,
+                "p90": 1,
+                "max": 1.0999999940395355
+              },
+              "calls": {
+                "min": 91,
+                "median": 91,
+                "p90": 91,
+                "max": 91
+              },
+              "triangles": {
+                "min": 2001124,
+                "median": 2001124,
+                "p90": 2001124,
+                "max": 2001124
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-low",
+            "pose": {
+              "id": "luspa-inlet-low",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1609.33,
+              "z": 244.1,
+              "heading": 0.44,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              390,
+              844
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 16.5,
+                "median": 16.600000008940697,
+                "p90": 16.799999997019768,
+                "max": 16.900000005960464
+              },
+              "renderCpuMs": {
+                "min": 0.7000000029802322,
+                "median": 0.9000000059604645,
+                "p90": 1,
+                "max": 1.2999999970197678
+              },
+              "calls": {
+                "min": 97,
+                "median": 97,
+                "p90": 97,
+                "max": 97
+              },
+              "triangles": {
+                "min": 1987716,
+                "median": 1987716,
+                "p90": 1987716,
+                "max": 1987716
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "profile": "canvas",
+      "before": {
+        "sourceSha256": null,
+        "adapter": {
+          "mode": "canvas-2d",
+          "kind": "game CPU renderer"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "views": [
+          {
+            "id": "luspa-inlet-shore",
+            "pose": {
+              "id": "luspa-inlet-shore",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "walk",
+              "x": -1579.13,
+              "z": 161.57,
+              "heading": -2.99,
+              "pitch": -0.1
+            },
+            "buffer": [
+              136,
+              294
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 15.799999997019768,
+                "median": 16.700000002980232,
+                "p90": 31.5,
+                "max": 33.29999999701977
+              },
+              "renderCpuMs": {
+                "min": 2.2000000029802322,
+                "median": 2.300000011920929,
+                "p90": 2.7000000029802322,
+                "max": 2.7000000029802322
+              },
+              "calls": {
+                "min": 1,
+                "median": 1,
+                "p90": 1,
+                "max": 1
+              },
+              "triangles": {
+                "min": 3674,
+                "median": 3674,
+                "p90": 3674,
+                "max": 3674
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-low",
+            "pose": {
+              "id": "luspa-inlet-low",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1609.33,
+              "z": 244.1,
+              "heading": 0.44,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              136,
+              294
+            ],
+            "timing": {
+              "intervalMs": {
+                "min": 16.200000002980232,
+                "median": 17,
+                "p90": 31.600000008940697,
+                "max": 33.3999999910593
+              },
+              "renderCpuMs": {
+                "min": 1,
+                "median": 1.199999988079071,
+                "p90": 1.2999999970197678,
+                "max": 1.2999999970197678
+              },
+              "calls": {
+                "min": 1,
+                "median": 1,
+                "p90": 1,
+                "max": 1
+              },
+              "triangles": {
+                "min": 214,
+                "median": 214,
+                "p90": 214,
+                "max": 214
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "sourceSha256": {
+          "world.js": "37e8e7fe2452f265d41fa046d0ab8f50359be281af8ca631ff80f9fcc6d80cee",
+          "lagoon-wildlife.js": "c7bf240b0f3a095bc5b0dba6a8f88b652d82042413f3bc5e0de8bc1b1f76ffc0",
+          "software-renderer.js": "9c9c48f419ea689093028f3af8ce1f88e6e1a2adefd1c072d391ba0eb197df3c",
+          "shore-habitat.js": "92bdf819a5000d25466c565522bacfc8ef404d1db7a12dcf8185b0e1be70425c",
+          "shore-reeds.js": "6fdb35549bae9a57629882613a455eda8131d899887f8b341bc51ae50afd0577"
+        },
+        "adapter": {
+          "mode": "canvas-2d",
+          "kind": "game CPU renderer"
+        },
+        "browser": "158.0.8127.90",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "views": [
+          {
+            "id": "luspa-inlet-shore",
+            "pose": {
+              "id": "luspa-inlet-shore",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "walk",
+              "x": -1579.13,
+              "z": 161.57,
+              "heading": -2.99,
+              "pitch": -0.1
+            },
+            "buffer": [
+              136,
+              294
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 15.800000011920929,
+                "median": 16.600000008940697,
+                "p90": 16.80000001192093,
+                "max": 17.599999994039536
+              },
+              "renderCpuMs": {
+                "min": 3.2999999970197678,
+                "median": 3.5999999940395355,
+                "p90": 3.7000000029802322,
+                "max": 3.8999999910593033
+              },
+              "calls": {
+                "min": 1,
+                "median": 1,
+                "p90": 1,
+                "max": 1
+              },
+              "triangles": {
+                "min": 3850,
+                "median": 3850,
+                "p90": 3850,
+                "max": 3850
+              }
+            }
+          },
+          {
+            "id": "luspa-inlet-low",
+            "pose": {
+              "id": "luspa-inlet-low",
+              "lake": 186,
+              "name": "Luspa",
+              "anchor": [
+                -1579.55,
+                169.56
+              ],
+              "note": "Sheltered northwest inlet and adjoining open water",
+              "mode": "flight",
+              "x": -1609.33,
+              "z": 244.1,
+              "heading": 0.44,
+              "pitch": -0.47,
+              "waterClearance": 50
+            },
+            "buffer": [
+              136,
+              294
+            ],
+            "flock": {
+              "lake": null,
+              "density": 8,
+              "drawn": 0
+            },
+            "timing": {
+              "intervalMs": {
+                "min": 16.099999994039536,
+                "median": 16.700000002980232,
+                "p90": 19.5,
+                "max": 30
+              },
+              "renderCpuMs": {
+                "min": 1.5999999940395355,
+                "median": 1.9000000059604645,
+                "p90": 2.3999999910593033,
+                "max": 2.5
+              },
+              "calls": {
+                "min": 1,
+                "median": 1,
+                "p90": 1,
+                "max": 1
+              },
+              "triangles": {
+                "min": 464,
+                "median": 464,
+                "p90": 464,
+                "max": 464
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "physicalPixel7": {
+    "beforeScenery": {
+      "renderer": "Mali-G710",
+      "ua": "Mozilla/5.0 (Linux; Android 16; Pixel 7 Build/BP3A.250905.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36",
+      "buffer": [
+        487,
+        750
+      ],
+      "css": [
+        390,
+        600
+      ],
+      "profile": "medium",
+      "visible": true,
+      "views": [
+        {
+          "id": "unidas-inlet-shore",
+          "pose": {
+            "id": "unidas-inlet-shore",
+            "lake": 257,
+            "mode": "walk",
+            "x": 3628.16,
+            "z": -3151.79,
+            "heading": 0.15,
+            "pitch": -0.12
+          },
+          "actual": [
+            3628.16,
+            862.8398685809308,
+            -3151.79
+          ],
+          "samples": 100,
+          "intervalMedianMs": 11.100000001490116,
+          "intervalP95Ms": 13.200000002980232,
+          "submissionMedianMs": 2.899999998509884,
+          "calls": 127,
+          "triangles": 1688171,
+          "reeds": null
+        },
+        {
+          "id": "luspa-inlet-low",
+          "pose": {
+            "id": "luspa-inlet-low",
+            "lake": 186,
+            "mode": "flight",
+            "x": -1609.33,
+            "z": 244.1,
+            "heading": 0.44,
+            "pitch": -0.47
+          },
+          "actual": [
+            -1609.33,
+            826,
+            244.1
+          ],
+          "samples": 100,
+          "intervalMedianMs": 11.200000002980232,
+          "intervalP95Ms": 13.899999998509884,
+          "submissionMedianMs": 4.100000001490116,
+          "calls": 181,
+          "triangles": 1816998,
+          "reeds": null
+        },
+        {
+          "id": "toreadora-rock-shore",
+          "pose": {
+            "id": "toreadora-rock-shore",
+            "lake": 197,
+            "mode": "walk",
+            "x": 2657.64,
+            "z": -2534.23,
+            "heading": 2.6,
+            "pitch": -0.11
+          },
+          "actual": [
+            2657.64,
+            921.129865468211,
+            -2534.23
+          ],
+          "samples": 100,
+          "intervalMedianMs": 11.100000001490116,
+          "intervalP95Ms": 12.400000005960464,
+          "submissionMedianMs": 2.7000000029802322,
+          "calls": 180,
+          "triangles": 2010313,
+          "reeds": null
+        }
+      ]
+    },
+    "afterScenery": {
+      "renderer": "Mali-G710",
+      "ua": "Mozilla/5.0 (Linux; Android 16; Pixel 7 Build/BP3A.250905.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36",
+      "buffer": [
+        487,
+        750
+      ],
+      "css": [
+        390,
+        600
+      ],
+      "profile": "medium",
+      "visible": true,
+      "views": [
+        {
+          "id": "unidas-inlet-shore",
+          "pose": {
+            "id": "unidas-inlet-shore",
+            "lake": 257,
+            "mode": "walk",
+            "x": 3628.16,
+            "z": -3151.79,
+            "heading": 0.15,
+            "pitch": -0.12
+          },
+          "actual": [
+            3628.16,
+            862.8398685809308,
+            -3151.79
+          ],
+          "samples": 100,
+          "intervalMedianMs": 11,
+          "intervalP95Ms": 12.800000004470348,
+          "submissionMedianMs": 3.7999999970197678,
+          "calls": 147,
+          "triangles": 1706867,
+          "reeds": {
+            "patches": 1308,
+            "nearClumps": 23,
+            "farClumps": 16462,
+            "farTiles": 454,
+            "visibleTiles": 33
+          }
+        },
+        {
+          "id": "luspa-inlet-low",
+          "pose": {
+            "id": "luspa-inlet-low",
+            "lake": 186,
+            "mode": "flight",
+            "x": -1609.33,
+            "z": 244.1,
+            "heading": 0.44,
+            "pitch": -0.47
+          },
+          "actual": [
+            -1609.33,
+            826,
+            244.1
+          ],
+          "samples": 100,
+          "intervalMedianMs": 11.100000001490116,
+          "intervalP95Ms": 13.300000004470348,
+          "submissionMedianMs": 4.100000001490116,
+          "calls": 182,
+          "triangles": 1817916,
+          "reeds": {
+            "patches": 1308,
+            "nearClumps": 0,
+            "farClumps": 16462,
+            "farTiles": 454,
+            "visibleTiles": 13
+          }
+        },
+        {
+          "id": "toreadora-rock-shore",
+          "pose": {
+            "id": "toreadora-rock-shore",
+            "lake": 197,
+            "mode": "walk",
+            "x": 2657.64,
+            "z": -2534.23,
+            "heading": 2.6,
+            "pitch": -0.11
+          },
+          "actual": [
+            2657.64,
+            921.129865468211,
+            -2534.23
+          ],
+          "samples": 100,
+          "intervalMedianMs": 11.300000004470348,
+          "intervalP95Ms": 14.700000002980232,
+          "submissionMedianMs": 3,
+          "calls": 185,
+          "triangles": 2017117,
+          "reeds": {
+            "patches": 1308,
+            "nearClumps": 0,
+            "farClumps": 16462,
+            "farTiles": 454,
+            "visibleTiles": 28
+          }
+        }
+      ]
+    },
+    "beforeFlocks": {
+      "renderer": "Mali-G710",
+      "ua": "Mozilla/5.0 (Linux; Android 16; Pixel 7 Build/BP3A.250905.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36",
+      "buffer": [
+        487,
+        750
+      ],
+      "css": [
+        390,
+        600
+      ],
+      "profile": "medium",
+      "visible": true,
+      "views": [
+        {
+          "configured": 8,
+          "drawn": 4,
+          "swimmers": 5,
+          "id": "toreadora-flock-8",
+          "pose": {
+            "id": "toreadora-flock-8",
+            "lake": 197,
+            "mode": "walk",
+            "x": 2938,
+            "z": -2474.5,
+            "heading": -1.5583,
+            "pitch": -0.08,
+            "count": 8
+          },
+          "actual": [
+            2938,
+            917.1980416494299,
+            -2474.5
+          ],
+          "samples": 100,
+          "intervalMedianMs": 11.399999998509884,
+          "intervalP95Ms": 14.700000002980232,
+          "submissionMedianMs": 5.0999999940395355,
+          "calls": 232,
+          "triangles": 2128543,
+          "reeds": null
+        },
+        {
+          "configured": 32,
+          "drawn": 18,
+          "swimmers": 21,
+          "id": "toreadora-flock-32",
+          "pose": {
+            "id": "toreadora-flock-32",
+            "lake": 197,
+            "mode": "walk",
+            "x": 2938,
+            "z": -2474.5,
+            "heading": -1.5583,
+            "pitch": -0.08,
+            "count": 32
+          },
+          "actual": [
+            2938,
+            917.1980416494299,
+            -2474.5
+          ],
+          "samples": 100,
+          "intervalMedianMs": 13.199999995529652,
+          "intervalP95Ms": 16.600000001490116,
+          "submissionMedianMs": 10.700000002980232,
+          "calls": 435,
+          "triangles": 2163451,
+          "reeds": null
+        }
+      ]
+    },
+    "afterFlocks": {
+      "renderer": "Mali-G710",
+      "ua": "Mozilla/5.0 (Linux; Android 16; Pixel 7 Build/BP3A.250905.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36",
+      "buffer": [
+        487,
+        750
+      ],
+      "css": [
+        390,
+        600
+      ],
+      "profile": "medium",
+      "visible": true,
+      "views": [
+        {
+          "configured": 8,
+          "drawn": 5,
+          "swimmers": 5,
+          "id": "toreadora-flock-8",
+          "pose": {
+            "id": "toreadora-flock-8",
+            "lake": 197,
+            "mode": "walk",
+            "x": 2938,
+            "z": -2474.5,
+            "heading": -1.5583,
+            "pitch": -0.08,
+            "count": 8
+          },
+          "actual": [
+            2938,
+            917.1980416494299,
+            -2474.5
+          ],
+          "samples": 100,
+          "intervalMedianMs": 12.700000002980232,
+          "intervalP95Ms": 15.899999998509884,
+          "submissionMedianMs": 5.700000002980232,
+          "calls": 236,
+          "triangles": 2340096,
+          "reeds": {
+            "patches": 1308,
+            "nearClumps": 73,
+            "farClumps": 16462,
+            "farTiles": 454,
+            "visibleTiles": 45
+          }
+        },
+        {
+          "configured": 32,
+          "drawn": 14,
+          "swimmers": 21,
+          "id": "toreadora-flock-32",
+          "pose": {
+            "id": "toreadora-flock-32",
+            "lake": 197,
+            "mode": "walk",
+            "x": 2938,
+            "z": -2474.5,
+            "heading": -1.5583,
+            "pitch": -0.08,
+            "count": 32
+          },
+          "actual": [
+            2938,
+            917.1980416494299,
+            -2474.5
+          ],
+          "samples": 100,
+          "intervalMedianMs": 13.399999998509884,
+          "intervalP95Ms": 21.200000002980232,
+          "submissionMedianMs": 9.699999995529652,
+          "calls": 355,
+          "triangles": 2528934,
+          "reeds": {
+            "patches": 1308,
+            "nearClumps": 109,
+            "farClumps": 16462,
+            "farTiles": 454,
+            "visibleTiles": 75
+          }
+        }
+      ]
+    }
+  },
+  "freeExploreReturn": {
+    "lake": "Unidas",
+    "start": {
+      "mode": "flight",
+      "x": 3599.602225211328,
+      "y": 877,
+      "z": -3152.0154286469246,
+      "heading": 1.3089969389957472,
+      "pitch": -0.29
+    },
+    "anchor": {
+      "x": 3628.5810133928408,
+      "z": -3159.7800965655165
+    },
+    "seed": 2898368048,
+    "clumps": 23,
+    "visits": [
+      {
+        "label": "01-flight",
+        "pilot": {
+          "mode": "flight",
+          "x": 3599.602225211328,
+          "y": 877,
+          "z": -3152.0154286469246,
+          "heading": 1.3089969389957474,
+          "pitch": -0.29
+        },
+        "phase": null,
+        "distance": 30.00100385578777
+      },
+      {
+        "label": "02-perched",
+        "pilot": {
+          "mode": "flight",
+          "x": 3624.716296694844,
+          "y": 861.4134410388115,
+          "z": -3158.74472381959,
+          "heading": 1.3089969389957474,
+          "pitch": 0
+        },
+        "phase": "perched",
+        "distance": 4.001003858881197
+      },
+      {
+        "label": "03-foot",
+        "pilot": {
+          "mode": "walk",
+          "x": 3624.4522472911494,
+          "y": 862.85,
+          "z": -3159.7301696098816,
+          "heading": 1.3089969389957474,
+          "pitch": -0.03
+        },
+        "phase": null,
+        "distance": 4.129067960614641
+      },
+      {
+        "label": "04-return",
+        "pilot": {
+          "mode": "walk",
+          "x": 3624.4179044288653,
+          "y": 862.85,
+          "z": -3159.8583389168048,
+          "heading": 1.3089969389957474,
+          "pitch": -0.03
+        },
+        "phase": null,
+        "distance": 4.16384415071792
+      }
+    ]
+  },
+  "photos": [
+    {
+      "name": "Toreadora",
+      "count": 8,
+      "recognized": true,
+      "aimedDistance": null,
+      "cameraPose": {
+        "position": [
+          2938,
+          919.7980416494299,
+          -2474.5
+        ],
+        "look": [
+          -0.9765353222918819,
+          -0.21500987809834243,
+          -0.012227699555778293
+        ],
+        "fov": 38.44773094937195
+      }
+    },
+    {
+      "name": "Unidas",
+      "count": 8,
+      "recognized": true,
+      "aimedDistance": 11.910478791706513,
+      "cameraPose": {
+        "position": [
+          3488.7,
+          863.7911150646408,
+          -3094.24
+        ],
+        "look": [
+          0.9326354501251986,
+          -0.2247918421275297,
+          -0.28224057979440237
+        ],
+        "fov": 19.780431767585252
+      }
+    },
+    {
+      "name": "Luspa",
+      "count": 8,
+      "recognized": true,
+      "aimedDistance": 11.73117506513919,
+      "cameraPose": {
+        "position": [
+          -848.64,
+          778.633350082316,
+          692.61
+        ],
+        "look": [
+          -0.9542292212658933,
+          -0.21469173203837955,
+          -0.20821636217321549
+        ],
+        "fov": 19.780431767585252
+      }
+    },
+    {
+      "name": "Toreadora",
+      "count": 32,
+      "recognized": true,
+      "aimedDistance": 14.299716165298108,
+      "cameraPose": {
+        "position": [
+          2938,
+          919.7980416494299,
+          -2474.5
+        ],
+        "look": [
+          -0.8529657017908436,
+          -0.18761301493122962,
+          0.4870840463378655
+        ],
+        "fov": 19.780431767585252
+      }
+    },
+    {
+      "name": "Toreadora",
+      "count": 32,
+      "recognized": true,
+      "aimedDistance": 14.523699903630817,
+      "cameraPose": {
+        "position": [
+          2938,
+          919.7980416494299,
+          -2474.5
+        ],
+        "look": [
+          -0.8473754977063775,
+          -0.18476591993963973,
+          0.49781153132056655
+        ],
+        "fov": 19.780431767585252
+      }
+    }
+  ]
+}

@@ -152,6 +152,68 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
   }
 }
 
+// Water, reeds and actors share the depth buffer. These coarse silhouettes
+// have the same roots and spacing as the WebGL clumps.
+const reedLight = [.17, .96, .13];
+const reedPalette = [
+  [[104, 112, 65], [153, 144, 87]],
+  [[118, 119, 69], [165, 151, 87]],
+  [[129, 128, 74], [173, 159, 95]],
+  [[129, 120, 69], [179, 155, 94]],
+];
+
+function drawShoreReeds(target, camera, frustum, viewPoint, paintFace) {
+  const { world } = target;
+  if (!world.vegetationEnabled || !world.shoreHabitat) return;
+  const narrow = target.displayWidth < 540;
+  const range = narrow ? 860 : 1450;
+  const patchLimit = narrow ? 100 : 190;
+  const clumpLimit = narrow ? 540 : 1150;
+  const eye = camera.position;
+  const sphere = new THREE.Sphere();
+  const chosen = [];
+  for (const patch of world.shoreHabitat.patchesNear(eye.x, eye.z, range)) {
+    sphere.center.set(patch.x, patch.y + .53, patch.z);
+    sphere.radius = Math.hypot(patch.halfLength, patch.halfWidth) + 1;
+    const distance = eye.distanceTo(sphere.center);
+    if (distance < range + sphere.radius && frustum.intersectsSphere(sphere)) chosen.push({ patch, distance });
+  }
+  chosen.sort((a, b) => a.distance - b.distance);
+  const count = Math.min(chosen.length, patchLimit);
+  const perPatch = Math.floor(clumpLimit / Math.max(count, 1));
+  for (let index = 0; index < count; index++) {
+    const { patch, distance } = chosen[index];
+    const sites = world.shoreReedSites(patch);
+    const close = distance < (narrow ? 30 : 43);
+    const drawn = Math.min(sites.length, perPatch);
+    for (let i = 0; i < drawn; i++) {
+      const site = sites[Math.floor((i + .5) * sites.length / drawn)];
+      const turn = close ? site.turn + 6.2831853 * site.colour : site.turn;
+      const c = Math.cos(turn), s = Math.sin(turn);
+      const spread = .75 + .44 * site.colour;
+      const width = close ? .61 * spread : site.width, depth = close ? .47 * spread : site.depth;
+      const extent = site.height + (close ? 0 : .12);
+      const [leaf, tip] = reedPalette[Math.min(3, Math.floor(site.colour * 4))];
+      const point = (along, height, across) => viewPoint([
+        site.x + c * width * along + s * depth * across,
+        site.y + height * extent,
+        site.z - s * width * along + c * depth * across,
+      ]);
+      if (close) {
+        paintFace([point(.10, 0, .04), point(.16, 0, .09), point(.25, 1.08, .15)], leaf, reedLight);
+        paintFace([point(-.24, .01, -.13), point(-.17, .02, -.19), point(-.35, .81, -.28)], leaf, reedLight);
+        paintFace([point(.04, .01, -.26), point(.11, .02, -.26), point(.22, .69, -.45)], leaf, reedLight);
+        paintFace([point(.215, .86, .14), point(.29, .94, .17), point(.27, 1.15, .15)], tip, reedLight);
+      } else {
+        // A broken crown plus a sloping flank shows from overhead and shore level.
+        const peak = point(.20, .91, -.10), land = point(-.84, .20, -.12), lake = point(.96, .32, .20);
+        paintFace([land, peak, lake, point(.09, .64, .88)], tip, reedLight);
+        paintFace([land, point(-.56, .06, -.44), point(.72, .12, -.28), lake, peak], leaf, reedLight);
+      }
+    }
+  }
+}
+
 // Each stone keeps its transformed corners and normals across frames. The same
 // projection, near-plane clipping and depth test draw both rocks and terrain.
 function boulderBatch(stone) {
@@ -756,6 +818,7 @@ export class SoftwareRenderer {
       }
       if (heightAboveGround<90 && this.world.vegetationEnabled) drawTrailGrass(this,camera,m,scaleX,scaleY,shade);
     }
+    drawShoreReeds(this,camera,frustum,viewPoint,paintFace);
     drawWildFlora(this,camera,m,scaleX,scaleY,shade);
     const actorPoint = new THREE.Vector3();
     function paintActors(actors, cacheColours = false) {
