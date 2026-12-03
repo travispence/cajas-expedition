@@ -655,6 +655,28 @@ body[data-handoff] .flight-readout { display: none; }
 #field-readings { margin-top: 0; padding-top: 0; border: 0; }
 #field-readings summary { color: var(--ink); }
 #hud .panel { overscroll-behavior: contain; }
+.field-walks-panel { display: flex; flex-direction: column; width: min(510px, calc(100vw - 24px)); overflow: hidden; }
+.field-walks-panel .panel-header { margin-bottom: 4px; }
+.field-walks-panel .close-button { width: 44px; height: 44px; }
+#field-walk-categories { display: flex; flex-wrap: wrap; gap: 0 15px; border-bottom: 1px solid var(--line); }
+#field-walk-categories a { display: inline-flex; align-items: center; min-height: 40px; font-size: .85rem; }
+#field-walk-directory { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+#field-walk-directory h3 { margin: 18px 0 4px; color: var(--accent); font-size: .85rem; scroll-margin-top: 12px; }
+#field-walk-directory ul { list-style: none; padding: 0; margin: 0; }
+#field-walk-directory li { padding: 12px 0 10px; border-bottom: 1px solid var(--line); }
+#field-walk-directory h4 { margin: 0 0 4px; font-size: 1.02rem; font-weight: 650; }
+#field-walk-directory p { margin: 0 0 5px; color: var(--muted); font-size: .85rem; line-height: 1.5; }
+.walk-actions, .walk-alternates { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.walk-actions a, .walk-alternates a { display: inline-flex; align-items: center; min-height: 38px; font-size: .85rem; }
+.walk-actions .walk-start { padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: #294339; color: var(--ink); font-weight: 650; text-decoration: none; }
+.walk-actions .walk-start:hover { background: #354f43; }
+.walk-alternates a { color: var(--muted); }
+@media (min-width: 701px) {
+  .field-walks-panel { max-height: calc(100dvh - 175px); }
+}
+@media (max-width: 600px) {
+  .field-walks-panel { width: auto; }
+}
 .controls-panel { width: min(380px, calc(100vw - 24px)); }
 .controls-panel .panel-header { margin-bottom: 14px; }
 .controls-panel .panel-header h2, .settings-panel .panel-header h2 {

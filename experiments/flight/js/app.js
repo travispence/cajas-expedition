@@ -12,6 +12,7 @@ import { createExpedition } from './expedition.js';
 import { createFreeRoamSave } from './free-roam-save.js';
 import { makeFieldCamera } from './field-camera.js';
 import { fieldLessons, setLessonLink } from './field-lessons.js';
+import { renderFieldWalks } from './field-walks.js';
 import { bearing, makeHike } from './expedition-route.js';
 import * as THREE from '../vendor/three.module.js';
 import { makeFieldPhotos, drawFieldMap } from './field-photos.js';
@@ -1657,6 +1658,14 @@ function setupControls(){
   on($('reset-button'),'click',()=>{reset();$('reset-button').blur();});
   on($('camera-toggle'),'click',event=>{toggleFlightCamera();if(event.detail)event.currentTarget.blur();});
   on($('places-toggle'),'click',()=>togglePanel('places-panel'));
+  renderFieldWalks($('field-walk-categories'), $('field-walk-directory'));
+  on($('field-walks-toggle'), 'click', () => togglePanel('field-walks-panel'));
+  on($('guide-walks'), 'click', () => togglePanel('field-walks-panel'));
+  on($('book-walks'), 'click', () => {
+    $('journey-book').close();
+    if (document.body.classList.contains('cinematic')) cleanView(false);
+    togglePanel('field-walks-panel');
+  });
   on($('watch-teals'), 'click', watchTeals);
   on($('settings-toggle'),'click',()=>togglePanel('settings-panel'));
   on($('sky-toggle'),'click',()=>{
@@ -2488,7 +2497,8 @@ async function init(){
       'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'}[shoreWatch];
     const atTogllacocha=!skyControls.direct && ['walk','condor'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
     const watching = atTogllacocha || atBoulders || atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
-    const entryBook = !practice && !watching && !skyControls.direct && !params.has('explore');
+    const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
+    const entryBook = !practice && !watching && !skyControls.direct && !params.has('explore') && !openWalks;
     if (practice) placePilot(practice);
     else if (entryBook) expedition.preview();
     else if (!watching) jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
@@ -2528,7 +2538,11 @@ async function init(){
         basicPlaying:!$('basic-audio-player').paused && !basicStarting && !basicFailed} : null,
       getBirds:()=>({...(wildlife?.diagnostics()??{enabled:false}),watching:watch?{kind:watch.target.kind??watch.target.speciesId,activity:watch.source.describe(watch.target).activity,chase:watch.chase,timeScale:watch.source.timeScale,calm:watch.source.calm,behaviours:watch.source.behaviours(watch.target).map(b=>b.id)}:null})
     }),configurable:false});
-    if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'));
+    if (openWalks) {
+      togglePanel('field-walks-panel');
+      const section = $(location.hash.slice(1));
+      if (section && $('field-walk-directory').contains(section)) section.scrollIntoView({ block: 'start' });
+    } else if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'));
     else if (entryBook) {
       openingJournal = true;
       expedition.openBook();
