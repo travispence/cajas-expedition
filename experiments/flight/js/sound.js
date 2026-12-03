@@ -29,8 +29,9 @@ const REFERENCE = { caracara: 14, lapwing: 16, cinclodes: 6, finch: 5, metaltail
 const IDLE_ROLES = { song: .55, call: .45 };
 const MAX_VOICES = 10, BIRD_RANGE = 140, MAX_FROG_VOICES = 8;
 
-export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url) } = {}) {
+export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url), onStatus = () => {} } = {}) {
   let ctx = null, master, birdBus, ambientBus, manifest = null, enabled = true, volume = .8, failed = null;
+  let ambientState = 'loading', resumeError = null, unsupported = false;
   const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = [];
   const chorus = world ? createFrogChorus(world) : null;
   let frogBus = null, lastAtmosphere = 'daylight';
@@ -39,7 +40,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   const manifestReady = fetch(new URL('manifest.json', base)).then(r => {
     if (!r.ok) throw new Error(`Sound manifest: ${r.status}`);
     return r.json();
-  }).then(m => { manifest = m; return m; }).catch(error => { failed = error.message; return null; });
+  }).then(m => { manifest = m; return m; }).catch(error => { failed = error.message; ambientState = 'failed'; onStatus(); return null; });
 
   /* -------------------------------------------------------------- loading */
   function buffer(file) {
@@ -60,12 +61,14 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
 
   /* ---------------------------------------------------------------- start */
   // Browsers only allow audio after a gesture; the app calls this on input.
-  async function unlock() {
-    if (!enabled) return;
+  function unlock() {
+    if (!enabled || unsupported) return;
     if (!ctx) {
       const Context = window.AudioContext || window.webkitAudioContext;
-      if (!Context) { failed = 'Web Audio is not available'; return; }
-      ctx = new Context({ latencyHint: 'playback' });
+      if (!Context) { unsupported = true; failed = 'Web Audio is not available'; onStatus(); return; }
+      try { ctx = new Context({ latencyHint: 'playback' }); }
+      catch (error) { unsupported = true; failed = error.message; onStatus(); return; }
+      ctx.addEventListener('statechange', onStatus);
       master = ctx.createGain(); master.gain.value = volume;
       // A gentle limiter keeps a flushing flock from clipping.
       const limiter = ctx.createDynamicsCompressor();
@@ -74,12 +77,23 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       birdBus = ctx.createGain(); birdBus.connect(master);
       ambientBus = ctx.createGain(); ambientBus.gain.value = .7; ambientBus.connect(master);
       frogBus = ctx.createGain(); frogBus.gain.value = .9; frogBus.connect(master);
-      await manifestReady;
-      if (manifest) startAmbient();
+      // Start loading clips separately. resume() must run before leaving the input handler.
+      void manifestReady.then(m => m && startAmbient());
     }
-    if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+    return resumeContext();
   }
-  function startAmbient() {
+  function resumeContext() {
+    if (ctx.state === 'running') return;
+    resumeError = null;
+    const resumed = ctx.resume();
+    onStatus();
+    return resumed.then(onStatus, error => {
+      resumeError = error.message;
+      onStatus();
+    });
+  }
+  async function startAmbient() {
+    const clips = [];
     for (const [name, files] of Object.entries(manifest.ambient)) {
       if (name === 'thunder' || !files.length) continue;
       const layer = layers[name] = { gain: ctx.createGain(), target: 0, sources: [] };
@@ -90,8 +104,8 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
         layer.gain.connect(layer.filter).connect(ambientBus);
       } else layer.gain.connect(ambientBus);
       // Two recordings per layer, offset and slightly detuned, so the loop is hard to hear.
-      files.slice(0, 2).forEach((entry, i) => buffer(entry.file).then(audio => {
-        if (!audio || !ctx) return;
+      files.slice(0, 2).forEach((entry, i) => clips.push(buffer(entry.file).then(audio => {
+        if (!audio) return false;
         const source = ctx.createBufferSource();
         source.buffer = audio; source.loop = true;
         [source.loopStart, source.loopEnd] = soundingRange(audio);
@@ -100,8 +114,13 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
         source.connect(mix).connect(layer.gain);
         source.start(ctx.currentTime + .05, source.loopStart + rand(0, audio.duration * .8));
         layer.sources.push(source);
-      }));
+        return true;
+      })));
     }
+    const loaded = await Promise.allSettled(clips);
+    ambientState = loaded.some(result => result.status === 'fulfilled' && result.value) ? 'ready' : 'failed';
+    if (ambientState === 'failed') failed = 'Ambient audio clips could not be loaded';
+    onStatus();
   }
 
   /* ----------------------------------------------------------- bird calls */
@@ -331,10 +350,13 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     }
   }
   function setEnabled(value) {
+    if (enabled === !!value) return;
     enabled = !!value;
-    if (!ctx) return;
-    if (enabled) ctx.resume().catch(() => {});
-    else { for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+    if (ctx) {
+      if (enabled) void resumeContext();
+      else { for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+    }
+    onStatus();
   }
   function setVolume(value) {
     volume = clamp(Number(value) || 0, 0, 1);
@@ -346,7 +368,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
   function diagnostics() {
     return {
-      state: ctx?.state ?? 'locked', enabled, volume, failed, voices: voices.length, loadedClips: buffers.size,
+      state: ctx?.state ?? 'locked', enabled, volume, failed, resumeError, ambientState, unsupported, voices: voices.length, loadedClips: buffers.size,
       waterDistance: Number.isFinite(waterDistance) ? waterDistance : null,
       frogs: chorus ? { ...chorus.diagnostics(lastAtmosphere), voices: frogVoices.length } : null,
       layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, Math.round(v.gain.gain.value * 100) / 100])),

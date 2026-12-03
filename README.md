@@ -12,6 +12,8 @@ Choose **Free Explore** for an open-ended outing. Walk a trail, take flight from
 
 Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective or changes between walking, flight and perching in Free Explore. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
 
+If the game is quiet, open **Settings → Wildlife & sound** and tap **Enable sound** when shown. The status there distinguishes waiting for a tap, loading audio, and a ready soundscape.
+
 **Mamamag outlet comparison:** [On foot](experiments/flight/?watch=llaviucu&scenery=after) · [Condor view](experiments/flight/?watch=llaviucu&scenery=after&sceneryView=condor). Switch Before/After at the same camera position. The new rocks and fungi are illustrative scenery, not a crossing guide.
 
 ## Run locally

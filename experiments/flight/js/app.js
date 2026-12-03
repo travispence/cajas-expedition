@@ -144,12 +144,29 @@ function syncWildlife() {
 function unlockSound() {
   if (soundscape && preferences.sound) soundscape.unlock();
 }
+function syncSoundStatus() {
+  const sound = soundscape?.diagnostics();
+  if (!sound) return;
+  const needsTap = preferences.sound && !sound.unsupported && sound.ambientState !== 'failed' && sound.state !== 'running';
+  const message = !preferences.sound ? 'Sound is off.'
+    : sound.unsupported ? 'This browser could not open game audio.'
+    : sound.ambientState === 'failed' ? 'Could not load the soundscape. Reload to try again.'
+    : sound.state === 'interrupted' ? 'Audio was interrupted. Tap Enable sound to resume.'
+    : sound.resumeError && needsTap ? 'Audio did not start. Tap Enable sound to retry.'
+    : needsTap ? 'Waiting for a tap to start audio.'
+    : sound.ambientState !== 'ready' ? 'Audio started. Loading the soundscape…'
+    : preferences.soundVolume === 0 ? 'Soundscape ready. Volume is at 0%.'
+    : 'Soundscape ready.';
+  if ($('sound-status').textContent !== message) text('sound-status', message);
+  $('enable-sound').hidden = !needsTap;
+}
 function syncSound() {
   soundscape?.setEnabled(preferences.sound && !document.hidden);
   soundscape?.setVolume(preferences.soundVolume);
   if ($('sound-toggle')) $('sound-toggle').checked = preferences.sound;
   if ($('sound-volume')) { $('sound-volume').value = preferences.soundVolume; $('sound-volume').disabled = !preferences.sound; }
   text('sound-volume-setting', `${Math.round(preferences.soundVolume * 100)}%`);
+  syncSoundStatus();
 }
 async function renderSoundCredits() {
   const list = $('sound-credit-list');
@@ -1630,8 +1647,15 @@ function setupControls(){
   on($('sound-toggle'),'change',event=>{preferences.sound=event.target.checked;syncSound();if(preferences.sound)unlockSound();savePreferences(preferences);});
   on($('sound-volume'),'input',event=>{preferences.soundVolume=Number(event.target.value);syncSound();savePreferences(preferences);});
   on($('sound-credits'),'toggle',renderSoundCredits);
-  // Browsers start audio only after a gesture.
-  for(const type of ['pointerdown','keydown','touchstart'])on(window,type,unlockSound,{passive:true});
+  on($('enable-sound'),'click',unlockSound);
+  // Touch and pen activate on release, not pointerdown. Keep mouse and keyboard controls.
+  const unlockOnGesture = event => {
+    if (!event.isTrusted || event.target?.closest?.('#enable-sound, label[for="sound-toggle"]')) return;
+    if (event.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+    if (event.type === 'pointerup' && event.pointerType === 'mouse') return;
+    unlockSound();
+  };
+  for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) on(window,type,unlockOnGesture,{passive:true});
   on(document,'visibilitychange',syncSound);
   on($('wildlife-toggle'),'change',event=>{preferences.wildlife=event.target.checked;syncWildlife();savePreferences(preferences);updateHud();});
   on($('labels-toggle'),'change',event=>{labelsOn=event.target.checked;preferences.labels=labelsOn;updateLabels();savePreferences(preferences);});
@@ -2202,7 +2226,7 @@ async function init(){
     renderer.setWorld?.(world);
     loading(88,'Placing lake names and preparing your map…');
     if(!renderer.isSoftwareRenderer) wildlife=createWildlife(scene,world);
-    soundscape=createSoundscape({world,wildlife});
+    soundscape=createSoundscape({world,wildlife,onStatus:syncSoundStatus});
     if(!renderer.isSoftwareRenderer){
       fauna=createFauna(scene,world);
       lab=createWildlifeLab({fauna,hud:$('hud'),toolbar:document.querySelector('.field-tools-grid'),toast,togglePanel,
