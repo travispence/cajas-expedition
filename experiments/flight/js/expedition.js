@@ -12,7 +12,7 @@ import { parseSkyDate, skyTimeLabel } from './night-sky.js';
 
 const ORDER = ['toreadora', 'unidas', 'photo', 'ridge', 'lookout', 'sky'];
 const COPY = {
-  toreadora: ['Toreadora shore', 'Head along the lakeside trail.'],
+  toreadora: ['Reach Toreadora shore', 'Choose Follow trail to walk automatically.'],
   unidas: ['Walk to Unidas', 'Follow the bends of Ruta 1 to the overlook.'],
   photo: ['Photograph Unidas', 'Frame the open water from the overlook.'],
   ridge: ['Cross Condor ridge', 'Take flight and cross the marked saddle.'],
@@ -49,7 +49,9 @@ export function createExpedition({
     first = hike.points[0],
     lake = world.lakes[257];
   const book = $('journey-book'),
-    confirm = $('journey-restart');
+    confirm = $('journey-restart'),
+    objectiveAction = $('journey-action'),
+    mapObjective = $('map-objective');
   const loaded = loadProgress();
   let lastPersisted = loaded.progress;
   let progress = loaded.progress,
@@ -61,7 +63,6 @@ export function createExpedition({
     lastSave = 0;
   let activation = 0;
   let lastStage = null,
-    lastTitle = '',
     lastAction = '',
     aim = null;
   const stage = () => ORDER[progress?.completed.length || 0];
@@ -252,12 +253,13 @@ export function createExpedition({
     if (stage() === 'sky' && next.sceneTime) enterEvening(Date.parse(next.sceneTime));
     refresh();
   }
-  function start(replace = false) {
+  function start(replace = false, focusObjective = false) {
     leave();
     const initial = arrival();
     progress = createProgress(initial, progress);
     write(replace);
     activate(initial);
+    if (focusObjective) objectiveAction.focus({ preventScroll: true });
   }
   function enterEvening(at = eveningMs) {
     stopFollowing();
@@ -371,7 +373,8 @@ export function createExpedition({
       const stop = stage() === 'toreadora' ? HIKE.discovery : hike.end.s;
       return {
         point: near.distance > 12 ? near : hike.at(Math.min(stop, near.s + 24)),
-        remaining: near.distance + Math.max(0, stop - near.s),
+        destination: hike.at(stop),
+        remaining: near.distance + Math.abs(stop - near.s),
         label: 'Trail',
       };
     }
@@ -386,19 +389,23 @@ export function createExpedition({
   }
   function refresh() {
     document.body.dataset.journey = active ? 'active' : 'free';
-    $('journey-strip').hidden = !active || !stage();
+    const id = active ? stage() : null;
+    $('journey-strip').hidden = !id;
+    mapObjective.hidden = !id;
     const marker = $('journey-marker');
     marker.hidden = true;
-    if (!active || !stage()) {
+    if (!id) {
+      if (mapObjective.textContent) mapObjective.textContent = '';
       aim = null;
       return;
     }
-    const id = stage();
     aim = target();
     const [title, hint] = COPY[id];
-    if (lastStage !== id || lastTitle !== title) {
+    if (lastStage !== id) {
+      $('journey-checkpoint').hidden = !(lastStage === 'toreadora' && id === 'unidas');
       $('journey-title').textContent = title;
       $('journey-hint').textContent = hint;
+      mapObjective.textContent = 'Next: ' + title;
       $('journey-step').textContent =
         id === 'ridge' || id === 'lookout'
           ? 'Condor traverse'
@@ -407,7 +414,6 @@ export function createExpedition({
             : isHike()
               ? 'Toreadora — Unidas'
               : 'Field journal';
-      lastTitle = title;
       lastStage = id;
     }
     let actionLabel;
@@ -419,8 +425,13 @@ export function createExpedition({
       actionLabel =
         pilot.mode !== 'flight' ? 'Take flight' : id === 'ridge' ? 'Fly toward ridge' : 'Fly toward lookout';
     if (actionLabel !== lastAction) {
-      $('journey-action').textContent = actionLabel;
+      objectiveAction.textContent = actionLabel;
       lastAction = actionLabel;
+    }
+    if (id === 'toreadora') {
+      const walkingHint = following ? 'Choose Stop walking to take over.' : hint;
+      const hintElement = $('journey-hint');
+      if (hintElement.textContent !== walkingHint) hintElement.textContent = walkingHint;
     }
     if (id === 'sky')
       $('journey-hint').textContent = evening
@@ -433,8 +444,9 @@ export function createExpedition({
     const d = distance(pilot, aim.point);
     const targetHeight = world.sampleHeight(aim.point.x, aim.point.z);
     const air = pilot.mode === 'flight' && (id === 'ridge' || id === 'lookout');
-    $('journey-distance').textContent =
-      metres(aim.remaining ?? d) + ' · ' + compass(bearing(pilot, aim.point));
+    $('journey-distance').textContent = isHike()
+      ? metres(aim.remaining) + (id === 'toreadora' ? ' to checkpoint' : ' to Unidas')
+      : metres(d) + ' · ' + compass(bearing(pilot, aim.point));
     if (air) {
       const altitude = Math.round((targetHeight + world.baseElevation + 100) / 10) * 10;
       $('journey-hint').textContent = 'Aim above ' + altitude.toLocaleString() + ' m at the marker.';
@@ -461,26 +473,36 @@ export function createExpedition({
     });
     ctx.stroke();
     if (aim) {
+      const destination = aim.destination ?? aim.point;
+      const x = px(destination.x), z = py(destination.z), radius = 12;
       ctx.beginPath();
-      ctx.arc(px(aim.point.x), py(aim.point.z), 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#182c26';
-      ctx.fill();
+      ctx.moveTo(x, z - radius);
+      ctx.lineTo(x + radius, z);
+      ctx.lineTo(x, z + radius);
+      ctx.lineTo(x - radius, z);
+      ctx.closePath();
+      ctx.strokeStyle = '#182c26';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = '#ffdf8b';
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
     ctx.restore();
   }
   $('journal-open').addEventListener('click', openBook);
-  $('journey-action').addEventListener('click', () => {
+  objectiveAction.addEventListener('click', () => {
+    const walking = isHike();
     action();
-    $('journey-action').blur();
+    if (!walking) objectiveAction.blur();
   });
-  $('book-start').addEventListener('click', () => {
+  $('book-start').addEventListener('click', (event) => {
     if (progress || ['invalid', 'unsupported'].includes(storageStatus)) {
       $('restart-detail').textContent = progress
         ? 'Your discoveries stay in the field journal.'
         : 'Starting again replaces the unreadable saved run.';
       confirm.showModal();
-    } else start();
+    } else start(false, event.detail === 0);
   });
   confirm.addEventListener('close', () => {
     const value = confirm.returnValue;

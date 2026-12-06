@@ -99,10 +99,13 @@
     <div id="sky-labels" aria-hidden="true"></div>
     <div id="sky-watchbar" class="glass" hidden><time id="sky-clock"></time><button type="button" id="sky-watch">Look up</button></div>
     <section id="journey-strip" aria-label="Current expedition objective" hidden>
+      <div class="journey-objective" role="status">
+        <p id="journey-checkpoint" hidden>Toreadora shore recorded.</p>
+        <h2 id="journey-title"></h2>
+      </div>
+      <button type="button" id="journey-action" class="field-action" aria-describedby="journey-hint"></button>
       <div class="journey-line"><span id="journey-step"></span><span id="journey-distance"></span></div>
-      <h2 id="journey-title" aria-live="polite"></h2>
       <p id="journey-hint"></p>
-      <button type="button" id="journey-action" class="field-action"></button>
     </section>
     <div id="journey-marker" aria-hidden="true" hidden><i></i><span></span></div>
 
@@ -128,7 +131,8 @@
 
     <aside id="map-container" class="map-container glass" aria-label="Overview map" hidden>
       <div class="map-title"><span id="map-label">The massif</span><span class="map-north">N<svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="m4.5 0 4 10-4-2-4 2Z" fill="currentColor"/></svg></span></div>
-      <div class="map-view"><canvas id="map-canvas" width="280" height="280" aria-label="Map of terrain, lakes and hiking routes. Click to move to a location." role="img"></canvas><span id="map-heading" class="map-heading" aria-hidden="true"></span></div>
+      <p id="map-objective" hidden></p>
+      <div class="map-view"><canvas id="map-canvas" width="280" height="280" aria-label="Map of terrain, lakes and hiking routes. Click to move to a location." aria-describedby="map-objective" role="img"></canvas><span id="map-heading" class="map-heading" aria-hidden="true"></span></div>
       <div id="route-legend" class="route-legend" role="group" aria-label="Hiking route layers">
         <label class="route-switch" for="etapa-routes"><input id="etapa-routes" type="checkbox" aria-label="Show ETAPA routes" checked><span>ETAPA</span><i class="route-swatch etapa" aria-hidden="true"></i></label>
         <label class="route-switch" for="osm-routes"><input id="osm-routes" type="checkbox" aria-label="Show OSM trails" checked><span>OSM</span><i class="route-swatch osm" aria-hidden="true"></i></label>
