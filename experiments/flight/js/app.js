@@ -2338,6 +2338,7 @@ function animate(time){
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
   world.update(dt,elapsed,camera,motionPref,walkingCameraClearance,visibleHikerSightline());
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
+  fieldPhotos?.frame(elapsed, !document.body.classList.contains('cinematic') && !watch && !mapOn && !travel?.phase && !skyLook && !expedition?.inBook, motionPref);
   const drawn=renderer.render(scene,camera);
   if(drawn!==false)fpsFrameCount++;
   updateFrameCount++;fpsAccum+=rawDt;
@@ -2420,7 +2421,7 @@ async function init(){
       freeRoamSave = createFreeRoamSave(world);
     ready=true;
     const notebook = setupExpedition(routeData);
-    fieldPhotos = makeFieldPhotos(world.field, world, pilot, camera, stopFlight);
+    fieldPhotos = makeFieldPhotos(world.field, world, pilot, camera, stopFlight, scene, !renderer.isSoftwareRenderer);
     const practice = practicePose(practiceId, world, routeData);
     const watchingTeals = !skyControls.direct && params.get('watch') === 'teals' && watchTeals();
     const atCascade = !skyControls.direct && params.get('watch') === 'cascade';
