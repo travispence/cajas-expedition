@@ -1,5 +1,6 @@
-// Compact binary codecs for shore-bank-grades.bin and shorelines.bin.
-// Replaces ~8.2 MB of JSON parsing on startup with direct TypedArray reads.
+// Compact binary codecs for shore-bank-grades.bin and shorelines.bin (v2 pre-triangulated).
+// Replaces ~8.2 MB of JSON parsing + startup ShapeUtils triangulation with direct TypedArray reads.
+import { triangulateRings } from './shoreline.js';
 
 const SBG_MAGIC = 0x31474253; // 'SBG1'
 const SHL_MAGIC = 0x314c4853; // 'SHL1'
@@ -69,54 +70,55 @@ export function decodeBankGrades(buffer) {
 
 export function encodeShorelines(data) {
   const { grid, levels, nodes, patches, surface, roundedEdges = [] } = data;
-  // Pass 1: compute exact byte length.
+  const stride = grid[0] - 1;
+
+  // Pre-triangulate every shoreline patch at build time so runtime skips ShapeUtils.triangulateShape.
+  const baked = new Array(patches.length);
+  for (let i = 0; i < patches.length; i++) {
+    const [key, dry, ...wet] = patches[i];
+    const land = [];
+    for (const rings of dry) triangulateRings(rings, land);
+    const wetGroups = [];
+    let fullWaterLake = -1;
+    for (const [lake, polygons] of wet) {
+      if (!polygons) {
+        fullWaterLake = lake;
+      } else {
+        const wCoords = [];
+        const height = levels[lake];
+        for (const rings of polygons) triangulateRings(rings, wCoords, height);
+        if (wCoords.length) wetGroups.push([lake, wCoords]);
+      }
+    }
+    baked[i] = { key, land, fullWaterLake, wetGroups };
+  }
+
   let bytes = 0;
-  bytes += 4 + 4; // magic + version
-  bytes += 7 * 8; // grid (Float64 x 7)
-  // surface: size[2] (Uint32 x 2), spacing (Float64), directions (Uint32), originsCount (Uint32)
-  bytes += 8 + 8 + 4 + 4;
-  bytes += surface.origins.length * 4 * 4; // Int32 x 4 per origin
-  // levels
-  bytes += 4 + levels.length * 8; // Uint32 count + Float64 x N
-  // nodes: Uint32 count + (Uint32 idx + Float64 h + Uint8 wet) -> store as 3 aligned arrays
-  bytes += 4;
-  bytes += nodes.length * 4; // nodeIndices (Uint32)
+  bytes += 4 + 4; // magic + version (2)
+  bytes += 7 * 8; // grid
+  bytes += 8 + 8 + 4 + 4 + surface.origins.length * 16; // surface
+  bytes += 4 + levels.length * 8; // levels
+  bytes += 4 + nodes.length * 4;
   const padNodesH = (8 - (bytes & 7)) & 7;
-  bytes += padNodesH + nodes.length * 8; // nodeHeights (Float64)
-  bytes += nodes.length; // nodeWet (Uint8)
+  bytes += padNodesH + nodes.length * 8 + nodes.length;
   const padAfterNodes = (4 - (bytes & 3)) & 3;
   bytes += padAfterNodes;
 
-  // roundedEdges: Uint32 count, then per edge: Uint32 lake, Uint32 pointCount, Float32 x (2 * pointCount)
-  bytes += 4;
-  for (const [, pts] of roundedEdges) {
-    bytes += 8 + pts.length * 8;
-  }
+  bytes += 4; // roundedEdgesCount
+  for (const [, pts] of roundedEdges) bytes += 8 + pts.length * 8;
 
-  // patches: Uint32 count, then per patch:
-  //   Uint32 key, Uint16 dryPolyCount, Uint16 wetCount
-  //   dry polys: Uint16 ringCount, per ring: Uint16 vertCount, Float32(x,y,h) x vertCount
-  //   wet entries: Uint16 lake, Uint16 polyCount (0xFFFF = null full triangle),
-  //     if polyCount !== 0xFFFF: per poly: Uint16 ringCount, per ring: Uint16 vertCount, Float32(x,y) x vertCount
+  // Pre-triangulated patches:
+  // Uint32 patchCount, then per patch:
+  //   Uint32 key, Uint16 landTriCount, Uint16 wetGroupCount, Int16 fullWaterLake (-1 if none), Uint16 pad
+  //   Float32[landTriCount * 9]
+  //   for each wetGroup: Uint16 lake, Uint16 triCount, Float32[triCount * 6] (x, y only; height = levels[lake])
   bytes += 4;
-  for (const [, dry, ...wet] of patches) {
-    bytes += 4 + 2 + 2;
-    for (const rings of dry) {
-      bytes += 2;
-      for (const ring of rings) {
-        bytes += 2 + ring.length * 12;
-      }
-    }
-    for (const [, polygons] of wet) {
-      bytes += 4;
-      if (polygons) {
-        for (const rings of polygons) {
-          bytes += 2;
-          for (const ring of rings) {
-            bytes += 2 + ring.length * 8;
-          }
-        }
-      }
+  for (let i = 0; i < baked.length; i++) {
+    const { land, wetGroups } = baked[i];
+    bytes += 12 + (land.length / 9) * 36;
+    for (let g = 0; g < wetGroups.length; g++) {
+      const triCount = wetGroups[g][1].length / 9;
+      bytes += 4 + triCount * 24;
     }
   }
 
@@ -125,7 +127,7 @@ export function encodeShorelines(data) {
   let off = 0;
 
   view.setUint32(off, SHL_MAGIC, true); off += 4;
-  view.setUint32(off, 1, true); off += 4;
+  view.setUint32(off, 2, true); off += 4;
   for (let i = 0; i < 7; i++) { view.setFloat64(off, grid[i], true); off += 8; }
 
   view.setUint32(off, surface.size[0], true); off += 4;
@@ -161,43 +163,30 @@ export function encodeShorelines(data) {
     }
   }
 
-  view.setUint32(off, patches.length, true); off += 4;
-  for (const [key, dry, ...wet] of patches) {
+  view.setUint32(off, baked.length, true); off += 4;
+  for (let i = 0; i < baked.length; i++) {
+    const { key, land, fullWaterLake, wetGroups } = baked[i];
+    const landTris = land.length / 9;
     view.setUint32(off, key, true); off += 4;
-    view.setUint16(off, dry.length, true); off += 2;
-    view.setUint16(off, wet.length, true); off += 2;
-    for (const rings of dry) {
-      view.setUint16(off, rings.length, true); off += 2;
-      for (const ring of rings) {
-        view.setUint16(off, ring.length, true); off += 2;
-        for (let i = 0; i < ring.length; i++) {
-          const p = ring[i];
-          view.setFloat32(off, p[0], true); off += 4;
-          view.setFloat32(off, p[1], true); off += 4;
-          view.setFloat32(off, p[2], true); off += 4;
-        }
-      }
+    view.setUint16(off, landTris, true); off += 2;
+    view.setUint16(off, wetGroups.length, true); off += 2;
+    view.setInt16(off, fullWaterLake, true); off += 2;
+    view.setUint16(off, 0, true); off += 2;
+    for (let j = 0; j < land.length; j++) {
+      view.setFloat32(off, land[j], true); off += 4;
     }
-    for (const [lake, polygons] of wet) {
+    for (let g = 0; g < wetGroups.length; g++) {
+      const [lake, wCoords] = wetGroups[g];
+      const triCount = wCoords.length / 9;
       view.setUint16(off, lake, true); off += 2;
-      if (!polygons) {
-        view.setUint16(off, 0xffff, true); off += 2;
-      } else {
-        view.setUint16(off, polygons.length, true); off += 2;
-        for (const rings of polygons) {
-          view.setUint16(off, rings.length, true); off += 2;
-          for (const ring of rings) {
-            view.setUint16(off, ring.length, true); off += 2;
-            for (let i = 0; i < ring.length; i++) {
-              const p = ring[i];
-              view.setFloat32(off, p[0], true); off += 4;
-              view.setFloat32(off, p[1], true); off += 4;
-            }
-          }
-        }
+      view.setUint16(off, triCount, true); off += 2;
+      for (let j = 0; j < wCoords.length; j += 3) {
+        view.setFloat32(off, wCoords[j], true); off += 4;
+        view.setFloat32(off, wCoords[j + 1], true); off += 4;
       }
     }
   }
+  void stride;
   return buffer;
 }
 
@@ -207,10 +196,11 @@ export function decodeShorelines(buffer) {
   const magic = view.getUint32(off, true); off += 4;
   if (magic !== SHL_MAGIC) throw new Error('Invalid shorelines binary header.');
   const version = view.getUint32(off, true); off += 4;
-  if (version !== 1) throw new Error(`Unsupported shorelines binary version: ${version}`);
+  if (version !== 2) throw new Error(`Unsupported shorelines binary version: ${version}`);
 
   const grid = new Array(7);
   for (let i = 0; i < 7; i++) { grid[i] = view.getFloat64(off, true); off += 8; }
+  const stride = grid[0] - 1;
 
   const size0 = view.getUint32(off, true); off += 4;
   const size1 = view.getUint32(off, true); off += 4;
@@ -257,59 +247,44 @@ export function decodeShorelines(buffer) {
   }
 
   const patchCount = view.getUint32(off, true); off += 4;
-  const patches = new Array(patchCount);
+  const triangulatedPatches = new Array(patchCount);
   for (let i = 0; i < patchCount; i++) {
     const key = view.getUint32(off, true); off += 4;
-    const dryPolyCount = view.getUint16(off, true); off += 2;
-    const wetCount = view.getUint16(off, true); off += 2;
-    const dry = new Array(dryPolyCount);
-    for (let d = 0; d < dryPolyCount; d++) {
-      const ringCount = view.getUint16(off, true); off += 2;
-      const rings = new Array(ringCount);
-      for (let r = 0; r < ringCount; r++) {
-        const vertCount = view.getUint16(off, true); off += 2;
-        const ring = new Array(vertCount);
-        for (let v = 0; v < vertCount; v++) {
-          ring[v] = [
-            view.getFloat32(off, true),
-            view.getFloat32(off + 4, true),
-            view.getFloat32(off + 8, true),
-          ];
-          off += 12;
-        }
-        rings[r] = ring;
-      }
-      dry[d] = rings;
+    const landTris = view.getUint16(off, true); off += 2;
+    const wetGroupCount = view.getUint16(off, true); off += 2;
+    const fullWaterLake = view.getInt16(off, true); off += 2;
+    off += 2; // pad
+    const landLen = landTris * 9;
+    const land = landLen ? new Float32Array(buffer, off, landLen) : [];
+    off += landLen * 4;
+
+    const water = [];
+    const waterLakes = [];
+    let waterHeight;
+    if (fullWaterLake >= 0) {
+      const height = levels[fullWaterLake];
+      const index = Math.floor(key / 2), x = index % stride, y = Math.floor(index / stride);
+      if (key % 2) water.push(x + 1, y, height, x + 1, y + 1, height, x, y + 1, height);
+      else water.push(x, y, height, x + 1, y, height, x, y + 1, height);
+      waterHeight = height;
+      waterLakes.push(fullWaterLake);
     }
-    const entry = new Array(2 + wetCount);
-    entry[0] = key;
-    entry[1] = dry;
-    for (let w = 0; w < wetCount; w++) {
+    for (let g = 0; g < wetGroupCount; g++) {
       const lake = view.getUint16(off, true); off += 2;
-      const polyCount = view.getUint16(off, true); off += 2;
-      if (polyCount === 0xffff) {
-        entry[2 + w] = [lake, null];
-      } else {
-        const polygons = new Array(polyCount);
-        for (let p = 0; p < polyCount; p++) {
-          const ringCount = view.getUint16(off, true); off += 2;
-          const rings = new Array(ringCount);
-          for (let r = 0; r < ringCount; r++) {
-            const vertCount = view.getUint16(off, true); off += 2;
-            const ring = new Array(vertCount);
-            for (let v = 0; v < vertCount; v++) {
-              ring[v] = [view.getFloat32(off, true), view.getFloat32(off + 4, true)];
-              off += 8;
-            }
-            rings[r] = ring;
-          }
-          polygons[p] = rings;
-        }
-        entry[2 + w] = [lake, polygons];
+      const triCount = view.getUint16(off, true); off += 2;
+      const height = levels[lake];
+      for (let t = 0; t < triCount; t++) {
+        water.push(
+          view.getFloat32(off, true), view.getFloat32(off + 4, true), height,
+          view.getFloat32(off + 8, true), view.getFloat32(off + 12, true), height,
+          view.getFloat32(off + 16, true), view.getFloat32(off + 20, true), height,
+        );
+        off += 24;
+        waterLakes.push(lake);
       }
     }
-    patches[i] = entry;
+    triangulatedPatches[i] = { key, land, water, waterHeight, waterLakes };
   }
 
-  return { grid, levels, nodes, patches, surface, roundedEdges };
+  return { grid, levels, nodes, surface, roundedEdges, triangulatedPatches };
 }

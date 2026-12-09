@@ -1,7 +1,7 @@
 // Web Worker for parallel terrain chunk geometry construction.
 // Rebuilds the lightweight terrain surface query functions once per worker,
 // then streams finished chunk TypedArrays back to the main thread zero-copy.
-import { BED_DIVISIONS, buildHillRelief, streambedSurface } from './scenery.js';
+import { BED_DIVISIONS, createHillRelief, streambedSurface } from './scenery.js';
 import { fitShorelines } from './shoreline.js';
 import { decodeBankGrades, decodeShorelines } from './shore-binary.js';
 import { cutCascadeBed, cutMeadowBank } from './meadow-bank.js';
@@ -22,7 +22,8 @@ self.onmessage = ({ data }) => {
       terrainDetail,
       heights,
       water,
-      coverClasses,
+      hillSamples,
+      hillFlags,
       colors,
       normals,
       shoreBuffer,
@@ -41,7 +42,7 @@ self.onmessage = ({ data }) => {
     const wCopy = new Uint8Array(water);
     const shore = fitShorelines(shoreData, meta, hCopy, wCopy);
     const previewTerrain = terrainDetail === 'preview';
-    const hills = buildHillRelief(meta, hCopy, wCopy, shore, coverClasses, previewTerrain ? 5 : undefined);
+    const hills = createHillRelief(meta, hillSamples, hillFlags);
     const hillCell = (x, y) => Boolean(hills.pattern(x, y));
 
     function originalGrid(gx, gy) {

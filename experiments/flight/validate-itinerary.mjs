@@ -17,6 +17,7 @@ import { figureDirection, parseSkyDate, SKY_FIGURES, skyAt } from './js/night-sk
 const file = (name) => new URL(name, import.meta.url);
 const assets = new Map([
   ...[...fieldRockForms,...fieldRockForms.map(form=>form+'-far'),...ledgeForms,...bankFungiForms].map(form => [form+'.glb', file('./data/field-props/'+form+'.glb')]),
+  ['sites.bin', file('./data/field/sites.bin')],
   ['sites.json', file('./data/field/sites.json')],
   ['zones.bin', file('./data/field/zones.bin')],
   ['terrain.json', file('./data/terrain.json')],

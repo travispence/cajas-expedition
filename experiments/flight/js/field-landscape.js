@@ -1,4 +1,5 @@
 import { joinStreamTriangles, roundConfluenceBanks } from './stream-junctions.js';
+import { decodeFieldSites } from './field-binary.js';
 import { makeTrailFootprint } from './trail-surface.js';
 import * as THREE from '../vendor/three.module.js';
 
@@ -11,7 +12,10 @@ export function prefetchFieldLandscape() {
     if (!r.ok) throw Error('Field data unavailable: ' + file);
     return r;
   });
-  return Promise.all([load('sites.json').then(r => r.json()), load('zones.bin').then(r => r.arrayBuffer())]);
+  return Promise.all([
+    load('sites.bin').then(r => r.arrayBuffer()).then(decodeFieldSites),
+    load('zones.bin').then(r => r.arrayBuffer()),
+  ]);
 }
 
 export async function loadFieldLandscape(meta, prefetched) {

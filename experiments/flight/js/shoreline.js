@@ -1,6 +1,6 @@
 import { ShapeUtils, Vector2 } from '../vendor/three.module.js';
 
-function triangulate(rings, output, level) {
+export function triangulateRings(rings, output, level) {
   const polygon = [], holes = [], vertices = [];
   for (const ring of rings) {
     const contour = [];
@@ -53,24 +53,36 @@ export function fitShorelines(data, meta, heights, mask) {
     heights[i] = height; mask[i] = wet;
   }
   const patches = new Map(), waterTriangles = [], waterLake = [];
-  for (const [key, dry, ...wet] of data.patches) {
-    const land = [], water = [];
-    let waterHeight;
-    for (const rings of dry) triangulate(rings, land);
-    for (const [lake, polygons] of wet) {
-      const height = data.levels[lake], first = water.length;
-      if (polygons) {
-        for (const rings of polygons) triangulate(rings, water, height);
-      } else {
-        const index = Math.floor(key / 2), x = index % stride, y = Math.floor(index / stride);
-        if (key % 2) water.push(x + 1, y, height, x + 1, y + 1, height, x, y + 1, height);
-        else water.push(x, y, height, x + 1, y, height, x, y + 1, height);
-        waterHeight = height;
+  if (data.triangulatedPatches) {
+    // Fast path for pre-triangulated SHL2 binary: skips ShapeUtils.triangulateShape completely.
+    for (const entry of data.triangulatedPatches) {
+      const { key, land, water, waterHeight, waterLakes } = entry;
+      if (water.length) {
+        for (let i = 0; i < water.length; i++) waterTriangles.push(water[i]);
+        for (let i = 0; i < waterLakes.length; i++) waterLake.push(waterLakes[i]);
       }
-      for (let i = first; i < water.length; i += 9) waterLake.push(lake);
+      patches.set(key, { land, water, waterHeight });
     }
-    for (const coordinate of water) waterTriangles.push(coordinate);
-    patches.set(key, { land, water, waterHeight });
+  } else {
+    for (const [key, dry, ...wet] of data.patches) {
+      const land = [], water = [];
+      let waterHeight;
+      for (const rings of dry) triangulateRings(rings, land);
+      for (const [lake, polygons] of wet) {
+        const height = data.levels[lake], first = water.length;
+        if (polygons) {
+          for (const rings of polygons) triangulateRings(rings, water, height);
+        } else {
+          const index = Math.floor(key / 2), x = index % stride, y = Math.floor(index / stride);
+          if (key % 2) water.push(x + 1, y, height, x + 1, y + 1, height, x, y + 1, height);
+          else water.push(x, y, height, x + 1, y, height, x, y + 1, height);
+          waterHeight = height;
+        }
+        for (let i = first; i < water.length; i += 9) waterLake.push(lake);
+      }
+      for (const coordinate of water) waterTriangles.push(coordinate);
+      patches.set(key, { land, water, waterHeight });
+    }
   }
   function patchAt(x, y, side) {
     return patches.get((y * stride + x) * 2 + side);

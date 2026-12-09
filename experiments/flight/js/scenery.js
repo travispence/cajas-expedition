@@ -752,6 +752,12 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, 
       else samples[i] = diagonal;
     }
 
+  return createHillRelief({ nx, ny }, samples, cellFlags);
+}
+
+export function createHillRelief({ nx, ny }, samples, cellFlags) {
+  const halfWidth = 2 * nx - 1,
+    cellColumns = nx - 1;
   const at = (hx, hy) => samples[hy * halfWidth + hx];
   const elevation = (x, y) => at(2 * x, 2 * y);
   function sample(x, y, fx, fy) {
@@ -822,7 +828,7 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, 
     }
     return { land, hill: true };
   }
-  return { at, elevation, sample, pattern, patchAt };
+  return { at, elevation, sample, pattern, patchAt, samples, cellFlags };
 }
 
 // Sparse depths in centimetres on an eighth-cell lattice. Each affected cell
