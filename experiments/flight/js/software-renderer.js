@@ -30,9 +30,11 @@ function actorFaceColour(material, vertexColours, a, b, c) {
 }
 
 const waterColors = Array.from({length: 256}, (_, i) => {
-  let t = clamp((i - 32) / 216, 0, 1);
-  t = t * t * (3 - 2 * t);
-  return [96 - 60*t, 110 - 38*t, 85 - 2*t];
+  const bank = clamp((i - 32) / 216, 0, 1);
+  const shelf = bank * bank * (3 - 2 * bank);
+  const t = clamp((bank - .015) / .15, 0, 1);
+  const wetEdge = 1 - t * t * (3 - 2 * t);
+  return mix([96 - 60*shelf, 110 - 38*shelf, 85 - 2*shelf], [80, 82, 65], wetEdge * .62);
 });
 const packed = color => (255 << 24) | (clamp(Math.round(color[2]), 0, 255) << 16) | (clamp(Math.round(color[1]), 0, 255) << 8) | clamp(Math.round(color[0]), 0, 255);
 
@@ -467,7 +469,7 @@ export class SoftwareRenderer {
     this.lastRender = -Infinity;
   }
 
-  setWorld(world) {
+  setWorld(world, { compactTerrain = false } = {}) {
     this.world = world;
     this.boulderCache = new WeakMap();
     this.distantBoulderCache = new WeakMap();
@@ -491,8 +493,12 @@ export class SoftwareRenderer {
       this.batches.push({first:firstFace,end:nearEnd,farEnd:this.faces.length,sphere:bounds.getBoundingSphere(new THREE.Sphere())});
       firstFace=this.faces.length;
     };
-    const stride = 5, columns = world.meta.nx, rows = world.meta.ny;
+    const stride = compactTerrain ? 10 : 5, columns = world.meta.nx, rows = world.meta.ny;
     const blocksX = Math.ceil((columns - 1) / stride), blocksY = Math.ceil((rows - 1) / stride);
+    const trailLakes = compactTerrain ? world.lakes.filter(lake => ['Toreadora', 'Unidas'].includes(lake.name)) : [];
+    const fitsTrail = (gx, gy) => trailLakes.some(lake =>
+      Math.hypot(gx * world.meta.cell - world.width / 2 - lake.worldX,
+        world.depth / 2 - gy * world.meta.cell - lake.worldZ) < 1300);
     const halfColumns = 2 * columns - 1,
       cache = new Int32Array(halfColumns * (2 * rows - 1));
     cache.fill(-1);
@@ -545,8 +551,11 @@ export class SoftwareRenderer {
           sy = by * stride,
           ex = Math.min(sx + stride, columns - 1),
           ey = Math.min(sy + stride, rows - 1);
+        // The TV preview reserves close terrain for the guided hike and uses
+        // the distant landscape mesh elsewhere. Lakes use their map polygons.
+        const detailed = !compactTerrain || fitsTrail((sx + ex) / 2, (sy + ey) / 2);
         let hasShore = false;
-        for (let gy = sy; gy < ey; gy++)
+        for (let gy = sy; detailed && gy < ey; gy++)
           for (let gx = sx; gx < ex; gx++) {
             const first = world.terrainPatch(gx, gy, 0),
               second = world.terrainPatch(gx, gy, 1);
@@ -566,7 +575,7 @@ export class SoftwareRenderer {
           edgePoints(ring, sx, ey, 0, -1, ey - sy);
           for (let i = 0; i < ring.length; i++) addTerrain(center, ring[i], ring[(i + 1) % ring.length]);
         }
-        finishBatch(nearEnd);
+        finishBatch(detailed ? nearEnd : this.faces.length);
       }
 
     // WebGL batches whole mountain ranges and lake basins. The CPU renderer

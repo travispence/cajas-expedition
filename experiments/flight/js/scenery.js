@@ -24,9 +24,16 @@ export function woodlandSuitability(terrainScore, landCover, woodlandShare) {
   return Math.max(.34 + woodlandShare * 1.68, terrainScore * terrainWeight - .06);
 }
 
-export async function loadSceneryManifest(terrain) {
+export function prefetchScenery() {
+  const manifest = fetch(new URL('scenery.json', sceneryPath)).catch(error => ({ error }));
+  const cover = fetch(new URL('land-cover.bin', sceneryPath)).catch(error => ({ error }));
+  return { manifest, cover };
+}
+
+export async function loadSceneryManifest(terrain, prefetched) {
   try {
-    const response = await fetch(new URL('scenery.json', sceneryPath));
+    const response = await (prefetched?.manifest ?? prefetched ?? fetch(new URL('scenery.json', sceneryPath)));
+    if (response?.error) throw response.error;
     if (response.status === 204) return null;
     if (!response.ok) throw new Error(`Scenery manifest (${response.status}).`);
     const manifest = await response.json();
@@ -46,10 +53,11 @@ export async function loadSceneryManifest(terrain) {
   }
 }
 
-export async function loadLandCover(manifest) {
+export async function loadLandCover(manifest, prefetched) {
   if (!manifest?.cover) return null;
   try {
-    const response = await fetch(new URL('land-cover.bin', sceneryPath));
+    const response = await (prefetched?.cover ?? prefetched ?? fetch(new URL('land-cover.bin', sceneryPath)));
+    if (response?.error) throw response.error;
     if (!response.ok) throw new Error(`Land cover (${response.status}).`);
     const data = new Uint8Array(await response.arrayBuffer());
     const count = manifest.grid[0] * manifest.grid[1];
@@ -653,7 +661,7 @@ const hillEase = t => {
   return t * t * (3 - 2 * t);
 };
 
-export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover) {
+export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, tolerance = 1.25) {
   const halfWidth = 2 * nx - 1,
     halfHeight = 2 * ny - 1,
     cellColumns = nx - 1;
@@ -725,7 +733,6 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover) 
         source + displacement((hx / 2 - (nx - 1) / 2) * cell, (hy / 2 - (ny - 1) / 2) * cell, weight);
     }
   const split = new Uint8Array(samples.length);
-  const tolerance = 1.25;
   // Retain a midpoint when linear interpolation misses the displaced height.
   // The tolerance limits triangle count on almost planar grass and rock.
   for (let hy = 0; hy < halfHeight; hy++)
@@ -821,34 +828,61 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover) 
 // Sparse depths in centimetres on an eighth-cell lattice. Each affected cell
 // replaces its original land triangles in both renderers and in ground queries.
 export const BED_DIVISIONS = 8;
-export function streambedSurface(meta, nodes, originalHeight, hillCell, shorePatch, subdivisions=BED_DIVISIONS) {
-  if (!nodes?.length) return null;
-  const n = subdivisions, columns = (meta.nx - 1) * n + 1;
-  const depths = new Map(nodes), cells = new Map();
-  for (const [key] of nodes) {
-    const u = key % columns, v = Math.floor(key / columns);
-    for (const x of new Set([Math.floor((u-1)/n), Math.floor(u/n)]))
-      for (const y of new Set([Math.floor((v-1)/n), Math.floor(v/n)]))
-        cells.set(y * meta.nx + x, null);
+export function streambedSurface(meta, nodes, originalHeight, hillCell, shorePatch, subdivisions=BED_DIVISIONS, coarseNodes=[]) {
+  const countOf = src => (src?.nodes ? src.nodes.length : src?.length || 0);
+  if (!countOf(nodes) && !countOf(coarseNodes)) return null;
+  const n = subdivisions, nx = meta.nx, ny = meta.ny, columns = (nx - 1) * n + 1;
+  const coarseColumns = (nx - 1) * BED_DIVISIONS + 1;
+  function buildDepthMap(src) {
+    if (!src) return new Map();
+    if (src.nodes && src.values) {
+      const map = new Map(), scale = src.scale ?? 1, keys = src.nodes, vals = src.values;
+      for (let i = 0; i < keys.length; i++) map.set(keys[i], vals[i] * scale);
+      return map;
+    }
+    return new Map(src);
   }
+  const depths = buildDepthMap(nodes), coarse = buildDepthMap(coarseNodes), cells = new Map();
+  const hasCoarse = coarse.size > 0;
+  const hasCell = new Uint8Array(nx * ny);
+  function markCells(values, cols, divisions) {
+    for (const [key] of values) {
+      const u = key % cols, v = Math.floor(key / cols);
+      const x0 = Math.max(0, Math.floor((u - 1) / divisions)), x1 = Math.min(nx - 1, Math.floor(u / divisions));
+      const y0 = Math.max(0, Math.floor((v - 1) / divisions)), y1 = Math.min(ny - 1, Math.floor(v / divisions));
+      for (let x = x0; x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          const idx = y * nx + x;
+          if (!hasCell[idx]) { hasCell[idx] = 1; cells.set(idx, null); }
+        }
+    }
+  }
+  markCells(depths, columns, n);
+  markCells(coarse, coarseColumns, BED_DIVISIONS);
   // Fine local cuts need dense triangles only in the five-metre squares they touch.
   const stride=n/BED_DIVISIONS, refined=new Set();
-  if(stride>1) for(const [key] of nodes) {
+  if(stride>1) for(const [key] of depths) {
     const u=key%columns,v=Math.floor(key/columns);
     for(const i of [u-1,u])for(const j of [v-1,v])
       refined.add(Math.floor(j/stride)*columns+Math.floor(i/stride));
   }
-  const depth = (u,v) => (depths.get(v*columns+u) || 0)/100;
-  const has = (x,y) => cells.has(y*meta.nx+x);
+  const denseAt = (x,y,i,j) => stride > 1 && refined.has((y*n+j)/stride*columns+(x*n+i)/stride);
+  const fineDepth = (u,v) => (depths.get(v*columns+u) || 0)/100;
+  const coarseDepth = (u,v) => (coarse.get(v*coarseColumns+u) || 0)/100;
+  const has = (x,y) => x >= 0 && y >= 0 && x < nx && y < ny && hasCell[y*nx+x] === 1;
   // The hill fan has a SW-to-NE diagonal as well as the source DEM diagonal.
   const flipped = (x,y,i,j) => i === j && hillCell(x,y);
+  function interpolateDepth(gx,gy,x,y,divisions,depth) {
+    const u=Math.floor(gx*divisions), v=Math.floor(gy*divisions), a=gx*divisions-u, b=gy*divisions-v;
+    const sw=depth(u,v), se=depth(u+1,v), nw=depth(u,v+1), ne=depth(u+1,v+1);
+    if (flipped(x,y,u%divisions,v%divisions)) return a>=b ? sw+(se-sw)*a+(ne-se)*b : sw+(ne-nw)*a+(nw-sw)*b;
+    return a+b<=1 ? sw+(se-sw)*a+(nw-sw)*b : ne+(nw-ne)*(1-a)+(se-ne)*(1-b);
+  }
   function depthAt(gx,gy) {
     const x=Math.floor(gx), y=Math.floor(gy);
     if (!has(x,y)) return 0;
-    const u=Math.floor(gx*n), v=Math.floor(gy*n), a=gx*n-u, b=gy*n-v;
-    const sw=depth(u,v), se=depth(u+1,v), nw=depth(u,v+1), ne=depth(u+1,v+1);
-    if (flipped(x,y,u%n,v%n)) return a>=b ? sw+(se-sw)*a+(ne-se)*b : sw+(ne-nw)*a+(nw-sw)*b;
-    return a+b<=1 ? sw+(se-sw)*a+(nw-sw)*b : ne+(nw-ne)*(1-a)+(se-ne)*(1-b);
+    return interpolateDepth(gx,gy,x,y,n,fineDepth)
+      + (hasCoarse ? interpolateDepth(gx,gy,x,y,BED_DIVISIONS,coarseDepth) : 0);
   }
   // Clip fitted shore land against the same depth triangles. New vertices
   // interpolate the source shore plane and the incision independently.
@@ -868,38 +902,50 @@ export function streambedSurface(meta, nodes, originalHeight, hillCell, shorePat
     for(let k=0;k<shore.land.length;k+=9) {
       const tri=[0,3,6].map(a=>shore.land.slice(k+a,k+a+3));
       const u=tri.map(p=>p[0]), v=tri.map(p=>p[1]);
-      for(let j=Math.floor((Math.min(...v)-y)*n);j<Math.ceil((Math.max(...v)-y)*n);j++)
-        for(let i=Math.floor((Math.min(...u)-x)*n);i<Math.ceil((Math.max(...u)-x)*n);i++) {
-          const left=x+i/n,bottom=y+j/n;
-          const tile=clip(clip(clip(clip(tri,p=>p[0]-left),p=>left+1/n-p[0]),p=>p[1]-bottom),p=>bottom+1/n-p[1]);
-          for(const sign of [1,-1]) {
-            const poly=clip(tile,p=>sign*(left+bottom+1/n-p[0]-p[1]));
-            for(let m=1;m+1<poly.length;m++)for(const [gx,gy,h] of [poly[0],poly[m],poly[m+1]])
-              land.push(gx,gy,h-depthAt(gx,gy));
-          }
+      function addTile(i,j,step) {
+        const left=x+i/n,bottom=y+j/n,width=step/n;
+        const tile=clip(clip(clip(clip(tri,p=>p[0]-left),p=>left+width-p[0]),p=>p[1]-bottom),p=>bottom+width-p[1]);
+        if (!tile.length) return;
+        const diagonal = flipped(x,y,i,j) ? p=>p[0]-left-p[1]+bottom : p=>left+bottom+width-p[0]-p[1];
+        for(const sign of [1,-1]) {
+          const poly=clip(tile,p=>sign*diagonal(p));
+          for(let m=1;m+1<poly.length;m++)for(const [gx,gy,h] of [poly[0],poly[m],poly[m+1]])
+            land.push(gx,gy,h-depthAt(gx,gy));
+        }
+      }
+      for(let j=Math.floor((Math.min(...v)-y)*n/stride)*stride;j<Math.ceil((Math.max(...v)-y)*n);j+=stride)
+        for(let i=Math.floor((Math.min(...u)-x)*n/stride)*stride;i<Math.ceil((Math.max(...u)-x)*n);i+=stride) {
+          if(denseAt(x,y,i,j))for(let v=j;v<j+stride;v++)for(let u=i;u<i+stride;u++)addTile(u,v,1);
+          else addTile(i,j,stride);
         }
     }
     return {...shore,land,bed:true};
   }
   function patchAt(x,y,side) {
     if (!has(x,y)) return;
-    const key=y*meta.nx+x;
+    const key=y*nx+x;
     let pair=cells.get(key);
     if (!pair) {
       pair=[{land:[],bed:true},{land:[],bed:true}];
+      const n1 = n + 1, cached = new Array(n1 * n1);
       const vertex=(i,j)=>{
+        const idx = j * n1 + i;
+        let v = cached[idx];
+        if (v !== undefined) return v;
         const gx=x+i/n, gy=y+j/n;
-        return [gx,gy,originalHeight(gx,gy)-depth(x*n+i,y*n+j)];
+        const base = hasCoarse ? interpolateDepth(gx,gy,Math.floor(gx),Math.floor(gy),BED_DIVISIONS,coarseDepth) : 0;
+        v = [gx,gy,originalHeight(gx,gy)-fineDepth(x*n+i,y*n+j)-base];
+        cached[idx] = v;
+        return v;
       };
       function square(i,j,step) {
         const sw=vertex(i,j), se=vertex(i+step,j), nw=vertex(i,j+step), ne=vertex(i+step,j+step);
         const below=pair[Number(i+j>=n)].land, above=pair[Number(i+j+step>=n)].land;
-        if (flipped(x,y,i,j)) { below.push(...sw,...se,...ne); above.push(...sw,...ne,...nw); }
-        else { below.push(...sw,...se,...nw); above.push(...se,...ne,...nw); }
+        if (flipped(x,y,i,j)) { below.push(sw[0],sw[1],sw[2],se[0],se[1],se[2],ne[0],ne[1],ne[2]); above.push(sw[0],sw[1],sw[2],ne[0],ne[1],ne[2],nw[0],nw[1],nw[2]); }
+        else { below.push(sw[0],sw[1],sw[2],se[0],se[1],se[2],nw[0],nw[1],nw[2]); above.push(se[0],se[1],se[2],ne[0],ne[1],ne[2],nw[0],nw[1],nw[2]); }
       }
       for(let j=0;j<n;j+=stride)for(let i=0;i<n;i+=stride) {
-        const dense=stride>1 && refined.has((y*n+j)/stride*columns+(x*n+i)/stride);
-        if(dense)for(let v=j;v<j+stride;v++)for(let u=i;u<i+stride;u++)square(u,v,1);
+        if(denseAt(x,y,i,j))for(let v=j;v<j+stride;v++)for(let u=i;u<i+stride;u++)square(u,v,1);
         else square(i,j,stride);
       }
       for(const s of [0,1]) {

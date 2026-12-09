@@ -37,7 +37,14 @@ import { createRoutes, drawRouteLines } from './routes.js';
 import { courseForWalk } from './mapped-stream-reaches.js';
 
 const $ = id => document.getElementById(id);
+const androidTv = location.origin === 'https://appassets.androidplatform.net';
+if (androidTv) {
+  document.body.classList.add('android-tv');
+  $('book-pad-hint').textContent = 'Connect a game controller to hike, fly and take photos. Use the D-pad and bottom button to choose.';
+  $('book-pad-hint').hidden = false;
+}
 const params = new URLSearchParams(location.search);
+const webglPreview = androidTv && params.get('renderer') === 'webgl-preview';
 const streamCourse=courseForWalk(params.get('watch'));
 const practiceId = PRACTICE_SITES.find(site => site.id === params.get('practice'))?.id;
 const preferences = loadPreferences();
@@ -85,13 +92,13 @@ const autoLevels = [
 let autoLevel = 2, autoCeiling = autoLevels.length - 1, fastSeconds = 0, lastEdgeToast = -10;
 let lastHud = -1, fpsFrameCount = 0, fpsAccum = 0, averageFps = 60;
 let selectedLake = null, selectedRoute = null, toastTimeout, drag = null, firstFrame = true;
-let mapBase, selectedRouteMap, mapScale = 1;
+let mapBase, selectedRouteMap, mapScale = 1, mapReady = false;
 const routeMaps = {};
 const routePreference = { etapa: 'etapaRoutes', osm: 'osmRoutes' };
 const orbit = {target: new THREE.Vector3(0, 800, 0), angle: .38, tilt: .83, radius: 7000};
 let orbitOrigin = null;
 const tmp = new THREE.Vector3(), direction = new THREE.Vector3(), desiredCamera = new THREE.Vector3();
-const lookTarget = new THREE.Vector3();
+const lookTarget = new THREE.Vector3(), labelForward = new THREE.Vector3(), labelTo = new THREE.Vector3(), labelScreen = new THREE.Vector3();
 const lakeLabels = [];
 const allListeners = [];
 const brook = streamAmbience();
@@ -885,6 +892,10 @@ function atmosphere(preset, remember=true) {
 }
 function resizeRenderer() {
   if (renderer.isSoftwareRenderer) { renderer.setSize(innerWidth, innerHeight); return; }
+  if (webglPreview) {
+    renderer.setDrawingBufferSize(innerWidth, innerHeight, Math.min(1, 640 / innerWidth, 360 / innerHeight));
+    return;
+  }
   const level = quality === 'low' ? autoLevels[1] : autoLevels[autoLevel];
   const ratio = quality === 'high' ? Math.min(devicePixelRatio, 2)
     : Math.min(devicePixelRatio, level.ratio, Math.sqrt(level.pixels / (innerWidth * innerHeight)));
@@ -1140,7 +1151,7 @@ function selectRoute(route) {
   selectedRoute = route;
   const visible = route && preferences[routePreference[route.source]];
   routes.select(visible ? route : null);
-  selectedRouteMap = visible ? routeMap(route.lines, route.source, true) : null;
+  selectedRouteMap = visible && mapBase ? routeMap(route.lines, route.source, true) : null;
 }
 function syncRouteLayers() {
   routes.configure({ etapa: preferences.etapaRoutes, osm: preferences.osmRoutes, guides: preferences.trailGuides });
@@ -1153,28 +1164,40 @@ function setRouteVisibility(source, visible) {
   savePreferences(preferences);
   drawMap();
 }
+function ensureMap() {
+  if (mapReady || !world) return;
+  mapReady = true;
+  buildMap();
+  if (selectedRoute) selectRoute(selectedRoute);
+}
 function buildMap() {
   const canvas=$('map-canvas'); if(!canvas)return;
   // Keep actual DEM aspect, north at the top. The map is shaded relief, not an invented park boundary.
   const size=560;canvas.width=size;canvas.height=Math.round(size*world.depth/world.width);
   mapBase=document.createElement('canvas');mapBase.width=canvas.width;mapBase.height=canvas.height;
   const ctx=mapBase.getContext('2d',{alpha:false});const image=ctx.createImageData(mapBase.width,mapBase.height);
-  const light=new THREE.Vector3(-.5,.7,-.5).normalize();
-  for(let py=0;py<image.height;py++){
-    const z=(py/(image.height-1)-.5)*world.depth;
-    for(let px=0;px<image.width;px++){
-      const x=(px/(image.width-1)-.5)*world.width;
-      const h=world.sampleHeight(x,z)+3000;
-      const dx=(world.sampleHeight(x+40,z)-world.sampleHeight(x-40,z))/80;
-      const dz=(world.sampleHeight(x,z+40)-world.sampleHeight(x,z-40))/80;
-      const normal=new THREE.Vector3(-dx,1,-dz).normalize();
-      const shade=clamp(normal.dot(light)*.40+.58,.3,1);
-      const t=clamp((h-3100)/1400,0,1);const off=(py*image.width+px)*4;
-      const wet=world.sampleWater(x,z);
-      image.data[off]=wet?37:(65+t*73)*shade;
-      image.data[off+1]=wet?107:(92+t*45)*shade;
-      image.data[off+2]=wet?114:(70+t*30)*shade;
-      image.data[off+3]=255;
+  const data=image.data, w=image.width, hPx=image.height;
+  const lightLen=Math.hypot(-.5,.7,-.5), lx=-.5/lightLen, ly=.7/lightLen, lz=-.5/lightLen;
+  const invW=1/(w-1), invH=1/(hPx-1), halfW=world.width*.5, halfD=world.depth*.5;
+  for(let py=0;py<hPx;py++){
+    const z=py*invH*world.depth-halfD;
+    for(let px=0;px<w;px++){
+      const x=px*invW*world.width-halfW;
+      const off=(py*w+px)*4;
+      if(world.sampleWater(x,z)){
+        data[off]=37;data[off+1]=107;data[off+2]=114;data[off+3]=255;
+        continue;
+      }
+      const h=world.sampleBase(x,z)+3000;
+      const dx=(world.sampleBase(x+40,z)-world.sampleBase(x-40,z))/80;
+      const dz=(world.sampleBase(x,z+40)-world.sampleBase(x,z-40))/80;
+      const invLen=1/Math.hypot(dx,1,dz);
+      const shade=clamp((-dx*lx+ly-dz*lz)*invLen*.40+.58,.3,1);
+      const t=clamp((h-3100)/1400,0,1);
+      data[off]=(65+t*73)*shade;
+      data[off+1]=(92+t*45)*shade;
+      data[off+2]=(70+t*30)*shade;
+      data[off+3]=255;
     }
   }
   ctx.putImageData(image,0,0);
@@ -1236,24 +1259,24 @@ function drawMap(){
   ctx.strokeStyle='#dde7d7';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(22,canvas.height-20);ctx.lineTo(22+2000*mapScale,canvas.height-20);ctx.stroke();ctx.font='14px system-ui';ctx.fillStyle='#e5eddc';ctx.fillText('2 km',84,canvas.height-16);
 }
 function updateLabels(){
-  const candidates=[];const forward=camera.getWorldDirection(new THREE.Vector3());
+  const candidates=[];camera.getWorldDirection(labelForward);
   for(const item of lakeLabels){
     item.el.style.display='none';
     if(!labelsOn||document.body.classList.contains('cinematic'))continue;
     const l=item.lake;tmp.set(l.worldX,l.worldY+14,l.worldZ);
     const distance=tmp.distanceTo(camera.position);
     if(distance<110||distance>8500)continue;
-    const to=tmp.clone().sub(camera.position);if(to.dot(forward)<0)continue;
+    labelTo.copy(tmp).sub(camera.position);if(labelTo.dot(labelForward)<0)continue;
     // Terrain occlusion by height samples, so labels do not float through nearby ridges.
     let hidden=false;
     for(let i=1;i<=12;i++){
-      const t=i/13;const x=camera.position.x+to.x*t,z=camera.position.z+to.z*t,y=camera.position.y+to.y*t;
+      const t=i/13;const x=camera.position.x+labelTo.x*t,z=camera.position.z+labelTo.z*t,y=camera.position.y+labelTo.y*t;
       if(world.sampleHeight(x,z)>y+8){hidden=true;break;}
     }
     if(hidden)continue;
-    const screen=tmp.clone().project(camera);
-    if(Math.abs(screen.x)>.89||screen.y<-.63||screen.y>.7||screen.z>1)continue;
-    const x=(screen.x*.5+.5)*innerWidth,y=(-screen.y*.5+.5)*innerHeight;
+    labelScreen.copy(tmp).project(camera);
+    if(Math.abs(labelScreen.x)>.89||labelScreen.y<-.63||labelScreen.y>.7||labelScreen.z>1)continue;
+    const x=(labelScreen.x*.5+.5)*innerWidth,y=(-labelScreen.y*.5+.5)*innerHeight;
     candidates.push({...item,x,y,distance});
   }
   candidates.sort((a,b)=>(a.lake===selectedLake?-1:0)-(b.lake===selectedLake?-1:0)||a.distance-b.distance);
@@ -1477,7 +1500,7 @@ function pollController(dt, overlay) {
       ready: 'Connected · ' + (device?.id || 'Game controller'),
     };
     text('controller-status', hint[pad.status] || 'Controller input paused.');
-    $('book-pad-hint').hidden = pad.status !== 'ready';
+    $('book-pad-hint').hidden = !androidTv && pad.status !== 'ready';
   }
   if (interrupted) controllerLost('Controller signal unstable. Movement paused. See Controls → Controller.');
   else if (lost) controllerLost();
@@ -2220,18 +2243,36 @@ function toggleMap() {
   $('map-container').hidden = !mapOn;
   $('map-show-button').setAttribute('aria-expanded',String(mapOn));
   clearInputs();
-  if (mapOn) { closePanels(); closeTools(); drawMap(); }
+  if (mapOn) { closePanels(); closeTools(); ensureMap(); drawMap(); }
 }
+function controllerOverlay() {
+  return $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
+    $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
+    fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') :
+    document.querySelector('.panel:not([hidden])') ?? (mapOn ? $('map-container') : watch ? $('watch-bar') : null);
+}
+
+if (androidTv) {
+  window.cajasTvRemote = action => {
+    if (!ready) return false;
+    const overlay = controllerOverlay();
+    if (action === 'back' && !overlay) {
+      flushFreeRoam();
+      return false;
+    }
+    if (overlay) controlOverlay(overlay, { pressed: { [action]: true }, look: { x: 0, y: 0 } }, 0);
+    else if (action === 'flap') expedition.openBook();
+    return true;
+  };
+}
+
 function animate(time){
   if(!ready)return;
   requestAnimationFrame(animate);
   const rawDt=previousTime?(time-previousTime)/1000:1/60;previousTime=time;
   if(suspended)return;
   const dt=Math.min(rawDt,.1);elapsed+=dt;
-  const overlay = $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
-    $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
-    fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') :
-    document.querySelector('.panel:not([hidden])') ?? (mapOn ? $('map-container') : watch ? $('watch-bar') : null);
+  const overlay = controllerOverlay();
   const pad = pollController(dt, overlay);
   activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);
   // Keep the selected hiking pace through slow frames. Substeps protect the
@@ -2310,8 +2351,9 @@ function animate(time){
 async function init(){
   try{
     loading(6,'Preparing your Cajas expedition…');
-    try {
-      renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance',alpha:false,failIfMajorPerformanceCaveat:true});
+    if (androidTv && params.get('renderer') === 'canvas') renderer = new SoftwareRenderer();
+    else try {
+      renderer=new THREE.WebGLRenderer({antialias:!webglPreview,powerPreference:'high-performance',alpha:false,failIfMajorPerformanceCaveat:true});
       // Some drivers accept the performance-caveat flag even when WebGL runs
       // entirely on the CPU. The local adapter check precedes scene loading.
       const gl=renderer.getContext(), info=gl.getExtension('WEBGL_debug_renderer_info');
@@ -2338,9 +2380,12 @@ async function init(){
     atmosphere(preferences.atmosphere);
     loading(15,'Reading the real Cajas elevation model…');
     const trailData = fetch(new URL('../data/routes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Hiking routes: ${r.status}`); return r.json(); });
+    const terrainDetail = androidTv ? (renderer.isSoftwareRenderer || webglPreview ? 'preview' : 'compact') : 'full';
+    const fullScenery = !renderer.isSoftwareRenderer && !webglPreview;
     const [loadedWorld, routeData] = await Promise.all([
       createWorld(scene,{trailData,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
-        toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:true,withFieldSites:true,withGroundImagery:!renderer.isSoftwareRenderer,withPlantTextures:!renderer.isSoftwareRenderer,onProgress:(a,b)=>{
+        terrainDetail,withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
+        toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:terrainDetail!=='preview',withFieldSites:true,withGroundImagery:fullScenery,withPlantTextures:fullScenery,onProgress:(a,b)=>{
         if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
         else if(typeof a==='string')loading(60,a);
       }}),
@@ -2354,23 +2399,23 @@ async function init(){
       save:()=>savePreferences(preferences),look:setSkyLook,isLooking:()=>!!skyLook,
       leave:()=>{atmosphere('daylight');syncPreferencesUI();savePreferences(preferences);closePanels();}});
     if(skyControls.direct)preferences.atmosphere='sky';
-    routes = createRoutes(world, routeData, !renderer.isSoftwareRenderer);
+    routes = createRoutes(world, routeData, fullScenery);
     scene.add(routes.group);
-    renderer.setWorld?.(world);
+    renderer.setWorld?.(world, { compactTerrain: terrainDetail === 'preview' });
     loading(88,'Placing lake names and preparing your map…');
-    if(!renderer.isSoftwareRenderer) wildlife=createWildlife(scene,world);
+    if(fullScenery) wildlife=createWildlife(scene,world);
     soundscape=createSoundscape({world,wildlife,onStatus:syncSoundStatus});
-    if(!renderer.isSoftwareRenderer){
+    if(fullScenery){
       fauna=createFauna(scene,world);
       lab=createWildlifeLab({fauna,hud:$('hud'),toolbar:document.querySelector('.field-tools-grid'),toast,togglePanel,
         getObserver:()=>({x:pilot.x,y:pilot.y,z:pilot.z,heading:pilot.mode==='orbit'?Math.atan2(orbit.target.x-camera.position.x,-(orbit.target.z-camera.position.z)):pilot.heading}),
         follow:animal=>startWatch(animal,false,fauna.watch)});
     }
-    buildCharacters();populatePlaces();populateRoutes();buildMap();setupControls();syncPreferencesUI();
+    buildCharacters();populatePlaces();populateRoutes();setupControls();syncPreferencesUI();
     atmosphere(preferences.atmosphere);setQuality(preferences.quality);applyDistances();world.setVegetation(preferences.vegetation);
     $('scenery-sources').hidden = !world.groundImageryAvailable && !world.landCoverAvailable;
     if (world.groundImageryAvailable) await applyGroundStyle(preferences.groundStyle);
-    if (!renderer.isSoftwareRenderer && preferences.workbenchPlants) await applyWorkbenchPlants();
+    if (fullScenery && preferences.workbenchPlants) await applyWorkbenchPlants();
     if (!params.has('watch') && !params.has('practice') && !params.has('notebook') && !skyControls.direct)
       freeRoamSave = createFreeRoamSave(world);
     ready=true;

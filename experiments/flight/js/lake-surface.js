@@ -74,8 +74,14 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         vec3 reflection=mix(reflectedSky,reflectedLand,ridge);
         float bedTexture=n2(p*.18)*.22+gust*.20;
         vec3 bed=uSky*vec3(.19,.20,.106)*(.70+bedTexture)+uDeep*.32;
+        // Let the shallow bed show at the wet edge. The patchy extent follows
+        // the baked shore field so it meets the ground even around islands.
+        float sediment=n2(p*.53+vec2(7.2,2.8));
+        float wetEdge=1.0-smoothstep(.015,.13+.07*sediment,bank);
+        vec3 peat=vec3(.107,.105,.063)*(.77+.43*sediment);
+        bed=mix(bed,peat,wetEdge*.66);
         vec3 openWater=(uDeep*vec3(.64,.69,.80)+uSky*vec3(.028,.048,.075))*(.89+.20*gust);
-        float fresnel=.10+.74*pow(1.0-clamp(dot(N,V),0.0,1.0),2.65);
+        float fresnel=(.10+.74*pow(1.0-clamp(dot(N,V),0.0,1.0),2.65))*(1.0-.55*wetEdge);
         vec3 col=mix(mix(bed,openWater,shelf),reflection,fresnel);
         col+=uSky*.023*max(0.0,shoreWave)*wind*(1.0-smoothstep(65.0,480.0,d));
         float sun=pow(max(dot(N,normalize(V+uSun)),0.0),mix(100.0,220.0,resolved));

@@ -1,13 +1,15 @@
 """Fit the expedition terrain and bake water appearance from the original IGM lake polygons.
 
 Build dependencies: NumPy, SciPy, Shapely 2, Pillow and pmtiles.
-Pass the IGM GeoJSON with --lakes and the Cuenca Terrain-RGB archive with --dem.
+Pass the Cuenca Terrain-RGB archive with --dem. The stored IGM rings are used
+unless --lakes supplies the original GeoJSON to refresh them.
 All outputs go in experiments/flight/data; the static player loads the prepared files.
 """
 import argparse
 import io
 import json
 import math
+import random
 from collections import defaultdict
 from pathlib import Path
 
@@ -16,7 +18,7 @@ from PIL import Image
 from pmtiles.reader import MmapSource, Reader
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely import contains_xy, distance, make_valid, points
-from shapely.geometry import Point, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polylabel, unary_union
 from shapely.strtree import STRtree
 
@@ -47,7 +49,6 @@ def read_outlines(meta, geojson):
     by_area = defaultdict(list)
     for feature in json.loads(geojson.read_text())['features']:
         by_area[round(feature['properties']['Shape.STArea()'])].append(feature)
-    outlines = []
     ids = set()
     for lake in meta['lakes']:
         matches = []
@@ -70,7 +71,13 @@ def read_outlines(meta, geojson):
         lake['outline'] = paths[0]
         if paths[1:]:
             lake['islands'] = paths[1:]
-        outlines.append(unary_union(list(parts(make_valid(Polygon(paths[0], paths[1:])), 'Polygon'))))
+        elif 'islands' in lake:
+            del lake['islands']
+
+
+def lake_polygons(rings):
+    outlines = [unary_union(list(parts(make_valid(Polygon(outer, islands)), 'Polygon')))
+                for outer, islands in rings]
     # Keep the original shoreline outside the DEM when baking colours at the edge of the world.
     tree = STRtree(outlines)
     natural = [None] * len(outlines)
@@ -80,6 +87,57 @@ def read_outlines(meta, geojson):
         adjusted = outline.difference(unary_union(nearby)) if nearby else outline
         natural[i] = unary_union(list(parts(adjusted, 'Polygon')))
     return natural
+
+
+def rounded_shores(meta, rings, sites):
+    cell = meta['cell']
+    half_x, half_z = (meta['nx'] - 1) * cell / 2, (meta['ny'] - 1) * cell / 2
+    lines = [river['line'] for river in sites['rivers']] + sites['channels'] + sites['drainage']['lines']
+    streams = STRtree([LineString([((x + half_x) / cell, (half_z - z) / cell) for x, z in line])
+                       for line in lines if len(line) > 1])
+    source = [Polygon(outer, islands) for outer, islands in rings]
+    lakes = STRtree(source)
+    cosine = math.cos(math.radians(18))
+    rounded = []
+    for i, (outer, islands) in enumerate(rings):
+        before = source[i]
+        rng = random.Random(meta['lakes'][i]['sourceId'])
+        outline = []
+        for j, vertex in enumerate(outer):
+            reach = rng.uniform(4.5, 10) / cell
+            x, y = vertex
+            px, py = outer[j - 1]
+            nx, ny = outer[(j + 1) % len(outer)]
+            incoming, outgoing = math.hypot(x - px, y - py), math.hypot(nx - x, ny - y)
+            corner = Point(vertex)
+            other = lakes.query(corner, predicate='dwithin', distance=2 * reach)
+            if (min(incoming, outgoing) * cell < 1.2
+                    or ((x - px) * (nx - x) + (y - py) * (ny - y)) >= cosine * incoming * outgoing
+                    or streams.query(corner, predicate='dwithin', distance=math.sqrt(2) + .3).size
+                    or any(k != i for k in other)):
+                outline.append(vertex)
+                continue
+            start = min(.40, reach / incoming)
+            end = min(.40, reach / outgoing)
+            a = (x + (px - x) * start, y + (py - y) * start)
+            b = (x + (nx - x) * end, y + (ny - y) * end)
+            wedge = Polygon([a, vertex, b])
+            # Keep the sampled water mask and elevations fixed at the 40 m nodes.
+            xs, ys = grid_bounds(wedge, meta['nx'], meta['ny'], EPSILON)
+            if any(wedge.distance(Point(gx, gy)) < EPSILON for gy in ys for gx in xs):
+                outline.append(vertex)
+                continue
+            segments = max(3, min(7, math.ceil((start * incoming + end * outgoing) * cell / 2)))
+            for step in range(segments + 1):
+                t = step / segments
+                s = 1 - t
+                outline.append([round(s * s * a[0] + 2 * s * t * x + t * t * b[0], 6),
+                                round(s * s * a[1] + 2 * s * t * y + t * t * b[1], 6)])
+        after = Polygon(outline, islands)
+        if not before.is_valid or not after.is_valid or abs(after.area - before.area) > .01 * before.area:
+            outline = outer
+        rounded.append((outline, islands))
+    return rounded
 
 
 def original_grid(archive, meta):
@@ -295,24 +353,33 @@ def bake_surface(meta, shores, clipped, levels, heights):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--lakes', type=Path, required=True, help='Original IGM Lagos y Lagunas GeoJSON')
+    parser.add_argument('--lakes', type=Path, help='Original IGM Lagos y Lagunas GeoJSON')
     parser.add_argument('--dem', type=Path, required=True, help='Original Cuenca Terrain-RGB PMTiles')
     args = parser.parse_args()
     meta = json.loads((DATA / 'terrain.json').read_text())
     nx, ny = meta['nx'], meta['ny']
     packed = np.fromfile(DATA / 'terrain.bin', dtype='<u2').reshape(ny, nx)
-    natural = read_outlines(meta, args.lakes)
+    if args.lakes:
+        read_outlines(meta, args.lakes)
+    rings = [(lake['outline'], lake.get('islands', [])) for lake in meta['lakes']]
     crop = box(0, 0, nx - 1, ny - 1)
+    original_shores = [s.intersection(crop) for s in lake_polygons(rings)]
+    heights, levels, nodes, islands = fit_nodes(meta, original_shores, original_grid(args.dem, meta), packed)
+    rounded = rounded_shores(meta, rings, json.loads((DATA / 'field/sites.json').read_text()))
+    natural = lake_polygons(rounded)
     shores = [s.intersection(crop) for s in natural]
-    heights, levels, nodes, islands = fit_nodes(meta, shores, original_grid(args.dem, meta), packed)
     patches = clip_cells(meta, shores, heights, levels, islands)
     surface = bake_surface(meta, natural, shores, levels, heights)
+    rounded_edges = [[i, after] for i, ((before, _), (after, _)) in enumerate(zip(rings, rounded)) if before != after]
     data = dict(grid=[nx, ny, meta['cell'], *meta['bounds']], levels=levels,
-                nodes=nodes, patches=patches, surface=surface)
-    for name, contents in [('terrain.json', meta), ('shorelines.json', data)]:
+                nodes=nodes, patches=patches, surface=surface, roundedEdges=rounded_edges)
+    outputs = [('shorelines.json', data)]
+    if args.lakes:
+        outputs.append(('terrain.json', meta))
+    for name, contents in outputs:
         (DATA / name).write_text(json.dumps(contents, separators=(',', ':'), ensure_ascii=False) + '\n')
     print(f"{len(shores)} lakes, {sum(len(l.get('islands', [])) for l in meta['lakes'])} islands, "
-          f"{len(patches)} fitted terrain faces, {surface['size']} water atlas")
+          f"{len(rounded_edges)} rounded exteriors, {len(patches)} fitted terrain faces, {surface['size']} water atlas")
 
 
 if __name__ == '__main__':

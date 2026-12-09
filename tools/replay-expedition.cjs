@@ -140,7 +140,7 @@ async function run() {
     const url = new URL(request.url());
     return url.origin === baseUrl.origin && (
       ['document', 'script', 'stylesheet'].includes(request.resourceType())
-      || /\/(terrain\.(json|bin)|routes\.json|shorelines\.json|lake-surface\.bin|stars\.(json|bin)|night-sky\.webp|sites\.json|zones\.bin)$/.test(url.pathname)
+      || /\/(terrain\.(json|bin)|routes\.json|shorelines\.json|shore-bank-grades\.json|lake-surface\.bin|stars\.(json|bin)|night-sky\.webp|sites\.json|zones\.bin)$/.test(url.pathname)
     );
   };
   page.on('response', response => {

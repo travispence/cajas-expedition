@@ -22,7 +22,10 @@ const assets = new Map([
   ['terrain.json', file('./data/terrain.json')],
   ['lake-surface.bin', file('./data/lake-surface.bin')],
   ['terrain.bin', file('./data/terrain.bin')],
+  ['shorelines.bin', file('./data/shorelines.bin')],
   ['shorelines.json', file('./data/shorelines.json')],
+  ['shore-bank-grades.bin', file('./data/shore-bank-grades.bin')],
+  ['shore-bank-grades.json', file('./data/shore-bank-grades.json')],
   ['scenery.json', file('./data/scenery.json')],
   ['land-cover.bin', file('./data/land-cover.bin')],
 ]);
@@ -323,6 +326,16 @@ function checkLakeShores() {
     const y = Math.round(uv.getY(i) * atlas.height - .5 - (p.z - position.getZ(i)) / 5);
     const shade = atlas.data[y * atlas.width + x];
     assert(kind === 'bank' ? shade < 80 : shade >= 248, 'Lake appearance disagrees with its mapped bank');
+  }
+  const terrain = world.terrainGroup.children.filter(mesh => mesh.name.startsWith('Terrain '));
+  const gradedBanks = [[197, 2932, -2489.72, .4], [257, 3565.16, -3250.88, .4], [186, -1683.69, 349.74, 1.05]];
+  for (const [lake, x, z, tolerance] of gradedBanks) {
+    const ground = world.sampleBase(x, z);
+    assert(!world.sampleWater(x, z), 'The graded bank should be dry');
+    assert(Math.abs(world.lakes[lake].worldY - ground) < tolerance, 'The low bank still drops away from the lake');
+    ray.set(new Vector3(x, 3000, z), down);
+    const hit = ray.intersectObjects(terrain, false)[0];
+    assert(hit && Math.abs(hit.point.y - ground) < .015, 'The graded bank mesh disagrees with the walking surface');
   }
   console.log('All 11 mapped islands are dry and raised. Toreadora and Unidas both grade from bank to open water.');
 }

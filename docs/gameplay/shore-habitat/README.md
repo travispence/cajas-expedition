@@ -12,6 +12,26 @@ From a condor’s low pass, look for short green strips interrupted by blue wate
 
 [Paired views from shore](shore-level.webp) · [Paired views from the air](from-the-air.webp) · [Photographs saved by the field camera](field-photos.webp)
 
+## Bank grading and corner rounding
+
+The fitted waterline already met the land at its exact edge. On the 40 m terrain grid, the dry triangles could then slope down immediately inland. The Toreadora and Unidas trial showed that raising low ground close to the water can remove that perched appearance. The deeper dip beside the mapped channels at Unidas showed where grading needs to preserve drainage and leave some low ground.
+
+The park-wide pass checks every lake and raises low banks at 210. It uses a 2.5 m relief grid close to the water and a 5 m grid through the outer blend, which fades out by about 45 m. It keeps the fill on dry land and tapers it around mapped stream corridors. A lake normally contributes at most 9 m of fill at a location. Toreadora and Unidas use 2.5 m through the full taper and allow up to 12 m in the fill calculation for the known low banks from the trial. A deeper mismatch needs a local check of the basin, stream geometry and lake level.
+
+The build uses seeded quadratic curves to soften polygon turns. On the 269 rounded exteriors, turns sharper than 45° fell from 1,084 to 199. The largest measured outline displacement was 4.6 m and the largest area change was below 0.95%. The build keeps the mapped input rings, lake levels and island outlines available. It skips corners near waterways, adjacent lakes and terrain nodes where rounding would change the wet grid mask. The curved exteriors feed the water mesh, ground clipping, map and reeds together.
+
+Sampling dry ground 10 m inland along the water mesh found drops greater than 1 m at 149 lakes after the two-lake pilot and 42 after the park-wide pass. The length-weighted share fell from about 20% to 1.8%. The two meshes provide different sample positions, so these are coverage estimates. At Unidas, the largest sampled drop at 20 m inland is 2.1 m. Closer to the protected channels, a 5 m drop remains. Sampling 156,269 points along the mapped stream centrelines found ground elevations within a centimetre of the pilot at every point. The runtime builds the two resolutions in one mesh pass to avoid clipping the same triangles twice. The total terrain geometry grew from 1.12 million to 2.42 million triangles in the local check.
+
+To reproduce the bake, run `python3 tools/build-lake-shores.py --dem /path/to/terrain.pmtiles` using the archive identified in the source notes, then run `node tools/build-shore-bank-grades.mjs`. The illustrations and reed counts below were captured for the earlier habitat rollout. [Terrain and water sources](../../../experiments/flight/DATA-SOURCES.md#water-and-trails)
+
+### Luspa follow-up
+
+Luspa’s remaining dip 10 m inland was beside a mapped channel. The northwest wetland also dropped several metres just beyond the former fill. A shorter transition for shallow fills lets the grade reach closer to the protected stream edge. A longer taper on the gentler banks of larger lakes keeps the land from dropping as abruptly behind the raised shore. At Luspa, the largest sampled 10 m drop fell from 1.77 m to 0.97 m. At the northwest slope sample 40 m inland, the drop fell from 3.78 m to 1.14 m. Low ground remains in the channel corridors.
+
+From the matched ground-level view, the sharp boundary also came from sky reflection spreading right up to the bank. The water shader lets a little more bed colour show through at the shallow contact, using the existing shore-distance field. The software palette uses the same distance-based transition. The colour suggests shallow water over sediment and carries no depth measurement.
+
+Across the park, sampled 10 m drops greater than 1 m still occur at 41 lakes and account for about 1.4% of the sampled shoreline length. At Laguna de los Zharos, the fitted water plane is 4,253 m and the median sampled rim on the original elevation grid is about 4,226 m. That discrepancy warrants checking the basin and its source elevation before making a larger terrain change. The Luspa follow-up keeps the lake levels and outlines from the park-wide pass.
+
 ## What stays in place
 
 All 307 mapped lakes and their 11 island rings use the same placement rules. Lake outlines, water levels, fitted wet triangles and the terrain-derived dry-bank grade are geographic inputs. Three rays measure the extent of open water in front of the bank. Shorter fetch and a gentler grade favor reeds. The resulting shelter score is an estimate. Reed occupancy, height, clump shapes, foraging tracks and social spacing are artistic choices. The game has no surveyed reed boundaries, local wind exposure or bathymetry. [Geographic and artwork sources](../../../experiments/flight/DATA-SOURCES.md#shoreline-reeds)

@@ -37,6 +37,25 @@ export function decodeSwitchReport(reportId, data) {
 // Both the game and the tester select exactly one input source. Permission to a
 // named HID device is requested only by clicking the button on this origin.
 export function bindControllerSource(button, detail) {
+  if (location.origin === 'https://appassets.androidplatform.net') {
+    let pad = null, pendingPresses = [];
+    window.cajasTvController = next => {
+      if (!next || next.index !== pad?.index) pendingPresses = [];
+      if (next && pad?.index === next.index) {
+        next.buttons.forEach((value, index) => {
+          if (value >= .5 && pad.buttons[index] < .5) pendingPresses[index] = true;
+        });
+      }
+      pad = next;
+    };
+    return () => {
+      if (!pad) return [];
+      // A quick tap can begin and end between two rendered frames.
+      const buttons = pad.buttons.map((value, index) => pendingPresses[index] ? 1 : value);
+      pendingPresses = [];
+      return [{ ...pad, buttons }];
+    };
+  }
   const browserPads = navigator.getGamepads?.bind(navigator);
   const hid = navigator.hid;
   if (!hid?.requestDevice) return browserPads;

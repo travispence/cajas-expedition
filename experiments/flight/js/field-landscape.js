@@ -6,14 +6,16 @@ const fieldDir = new URL('../data/field/', import.meta.url);
 export const ecosystemNames = ['', 'Páramo grassland', 'Evergreen páramo scrub and grassland',
   'Subnival páramo', 'Upper montane evergreen forest', 'Montane evergreen forest'];
 
-export async function loadFieldLandscape(meta) {
-  async function load(file) {
-    const response = await fetch(new URL(file, fieldDir));
-    if (!response.ok) throw Error('Field data unavailable: ' + file);
-    return response;
-  }
-  const [sites, bytes] = await Promise.all([load('sites.json').then(r => r.json()),
-    load('zones.bin').then(r => r.arrayBuffer())]);
+export function prefetchFieldLandscape() {
+  const load = file => fetch(new URL(file, fieldDir)).then(r => {
+    if (!r.ok) throw Error('Field data unavailable: ' + file);
+    return r;
+  });
+  return Promise.all([load('sites.json').then(r => r.json()), load('zones.bin').then(r => r.arrayBuffer())]);
+}
+
+export async function loadFieldLandscape(meta, prefetched) {
+  const [sites, bytes] = await (prefetched ?? prefetchFieldLandscape());
   const zones = new Uint8Array(bytes);
   if (zones.length !== meta.nx * meta.ny ||
       sites.grid.join() !== [meta.nx, meta.ny, meta.cell, ...meta.bounds.slice(0, 2)].join()) {
@@ -561,7 +563,46 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   });
   const mesh=new THREE.Mesh(geometry,material);
   mesh.name='Mapped watercourses';
-  return {mesh, sections, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
+  // Split stream triangles into spatial chunks that share the exact same vertex
+  // buffers so WebGL frustum-culls distant basins instead of drawing all 1.1M
+  // triangles every frame, while keeping `mesh` intact for raycasts and Canvas.
+  const chunks=new THREE.Group();
+  chunks.name='Mapped watercourses';
+  const streamTile=1280, tileIndices=new Map(), tileBounds=new Map();
+  for(let i=0;i<joined.length;i+=3) {
+    const a=joined[i], b=joined[i+1], c=joined[i+2];
+    const ax=positions[3*a], ay=positions[3*a+1], az=positions[3*a+2];
+    const bx=positions[3*b], by=positions[3*b+1], bz=positions[3*b+2];
+    const cx=positions[3*c], cy=positions[3*c+1], cz=positions[3*c+2];
+    const key=Math.floor(ax/streamTile)+65536*Math.floor(az/streamTile);
+    let list=tileIndices.get(key);
+    if(!list) {
+      list=[]; tileIndices.set(key,list);
+      tileBounds.set(key,[ax,ay,az,ax,ay,az]);
+    }
+    list.push(a,b,c);
+    const box=tileBounds.get(key);
+    if(bx<box[0])box[0]=bx; if(cx<box[0])box[0]=cx;
+    if(by<box[1])box[1]=by; if(cy<box[1])box[1]=cy;
+    if(bz<box[2])box[2]=bz; if(cz<box[2])box[2]=cz;
+    if(bx>box[3])box[3]=bx; if(cx>box[3])box[3]=cx;
+    if(by>box[4])box[4]=by; if(cy>box[4])box[4]=cy;
+    if(bz>box[5])box[5]=bz; if(cz>box[5])box[5]=cz;
+  }
+  const useUint32 = positions.length / 3 > 65535;
+  for(const [key, list] of tileIndices) {
+    const tileGeometry=new THREE.BufferGeometry();
+    for(const [name, attr] of Object.entries(geometry.attributes)) tileGeometry.setAttribute(name, attr);
+    tileGeometry.setIndex(new THREE.BufferAttribute(useUint32 ? new Uint32Array(list) : new Uint16Array(list), 1));
+    const [minX,minY,minZ,maxX,maxY,maxZ]=tileBounds.get(key);
+    const mx=(minX+maxX)*0.5, my=(minY+maxY)*0.5, mz=(minZ+maxZ)*0.5;
+    tileGeometry.boundingBox=new THREE.Box3(new THREE.Vector3(minX,minY,minZ),new THREE.Vector3(maxX,maxY,maxZ));
+    tileGeometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(mx,my,mz),Math.hypot(maxX-mx,maxY-my,maxZ-mz));
+    const tileMesh=new THREE.Mesh(tileGeometry,material);
+    tileMesh.name='Mapped watercourses tile';
+    chunks.add(tileMesh);
+  }
+  return {mesh, chunks, sections, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
 }
 
 // Synthesize a quiet loop locally; enable audio only from a player gesture.

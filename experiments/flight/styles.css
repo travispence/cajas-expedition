@@ -494,8 +494,10 @@ body[data-journey="active"]:not([data-stargazing="true"]) #sky-watchbar {
 #controller-status { overflow-wrap: anywhere; }
 #controller-guide a { display: inline-block; padding-block: 8px; }
 #controller-status, #book-pad-hint { color: var(--muted); font-size: .85rem; }
+.android-tv #book-pad-hint { font-size: 1rem; }
 [data-pad-focus]:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 button[data-pad-focus]:focus:not(:focus-visible) { outline: 2px solid var(--accent); }
+.android-tv [data-pad-focus]:focus { outline-width: 3px; }
 #wildlife-notebook [data-pad-focus]:focus { outline-color: #305c44; }
 :is(.toggle-row, .input-method) input[data-pad-focus]:focus + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .input-method input[data-pad-focus]:focus + span { outline-color: var(--ink); outline-offset: -3px; }
