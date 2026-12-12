@@ -71,3 +71,55 @@ test('3D photo markers peg every nearby site to its exact terrain spot without j
     restore();
   }
 });
+
+test('retrieval hides the pins, preserves nearby photos and releases the prompt out of range', () => {
+  const previous = globalThis.document;
+  const elements = {};
+  function button() {
+    return {
+      addEventListener(event, handler) { this[event] = handler; },
+      querySelector() { return null; },
+      classList: { remove() {} },
+      getBoundingClientRect() { return {}; },
+      focus() {},
+    };
+  }
+  const open = elements['field-photo-open'] = button();
+  const next = elements['print-next'] = button();
+  elements['print-prev'] = button();
+  const dialog = elements['field-print'] = { open: false, showModal() { this.open = true; } };
+  for (const id of ['field-print-title','field-print-image','field-print-credit','print-position','print-error']) elements[id] = {};
+  globalThis.document = { getElementById: id => elements[id] };
+  try {
+    const camera = new PerspectiveCamera(60, 16/9, .5, 5000);
+    const pilot = { x: 0, z: 0, mode: 'walk', heading: 0 };
+    const field = { photos: [35, 8, 36].map(d => ({
+      x: 0, z: -d, file: d + '.webp', title: 'Site ' + d, credit: 'Test', alt: 'Lake ' + d,
+    })) };
+    let pauses = 0;
+    const photos = makeFieldPhotos(field, { sampleHeight: () => 0 }, pilot, camera, () => pauses++, new Scene());
+    photos.frame(0, true, true);
+    photos.update(true);
+    assert.equal(open.hidden, false);
+    assert.equal(photos.view(), true);
+    assert.equal(photos.view(), false);
+    assert.equal(pauses, 1);
+    photos.frame(1, true, true);
+    assert.equal(photos.markersGroup.visible, false);
+    assert.equal(elements['field-print-title'].textContent, 'Site 8');
+    assert.equal(elements['print-position'].textContent, '1 / 2');
+    next.click();
+    assert.equal(elements['field-print-image'].alt, 'Lake 35');
+    assert.equal(elements['field-print-credit'].textContent, 'Photograph by Test');
+    dialog.open = false;
+    photos.frame(2, true, true);
+    assert.equal(photos.markersGroup.visible, true);
+    pilot.z = 28;
+    photos.update(true);
+    assert.equal(open.hidden, true);
+    assert.equal(photos.view(), false);
+    photos.dispose();
+  } finally {
+    globalThis.document = previous;
+  }
+});

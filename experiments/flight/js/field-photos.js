@@ -1,14 +1,18 @@
 import {
   AdditiveBlending,
+  BoxGeometry,
+  CanvasTexture,
   CylinderGeometry,
   DoubleSide,
   Group,
   InstancedMesh,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
   Quaternion,
   RingGeometry,
   SphereGeometry,
+  SRGBColorSpace,
   Vector3,
 } from '../vendor/three.module.js';
 import { bearing } from './expedition-route.js';
@@ -26,18 +30,93 @@ function clamp(value, lo, hi) {
   return Math.max(lo, Math.min(hi, value));
 }
 
+// A single engraving for the textured 3D slab, Canvas preview and full-size rim.
+// Leave the middle clear for the native image when inspecting a photograph.
+function engrave(canvas, inset, photo) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height, u = inset;
+  ctx.clearRect(0, 0, w, h);
+  const brass = ctx.createLinearGradient(0, 0, w * .7, h);
+  for (const [stop, color] of [[0,'#fff3b9'],[.17,'#bc813c'],[.36,'#ffe9a5'],[.56,'#98622e'],[.8,'#f4cd7e'],[1,'#ad743b']]) {
+    brass.addColorStop(stop, color);
+  }
+  // The preview is always landscape. Inspection preserves the complete original.
+  if (photo) {
+    const zoom = Math.max(w / photo.naturalWidth, h / photo.naturalHeight);
+    const pw = photo.naturalWidth * zoom, ph = photo.naturalHeight * zoom;
+    ctx.drawImage(photo, (w-pw)/2, (h-ph)/2, pw, ph);
+  }
+  function band(offset, thickness, color) {
+    const d = u * (offset + thickness / 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness * u;
+    ctx.strokeRect(d, d, w - d*2, h - d*2);
+  }
+  band(0, 1, '#172d27');
+  band(.06, .22, brass);
+  band(.68, .15, brass);
+  band(.86, .07, '#64451f');
+  // Stepped corner mounts and a small turquoise stone in each setting.
+  const corner = new Path2D('M0 0H3.5V.6H2.6V1.1H1.65V1.65H1.1V2.6H.6V3.5H0Z');
+  const stone = new Path2D('M.28 .82 .82 .28 1.36 .82 .82 1.36Z');
+  for (const x of [0, w]) for (const y of [0, h]) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(x ? -u : u, y ? -u : u);
+    ctx.lineWidth = .12;
+    ctx.strokeStyle = '#503e22';
+    const bevel = ctx.createLinearGradient(0,0,1.8,1.8);
+    bevel.addColorStop(0,'#96602b');
+    bevel.addColorStop(.34,'#fff3be');
+    bevel.addColorStop(.58,'#b97d39');
+    bevel.addColorStop(.82,'#f2d385');
+    bevel.addColorStop(1,'#79542a');
+    ctx.fillStyle = bevel;
+    ctx.fill(corner); ctx.stroke(corner);
+    ctx.fillStyle = '#257265';
+    ctx.fill(stone); ctx.stroke(stone);
+    ctx.fillStyle = '#70bda2';
+    ctx.fill(new Path2D('M.38 .82 .82 .38 1.26 .82Z'));
+    ctx.restore();
+  }
+  // Radiating cuts around the sun above and below the image.
+  for (const y of [0,h]) {
+    ctx.save();
+    ctx.translate(w/2,y);
+    ctx.scale(u,y ? -u : u);
+    ctx.fillStyle = '#182f28';
+    ctx.strokeStyle = brass;
+    ctx.lineWidth = .14;
+    ctx.beginPath();
+    ctx.arc(0,0,1.75,0,Math.PI);
+    ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 15; i++) {
+      ctx.rotate(Math.PI / 16);
+      ctx.beginPath();
+      ctx.moveTo(.85,0); ctx.lineTo(i%2 ? 1.53 : 1.25,0); ctx.stroke();
+    }
+    ctx.fillStyle = brass;
+    ctx.beginPath(); ctx.arc(0,0,.63,0,2*Math.PI); ctx.fill();
+    ctx.restore();
+  }
+}
+
 export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null, use3dMarkers = Boolean(scene)) {
   const mote = $('photo-mote'), open = $('field-photo-open'), dialog = $('field-print');
   const clue = $('field-photo-clue'), arrow = $('field-photo-bearing'), distanceText = $('field-photo-distance');
   const image = $('field-print-image'), heading = $('field-print-title');
   const point = new Vector3();
-  const up = new Vector3(0, 1, 0);
+  const preview = $('photo-relic'), rim = $('print-rim'), error = $('print-error');
+  const direction = $('relic-direction'), action = open?.querySelector('.relic-action');
+  let slab, texture, targetSite, paintedSite, enteredAt = 0;
+  let reduced = false, lastFrame = 0, resize;
+  const coarse = globalThis.matchMedia?.('(pointer:coarse)');
   const normal = new Vector3();
   const pos = new Vector3();
   const scale = new Vector3();
   const identityQuat = new Quaternion();
   const matrix = new Matrix4();
-  const preloaded = new Set();
+  const preloaded = new Map();
   let gallery = [], index = 0;
   let lockedFallbackSite = null;
 
@@ -107,18 +186,33 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
       mesh.renderOrder = 3;
       markersGroup.add(mesh);
     }
+    if (preview) {
+      texture = new CanvasTexture(preview);
+      texture.colorSpace = SRGBColorSpace;
+      const box = new BoxGeometry(1, .6, .055);
+      // Wrap just the brass edge around the sides, without stretching the photo.
+      const { normal, uv } = box.attributes;
+      for (let i = 0; i < uv.count; i++) {
+        if (normal.getX(i)) uv.setX(i, .008);
+        if (normal.getY(i)) uv.setY(i, .012);
+      }
+      slab = new Mesh(box, new MeshBasicMaterial({ map: texture, toneMapped: false }));
+      slab.visible = false;
+      markersGroup.add(slab);
+      geometries.push(box);
+      materials.push(slab.material);
+    }
     scene.add(markersGroup);
     if (mote) mote.hidden = true;
   }
 
   function preloadPhoto(photo) {
     if (typeof Image === 'undefined') return;
-    const href = new URL(photo.file, fieldDir).href;
-    if (preloaded.has(href)) return;
-    preloaded.add(href);
+    if (preloaded.has(photo)) return;
     const img = new Image();
     img.decoding = 'async';
-    img.src = href;
+    img.src = new URL(photo.file, fieldDir).href;
+    preloaded.set(photo, img);
   }
 
   function within(distance) {
@@ -132,11 +226,32 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
 
   function show() {
     const photo = gallery[index].photo;
-    image.alt = photo.alt; image.src = new URL(photo.file, fieldDir).href;
+    error.hidden = true;
+    image.hidden = false;
+    const href = new URL(photo.file, fieldDir).href;
+    const cached = preloaded.get(photo);
+    image.alt = photo.alt;
+    image.width = cached?.naturalWidth || 1280;
+    image.height = cached?.naturalHeight || 720;
+    image.src = href;
     heading.textContent = photo.title;
     $('field-print-credit').textContent = 'Photograph by ' + photo.credit;
     $('print-position').textContent = gallery.length > 1 ? (index + 1) + ' / ' + gallery.length : '';
     for (const id of ['print-next', 'print-prev']) $(id).hidden = gallery.length < 2;
+  }
+
+  if (rim) {
+    const frame = rim.parentElement;
+    resize = new ResizeObserver(() => {
+      if (!frame.clientWidth) return;
+      const ratio = Math.min(2, window.devicePixelRatio);
+      rim.width = Math.round(frame.clientWidth * ratio);
+      rim.height = Math.round(frame.clientHeight * ratio);
+      engrave(rim, parseFloat(getComputedStyle(frame).paddingTop) * ratio);
+    });
+    resize.observe(frame);
+    image.onerror = () => { image.hidden = true; error.hidden = false; };
+    image.onload = () => { error.hidden = true; image.hidden = false; };
   }
 
   function view() {
@@ -144,10 +259,24 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
     gallery = within(radius);
     if (!gallery.length) return false;
     index = 0;
+    const source = open.getBoundingClientRect();
     pause();
     show();
     open.focus({ preventScroll: true });
     dialog.showModal();
+    if (!reduced) {
+      // Lift from the current projected site, turn towards the viewer, then settle.
+      const dest = rim.getBoundingClientRect();
+      const x = source.left + source.width/2 - dest.left - dest.width/2;
+      const y = source.top + source.height/2 - dest.top - dest.height/2;
+      const scale = clamp(source.width / dest.width, .08, .55);
+      rim.parentElement.animate([
+        { transform: `translate(${x}px,${y}px) scale(${scale})` },
+        { transform: `perspective(1100px) translate(${x*.63}px,${y*.63-54}px) rotateY(-29deg) rotateX(12deg) scale(${scale+.12})`, offset: .32 },
+        { transform: 'perspective(1100px) translateY(-5px) rotateY(3deg) scale(1.015)', offset: .82 },
+        { transform: 'none' },
+      ], {duration: 800, easing: 'cubic-bezier(.25,.55,.36,1)'});
+    }
     return true;
   }
 
@@ -171,10 +300,66 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
     return true;
   }
 
+  // Only the nearest reachable glint unfolds. Keep the action's hit area on
+  // its projection even between HUD updates, including in first-person view.
+  function placeRelic(elapsed, active) {
+    if (slab) slab.visible = false;
+    if (!preview || !targetSite || !active || dialog.open) return false;
+    const site = targetSite;
+    const photo = preloaded.get(site.photo);
+    const ready = photo?.complete && photo.naturalWidth > 0;
+    camera.updateMatrixWorld();
+    if (!ready || !canSee(site)) {
+      open.classList.remove('anchored');
+      preview.hidden = true;
+      const turn = wrapAngle(bearing(pilot, site.photo) - pilot.heading);
+      direction.style.transform = `rotate(${turn}rad)`;
+      enteredAt = elapsed;
+      return false;
+    }
+    if (paintedSite !== site) {
+      engrave(preview, 32, photo);
+      if (texture) texture.needsUpdate = true;
+      paintedSite = site;
+    }
+
+    const t = reduced ? 1 : 1 - (1 - clamp((elapsed - enteredAt) / .65, 0, 1)) ** 3;
+    const drift = reduced ? 0 : Math.sin(elapsed * 1.9);
+    // Size in metres, with readable limits at the edge of reach and close up.
+    const depth = -pos.set(site.x,site.moteY,site.z).applyMatrix4(camera.matrixWorldInverse).z;
+    const pixelsPerMetre = innerHeight * camera.projectionMatrix.elements[5] / (2 * depth);
+    const width = clamp(1.8 * pixelsPerMetre, 104, Math.min(208, innerWidth * .42, innerHeight * .34));
+    const lift = (width * .34 + 18) * t + drift * 3;
+    const size = width * (.24 + .76*t);
+    // Keep the raised edges inside the viewport while the pin stays fixed.
+    const margin = size * .55 + 8;
+    const x = clamp((point.x + 1) * innerWidth/2, margin, innerWidth - margin);
+    const bottom = innerHeight - (coarse?.matches ? 184 : 90);
+    const y = clamp((1 - point.y) * innerHeight/2 - lift, 76 + size*.32, bottom - size*.32);
+    if (slab) {
+      slab.position.set(x * 2/innerWidth - 1, 1 - y * 2/innerHeight, point.z).unproject(camera);
+      slab.quaternion.copy(camera.quaternion);
+      slab.rotateY((1-t)*1.35 + drift*.105);
+      slab.scale.setScalar(size / pixelsPerMetre);
+      slab.visible = true;
+    } else {
+      preview.hidden = false;
+    }
+    open.classList.add('anchored');
+    open.style.setProperty('--site-x', x + 'px');
+    open.style.setProperty('--site-y', y + 'px');
+    open.style.setProperty('--site-width', size + 'px');
+    action.classList.toggle('above', y + size*.3 + 66 > bottom);
+    return true;
+  }
+
   // Called every render frame so 3D markers (and Canvas fallback mote) stay locked
   // to the camera projection at full frame rate with zero 150 ms stutter.
   function frame(elapsed, enabled, reducedMotion = false) {
-    const active = enabled && pilot.mode !== 'orbit';
+    lastFrame = elapsed;
+    reduced = reducedMotion;
+    const active = enabled && pilot.mode !== 'orbit' && !dialog?.open;
+    const anchored = placeRelic(elapsed, active && pilot.mode === 'walk');
     if (markersGroup) {
       if (mote && !mote.hidden) mote.hidden = true;
       if (!active) {
@@ -214,7 +399,7 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
         stemMesh.setMatrixAt(count, matrix);
 
         // Glowing golden mote at the top of the pin.
-        const orbScale = farBoost * fade * reachBoost;
+        const orbScale = anchored && site === targetSite ? .32 : farBoost * fade * reachBoost;
         pos.set(site.x, site.groundY + 0.04 + pinHeight, site.z);
         scale.set(orbScale, orbScale, orbScale);
         matrix.compose(pos, identityQuat, scale);
@@ -240,7 +425,7 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
     // Software Canvas fallback: project the DOM mote every frame (not at 150 ms)
     // with target hysteresis so it stays pegged to one spot instead of jumping.
     if (!mote) return;
-    if (!active) {
+    if (!active || anchored) {
       lockedFallbackSite = null;
       mote.hidden = true;
       return;
@@ -265,7 +450,7 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
     }
   }
 
-  // Called on the HUD cadence to manage the "View photograph" button, directional
+  // Called on the HUD cadence to manage the retrieval button, directional
   // walking clue, and background image preloading for nearby sites.
   function update(enabled) {
     const walking = pilot.mode === 'walk';
@@ -273,13 +458,26 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
     const nearest = nearby[0];
     const walkTarget = walking && Boolean(nearest);
     const inReach = walkTarget && nearest.distance <= radius;
-    if (walkTarget) {
-      preloadPhoto(nearest.photo);
-      if (nearby[1] && nearby[1].distance <= radius) preloadPhoto(nearby[1].photo);
+    if (!dialog?.open) {
+      // Keep only the current site's preview and the next reachable photograph.
+      const first = walkTarget ? nearest.photo : null;
+      const second = walkTarget && nearby[1]?.distance <= radius ? nearby[1].photo : null;
+      for (const photo of preloaded.keys()) {
+        if (photo !== first && photo !== second) preloaded.delete(photo);
+      }
+      if (first) preloadPhoto(first);
+      if (second) preloadPhoto(second);
+
+      const next = inReach ? nearest.site : null;
+      if (targetSite !== next) {
+        targetSite = next;
+        enteredAt = lastFrame;
+        open?.classList.remove('anchored');
+        if (preview) preview.hidden = true;
+      }
+      if (open) open.hidden = !inReach;
     }
-    const visible = walkTarget && canSee(nearest.site);
-    if (open) open.hidden = !inReach && !dialog?.open;
-    if (clue) clue.hidden = !walkTarget || inReach || visible;
+    if (clue) clue.hidden = !walkTarget || inReach || canSee(nearest.site);
     if (clue && !clue.hidden) {
       const angle = wrapAngle(bearing(pilot, nearest.photo) - pilot.heading);
       const sector = Math.round(angle / (Math.PI / 4));
@@ -293,6 +491,9 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
   function dispose() {
     if (markersGroup && scene) scene.remove(markersGroup);
     for (const mesh of [ringMesh, stemMesh, coreMesh, haloMesh]) mesh?.dispose();
+    resize?.disconnect();
+    preloaded.clear();
+    texture?.dispose();
     for (const geo of geometries) geo.dispose();
     for (const mat of materials) mat.dispose();
   }

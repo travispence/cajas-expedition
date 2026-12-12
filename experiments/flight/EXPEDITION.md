@@ -56,6 +56,6 @@ The hike follows the stored direction of `etapa-route-1` from 800 m to 1,800 m a
 
 ## Field discoveries
 
-Look for a gold glint on the landscape or a gold dot on the overview map. Walk within 35 m and choose **View field photograph** (V). A site with nearby photographs lets you browse them together. Close the photograph to return to your position.
+Look for a gold glint on the landscape or a gold dot on the overview map. Walk within 35 m to see the photograph rise above its glint. Select the framed image or choose **Retrieve photograph** (V). A site with nearby photographs lets you browse them together. Close the photograph to return to your position.
 
 Follow the water uphill from a trail crossing to see how the channel bends and narrows. Steeper reaches have rock steps and broken whitewater. [Start on a cascade bank](./?watch=cascade) or [visit a stream fading into mapped wetland](./?watch=wetland). Enable **Stream sounds at trail crossings** in Settings to hear moving water as you approach on foot. Open **Tools → Position & readings** to identify the habitat and geology underfoot. The Toreadora and Unidas journal entries include surveyed lake depths as you reach each stop.
