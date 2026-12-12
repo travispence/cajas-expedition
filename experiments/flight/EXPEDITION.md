@@ -14,6 +14,8 @@ Open **Map** (M) for the route layers or **Tools** for places, sky, settings and
 
 Choose **Free Explore** in the opening journal. At walking pace, follow a bank, stop at a field photograph or wait for a bird to settle in view. A nearby print gives a brief direction and distance. A bird you quietly observe may offer **Watch**. Use the field camera to add a recognizable plant or animal to your notebook.
 
+Choose **Tools → Condor Vision** or press **X** to highlight birds and animals in gold. Toggle it again to return to normal light. The field camera and Clean view hide the glow. In the Canvas preview, Condor Vision highlights lagoon teals.
+
 Choose **Fly** or press **T** on dry ground. The condor unfolds and launches along a clear path. In flight, release Flap to glide. Watch the compass readout for rising or sinking air and height above ground. Close to a dry bank or a broad rock, choose **Land** or press **T** again. The condor lines up, flares, touches down and folds its wings. **Walk** or **T** steps off the perch. **Take off** launches again. Space or the flight action pauses a moving transition. Escape or **Cancel** interrupts it. If there is too little room or you are too high, the player gives you a reason to try another spot.
 
 **Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** in the opening journal restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.

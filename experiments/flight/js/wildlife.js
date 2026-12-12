@@ -1199,6 +1199,11 @@ export function createWildlife(scene, world, options = {}) {
     const sp = t.sp;
     return { standOff: calm ? Math.max(5, sp.flush * .8) : sp.flush * 2.4 + 2, camera: clamp(sp.length * 9, 1.3, 7), height: t.model.restBodyY };
   }
+  function* visibleBirds() {
+    if (!enabled) return;
+    for (const bird of birds) if (bird.model.group.visible && bird.mode !== 'under') yield bird;
+    for (const condor of soarers) if (condor.model.group.visible) yield condor;
+  }
   function targets(near = observer) {
     return [...birds].filter(b => b.mode !== 'under').concat(soarers)
       .map(t => ({ t, d: Math.hypot(t.x - near.x, t.z - near.z) })).filter(e => e.d < 3500).sort((a, b) => a.d - b.d).map(e => e.t);
@@ -1270,6 +1275,6 @@ export function createWildlife(scene, world, options = {}) {
   function setCalm(value) { calm = !!value; if (calm) for (const b of birds) b.pending = null; }
   function setTimeScale(value) { timeScale = clamp(Number(value) || 1, .05, 2); }
   function pin(t) { pinned = t && !t.isSoarer && alive(t) ? t : null; }
-  return { group, update, prewarm, setEnabled, spawnGroup, find, describe, viewing, targets, behaviours, trigger, alive, pin, setCalm, setTimeScale,
+  return { group, update, prewarm, setEnabled, spawnGroup, find, describe, viewing, targets, visibleBirds, behaviours, trigger, alive, pin, setCalm, setTimeScale,
     get calm() { return calm; }, get timeScale() { return timeScale; }, condorCard: CONDOR_CARD, nearest, diagnostics, dispose, activityLabel, get birds() { return birds; }, get enabled() { return enabled; } };
 }

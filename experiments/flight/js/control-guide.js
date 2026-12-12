@@ -41,6 +41,7 @@ const modes = {
 const shared = [
   ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
   ['Field camera', 'P', 'Camera', 'Right face button'],
+  ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
   ['Overview map', 'M', 'Map', 'Select / −'],
   ['Journal', 'J', 'Journal', 'Click left stick'],
 ];

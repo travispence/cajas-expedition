@@ -371,7 +371,9 @@ body[data-journey="active"] .compatibility-notice { display: none; }
   .watch-note { margin-top: 5px; }
 }
 @media(max-width:1000px){body.watching .telemetry{display:none}}
-body.watching .toast{bottom:auto;top:92px}
+/* Keep status messages clear of the watched animal in every travel mode. */
+body.watching[data-mode] #toast { bottom:auto; top:92px; }
+body.watching.condor-vision #lake-label-layer { visibility:hidden; }
 .sound-volume-row{margin-top:6px}
 
 /* The walking view keeps the route action on screen. Navigation and readings open on demand. */
@@ -410,6 +412,19 @@ body[data-stargazing="true"] .flight-command { display: none; }
 #tools-popover .field-tool:hover, #field-readings summary:hover { background: #ffffff0e; }
 #tools-popover .field-tool svg { width: 18px; height: 18px; }
 #tools-popover .field-tool kbd { display: none; }
+#tools-popover #vision-toggle { grid-column:1/-1; }
+#tools-popover #vision-toggle kbd { display:inline-flex; }
+#vision-toggle i {
+  display:flex; align-items:center; width:32px; height:18px; padding:3px;
+  margin-left:auto; background:#ffffff32; border-radius:12px;
+}
+#vision-toggle i::before { content:""; width:12px; height:12px; border-radius:50%; background:var(--ink); }
+#vision-toggle[aria-pressed="true"] i { background:var(--accent); justify-content:flex-end; }
+#vision-toggle[aria-pressed="true"] i::before { background:var(--accent-ink); }
+#tools-popover #vision-toggle[aria-pressed="true"] :is(svg,span),
+.condor-vision #tools-toggle { color:var(--accent); border-color:var(--accent); }
+@media (pointer:coarse) { #tools-popover #vision-toggle kbd { display:none; } }
+.android-tv #tools-popover #vision-toggle kbd { display:none; }
 #field-readings summary { min-height: 44px; padding: 12px 9px; color: var(--muted); cursor: pointer; font-size: .84rem; }
 #field-readings .telemetry { position: static; min-width: 0; max-width: none; padding: 4px 9px 8px; text-shadow: none; }
 #field-readings .instruments { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }

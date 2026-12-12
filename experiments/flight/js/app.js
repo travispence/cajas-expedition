@@ -29,6 +29,7 @@ import { createPlayerTravel } from './player-travel.js';
 import { resetFlightDynamics } from './flight-dynamics.js';
 import { SoftwareRenderer } from './software-renderer.js';
 import { createCondor, createHiker, CONDOR_PERCH_OFFSET } from './characters.js';
+import { createCondorVision } from './condor-vision.js';
 import { createWildlife } from './wildlife.js';
 import { createSoundscape } from './sound.js';
 import { createFauna } from './fauna/fauna.js';
@@ -1721,7 +1722,20 @@ function changeWalkDistance(value) {
   preferences.walkDistance=Math.round(clamp(value,3,18)*2)/2;
   syncPreferencesUI();savePreferences(preferences);
 }
+let visionOn = false, drawVision;
+function toggleVision() {
+  visionOn = !visionOn;
+  active('vision-toggle', visionOn);
+  document.body.classList.toggle('condor-vision', visionOn);
+  if (visionOn) {
+    drawVision ??= createCondorVision(renderer, world, { wildlife, fauna, lagoon: lagoonWildlife });
+    if (document.body.classList.contains('cinematic')) cleanView(false);
+  }
+  toast(visionOn ? 'Condor Vision on' : 'Condor Vision off', 1500);
+}
+
 function setupControls(){
+  on($('vision-toggle'), 'click', toggleVision);
   on($('fly-button'),'click',()=>{toggleCruise();$('fly-button').blur();});
   for (const mode of ['walk', 'flight', 'orbit']) {
     on($('mode-' + mode), 'click', event => {
@@ -1916,6 +1930,12 @@ function setupControls(){
       return;
     }
     if (!$('controls-panel').hidden) return;
+    if (event.code === 'KeyX' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !mapOn && !skyLook && !isFormTarget(event.target, event.code) && !document.querySelector('dialog[open], .panel:not([hidden])')) {
+      event.preventDefault();
+      toggleVision();
+      return;
+    }
     if(event.code==='KeyJ' && !event.repeat && !isFormTarget(event.target,event.code)){expedition.openBook();return;}
     if(event.code==='KeyP' && !event.repeat && !isFormTarget(event.target,event.code)){
       openFieldCamera();
@@ -2558,6 +2578,10 @@ function animate(time){
 function drawFrame(rawDt){
   updateShadows(sunDirection,!slalom.active && !expedition.inBook && quality!=='low',watch?.target?.profile ? watch.target : null);
   const drawn=renderer.render(scene,camera);
+  // Apply the effect only to live play. The shutter and subject identification
+  // render the original scene separately, without the glow.
+  if (visionOn && drawn !== false && !slalom.active && !skyLook && !mapOn && !fieldCamera.active &&
+      !document.body.classList.contains('cinematic') && !document.querySelector('dialog[open]')) drawVision(camera);
   if(drawn!==false)fpsFrameCount++;
   updateFrameCount++;fpsAccum+=rawDt;
   if(fpsAccum>=1.2){
