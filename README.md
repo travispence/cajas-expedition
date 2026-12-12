@@ -6,6 +6,8 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
+For a changing sky select **Tools → Settings → Landscape & display → Living sky**. A simulated day lasts just under 13 minutes. Watch the storm pass or pick a weather condition. Scrub the clock to pause, then uncheck **Pause cycle** to resume. Try **After rain** at 17:00 and look east for a rainbow in WebGL. The separate **Andean night sky** guide uses dated observations. Reduced motion starts the cycle paused and hides falling rain and hail.
+
 Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select any of eight badges for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
 
 Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.

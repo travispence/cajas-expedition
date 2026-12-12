@@ -22,7 +22,7 @@ export function sanitizePreferences(input = {}) {
       guides:sky.guides!==false, figure:SKY_FIGURES.some(f=>f.id===sky.figure)?sky.figure:'mayu',
     },
     quality: ['auto','high','low'].includes(value.quality) ? value.quality : 'auto',
-    atmosphere: ['daylight','golden','mist','sky'].includes(value.atmosphere) ? value.atmosphere : 'daylight',
+    atmosphere: ['daylight','golden','mist','sky','living'].includes(value.atmosphere) ? value.atmosphere : 'daylight',
     groundStyle: GROUND_STYLES.includes(value.groundStyle) ? value.groundStyle : 'aerial',
     viewDistance: bound(value.viewDistance, 28000, 8000, 40000),
     forestDistance: bound(value.forestDistance, 2000, 500, 5000),

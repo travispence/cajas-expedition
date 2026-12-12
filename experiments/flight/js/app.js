@@ -1,5 +1,6 @@
 import { playerShadows } from './alpine-light.js';
 import { createSoaring, thermalLift } from './soaring.js';
+import { livingWeather } from './weather.js';
 import { naturalist, lakeInFrame } from './naturalist.js';
 import { createSlalom } from './condor-slalom.js';
 import { showControlGuide } from './control-guide.js';
@@ -81,7 +82,7 @@ const hemi = new THREE.HemisphereLight(0xc8dcdf, 0x655638, 2.0);
 const sun = new THREE.DirectionalLight(0xffe2b0, 2.3);
 sun.position.set(-6000, 9000, -4000);
 const sunDirection=sun.position.clone();
-let updateShadows, challenge;
+let updateShadows, challenge, weather;
 scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
@@ -896,7 +897,9 @@ function updateNightLight() {
 }
 
 function atmosphere(preset, remember=true) {
-  sceneAtmosphere = ['daylight','golden','mist','sky'].includes(preset) ? preset : 'daylight';
+  sceneAtmosphere = ['daylight','golden','mist','sky','living'].includes(preset) ? preset : 'daylight';
+  $('living-settings').hidden=sceneAtmosphere!=='living';
+  if(sceneAtmosphere!=='living')weather?.reset();
   if (remember) preferences.atmosphere=sceneAtmosphere;
   if(preset!=='sky' && skyLook)setSkyLook(null);
   skyControls?.setActive(preset==='sky');
@@ -918,6 +921,7 @@ function atmosphere(preset, remember=true) {
   sunDirection.copy(sun.position);
   renderer.toneMappingExposure = t.exposure;
   world?.setAtmosphere?.(preset === 'daylight' || preset === 'sky' ? 'day' : preset);
+  if(sceneAtmosphere==='living' && world)weather.update(world,0,distance);
   updateNightLight();
 }
 function resizeRenderer() {
@@ -2284,7 +2288,7 @@ function setupExpedition(rawRoutes) {
       subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife,fauna,flora:world.wildFlora,camera}), locate:nearbyLakeLabel,
       camera,frame,source:renderer.domElement,copy,redraw:()=>renderer.render(scene,camera,true),
     }),
-    sunsetLake:frame=>sceneAtmosphere==='golden' && lakeInFrame(camera,frame,world),
+    sunsetLake:frame=>(sceneAtmosphere==='golden' || weather.frame?.sunset) && lakeInFrame(camera,frame,world),
     captured:(name,subject,proof)=>{expedition.photographed(name,subject);challenge.record(proof);}});
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
     canResumeFreeExplore:()=>{
@@ -2410,6 +2414,7 @@ function animate(time){
   if(suspended)return;
   const dt=Math.min(rawDt,.1);elapsed+=dt;
   const overlay = controllerOverlay();
+  if(sceneAtmosphere==='living')weather.update(world,expedition.inBook || fieldCamera.active || mapOn ? 0 : dt,preferences.viewDistance);
   const pad = pollController(dt, overlay);
   if(slalom.active){
     const input=mergeGamepadInput('flight',inputState(),pad);
@@ -2537,6 +2542,7 @@ async function init(){
     $('scene').append(renderer.domElement);
     on(renderer.domElement,'webglcontextlost',event=>{event.preventDefault();suspended=true;stopFlight();toast('Graphics paused. Waiting for the browser to restore the scene…',20000);});
     on(renderer.domElement,'webglcontextrestored',()=>{suspended=false;previousTime=performance.now();toast('Graphics restored. Ready to explore.');});
+    weather=livingWeather({scene,sun,hemi,ambient,sunDirection,reduced:motionPref,software:renderer.isSoftwareRenderer});
     atmosphere(preferences.atmosphere);
     loading(15,'Reading the real Cajas elevation model…');
     const trailData = fetch(new URL('../data/routes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Hiking routes: ${r.status}`); return r.json(); });
@@ -2733,6 +2739,7 @@ async function init(){
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
       getState:()=>({ready,practice:practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getThermal:()=>soaring.diagnostics(),
+      getWeather:()=>weather.frame && {...weather.frame},
       getChallenge:()=>challenge.snapshot(),
       getSlalom:()=>slalom.diagnostics(),
       getMamamagStudy:()=>mamamagStudy?.()??null,

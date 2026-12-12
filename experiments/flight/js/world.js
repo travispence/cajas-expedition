@@ -115,13 +115,13 @@ function makeSky() {
     uTime: { value: 0 }, uTop: { value: new THREE.Color('#467a9a') },
     uHorizon: { value: new THREE.Color('#c4d9db') }, uCloud: { value: new THREE.Color('#f1eee1') },
     uSun: { value: new THREE.Vector3(-.53, .69, -.49).normalize() },
-    uCloudAmount: { value: .54 }, uSunStrength: { value: 1 },
+    uRainbow:{value:0}, uNightAmount:{value:0}, uCloudAmount: { value: .54 }, uSunStrength: { value: 1 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: `varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
-      varying vec3 vDir; uniform float uTime,uCloudAmount,uSunStrength;
+      varying vec3 vDir; uniform float uTime,uCloudAmount,uSunStrength,uNightAmount,uRainbow;
       uniform vec3 uTop,uHorizon,uCloud,uSun;
       ${noiseGLSL}
       ${nightShader}
@@ -144,6 +144,13 @@ function makeSky() {
         if(uDated>.5) {
           col=datedSky(ray);
         } else if(ray.y>.008){
+          if(uNightAmount>0.){
+            vec2 coord=ray.xz*185./(1.+height);
+            float point=hash21(floor(coord));
+            float star=step(.972,point)*(1.-smoothstep(.01,.24,length(fract(coord)-.5)));
+            float moon=dot(ray,-uSun);
+            col+=uNightAmount*(vec3(star*.72)+vec3(.72,.85,1.)*(smoothstep(.99989,.99993,moon)+.18*pow(max(0.,moon),420.)));
+          }
           vec2 uv=ray.xz/(height+.085)*2.1+vec2(uTime*.004,-uTime*.002);
           float wisp=vapour(uv*1.9+37.);
           float cloud=vapour(uv+vec2(.35,-.28)*wisp);
@@ -157,6 +164,13 @@ function makeSky() {
           cloudCol+=glow*(.17+1.4*pow(s,12.))*(1.-smoothstep(edge,edge+.13,cloud));
           col=mix(col,uCloud,.17*smoothstep(.51,.74,wisp));
           col=mix(col,cloudCol,mask);
+          // A primary bow subtends about 42 degrees around the antisolar point.
+          if(uRainbow>0.){
+            float band=(dot(ray,-uSun)-.738)/.032;
+            vec3 spectrum=.55+.45*cos(6.28*(band*.78-vec3(.12,.40,.68)));
+            float alpha=smoothstep(0.,.23,band)*(1.-smoothstep(.72,1.,band));
+            col=mix(col,spectrum+.19,alpha*uRainbow*.47*smoothstep(.02,.13,height));
+          }
         }
         if(uDated<.5){
           float corona=.095*pow(s,4.)+.65*pow(s,320.);
@@ -1852,7 +1866,30 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     water.uSunStrength.value = frame.sun.y > 0 ? frame.day : frame.moonlight * 0.12;
   }
 
+  let livingSky=null;
+  function setLivingSky(frame,{top,horizon,cloud,water,plants,sunRay,strength}) {
+    livingSky=frame;
+    const {cover,day,rainbow}=frame;
+    const u=sky.uniforms, lake=waterMaterial.uniforms;
+    alpine.uMist.value=.26+cover;
+    weatherLight.value=strength;
+    for(const material of paintedPlants)material.color.copy(plants);
+    u.uTop.value.copy(top);
+    u.uHorizon.value.copy(horizon);
+    u.uCloud.value.copy(cloud);
+    u.uSun.value.copy(sunRay);
+    u.uSunStrength.value=strength;
+    u.uCloudAmount.value=.46+.38*cover;
+    u.uRainbow.value=rainbow;
+    u.uNightAmount.value=1-day;
+    lake.uSky.value.copy(horizon);
+    lake.uDeep.value.copy(water);
+    lake.uSun.value.copy(sunRay);
+    lake.uSunStrength.value=strength;
+  }
   function setAtmosphere(preset) {
+    livingSky=null;
+    sky.uniforms.uRainbow.value=sky.uniforms.uNightAmount.value=0;
     nightSky=null;sky.uniforms.uDated.value=0;
     const name=/gold|dawn|sunset|warm/.test(preset)?'golden':/mist|overcast|fog/.test(preset)?'mist':'clear';
     alpine.uMist.value=name==='mist'?1.1:name==='golden'?.55:.26;
@@ -2096,7 +2133,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,
-    terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
+    terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
     stats:{terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,globalRocks,summitCrags:crags.summits.length},
   };

@@ -977,6 +977,26 @@ export class SoftwareRenderer {
     if(night)paintSoftwareSky(this,camera,night);
     else daylightSky(this,camera,fogColor);
     ctx.putImageData(this.image, 0, 0);
+    const weather=this.world.livingSky;
+    if(weather){
+      const {day,gold,cover,rain,hail,seconds}=weather;
+      ctx.save();
+      ctx.fillStyle='rgba(235,131,60,'+gold*.18+')';
+      ctx.fillRect(0,0,this.width,this.height);
+      ctx.fillStyle='rgba(5,16,43,'+Math.min(.76,.71*(1-day)+.23*cover)+')';
+      ctx.fillRect(0,0,this.width,this.height);
+      if((rain || hail) && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+        ctx.strokeStyle='rgba(218,235,255,'+(.42*rain+.64*hail)+')';
+        ctx.beginPath();
+        for(let i=0;i<250;i++){
+          const x=(i*137+seconds*67)%this.width,y=(i*i*13+seconds*(220+i%53))%this.height;
+          ctx.moveTo(x,y);
+          ctx.lineTo(x+1,y+1+rain*5);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     this.info.render.calls = 1;
     return true;
   }
