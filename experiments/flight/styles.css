@@ -634,6 +634,8 @@ body[data-handoff] .flight-readout { display: none; }
 @media (max-width: 1000px) {
   .flight-readout { top: calc(var(--hud-top) + 52px); }
   .flight-readout:not([hidden]) ~ #journey-strip { top: calc(var(--hud-top) + 92px); }
+  /* Leave room for the thermal cue. The Canvas notice returns on pause. */
+  .flight-readout:not([hidden]):has(#lift-guide:not([hidden])) ~ .compatibility-notice { display:none; }
 }
 @media (max-width: 720px) {
   .flight-readout:not([hidden]) ~ .compatibility-notice { top: calc(var(--hud-top) + 91px); }
@@ -953,3 +955,77 @@ body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-co
   #mamamag-study {top:calc(var(--hud-top, 9px) + 58px);left:9px;padding:8px;max-width:194px}
   .mamamag-actions button {min-height:36px}
 }
+
+/* The course has its own controls and leaves the journal's outing in place. */
+#book-slalom { display: inline-flex; align-items: center; gap: 6px; color: #f5db99; }
+.slalom-active :is(#hud,#lake-label-layer,#toast,#exit-clean-view) { display: none !important; }
+#slalom { position: fixed; inset: 0; z-index: 45; font-variant-numeric: tabular-nums; }
+#slalom:not([data-state="flying"]) { background: linear-gradient(90deg,#091e2555,transparent 65%); }
+#slalom:not([data-state="flying"]) :is(.slalom-strip,#slalom-pause,#slalom-feedback,#slalom-touch),
+#slalom-touch { display:none; }
+#slalom-panel {
+  position:absolute; left:5vw; top:50%; transform:translateY(-50%); width:min(365px,90vw);
+  padding:28px; max-height:95dvh; overflow:auto; border-radius:9px;
+  background:#112922f5; border-top:2px solid var(--accent); box-shadow:0 16px 80px #071c2350;
+}
+#slalom-title { font:500 2.4rem/1.05 Georgia,serif; margin:0; letter-spacing:-.03em; }
+#slalom-detail { line-height:1.5; color:var(--ink); margin:14px 0; }
+#slalom-hint { font-size:.85rem; color:var(--muted); line-height:1.45; margin:0; }
+#slalom-panel button { min-height:42px; }
+.slalom-strip, #slalom-feedback, #slalom-pause, #slalom-touch button {
+  border:1px solid #fff3; border-radius:9px; background:#102720ee; box-shadow:0 3px 16px #12221825;
+}
+.slalom-strip, #slalom-feedback {
+  position:absolute; left:50%; transform:translateX(-50%); top:max(18px,env(safe-area-inset-top));
+  padding:11px 16px; width:min(340px,calc(100vw - 130px)); font-size:.87rem; white-space:nowrap;
+}
+.slalom-line,.slalom-guide { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+#slalom-score { color:#ffe2a0; font-size:1.06rem; }
+#slalom-marks { display:flex; gap:4px; margin:7px 0; }
+#slalom-marks i { height:5px; flex:1; border-radius:2px; background:#ffffff35; }
+#slalom-marks .hit { background:#83c8c9; }
+#slalom-marks .perfect { background:#ffc355; }
+#slalom-marks .miss { background:#cf7462; }
+.slalom-guide { font-size:.8rem; color:#e5f1ea; }
+#slalom-aim { color:#ffe2a0; font-weight:600; }
+#slalom-feedback { top:calc(max(18px,env(safe-area-inset-top)) + 92px); width:max-content; font-weight:600; }
+#slalom-feedback:empty { display:none; }
+#slalom-pause { position:absolute; top:max(18px,env(safe-area-inset-top)); right:14px; width:46px; height:46px; }
+@media (pointer:coarse) {
+  #slalom-touch { display:flex; gap:8px; position:absolute; bottom:max(20px,env(safe-area-inset-bottom)); left:5%; right:5%; }
+  #slalom-touch button { touch-action:none; user-select:none; -webkit-user-select:none; min-width:64px; height:56px; font-size:1.6rem; }
+  #slalom-touch [data-touch="boost"] { margin-left:auto; padding:0 18px; font-size:1rem; }
+  #slalom-touch button.pressed { background:var(--accent); color:var(--accent-ink); }
+
+}
+@media (max-width:850px) and (orientation:portrait) {
+  #slalom-panel { transform:none; top:auto; bottom:max(14px,env(safe-area-inset-bottom)); padding:20px; }
+}
+@media (max-height:500px) {
+  #slalom-panel { padding:16px; }
+  .slalom-strip { top:6px; padding:5px 12px; width:255px; }
+  #slalom-feedback { top:8px; left:8px; transform:none; font-size:.75rem; padding:7px; }
+}
+#slalom-clock.boosting { color:#ffd073; }
+@media (max-height:500px) and (max-width:690px) {
+  #slalom-feedback { top:76px; }
+}
+#slalom-courses { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+#slalom-courses button { font-size:.8rem; border:1px solid var(--line); border-radius:6px; padding:8px 2px; background:#ffffff0a; }
+#slalom-courses small { display:block; margin-top:4px; color:var(--muted); }
+#slalom-courses [aria-pressed=true] { background:#e2cc9421; border-color:var(--accent); color:#ffe2a0; }
+#slalom-courses button:disabled { opacity:.58; cursor:default; }
+#slalom-replay { display:flex; gap:8px; align-items:center; margin:10px 0; font-size:.86rem; cursor:pointer; }
+#slalom-replay input { accent-color:var(--accent); }
+#slalom-target { font-size:.77rem; line-height:1.4; color:var(--accent); margin:10px 0; }
+#slalom-gap { color:#89f8f1; font-size:.8rem; margin-top:4px; }
+#slalom:has(#slalom-gap:not([hidden])) #slalom-feedback { margin-top:20px; }
+@media (max-height:500px) {
+  #slalom-panel { width:min(410px,90vw); }
+  #slalom-title { font-size:1.7rem; }
+  #slalom-panel :is(.book-kicker,#slalom-detail,#slalom-target,.book-actions,#slalom-replay) { margin:6px 0; }
+}
+#lift-guide { grid-column:1/-1; border-top:1px solid #f0f8e526; margin-top:6px; padding-top:5px; color:#e0ede5; text-align:center; white-space:pre; }
+.flight-readout[data-phase="thermal"] :is(.flight-air,#lift-guide) { color:#f4d485; }
+.flight-readout[data-phase="skim"] :is(.flight-air,#lift-guide) { color:#97efef; }
+#book-soar { color:#f5db99; }

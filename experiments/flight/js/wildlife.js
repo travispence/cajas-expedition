@@ -923,7 +923,16 @@ export function createWildlife(scene, world, options = {}) {
   }
 
   /* ---------------------------------------------------------------- condors */
+  let thermals=[];
   function thermalNear(x, z, min, max) {
+    const nearby=thermals.filter(c=>{
+      const d=Math.hypot(c.x-x,c.z-z);
+      return d>=min && d<=max;
+    });
+    if(nearby.length){
+      const c=nearby[Math.floor(Math.random()*nearby.length)];
+      return {x:c.x,z:c.z,h:c.y};
+    }
     // Rising air over sunlit ridges: pick the highest of a few candidates.
     let best = null;
     for (let i = 0; i < 14; i++) {
@@ -948,7 +957,34 @@ export function createWildlife(scene, world, options = {}) {
     s.y = th.h + rand(130, 260); s.ceiling = th.h + rand(380, 620); s.t = 0; s.mode = 'soar'; s.dur = rand(45, 110);
     s.x = s.cx + Math.cos(s.angle) * s.radius; s.z = s.cz + Math.sin(s.angle) * s.radius;
   }
-  function stepSoarer(s, dt, elapsed) {
+  function stepSoarer(s, dt, elapsed, formation) {
+    // One bird draws alongside during free glides. Its line opens up in
+    // banks, and it breaks away rather than diving through the hillside.
+    if(formation && observer.y-groundY(observer.x,observer.z)>42){
+      const p=formation;
+      const offset=7+Math.sin(elapsed*.49)*1.5;
+      const lead=12+Math.sin(elapsed*.34)*3;
+      const x=p.x+Math.sin(p.heading)*lead+Math.cos(p.heading)*offset;
+      const z=p.z-Math.cos(p.heading)*lead+Math.sin(p.heading)*offset;
+      if(inBounds(x,z,12) && groundY(x,z)<p.y-8){
+        s.escorting=true;
+        s.mode='glide';
+        s.heading=p.heading;
+        s.bank=damp(s.bank,p.bank*.9,4,dt);
+        s.pitch=damp(s.pitch,p.pitch*.55,3,dt);
+        s.x=x; s.z=z; s.y=p.y+Math.sin(elapsed*.67)*1.6+lead*Math.sin(s.pitch);
+        const g=s.model.group;
+        g.position.set(s.x,s.y,s.z);
+        g.rotation.set(s.pitch,-s.heading,s.bank,'YXZ');
+        s.model.update(dt,elapsed,{phase:'soar',cruising:true,bank:s.bank,reducedMotion:reduced});
+        return;
+      }
+    }
+    if(s.escorting){
+      s.escorting=false;
+      const next=thermalNear(s.x,s.z,500,2200);
+      s.tx=next.x; s.tz=next.z; s.nextH=next.h; s.t=0;
+    }
     s.t += dt;
     const far = Math.hypot(s.x - observer.x, s.z - observer.z);
     if (far > 4200) placeSoarer(s, 1600, 3000);
@@ -1028,6 +1064,7 @@ export function createWildlife(scene, world, options = {}) {
     focus.x = centre.x; focus.z = centre.z;
     spawnClock -= dt;
     if (autoPopulate && spawnClock <= 0) { spawnClock = .35; manageCells(); }
+    thermals=ctx.thermals??[];
     if (withCondors && soarers.length < 2 && world.width > 3000) addSoarer();
     const cam = ctx.camera?.position ?? observer;
     for (const b of birds) {
@@ -1039,7 +1076,7 @@ export function createWildlife(scene, world, options = {}) {
       if (b.visible && d < b.sp.visible * .45) noteSighting(b);
     }
     for (const s of soarers) {
-      stepSoarer(s, dt, elapsed);
+      stepSoarer(s, dt, elapsed, ctx.formation && s===soarers[0] ? o : null);
       s.model.group.visible = Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) < 5000;
     }
     updateRipples(dt);

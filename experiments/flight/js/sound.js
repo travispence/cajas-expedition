@@ -374,5 +374,19 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, Math.round(v.gain.gain.value * 100) / 100])),
     };
   }
-  return { unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
+  function chime(streak, perfect) {
+    if (!enabled || ctx?.state !== 'running') return;
+    const note = [0,2,4,7,9,12][Math.min(5,streak-1)];
+    const t = ctx.currentTime;
+    for (const octave of perfect ? [1,2] : [1]) {
+      const tone=ctx.createOscillator(), envelope=ctx.createGain();
+      tone.frequency.value=392*octave*2**(note/12);
+      envelope.gain.setValueAtTime(0,t);
+      envelope.gain.linearRampToValueAtTime(.09/octave,t+.012);
+      envelope.gain.exponentialRampToValueAtTime(.0001,t+.65);
+      tone.connect(envelope).connect(master);
+      tone.start(t); tone.stop(t+.66);
+    }
+  }
+  return { chime, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
 }

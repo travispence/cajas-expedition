@@ -692,3 +692,42 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
     },
   };
 }
+
+// Close to the boot line individual curved blades break up the silhouettes
+// of the larger painted tussocks. All clumps share one indexed mesh.
+export function createGrassBlades(wind) {
+  const positions=[], colors=[], indices=[], random=seeded(412);
+  for(let i=0;i<16;i++){
+    const angle=i*GOLDEN_ANGLE, x=Math.sin(angle), z=Math.cos(angle);
+    const spread=.17+.38*random(), height=.65-spread*.61+random()*.17;
+    const straw=new THREE.Color().lerpColors(new THREE.Color('#8c9444'),new THREE.Color('#efd181'),random());
+    const start=positions.length/3;
+    for(const [t,width,light] of [[0,.024,.12],[.58,.017,.54],[1,0,1.04]]){
+      const reach=spread*(.19+.81*t*t);
+      for(const side of width ? [-1,1] : [0]){
+        positions.push(x*reach+z*width*side,height*(1.6*t-.6*t*t)-.075,z*reach-x*width*side);
+        colors.push(straw.r*light,straw.g*light,straw.b*light);
+      }
+    }
+    indices.push(start,start+1,start+2,start+2,start+1,start+3,start+2,start+3,start+4);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,vertexColors:true,toneMapped:false});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.uBreeze=wind;
+    shader.vertexShader='uniform float uBreeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 root=instanceMatrix[3].xyz;
+      float bend=sin(dot(root.xz,vec2(.53,.29))-uBreeze*2.2);
+      float gust=.5+.5*sin(dot(root.xz,vec2(.23,-.12))-uBreeze*1.39);
+      transformed.x+=position.y*position.y*(.13+.34*bend+.38*gust);
+      transformed.z-=position.y*position.y*.27*gust;
+      vColor.rgb*=.80+.38*gust;
+      transformed*=1.-smoothstep(12.,21.,distance(root,cameraPosition));
+    `);
+  };
+  return {geometry,material};
+}

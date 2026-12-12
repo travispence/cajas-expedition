@@ -1,3 +1,4 @@
+import { alpineGLSL } from './alpine-light.js';
 import * as THREE from '../vendor/three.module.js';
 
 function dataTexture(bytes, width, height) {
@@ -44,6 +45,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       uniform sampler2D uBanks,uRidges;
       #include <fog_pars_fragment>
       ${noiseGLSL}
+      ${alpineGLSL}
       // Suppress wave frequencies too small to resolve in an airborne view.
       float ripple(float phase){return sin(phase)*(1.0-smoothstep(.45,2.7,fwidth(phase)));}
       void main(){
@@ -66,11 +68,22 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         vec3 reflected=reflect(-V,N);
         float azimuth=atan(reflected.x,-reflected.z)/6.2831853+uRidgeOffset;
         float crest=texture2D(uRidges,vec2(azimuth,vLake.z)).r;
-        float ridge=1.0-smoothstep(crest-.055,crest+.060,reflected.y);
+        // Trace the actual view from this patch of water. From a high
+        // overlook, blend into the precomputed lake-wide horizon instead.
+        if(reflected.y<.68 && d<2400. && uMist>0.){
+          float nearby=horizon(vWorld,reflected);
+          crest=mix(max(.015,nearby),crest,smoothstep(950.,2400.,d));
+        }
+        float ridge=1.0-smoothstep(crest-.018,crest+.022,reflected.y);
+        float streak=n2(windSpace*vec2(.018,.18)+drift*.35+uTime*.026);
         float slope=clamp(reflected.y/max(.04,crest),0.0,1.0);
         vec3 reflectedLand=mix(uDeep*.42+uSky*vec3(.115,.136,.118),
                                uSky*vec3(.34,.36,.32),slope);
-        vec3 reflectedSky=uSky*mix(.87,.55,smoothstep(.02,.92,reflected.y));
+        float cloud=n2(reflected.xz/(max(0.,reflected.y)+.085)*2.1+vec2(uTime*.004,-uTime*.002));
+        vec3 reflectedSky=uSky*mix(vec3(1.),vec3(.19,.43,.69),smoothstep(.02,.70,reflected.y));
+        reflectedSky*=.80+.54*smoothstep(.34,.69,cloud);
+        reflectedLand*=vec3(.72,.81,.86)*(.71+.48*streak);
+        reflectedLand+=vec3(.055,.042,.013)*uSunStrength*streak*slope;
         vec3 reflection=mix(reflectedSky,reflectedLand,ridge);
         float bedTexture=n2(p*.18)*.22+gust*.20;
         vec3 bed=uSky*vec3(.19,.20,.106)*(.70+bedTexture)+uDeep*.32;
@@ -80,12 +93,20 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         float wetEdge=1.0-smoothstep(.015,.13+.07*sediment,bank);
         vec3 peat=vec3(.107,.105,.063)*(.77+.43*sediment);
         bed=mix(bed,peat,wetEdge*.66);
-        vec3 openWater=(uDeep*vec3(.64,.69,.80)+uSky*vec3(.028,.048,.075))*(.89+.20*gust);
-        float fresnel=(.10+.74*pow(1.0-clamp(dot(N,V),0.0,1.0),2.65))*(1.0-.55*wetEdge);
+        vec3 openWater=(uDeep*vec3(.64,.69,.80)+uSky*vec3(.028,.048,.075))*(.65+.51*gust+.16*streak);
+        openWater*=vec3(.65,1.03,1.14);
+        openWater+=vec3(.003,.049,.040)*(1.-smoothstep(.42,1.,bank))*(.4+gust)*uSunStrength;
+        float fresnel=(.145+.78*pow(1.0-clamp(dot(N,V),0.0,1.0),2.65))*(1.0-.55*wetEdge);
         vec3 col=mix(mix(bed,openWater,shelf),reflection,fresnel);
         col+=uSky*.023*max(0.0,shoreWave)*wind*(1.0-smoothstep(65.0,480.0,d));
         float sun=pow(max(dot(N,normalize(V+uSun)),0.0),mix(100.0,220.0,resolved));
-        col+=vec3(1.0,.90,.75)*sun*uSunStrength*(.07+.12*resolved)*(.72+.42*gust);
+        col+=vec3(1.0,.90,.75)*sun*uSunStrength*(.18+.38*resolved)*(.72+.42*gust);
+        float sparkle=pow(max(dot(N,normalize(V+uSun)),0.),1250.);
+        col+=vec3(1.,.92,.75)*sparkle*uSunStrength*(.44+2.1*streak);
+        // Short, broken wave crests run along the mapped shelf.
+        float wash=1.-smoothstep(.01,.2,bank);
+        col+=uSky*.12*wash*resolved*pow(max(0.,shoreWave),4.)*smoothstep(.24,.7,sediment);
+        col=valleyLight(col,vWorld,uSun,uTime);
         gl_FragColor=vec4(col,1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

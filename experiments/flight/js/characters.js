@@ -46,17 +46,19 @@ function lifecycle(group) {
   };
 }
 
-// A small lenticular feather, thick enough to read from either side. Five stations
+// A small lenticular feather, thick enough to read from either side. Six stations
 // make a rounded shoulder, a gently curved vane, and a pointed free tip.
 function featherGeometry(length, width, bend = .025) {
-  const stations = [[0,.27], [.16,.79], [.48,1], [.79,.74], [1,.025]];
-  const vertices = [], indices = [];
+  const stations = [[0,.27], [.16,.79], [.48,1], [.79,.88], [.95,.55], [1,.06]];
+  const vertices = [], indices = [], shades = [];
   for (let side = 0; side < 2; side++) {
     for (const [t, breadth] of stations) {
       const center = Math.sin(t * Math.PI) * bend;
       const y = Math.sin(t * Math.PI) * .014 + t * t * .028;
       for (let rib = 0; rib < 3; rib++) {
         const x = center + (rib - 1) * width * breadth * .5;
+        const shade=(side ? .72 : [ .67,1.42,.93 ][rib])*(.74+.42*t);
+        shades.push(shade*.94,shade,shade*1.04);
         vertices.push(x, y + (side ? -.006 : (rib === 1 ? .013 : .002)), length * t);
       }
     }
@@ -78,6 +80,7 @@ function featherGeometry(length, width, bend = .025) {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
@@ -88,6 +91,32 @@ function feather(parent, start, end, width, mat, name, bend = .025) {
   object.quaternion.setFromUnitVectors(Z_AXIS, direction.normalize());
   object.userData.restQuaternion = object.quaternion.clone();
   return object;
+}
+
+// Bake overlapping rows into a single draw per joint. The long primaries
+// stay separate so that each tip can flex and fold against the bird.
+function featherRow(parent, name, mat, count, shape) {
+  const positions=[], colors=[], indices=[];
+  const point=new THREE.Vector3(), rotation=new THREE.Quaternion();
+  for(let i=0;i<count;i++){
+    const [root,tip,width,bend]=shape(i);
+    const start=new THREE.Vector3(...root), axis=new THREE.Vector3(...tip).sub(start);
+    const vane=featherGeometry(axis.length(),width,bend);
+    rotation.setFromUnitVectors(Z_AXIS,axis.normalize());
+    const offset=positions.length/3, {position,color}=vane.attributes;
+    for(let j=0;j<position.count;j++){
+      point.fromBufferAttribute(position,j).applyQuaternion(rotation).add(start).toArray(positions,positions.length);
+      point.fromBufferAttribute(color,j).multiplyScalar(1-.12*(i%2)).toArray(colors,colors.length);
+    }
+    for(const index of vane.index.array) indices.push(index+offset);
+    vane.dispose();
+  }
+  const row=new THREE.BufferGeometry();
+  row.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  row.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  row.setIndex(indices);
+  row.computeVertexNormals();
+  mesh(parent,row,mat,name);
 }
 
 // Cambered inner/outer wing surfaces. Geometry is mirrored in its vertices rather
@@ -147,22 +176,28 @@ const ease = THREE.MathUtils.smoothstep;
 export function createCondor() {
   const group=new THREE.Group();group.name='Andean condor';group.userData.character='condor';
   const rig=new THREE.Group();rig.name='Condor animated rig';group.add(rig);
-  const plumage=material('#24282b'), coverts=material('#343b3e'), flightFeather=material('#1e2427');
-  const featherEdge=material('#41494b'), white=material('#e6e0cb'), ivory=material('#c7b58f');
+  const plumage=material('#20222b'), coverts=material('#303745');
+  const vane=color=>material(color,{vertexColors:true,roughness:.61});
+  const flightFeather=vane('#222731'), slate=vane('#384354'), pearl=vane('#eee5cf');
+  const featherEdge=vane('#414958'), white=material('#e6e0cb'), ivory=material('#c7b58f');
   const skin=material('#965e50'), beak=material('#a18c70'), eye=material('#11191c',{roughness:.28});
   const sphere=new THREE.SphereGeometry(1,12,8), smallSphere=new THREE.SphereGeometry(1,8,6);
   mesh(rig,sphere,plumage,'Deep feathered breast',[0,-.035,.025],[.18,.20,.38]);
   mesh(rig,sphere,coverts,'Scapular mantle',[0,.10,-.025],[.195,.135,.29]);
   mesh(rig,smallSphere,plumage,'Tapered rump',[0,-.015,.32],[.135,.11,.22]);
 
+  featherRow(rig,'Mantle feathers',slate,7,i=>{
+    const t=(i-3)/3;
+    return [[t*.135,.229-t*t*.042,-.08],[t*.16,.025-t*t*.04,.405-.07*t*t],.076,t*.015];
+  });
   const headRig=new THREE.Group();headRig.name='Head and neck';headRig.position.set(0,.04,-.32);rig.add(headRig);
   const neck=mesh(headRig,smallSphere,skin,'Bare neck',[0,.015,-.10],[.077,.085,.16]);
   neck.rotation.x=-.10;
-  mesh(headRig,new THREE.TorusGeometry(.088,.032,5,16),white,'White neck ruff',[0,.015,-.005]);
+  mesh(headRig,new THREE.TorusGeometry(.103,.044,8,20),white,'White neck ruff',[0,.015,-.005]);
   // Feather tips break up the collar's circular outline.
   for(let i=0;i<7;i++){
     const a=i/7*TAU;
-    const tuft=mesh(headRig,smallSphere,white,'Ruff feather',[Math.cos(a)*.081,.015+Math.sin(a)*.081,.002],[.032,.035,.052]);
+    const tuft=mesh(headRig,smallSphere,white,'Ruff feather',[Math.cos(a)*.106,.015+Math.sin(a)*.106,.002],[.046,.052,.063]);
     tuft.rotation.z=a;
   }
   mesh(headRig,smallSphere,skin,'Condor head',[0,.035,-.245],[.078,.078,.115]);
@@ -177,7 +212,7 @@ export function createCondor() {
   const tailFeathers=[];
   for(let i=0;i<7;i++){
     const t=(i-3)/3;
-    tailFeathers.push(feather(tail,[t*.036,0,.035],[t*.19,-.018,.47-Math.abs(t)*.06],.086,i%2?flightFeather:coverts,'Tail feather',t*.014));
+    tailFeathers.push(feather(tail,[t*.036,0,.035],[t*.235,-.012,.49-Math.abs(t)*.055],.104,i%2?flightFeather:slate,'Tail feather',t*.014));
   }
   // The legs follow the torso, while the feet can stay on the ground as it settles.
   const legs=[];
@@ -201,19 +236,29 @@ export function createCondor() {
     const shoulder=new THREE.Group();shoulder.name=side<0?'Left shoulder':'Right shoulder';shoulder.position.set(side*.135,.065,-.10);rig.add(shoulder);
     shoulder.rotation.order='YXZ';
     mesh(shoulder,wingGeometry([[0,-.15,.29,.035],[.22,-.19,.35,.057],[.48,-.155,.37,.055],[.70,-.07,.29,.026]],side),plumage,'Broad inner wing');
-    // The trailing secondaries form a scalloped wing edge.
-    for(let i=0;i<7;i++){
-      const x=.13+i*.082;
-      feather(shoulder,[side*x,.013,.18],[side*(x+.018),.005,.40-i*.011],.092,i%2?coverts:flightFeather,'Secondary feather',side*.01);
-    }
-    // Adult-style pale upper-wing coverts, grouped as overlapping short feathers.
-    for(let i=0;i<6;i++){
-      const x=.20+i*.075;
-      feather(shoulder,[side*x,.060,.015],[side*(x+.035),.037,.275-i*.002],.085,white,'Pale upper-wing covert',side*.005);
-    }
+    featherRow(shoulder,'Secondary feathers',flightFeather,10,i=>{
+      const x=.075+i*.063;
+      return [[side*x,.022,.09],[side*(x+.042),.008,.475-i*.009],.105,side*.013];
+    });
+    featherRow(shoulder,'Pale upper-wing coverts',pearl,9,i=>{
+      const x=.123+i*.062;
+      return [[side*x,.057,-.082],[side*(x+.052),.033,.318-i*.006],.107,side*.008];
+    });
+    featherRow(shoulder,'Leading mantle',slate,9,i=>{
+      const x=.078+i*.069;
+      return [[side*x,.017,-.146+.009*i],[side*(x+.04),.058,.075-.035*Math.sin(.45*i)],.114,side*.009];
+    });
     const elbow=new THREE.Group();elbow.name=side<0?'Left outer wing':'Right outer wing';elbow.position.set(side*.67,.006,.005);shoulder.add(elbow);
     elbow.rotation.order='YXZ';
     mesh(elbow,wingGeometry([[0,-.085,.275,.035],[.24,-.065,.275,.035],[.44,-.025,.245,.025],[.54,.005,.17,.008]],side),coverts,'Outer wing');
+    featherRow(elbow,'Wrist feathers',slate,7,i=>{
+      const x=.014+i*.055;
+      return [[side*x,.031,.017],[side*(x+.09),.009,.397+i*.013],.116,side*.016];
+    });
+    featherRow(elbow,'Ivory wrist bar',pearl,5,i=>{
+      const x=.009+i*.051;
+      return [[side*x,.035,-.016],[side*(x+.074),.036,.259-i*.033],.105,side*.012];
+    });
     const fingers=[];
     const primaryShape=[
       [.40,-.045,.86,-.12,.077],
@@ -226,7 +271,7 @@ export function createCondor() {
     ];
     for(let i=0;i<primaryShape.length;i++){
       const [bx,bz,tx,tz,width]=primaryShape[i];
-      fingers.push(feather(elbow,[side*bx,.012,bz],[side*tx,.035+Math.sin(i)*.007,tz],width,i===0?featherEdge:flightFeather,'Splayed primary feather',side*.02));
+      fingers.push(feather(elbow,[side*bx,.012,bz],[side*tx,.035+Math.sin(i)*.007,tz],width*1.27,i===0?featherEdge:flightFeather,'Splayed primary feather',side*.02));
     }
     // The folded primaries stack along each flank. Bring their pivots in
     // from the splayed flight sockets as the elbow and shoulder close.
@@ -379,7 +424,13 @@ export function createCondor() {
     return {motionState,flapAmount};
   }
   update(0,0,{});
-  return {group,update,dispose:life.dispose,stats:{...life.stats,wingspanMetres:3.41}};
+  const wingtips=wings.map(({fingers})=>{
+    const feather=fingers[1], points=feather.geometry.attributes.position;
+    let tip=0;
+    for(let i=1;i<points.count;i++)if(points.getZ(i)>points.getZ(tip))tip=i;
+    return {feather,tip:new THREE.Vector3().fromBufferAttribute(points,tip)};
+  });
+  return {group,update,wingtips,dispose:life.dispose,stats:{...life.stats,wingspanMetres:3.41}};
 }
 
 // A tapered, softly faceted jacket keeps the hiker readable at small screen sizes.

@@ -38,6 +38,54 @@ const waterColors = Array.from({length: 256}, (_, i) => {
 });
 const packed = color => (255 << 24) | (clamp(Math.round(color[2]), 0, 255) << 16) | (clamp(Math.round(color[1]), 0, 255) << 8) | clamp(Math.round(color[0]), 0, 255);
 
+// A small tile of periodic value noise for the Canvas sky. Sampling along
+// the camera ray keeps the cloud field anchored when the player turns.
+function cloudTile() {
+  const tile=new Uint8Array(256*256);
+  let seed=9137;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  const smooth=t=>t*t*(3-2*t);
+  for(let size=4;size<=64;size*=2){
+    const grid=Float32Array.from({length:size*size},random);
+    for(let y=0;y<256;y++){
+      const v=y*size/256, row=Math.floor(v)*size, next=(row+size)%grid.length;
+      const fy=smooth(v%1);
+      for(let x=0;x<256;x++){
+        const u=x*size/256, j=Math.floor(u), k=(j+1)%size, fx=smooth(u%1);
+        const a=grid[row+j]*(1-fx)+grid[row+k]*fx;
+        const b=grid[next+j]*(1-fx)+grid[next+k]*fx;
+        tile[y*256+x]+=Math.floor((a*(1-fy)+b*fy)*512/size);
+      }
+    }
+  }
+  return tile;
+}
+
+function daylightSky(target,camera,fogColor){
+  const {width,height,pixels,depth,clouds}=target;
+  const view=camera.matrixWorld.elements, lens=camera.projectionMatrix.elements;
+  const dx=2/(width*lens[0]);
+  for(let y=0;y<height;y++){
+    const v=(1-(2*y+1)/height+lens[9])/lens[5];
+    let u=(1/width-1+lens[8])/lens[0];
+    for(let i=y*width,end=i+width;i<end;i++,u+=dx){
+      if(depth[i])continue;
+      const up=Math.max(0,u*view[1]+v*view[5]-view[9]);
+      const scale=28/(up+.095);
+      const x=Math.floor((u*view[0]+v*view[4]-view[8])*scale)&255;
+      const z=Math.floor((u*view[2]+v*view[6]-view[10])*scale)&255;
+      const density=clouds[z*256+x];
+      const veil=clamp((density-110)/43,0,1)*Math.min(1,up*7);
+      const blue=Math.min(1,up*1.5)*(1-veil);
+      const air=1-veil-blue, cloud=veil*Math.min(247,77+density);
+      const r=fogColor[0]*air+54*blue+cloud;
+      const g=fogColor[1]*air+109*blue+cloud;
+      const b=fogColor[2]*air+150*blue+cloud*.98;
+      pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
+    }
+  }
+}
+
 function clipNear(points, near) {
   const result = [];
   for (let i = 0; i < points.length; i++) {
@@ -301,7 +349,12 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
     const j = iy * width + ix, fx = x - ix, fy = y - iy;
     const low = atlas[j] + (atlas[j + 1] - atlas[j]) * fx;
     const high = atlas[j + width] + (atlas[j + width + 1] - atlas[j + width]) * fx;
-    pixels[i] = palette[Math.round(low + (high - low) * fy)];
+    const shore=Math.round(low + (high - low) * fy);
+    const color=palette[shore];
+    // Break up the reflection over deep water with short wind streaks.
+    const fleck=(Math.imul(Math.floor(x*1.4),73)^Math.imul(Math.floor(y*6),173))&31;
+    pixels[i]=shore>190 && iz>.001 && fleck>25 && !target.world.nightSky
+      ? color+0x010101*(fleck-25) : color;
     depth[i] = iz;
   }
 }
@@ -464,8 +517,7 @@ export class SoftwareRenderer {
     this.pixels = new Uint32Array(this.image.data.buffer);
     this.depth = new Float32Array(this.width * this.height);
     this.depthTiles = new DepthTiles(this.width, this.height);
-    this.background = new Uint32Array(this.width * this.height);
-    this.backgroundKey = '';
+    this.clouds ??= cloudTile();
     this.lastRender = -Infinity;
   }
 
@@ -648,15 +700,7 @@ export class SoftwareRenderer {
     const fogColor = scene.fog?.color ? rgb(scene.fog.color) : [181, 205, 210];
     const night=this.world?.nightSky;
     const key = fogColor.join(',');
-    if (!night && key !== this.backgroundKey) {
-      for (let y = 0; y < height; y++) {
-        const t = y / height;
-        const color = t < .58 ? mix(mix(fogColor, [66, 112, 144], .65), fogColor, t / .58) : mix(fogColor, mix(fogColor, [100, 119, 106], .25), (t - .58) / .42);
-        this.background.fill(packed(color), y * width, (y + 1) * width);
-      }
-      this.backgroundKey = key;
-    }
-    this.pixels.set(this.background); this.depth.fill(0);
+    this.depth.fill(0);
     if (!this.world) return;
     camera.updateMatrixWorld(true);
     const m = camera.matrixWorldInverse.elements, p = camera.projectionMatrix.elements;
@@ -699,7 +743,8 @@ export class SoftwareRenderer {
       const sunlight = water ? 1 : .57 + .55 * clamp(normal[0] * light.x + normal[1] * light.y + normal[2] * light.z, 0, 1);
       let fog = clamp((distance - fogNear) / (fogFar - fogNear), 0, 1);
       fog = fog * fog * (3 - 2 * fog);
-      if (water) fog += (1 - fog) * clamp(distance / 11000, .13, .55);
+      if (water) fog += (1 - fog) * clamp(.14+distance/2200, .14, .61);
+      else if(!night)fog+=(1-fog)*clamp((distance-140)/9300,0,.46);
       const strength = sunlight * (1 - fog);
       const r = clamp(Math.round(color[0] * strength * redLight + fogColor[0] * fog), 0, 255);
       const g = clamp(Math.round(color[1] * strength * brightness + fogColor[1] * fog), 0, 255);
@@ -714,12 +759,14 @@ export class SoftwareRenderer {
     }
     const palettes = this.waterPalettes;
     const paletteAt = distance => {
-      // Nearby faces share a palette at the same fog distance. All entries include the current sky light.
-      const key = Math.min(64, Math.floor(distance / 256));
+      // Fine steps across the first kilometre keep the reflected sky from
+      // forming hard bands during low passes. Distant fog changes more slowly.
+      const nearby = distance < 1024;
+      const key = nearby ? Math.floor(distance / 16) : 60 + Math.min(64, Math.floor(distance / 256));
       if (!palettes[key]) {
         const palette = new Uint32Array(256), light = [0,1,0];
         for (let i = 0; i < palette.length; i++) {
-          palette[i] = shade(waterColors[i], light, true, key * 256);
+          palette[i] = shade(waterColors[i], light, true, nearby ? key * 16 : (key - 60) * 256);
         }
         palettes[key] = palette;
       }
@@ -922,10 +969,13 @@ export class SoftwareRenderer {
     }
     paintActors(this.world.llaviucuBoulders?.fringe,true);
     paintActors(this.world.streamBoulders?.fringe,true);
+    paintActors(scene.getObjectByName('Thermal currents'));
+    paintActors(scene.getObjectByName('Condor slalom'));
     paintActors(scene.getObjectByName('Player characters'));
     paintActors(scene.getObjectByName('Lagoon wildlife'), true);
     paintActors(scene.getObjectByName('Botanical specimens'), true);
     if(night)paintSoftwareSky(this,camera,night);
+    else daylightSky(this,camera,fogColor);
     ctx.putImageData(this.image, 0, 0);
     this.info.render.calls = 1;
     return true;

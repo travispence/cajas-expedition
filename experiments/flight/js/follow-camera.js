@@ -80,12 +80,12 @@ export function createFollowCamera() {
       const pace = clamp((speed - 12) / 100, 0, 1);
       const aboveSurface = pilot.y - Math.max(ground, world.sampleWaterLevel?.(pilot.x, pilot.z) ?? -Infinity);
       const nearGround = clamp((29 - aboveSurface) / 26, 0, 1);
-      const distance = 7.65 + pace * 2.85 + Math.abs(bank) * 1.4 - nearGround * .9;
+      const distance = 4.65 + pace * 2.15 + Math.abs(bank) * .8 + nearGround * .45 + 3.1 * clamp(1.08 - aspect, 0, 1);
       behind = Math.cos(pitch * .27) * distance;
-      rise = Math.max(.85 + nearGround * .25, 1.45 + pace * .46 + nearGround * .70 - Math.sin(pitch * .30) * distance);
-      shoulder = .51 - bank * 1.7 + nearGround * .25;
+      rise = Math.max(.85 + nearGround * .25, 1.94 + pace * .46 + nearGround * .24 - Math.sin(pitch * .30) * distance);
+      shoulder = .26 - bank * 1.35 + nearGround * .25;
       ahead = 3.65 + pace * 2.3;
-      focusHeight = .14 + Math.tan(pitch * .33) * ahead - nearGround * .58;
+      focusHeight = .60 + Math.tan(pitch * .33) * ahead - nearGround * .58;
       focusSide = -.84 * bank;
       pose.fov = 62 + pace * 4 + narrow;
       clearance = .95;

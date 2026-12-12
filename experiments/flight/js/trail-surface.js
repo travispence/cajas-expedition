@@ -212,6 +212,7 @@ export function makeTrailSurface(groups, world) {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('tread', new THREE.Float32BufferAttribute(tread, 3));
   const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow=true;
   mesh.name = 'Dirt and rock trail surface';
   mesh.renderOrder = 2;
   return mesh;

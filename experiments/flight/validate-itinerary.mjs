@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PerspectiveCamera, Raycaster, Scene, Vector3 } from './vendor/three.module.js';
 import {bankFungiForms,ledgeForms} from './js/rock-habitat.js';
 import {fieldRockForms} from './js/field-props.js';
+import { courses } from './js/race-courses.js';
 import { createWorld } from './js/world.js';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { mamamagLayout, buildMamamagStudy } from './js/mamamag-study.js';
@@ -40,6 +41,20 @@ const routes = JSON.parse(await readFile(file('./data/routes.json')));
 const hike = makeHike(routes);
 const scene = new Scene();
 const world = await createWorld(scene, {trailData:routes,withPlantTextures:false,withFieldSites:true});
+// Include camera overhang and a margin beyond both lateral stops. Check
+// the fitted ground and water, not just the uncut DEM under each gate.
+for(const course of courses) {
+  const cos=Math.cos(course.heading),sin=Math.sin(course.heading);
+  let minimum=Infinity;
+  for(let d=-10;d<=course.length+5;d+=5)for(let side=-50;side<=50;side+=5){
+    const x=course.x+sin*d+cos*side, z=course.z-cos*d+sin*side;
+    const surface=Math.max(world.sampleHeight(x,z),world.sampleWaterLevel(x,z)??-Infinity);
+    minimum=Math.min(minimum,course.altitude(d)-surface);
+  }
+  assert(minimum>course.radius+2,course.name+' race clearance '+minimum);
+  console.log(course.name+' slalom minimum clearance '+minimum.toFixed(1)+' m.');
+}
+
 
 // Check the optional dressing on the same bundled terrain as the player.
 const mamamag=mamamagLayout(world);

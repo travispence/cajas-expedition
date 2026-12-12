@@ -1,3 +1,6 @@
+import { playerShadows } from './alpine-light.js';
+import { createSoaring, thermalLift } from './soaring.js';
+import { createSlalom } from './condor-slalom.js';
 import { showControlGuide } from './control-guide.js';
 import { makePhotoGallery } from './photo-gallery.js';
 import { makeWildlifeNotebook } from './wildlife-notebook.js';
@@ -67,7 +70,7 @@ pilot.walkPace = preferences.walkPace;
 const keys = new Set();
 const touchKeys = new Set();
 const gamepad = new GamepadInput({ getGamepads: bindControllerSource($('switch-usb'), $('switch-usb-detail')) });
-let travel, flightTarget = null;
+let soaring, slalom, travel, flightTarget = null;
 const perspectiveBlend = createPerspectiveBlend();
 const padLook = {yaw:0, pitch:0};
 let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
@@ -76,6 +79,8 @@ const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, .5, 700
 const hemi = new THREE.HemisphereLight(0xc8dcdf, 0x655638, 2.0);
 const sun = new THREE.DirectionalLight(0xffe2b0, 2.3);
 sun.position.set(-6000, 9000, -4000);
+const sunDirection=sun.position.clone();
+let updateShadows;
 scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
@@ -104,7 +109,7 @@ const allListeners = [];
 const brook = streamAmbience();
 let fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera, tealCameraObserver;
 let mamamagStudy = null;
-let freeRoamSave, openingJournal = false, freeRoamEntryFromOpeningBook = false, visitedFreeRoamMode;
+let freeRoamSave, thermalPractice = false, openingJournal = false, freeRoamEntryFromOpeningBook = false, visitedFreeRoamMode;
 const visitedFreeRoamPosition = new THREE.Vector3();
 let sceneAtmosphere=preferences.atmosphere, updateFrameCount=0, updateRate=0;
 const motionPref = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -235,10 +240,14 @@ async function renderSoundCredits() {
     return li;
   }));
 }
+function freeFlight(){
+  return pilot.mode==='flight' && !travel?.phase && !expedition?.active && !watch &&
+    !skyLook && sceneAtmosphere!=='sky' && !fieldCamera?.active && !slalom?.active;
+}
 function updateWildlife(dt, frameDt = dt) {
   if (!wildlife?.enabled) return;
   const observer = pilot.mode === 'walk' ? {x:pilot.x, y:pilot.y - .3, z:pilot.z} : pilot.mode === 'orbit' ? camera.position : pilot;
-  wildlife.update(dt, elapsed, {observer, frameDt, flying: pilot.mode !== 'walk', camera, reducedMotion: motionPref});
+  wildlife.update(dt, elapsed, {observer, frameDt, thermals:soaring.columns, formation:freeFlight() && pilot.cruising, flying: pilot.mode !== 'walk', camera, reducedMotion: motionPref});
 }
 const BIRD_WATCH_DISTANCE = 40, BIRD_WATCH_DWELL = 2.4, BIRD_CUE_DURATION = 5.5;
 const BIRD_WATCH_REARM_DISTANCE = BIRD_WATCH_DISTANCE + 2;
@@ -862,6 +871,7 @@ function updateNightLight() {
   hemi.intensity = 0.42 + 1.65 * day + 0.25 * moon;
   ambient.intensity = 0.075 + 0.075 * day + 0.055 * moon;
   sun.position.copy(frame.sun.y > 0 ? frame.sun : frame.moon).multiplyScalar(10000);
+  sunDirection.copy(sun.position);
   sun.color.setHex(frame.sun.y > 0 ? 0xffe2b4 : 0xb8cdef);
   sun.intensity = frame.sun.y > 0 ? day * 2.2 : moon * 0.46;
 }
@@ -874,8 +884,8 @@ function atmosphere(preset, remember=true) {
   syncWildlife();
   ambient.intensity=.15;
   const themes = {
-    daylight: {fog:0xb4ccd1,sky:0x96b8cd,sun:0xffedcf,ground:0x6e6444,intensity:2.2,hemi:2.05,near:6500,far:24000,position:[-6000,9000,-4000],exposure:1.03},
-    golden: {fog:0xc4b8a4,sky:0xa6b4bb,sun:0xffca84,ground:0x715838,intensity:2.7,hemi:1.6,near:6000,far:22500,position:[-9000,4500,2000],exposure:1.02},
+    daylight: {fog:0xb4ccd1,sky:0x96b8cd,sun:0xffedcf,ground:0x6e6444,intensity:2.85,hemi:1.87,position:[-6000,6000,-4000],exposure:1.07},
+    golden: {fog:0xc4b8a4,sky:0xa6b4bb,sun:0xffca84,ground:0x715838,intensity:2.7,hemi:1.6,near:6000,far:22500,position:[-9000,3000,2000],exposure:1.02},
     mist: {fog:0xb7c6c8,sky:0xb2c4cc,sun:0xe4edf0,ground:0x62705b,intensity:.85,hemi:2.0,near:1300,far:11000,position:[-6000,9000,-4000],exposure:1.06}
   };
   const t = themes[preset] || themes.daylight;
@@ -886,6 +896,7 @@ function atmosphere(preset, remember=true) {
   scene.background = new THREE.Color(t.fog);
   hemi.color.setHex(t.sky); hemi.groundColor.setHex(t.ground); hemi.intensity = t.hemi;
   sun.color.setHex(t.sun); sun.intensity = t.intensity; sun.position.set(...t.position);
+  sunDirection.copy(sun.position);
   renderer.toneMappingExposure = t.exposure;
   world?.setAtmosphere?.(preset === 'daylight' || preset === 'sky' ? 'day' : preset);
   updateNightLight();
@@ -1006,8 +1017,9 @@ function updateCharacters(dt, stepDistance = 0, slope = 0, look = false) {
   condor.group.position.set(pilot.x,resting ? ground+CONDOR_PERCH_OFFSET : pilot.y,pilot.z);
   condor.group.rotation.set(pilot.pitch,-pilot.heading,pilot.bank,'YXZ');
   const airPose = !pilot.cruising ? undefined : pilot.flight?.phase === 'flap' ? 'flap' :
-    pilot.pitch < -.25 ? 'dive' : pilot.flight?.phase === 'ridge-lift' ? 'soar' : 'glide';
-  condor.update(dt,elapsed,{phase:phase || airPose,phaseProgress:travel?.progress,cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
+    pilot.pitch < -.25 ? 'dive' : ['thermal','ridge-lift'].includes(pilot.flight?.phase) ? 'soar' : 'glide';
+  const opening=freeRoamEntryFromOpeningBook && $('journey-book').open;
+  condor.update(dt,elapsed,opening ? {phase:'soar',reducedMotion:motionPref} : {phase:phase || airPose,phaseProgress:travel?.progress,cruising:pilot.cruising&&pilot.mode==='flight',speed:pilot.actualSpeed,boost:!!activeInput.boost,climb:activeInput.lift||0,pitch:pilot.pitch,bank:pilot.bank,flap:!!activeInput.flap,reducedMotion:motionPref});
   hiker.group.position.set(pilot.x,ground,pilot.z);hiker.group.rotation.y=-walkingFacing;
   const {facingDelta}=hiker.update(dt,elapsed,{moving:pilot.mode==='walk'&&walkingSpeed>.03,speed:walkingSpeed,distance:stepDistance,slope,
     running:!!activeInput.boost,reducedMotion:motionPref,groundHeight:world.sampleHeight,canLowerCamera:look,
@@ -1323,7 +1335,7 @@ function updateHud(){
   if (!flightReadout.hidden) {
     const phase = pilot.flight?.phase;
     const state = {
-      'ridge-lift': 'Ridge lift', 'lee-sink': 'Sinking air', flap: 'Flapping', 'clearance-assist': 'Ground assist',
+      thermal:'Thermal', dive:'Diving', skim:'Skimming', 'ridge-lift': 'Ridge lift', 'lee-sink': 'Sinking air', flap: 'Flapping', 'clearance-assist': 'Ground assist',
     }[phase] ?? 'Gliding';
     const rate = pilot.flight?.verticalSpeed ?? 0;
     const sign = rate >= .05 ? '+' : rate <= -.05 ? '−' : '';
@@ -1367,7 +1379,7 @@ function updateHud(){
 }
 function inputState(){
   const pressed=(...codes)=>codes.some(k=>keys.has(k)||touchKeys.has(k));
-  if(pilot.mode==='walk')return{
+  if(!slalom?.active && pilot.mode==='walk')return{
     forward:(pressed('KeyW','forward')?1:0)-(pressed('KeyS','back')?1:0),
     strafe:(pressed('KeyD','right')?1:0)-(pressed('KeyA','left')?1:0),
     turn:(pressed('ArrowRight')?1:0)-(pressed('ArrowLeft')?1:0),
@@ -1502,11 +1514,13 @@ function pollController(dt, overlay) {
     text('controller-status', hint[pad.status] || 'Controller input paused.');
     $('book-pad-hint').hidden = !androidTv && pad.status !== 'ready';
   }
+  if (slalom?.active && (interrupted || lost)) { slalom.pause(); return null; }
   if (interrupted) controllerLost('Controller signal unstable. Movement paused. See Controls → Controller.');
   else if (lost) controllerLost();
   else if (statusChanged && pad.status === 'unstable') toast('Controller signal unstable. See Controls → Controller.');
   if (changed || pad.status !== 'ready') return null;
   const { pressed } = pad;
+  if (slalom?.active) { slalom.control(pressed); return pad; }
   if (overlay) { controlOverlay(overlay, pad, dt); return null; }
   if (pressed.journal) { expedition.openBook(); return null; }
   if (pressed.objective) {
@@ -1567,7 +1581,25 @@ const followCamera = createFollowCamera();
 function visibleHikerSightline() {
   return hiker?.group.visible && !watch && !skyLook && !fieldCamera?.active ? hiker.sightline : null;
 }
+// An establishing shot above the trailhead for the opening journal only.
+// The walker and saved checkpoint stay on Ruta 1 below the camera.
+function frameToreadora(){
+  const narrow=camera.aspect<1.1;
+  const heading=Math.PI+(narrow ? .36 : .16);
+  camera.position.set(3005,1032,-2580);
+  camera.rotation.set(-.24,-heading,0,'YXZ');
+  camera.fov=56;
+  camera.updateProjectionMatrix();
+  hiker.group.visible=false;
+  const bird=condor.group;
+  bird.visible=true;
+  const depth=narrow ? Math.max(5,4.65/camera.aspect) : 4.85;
+  bird.position.set(narrow?0:depth*camera.aspect*.184,depth*(narrow ? .29 : -.076),-depth)
+    .applyQuaternion(camera.quaternion).add(camera.position);
+  bird.rotation.set(-.015,-heading+.34,.20+(motionPref?0:.066*Math.sin(elapsed*.65)),'YXZ');
+}
 function updateCamera(dt){
+  if(freeRoamEntryFromOpeningBook && $('journey-book').open){frameToreadora();return;}
   if(fieldCamera?.active){fieldCamera.apply();return;}
   let watchShift = 0;
   if(watch&&!skyLook){
@@ -1812,6 +1844,7 @@ function setupControls(){
   on(window, 'pointerdown', unlockWildlifeCalls, { passive: true });
   on(window, 'keydown', unlockWildlifeCalls);
   on(window,'keydown',event=>{
+    if(slalom?.active){slalom.key(event,keys);return;}
     if(!ready || expedition?.inBook || $('field-print').open || $('photo-gallery').open || $('wildlife-notebook').open)return;
     if (fieldToolsOpen) {
       if (event.code === 'Escape') { event.preventDefault(); closeTools(); $('tools-toggle').focus({preventScroll:true}); }
@@ -1910,7 +1943,7 @@ function setupControls(){
     if (!event.repeat) keys.add(event.code);
   });
   on(window,'keyup',event=>keys.delete(event.code));
-  on(window,'blur',()=>{ travel?.pause(); fieldCamera?.cancelCruiseResume(); stopFlight(); });
+  on(window,'blur',()=>{ if(slalom?.active){slalom.pause();return;} travel?.pause(); fieldCamera?.cancelCruiseResume(); stopFlight(); });
   on(window,'gamepadconnected',()=>{nextPadCheck=0;});
   on(window,'pageshow',event=>{if (event.persisted) {lastPad=null;nextPadCheck=0;gamepad.rearm();}});
   on(window,'gamepaddisconnected',event=>{
@@ -1921,7 +1954,7 @@ function setupControls(){
   });
   on(window,'pagehide',event=>{ flushFreeRoam(); if (event.persisted) clearInputs(); else gamepad.dispose(); });
   on(document,'visibilitychange',()=>{ if (document.hidden) flushFreeRoam(); });
-  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){travel?.pause();fieldCamera?.cancelCruiseResume();stopFlight();lagoonWildlife.quiet();brook.level(0);}previousTime=performance.now();});
+  on(document,'visibilitychange',()=>{suspended=document.hidden;if(suspended){slalom?.pause();travel?.pause();fieldCamera?.cancelCruiseResume();stopFlight();lagoonWildlife.quiet();brook.level(0);}previousTime=performance.now();});
   const watchLayout = new ResizeObserver(measureWatchFrame);
   watchLayout.observe($('watch-bar'), { box: 'border-box' });
   watchLayout.observe(document.querySelector('.topbar'), { box: 'border-box' });
@@ -2020,7 +2053,7 @@ function setupControls(){
   });
 }
 function captureFreeRoam({ force = false, visited = false } = {}) {
-  if (!freeRoamSave || expedition?.active || watch || skyLook || pilot.mode === 'orbit') return;
+  if (!freeRoamSave || thermalPractice || expedition?.active || watch || skyLook || pilot.mode === 'orbit') return;
   const perched = travel.phase === 'perched';
   if (travel.phase && !perched) return;
   // Movement and deliberately entering Free Explore can establish a position.
@@ -2042,6 +2075,7 @@ function showWalkLesson(lesson) {
   setLessonLink($('camera-lesson'), lesson);
 }
 function placePilot(pose, lesson) {
+  thermalPractice=false;
   showWalkLesson(lesson);
   resetFlightDynamics(pilot);
   stopFlight();
@@ -2122,6 +2156,48 @@ function watchTeals() {
 function setupExpedition(rawRoutes) {
   travel = createPlayerTravel({pilot, world, notice:toast, releaseInputs:clearInputs, changed:updateModeUI});
   renderer.domElement.tabIndex=-1;
+  let returnLight, returnOpening;
+  slalom=createSlalom({scene,camera,condor,hiker,clearInputs,reduced:motionPref,
+    chime:(streak,perfect)=>soundscape.chime(streak,perfect),
+    exit:()=>{
+      if(sceneAtmosphere!==returnLight)atmosphere(returnLight,false);
+      playerGroup.visible=!skyLook;
+      firstFrame=true;
+      updateModeUI();
+      updateCharacters(0);
+      updateCamera(0);
+      openingJournal=returnOpening;
+      expedition.openBook();
+      openingJournal=false;
+    }});
+  on($('book-slalom'),'click',()=>{
+    returnOpening=freeRoamEntryFromOpeningBook;
+    returnLight=sceneAtmosphere;
+    $('journey-book').close();
+    if(sceneAtmosphere==='sky'){
+      // Keep the sky viewer's position and dated observation intact.
+      const look=skyLook;
+      skyLook=null;
+      atmosphere('daylight',false);
+      skyLook=look;
+    }
+    playerGroup.visible=true;
+    slalom.start();
+  });
+  soaring=createSoaring(scene,world,condor,motionPref);
+  on($('book-soar'),'click',()=>{
+    $('journey-book').close();
+    expedition.leave();
+    stopWatch();
+    freeRoamEntryFromOpeningBook=false;
+    if(sceneAtmosphere==='sky')atmosphere('daylight',false);
+    placePilot({mode:'flight',x:-1800,z:-60,y:1070,heading:140*Math.PI/180,pitch:0});
+    // Practising a turn at Luspa must not replace a saved outing.
+    thermalPractice=true;
+    pilot.cruising=true;
+    updateModeUI();
+    toast('Luspa · Fly into the rising wisps, then hold a turn to climb.',5200);
+  });
   const gallery = makePhotoGallery();
   const notebook = makeWildlifeNotebook();
   on($('book-notebook'), 'click', () => notebook.open());
@@ -2157,13 +2233,16 @@ function setupExpedition(rawRoutes) {
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
     canResumeFreeExplore:()=>{
       freeRoamEntryFromOpeningBook = openingJournal;
-      return openingJournal && Boolean(freeRoamSave?.initialPose);
+      return thermalPractice ? Boolean(freeRoamSave?.lastPose) : openingJournal && Boolean(freeRoamSave?.initialPose);
     },
     enterFreeExplore:({leavingGuided})=>{
       const firstEntry = freeRoamEntryFromOpeningBook && !leavingGuided;
       freeRoamEntryFromOpeningBook = false;
-      if (firstEntry && freeRoamSave?.initialPose) placePilot(freeRoamSave.initialPose);
-      flushFreeRoam(firstEntry || leavingGuided);
+      const returning=thermalPractice;
+      thermalPractice=false;
+      if (returning && freeRoamSave?.lastPose) placePilot(freeRoamSave.lastPose);
+      else if (firstEntry && freeRoamSave?.initialPose) placePilot(freeRoamSave.initialPose);
+      flushFreeRoam(firstEntry || leavingGuided || returning);
     },
     showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject,{requireSubject:true}),
     launch:target=>{
@@ -2255,6 +2334,7 @@ function controllerOverlay() {
 if (androidTv) {
   window.cajasTvRemote = action => {
     if (!ready) return false;
+    if(slalom?.active){slalom.control({[action]:true});return true;}
     const overlay = controllerOverlay();
     if (action === 'back' && !overlay) {
       flushFreeRoam();
@@ -2274,6 +2354,16 @@ function animate(time){
   const dt=Math.min(rawDt,.1);elapsed+=dt;
   const overlay = controllerOverlay();
   const pad = pollController(dt, overlay);
+  if(slalom.active){
+    const input=mergeGamepadInput('flight',inputState(),pad);
+    slalom.frame(Math.min(.25,rawDt),input);
+    soaring.frame(null,dt,false,slalom.speed>34 ? 1 : 0);
+    fieldPhotos?.frame(elapsed,false,motionPref);
+    world.update(dt,elapsed,camera,motionPref);
+    soundscape?.update(dt,{camera,speed:slalom.speed,atmosphere:sceneAtmosphere,observer:camera.position});
+    drawFrame(rawDt);
+    return;
+  }
   activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);
   // Keep the selected hiking pace through slow frames. Substeps protect the
   // hiker at obstacles, and the cap avoids a leap after a long interruption.
@@ -2290,11 +2380,13 @@ function animate(time){
     const wasCruising=pilot.cruising;
     const oldTravelPhase=travel.phase;
     const steps=Math.max(1,Math.ceil(movementDt/.04));
+    const thermal=freeFlight() ? soaring.nearest(pilot) : null;
     let edge=false,protectedGround=false,walkingBlocked=false;
     for(let i=0;i<steps;i++){
       const step = movementDt / steps;
       if (!travel.step(step) && !expedition.guided(step,activeInput.boost)) {
         guideFlight(step);
+        if(thermal)activeInput.thermalLift=thermalLift(thermal,pilot);
         advancePilot(pilot,activeInput,step,world);
       }
       edge||=pilot.edge;protectedGround||=pilot.protected;walkingBlocked||=pilot.walkingBlocked;
@@ -2334,11 +2426,18 @@ function animate(time){
   soundscape?.update(dt,{camera,speed:pilot.mode==='walk'?walkingSpeed:pilot.actualSpeed,atmosphere:sceneAtmosphere,timeScale:wildlife?.timeScale??1,
     observer:pilot.mode==='walk'?{x:pilot.x,y:pilot.y-1.85,z:pilot.z}:camera.position,frogs:preferences.wildlife});
   updateCamera(movementDt);
+  const showAir=freeFlight() && !overlay && !mapOn && !expedition.inBook;
+  soaring.frame(showAir ? pilot : null,dt,showAir && !document.body.classList.contains('cinematic'));
   updateNightLight();
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
   world.update(dt,elapsed,camera,motionPref,walkingCameraClearance,visibleHikerSightline());
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
   fieldPhotos?.frame(elapsed, !document.body.classList.contains('cinematic') && !watch && !mapOn && !travel?.phase && !skyLook && !expedition?.inBook, motionPref);
+  drawFrame(rawDt);
+  if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
+}
+function drawFrame(rawDt){
+  updateShadows(sunDirection,!slalom.active && !expedition.inBook && quality!=='low');
   const drawn=renderer.render(scene,camera);
   if(drawn!==false)fpsFrameCount++;
   updateFrameCount++;fpsAccum+=rawDt;
@@ -2347,7 +2446,6 @@ function animate(time){
     adaptGraphics(averageFps,fpsAccum);
     fpsFrameCount=0;updateFrameCount=0;fpsAccum=0;
   }
-  if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
 }
 async function init(){
   try{
@@ -2412,12 +2510,14 @@ async function init(){
         getObserver:()=>({x:pilot.x,y:pilot.y,z:pilot.z,heading:pilot.mode==='orbit'?Math.atan2(orbit.target.x-camera.position.x,-(orbit.target.z-camera.position.z)):pilot.heading}),
         follow:animal=>startWatch(animal,false,fauna.watch)});
     }
-    buildCharacters();populatePlaces();populateRoutes();setupControls();syncPreferencesUI();
+    buildCharacters();
+    updateShadows=fullScenery ? playerShadows(renderer,scene,sun,world,condor,hiker) : ()=>{};
+    populatePlaces();populateRoutes();setupControls();syncPreferencesUI();
     atmosphere(preferences.atmosphere);setQuality(preferences.quality);applyDistances();world.setVegetation(preferences.vegetation);
     $('scenery-sources').hidden = !world.groundImageryAvailable && !world.landCoverAvailable;
     if (world.groundImageryAvailable) await applyGroundStyle(preferences.groundStyle);
     if (fullScenery && preferences.workbenchPlants) await applyWorkbenchPlants();
-    if (!params.has('watch') && !params.has('practice') && !params.has('notebook') && !skyControls.direct)
+    if (!params.has('watch') && !params.has('practice') && !params.has('soar') && !params.has('notebook') && !skyControls.direct)
       freeRoamSave = createFreeRoamSave(world);
     ready=true;
     const notebook = setupExpedition(routeData);
@@ -2571,6 +2671,8 @@ async function init(){
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
       getState:()=>({ready,practice:practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getThermal:()=>soaring.diagnostics(),
+      getSlalom:()=>slalom.diagnostics(),
       getMamamagStudy:()=>mamamagStudy?.()??null,
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
@@ -2593,6 +2695,8 @@ async function init(){
       openingJournal = true;
       expedition.openBook();
       openingJournal = false;
+      if(params.has('slalom'))$('book-slalom').click();
+      else if(params.has('soar'))$('book-soar').click();
     }
     if (bearVisit) {
       if (lab) void lab.watchBear().catch(error => toast('Could not open the bear encounter: ' + error.message));

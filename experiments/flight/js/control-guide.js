@@ -21,6 +21,8 @@ const modes = {
       ['Start or pause', 'Space', 'Flight button', 'Start / +'],
       ['Pitch and turn', 'W / S and A / D', 'Direction pad', 'Left stick'],
       ['Climb / descend', 'E / Q', 'Climb / Descend', 'Right / left shoulder'],
+      ['Circle in rising wisps', 'Hold A or D', 'Hold left or right', 'Hold left stick sideways'],
+      ['Dive and pull out', 'S then W', 'Down then up', 'Left stick down then up'],
       ['Flap', 'Hold F', 'Hold Flap', 'Hold bottom button'],
       ['Boost', 'Hold Shift', 'Hold Boost', 'Hold right trigger'],
       ['Look around', 'Drag · Double-click to recenter', 'Drag the landscape', 'Right stick · Click to recenter'],

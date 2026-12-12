@@ -20,6 +20,7 @@ export function resetFlightDynamics(pilot, { airspeed, verticalSpeed = 0 } = {})
     airspeed: clamp(airspeed ?? initialSpeed, MIN_AIRSPEED, MAX_AIRSPEED),
     verticalSpeed: 0,
     ridgeLift: 0,
+    thermalLift: 0, thermalGain: 0, skim: 0, windTime: 0,
     flapAmount: 0,
     clearanceAssist: false,
     // Keep momentum independent of altitude corrections and paused HUD readouts.
@@ -120,6 +121,9 @@ export function advanceFlight(pilot, input, dt, world) {
   pilot.heading = wrapHeading(pilot.heading + headingChange);
   pilot.pitch = clamp(oldPitch + pitchInput * .49 * dt, -.88, .72);
   const boost = !!input.boost;
+  const free = input.thermalLift !== undefined;
+  flight.windTime+=dt;
+  flight.thermalLift=damp(flight.thermalLift,input.thermalLift||0,2.4,dt);
   const liftControl = clamp(input.lift || 0, -1, 1);
   const targetSpeed = clamp(pilot.speed, 8, 120) * (boost ? 3.5 : 1);
   flight.flapAmount = damp(flight.flapAmount, Number(!!input.flap), input.flap ? 4 : 2.6, dt);
@@ -130,14 +134,24 @@ export function advanceFlight(pilot, input, dt, world) {
   const turnLoad = (flight.turnBank / .46) ** 2;
   const tradedSpeed = 6.2 * slope + 1.4 * liftControl;
   const poweredSpeed = 2.25 * flight.flapAmount - tradedSpeed - .6 * turnLoad;
-  const speedResponse = boost ? .53 : .43;
-  const speed = damp(oldAirspeed, targetSpeed + poweredSpeed / speedResponse, speedResponse, dt);
+  // A tucked dive sheds drag. Carry the energy through the pull-out,
+  // then lose it faster in a climbing turn. Guided legs retain their trim.
+  const dive = free ? clamp((-slope-.10)*2.6,0,1) : 0;
+  const carry = free && oldAirspeed>targetSpeed+1 && slope<=.06 && !boost;
+  const speedResponse = boost ? .53 : carry ? .18+.075*turnLoad : .43;
+  const speed = damp(oldAirspeed, targetSpeed + (poweredSpeed+2.1*dive) / speedResponse, speedResponse, dt);
   flight.airspeed = clamp(speed, MIN_AIRSPEED, MAX_AIRSPEED);
   const horizontal = (oldAirspeed + flight.airspeed) * .5 * Math.cos((oldPitch + pilot.pitch) * .5);
   flight.ridgeLift = damp(flight.ridgeLift, ridgeAirAt(world, pilot.x, pilot.y, pilot.z), 2.2, dt);
   const sink = .72 + .015 * flight.airspeed + .74 * turnLoad;
   const commandedClimb = .85 * slope * flight.airspeed + (liftControl >= 0 ? 8 : 10) * liftControl;
-  const freeClimb = clamp(commandedClimb, -83, 44) - sink + 3.5 * flight.flapAmount + flight.ridgeLift;
+  // Spatial gusts gather over the lee slope and at a thermal's rim.
+  // A small vertical component leaves heading and assisted routes predictable.
+  const turbulence=free ? Math.min(1,Math.max(0,-flight.ridgeLift)*.3+
+    Math.min(flight.thermalLift,9-flight.thermalLift)*.2) : 0;
+  const gust=turbulence*(.83*Math.sin(pilot.x*.046+flight.windTime*1.8)
+    +.44*Math.sin(pilot.z*.085-flight.windTime*2.3));
+  const freeClimb = clamp(commandedClimb, -83, 44) - sink + 3.5 * flight.flapAmount + flight.ridgeLift + flight.thermalLift + gust;
 
   const headingX = Math.sin(travelHeading), headingZ = -Math.cos(travelHeading);
   const xLimit = Math.max(0, world.width / 2 - MAP_MARGIN), zLimit = Math.max(0, world.depth / 2 - MAP_MARGIN);
@@ -145,7 +159,9 @@ export function advanceFlight(pilot, input, dt, world) {
   const ceiling = 11000 - world.baseElevation;
   const startY = Math.min(ceiling, Math.max(pilot.y, surface + FLIGHT_CLEARANCE));
   const recoveryY = clearanceTarget(world, pilot, headingX, headingZ, horizontal, surface, xLimit, zLimit);
-  const recoveryClimb = Math.min(MAX_CLEARANCE_CLIMB, (recoveryY - startY) / 1.05);
+  const lake=free && Number.isFinite(world.sampleWaterLevel?.(pilot.x,pilot.z));
+  const skim=lake && recoveryY<=surface+SOFT_CLEARANCE+.1 && pilot.pitch<.04;
+  const recoveryClimb = Math.min(MAX_CLEARANCE_CLIMB, (recoveryY - (skim?3.6:0) - startY) / 1.05);
   const recovering = recoveryClimb > freeClimb + .2;
   const nextClimb = Math.max(freeClimb, recoveryClimb);
   const oldClimb = flight.climbRate;
@@ -169,7 +185,10 @@ export function advanceFlight(pilot, input, dt, world) {
     pauseReadouts(flight);
     return;
   }
-  flight.phase = flight.clearanceAssist ? 'clearance-assist' : flight.flapAmount > .35 ? 'flap' :
+  flight.thermalGain=flight.thermalLift>1 ? Math.max(0,flight.thermalGain+pilot.y-oldY) : 0;
+  flight.skim=lake && pilot.y-surface<9 && horizontal>=18 ? flight.skim+horizontal*dt*moved : 0;
+  flight.phase = flight.skim>0 ? 'skim' : flight.clearanceAssist ? 'clearance-assist' : flight.flapAmount > .35 ? 'flap' :
+    dive>.45 ? 'dive' : flight.thermalLift>1 ? 'thermal' :
     flight.ridgeLift > .8 ? 'ridge-lift' : flight.ridgeLift < -.8 ? 'lee-sink' : 'glide';
 }
 

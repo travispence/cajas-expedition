@@ -8,6 +8,12 @@ Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Uni
 
 Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.
 
+Choose **[Ride a thermal](experiments/flight/?soar)** to start in the air above Luspa. Fly straight into the rising wisps. Once the lift meter turns gold, hold A or D to circle and watch the metres gained. Pitch down with S to build speed, then pull up with W. Fly low over water to measure a lake skim. The same simulated currents appear in daytime Free Explore. Practice leaves your previous saved position intact.
+
+For a short challenge, choose **[Condor slalom](experiments/flight/?slalom)** in the journal. The condor follows the altitude of each course automatically. Use A/D, the arrow keys, touch arrows or the left stick to steer through 12 gates. Aim for the center diamond and chain hits for more points. Hold Shift, Boost or the right trigger for a faster finish. Space pauses and R restarts.
+
+Earn Bronze (900 points) at Luspa to unlock the dive over Toreadora. Bronze there opens the narrower gates at Mamamag. Silver takes 1,850 points and Gold takes 2,750. Each fictional course keeps your best score and flight in this browser. Select **Race my best flight** to chase your ghost, or **Journal** to return to your outing.
+
 Choose **Free Explore** for an open-ended outing. Walk a trail, take flight from a dry patch, ride the rising air on a ridge, and land where the condor has room to spread its wings. From a perch you can take a photograph, walk away or launch again. **Orbit** lets you look across the massif and return to the same place. The opening journal offers **Resume Free Explore** after you have saved a position in this browser.
 
 Look for short fringes of reeds around sheltered lake inlets. From the air, compare them with the open, steeper banks. Land on dry ground and watch Andean teal work the edges and swim out into the openings. Toreadora’s **Tools → Watch teals** is the quickest way to photograph a flock. [Three shores to explore and replay](docs/gameplay/shore-habitat/README.md)

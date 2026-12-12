@@ -39,6 +39,7 @@ test('an airborne resume preserves altitude and heading without flight momentum'
   assert.equal(save.record({ ...aboveLake, cruising: true, actualSpeed: 60, bank: .5 }), true);
   assert.deepEqual(createFreeRoamSave(world, { storage }).initialPose, aboveLake);
   assert.equal(save.record({ ...aboveLake, y: 126 }, { force: true }), false);
+  assert.deepEqual(save.lastPose, aboveLake);
   assert.deepEqual(createFreeRoamSave(world, { storage }).initialPose, aboveLake);
 });
 

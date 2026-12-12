@@ -87,6 +87,7 @@
       <div class="flight-vertical"><dt class="flight-readout-spoken">Vertical speed</dt><dd><span id="flight-vertical-rate">0.0</span> m/s</dd></div>
       <div class="flight-height"><dt>Clearance</dt><dd><span id="flight-readout-clearance">—</span> m</dd></div>
       <div class="flight-height"><dt>Altitude</dt><dd><span id="flight-readout-altitude">—</span> m</dd></div>
+      <div id="lift-guide" hidden><dt class="flight-readout-spoken">Airspeed and lift</dt><dd></dd></div>
     </dl>
 
     <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i><span></span></div>
@@ -350,6 +351,35 @@
   </div>
 
   <button id="exit-clean-view" class="exit-cinematic glass" type="button" hidden>Show controls <kbd>H</kbd></button>
+  <section id="slalom" aria-label="Condor slalom" hidden>
+    <div class="slalom-strip">
+      <div class="slalom-line"><span id="slalom-count"></span><strong id="slalom-score"></strong><span id="slalom-clock"></span></div>
+      <div id="slalom-gap" hidden></div>
+      <div id="slalom-marks" aria-hidden="true"></div>
+      <div class="slalom-guide"><span id="slalom-aim"></span><span id="slalom-distance"></span></div>
+    </div>
+    <button id="slalom-pause" type="button" aria-label="Pause slalom" title="Pause · Space">Ⅱ</button>
+    <div id="slalom-feedback" role="status"></div>
+    <div id="slalom-touch">
+      <button type="button" data-touch="left" aria-label="Steer left">←</button>
+      <button type="button" data-touch="right" aria-label="Steer right">→</button>
+      <button type="button" data-touch="boost">Boost</button>
+    </div>
+    <div id="slalom-panel" role="group" aria-labelledby="slalom-title">
+      <p class="book-kicker"><span id="slalom-place">Luspa</span> <span>·</span> <span id="slalom-best"></span></p>
+      <h1 id="slalom-title"></h1>
+      <p id="slalom-detail"></p>
+      <div id="slalom-courses" role="group" aria-label="Courses"></div>
+      <p id="slalom-target"></p>
+      <label id="slalom-replay" hidden><input type="checkbox" id="slalom-ghost" checked> Race my best flight</label>
+      <p id="slalom-hint"></p>
+      <div class="book-actions">
+        <button type="button" id="slalom-go" class="book-primary"></button>
+        <button type="button" id="slalom-restart">Restart</button>
+        <button type="button" id="slalom-exit">Journal</button>
+      </div>
+    </div>
+  </section>
   <dialog id="journey-book" aria-labelledby="book-title">
     <form method="dialog" class="book-close"><button type="submit" aria-label="Close journal">×</button></form>
     <p class="book-kicker">Cajas field journal</p>
@@ -364,6 +394,8 @@
       <button type="button" id="book-start" class="book-primary">Start expedition</button>
       <button type="button" id="book-recover" hidden>Return to checkpoint</button>
       <button type="button" id="book-free">Free Explore</button>
+      <button type="button" id="book-slalom"><svg viewBox="0 0 36 16" width="32" height="16" aria-hidden="true"><path fill="currentColor" d="M0 1 15 6l3 4 3-4 15-5-7 5-7 2-4 7-4-7-7-2Z"/></svg>Condor slalom</button>
+      <button type="button" id="book-soar">Ride a thermal</button>
       <button type="button" id="book-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Field notebook</button>
       <button type="button" id="book-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Photo gallery</button>
       <button type="button" id="book-tools" aria-controls="tools-popover">Field tools</button>

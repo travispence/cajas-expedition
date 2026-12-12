@@ -84,5 +84,5 @@ export function createFreeRoamSave(world, { storage, now = () => performance.now
     }
   }
 
-  return { initialPose, record };
+  return { initialPose, get lastPose(){ return lastPose; }, record };
 }
