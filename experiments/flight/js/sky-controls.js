@@ -281,11 +281,12 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
       previousSky=null; lastFrame=null; dirty=false;
       chooseFigure(); writeTime(true);
     },
-    observingYacana(camera,world) {
-      if (!active || !isLooking() || !atlas || figure.id!=='yacana' || sample().sunAltitude>=-12) return false;
+    observingYacana(camera,world) { return this.observedFigure(camera,world)==='yacana'; },
+    observedFigure(camera,world) {
+      if (!active || !isLooking() || !atlas || sample().sunAltitude>=-12) return null;
       const dir=figureDirection(figure,sample());
       projected.copy(dir).multiplyScalar(20000).add(camera.position).project(camera);
-      return dir.y>0 && Math.abs(projected.x)<.88 && Math.abs(projected.y)<.80 && Math.abs(projected.z)<1 && aboveTerrain(dir,camera,world);
+      return dir.y>0 && Math.abs(projected.x)<.88 && Math.abs(projected.y)<.80 && Math.abs(projected.z)<1 && aboveTerrain(dir,camera,world) ? figure.id : null;
     },
     aimSky,
     load,

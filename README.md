@@ -6,6 +6,8 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
+Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select any of eight badges for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
+
 Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.
 
 Choose **[Watch wildlife](experiments/flight/?watch=meadow)** in the journal to follow a doe, a spotted fawn, a buck and two rabbits in the Toreadora meadow. Use **Next** or **N** to switch animals, drag to orbit, scroll to zoom and choose **Camera** to take a notebook photograph. The same groups appear near the beginning of the hike. Approach slowly and watch how the animals respond to one another. These are simulated encounters and require WebGL.

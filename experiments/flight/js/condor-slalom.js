@@ -78,7 +78,7 @@ function makeGate() {
   return ring;
 }
 
-export function createSlalom({scene,camera,condor,hiker,clearInputs,exit,chime,reduced}) {
+export function createSlalom({scene,camera,condor,hiker,clearInputs,exit,chime,reduced,finished}) {
   const $=id=>document.getElementById(id);
   const panel=$('slalom-panel'), overlay=$('slalom');
   const course=new THREE.Group();
@@ -160,6 +160,7 @@ export function createSlalom({scene,camera,condor,hiker,clearInputs,exit,chime,r
     $('slalom-title').textContent={ready:'Condor slalom',paused:'Flight paused'}[next]||'';
     $('slalom-go').textContent={ready:'Take flight',paused:'Resume',finished:'Fly again'}[next]||'';
     if(next==='finished'){
+      finished?.(route.id);
       const best=records[selected];
       const record=run.score>best.score;
       const unlocked=buttons[selected+1]?.disabled && medal(run.score);

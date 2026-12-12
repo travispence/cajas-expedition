@@ -380,6 +380,18 @@
       </div>
     </div>
   </section>
+  <dialog id="naturalist" aria-labelledby="challenge-title">
+    <form method="dialog"><button autofocus>Back to journal</button></form>
+    <strong id="challenge-total"></strong>
+    <h2 id="challenge-title">Cajas Naturalist Challenge</h2>
+    <p id="challenge-save" hidden>Storage unavailable. New badges will last only in this tab.</p>
+    <div id="challenge-list"></div>
+    <section aria-live="polite">
+      <h3 id="challenge-goal"></h3>
+      <p id="challenge-tip"></p>
+      <div id="challenge-finds"></div>
+    </section>
+  </dialog>
   <dialog id="journey-book" aria-labelledby="book-title">
     <form method="dialog" class="book-close"><button type="submit" aria-label="Close journal">×</button></form>
     <p class="book-kicker">Cajas field journal</p>
@@ -397,6 +409,7 @@
       <button type="button" id="book-slalom"><svg viewBox="0 0 36 16" width="32" height="16" aria-hidden="true"><path fill="currentColor" d="M0 1 15 6l3 4 3-4 15-5-7 5-7 2-4 7-4-7-7-2Z"/></svg>Condor slalom</button>
       <button type="button" id="book-soar">Ride a thermal</button>
       <button type="button" id="book-herd" hidden>Watch wildlife</button>
+      <button type="button" id="book-challenge" aria-haspopup="dialog" aria-controls="naturalist">Naturalist Challenge</button>
       <button type="button" id="book-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Field notebook</button>
       <button type="button" id="book-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Photo gallery</button>
       <button type="button" id="book-tools" aria-controls="tools-popover">Field tools</button>

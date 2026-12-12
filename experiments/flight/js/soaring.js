@@ -7,7 +7,9 @@ export function makeThermals(world) {
   const columns=[];
   function add(x,z,radius){
     const y=world.sampleBase(x,z);
-    columns.push({x,z,y,top:y+1100,radius});
+    // Give the training column enough headroom to reach the 5,000 m badge.
+    const top=columns.length ? y+1100 : Math.max(y+1100,5350-(world.baseElevation??3000));
+    columns.push({x,z,y,top,radius});
   }
   add(-1690,71,165);
   for(let z=-8100;z<=8100;z+=1800)for(let x=-8100;x<=8100;x+=1800){

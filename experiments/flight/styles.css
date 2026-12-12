@@ -1034,3 +1034,29 @@ body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-co
 .flight-readout[data-phase="thermal"] :is(.flight-air,#lift-guide) { color:#f4d485; }
 .flight-readout[data-phase="skim"] :is(.flight-air,#lift-guide) { color:#97efef; }
 #book-soar { color:#f5db99; }
+
+#naturalist {
+  width:min(780px,94vw); max-height:90dvh; overflow:auto; padding:clamp(16px,3vw,32px);
+  background:#f7f2df; color:#203f36; border:none; border-radius:18px; box-shadow:0 20px 80px #09191780;
+}
+#naturalist::backdrop {background:#061c20ad}
+#naturalist form {float:right}
+#naturalist button {color:inherit; background:transparent; border:1px solid #bcbda8; border-radius:10px; padding:10px; font:inherit; cursor:pointer}
+#naturalist button:is(:hover,:focus-visible) {outline:3px solid #c8872d; outline-offset:1px}
+#challenge-total {display:block; text-transform:uppercase; font-size:.78rem; color:#88602a; letter-spacing:.12em; padding:12px 0}
+#challenge-title {clear:both; margin:0 0 20px; font: bold clamp(23px,4vw,35px) Georgia,serif}
+#challenge-list {display:grid; grid-template-columns:1fr 1fr; gap:9px}
+#challenge-list button {display:flex; align-items:center; text-align:left; gap:12px; line-height:1.2; font-weight:650}
+#challenge-list button.earned {background:#f6e4b4; border-color:#ca9d4f}
+#challenge-list button[aria-pressed=true] {background:#214b40; color:#fff8e2}
+#challenge-list svg {flex:none; width:42px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round}
+#challenge-list small {display:block; margin-top:4px; opacity:.82; font-weight:500}
+#naturalist section {margin-top:18px; border-top:1px solid #bcbda8; padding-top:14px; line-height:1.45}
+#challenge-goal {margin:0; font: bold 20px Georgia,serif}
+#challenge-tip {margin:6px 0}
+#challenge-finds {font-size:.9em; color:#765326}
+@media(max-width:590px) {
+  #challenge-list button {flex-direction:column; gap:4px; font-size:13px; padding:6px; text-align:center}
+  #challenge-list svg {width:30px}
+  #naturalist form button {font-size:13px}
+}

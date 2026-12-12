@@ -7,7 +7,7 @@ const MAX_ZOOM = 12;
 const ZOOM_STEP = 1.25;
 const BASE_HALF_TANGENT = Math.tan(BASE_FOV * Math.PI / 360);
 
-export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, controllerReady }) {
+export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, sunsetLake, controllerReady }) {
   const $ = (id) => document.getElementById(id);
   const overlay = $('field-camera');
   const frame = $('photo-frame');
@@ -212,7 +212,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     busy = true;
     $('photo-shutter').setAttribute('aria-disabled', 'true');
     $('camera-notebook').disabled = $('camera-gallery').disabled = true;
-    let savedFileName;
+    let savedFileName, proof;
     delete status.dataset.error;
     status.textContent = 'Saving photo…';
     try {
@@ -230,6 +230,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
         showError('Frame the open water of Unidas or a plant or animal you can recognize.');
         return;
       }
+      proof={kind:'photo',ids:subjects.map(s=>s.speciesId),sunsetLake:sunsetLake?.(view.frame)};
       const { blob, thumbnail } = await encodePhoto(copy);
       const takenAt = Date.now();
       const fileName = 'Cajas-' + (view.subject?.name || 'landscape') + '-' +
@@ -259,7 +260,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       $('camera-notebook').disabled = $('camera-gallery').disabled = false;
     }
     if (savedFileName) {
-      captured(savedFileName, objectiveShot ? view.subject : null);
+      captured(savedFileName, objectiveShot ? view.subject : null, proof);
       if (objectiveShot) close();
     }
   }

@@ -1,5 +1,6 @@
 import { playerShadows } from './alpine-light.js';
 import { createSoaring, thermalLift } from './soaring.js';
+import { naturalist, lakeInFrame } from './naturalist.js';
 import { createSlalom } from './condor-slalom.js';
 import { showControlGuide } from './control-guide.js';
 import { makePhotoGallery } from './photo-gallery.js';
@@ -80,7 +81,7 @@ const hemi = new THREE.HemisphereLight(0xc8dcdf, 0x655638, 2.0);
 const sun = new THREE.DirectionalLight(0xffe2b0, 2.3);
 sun.position.set(-6000, 9000, -4000);
 const sunDirection=sun.position.clone();
-let updateShadows;
+let updateShadows, challenge;
 scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
@@ -723,6 +724,7 @@ function chooseView(lake, walking) {
   return null;
 }
 function jumpToLake(lake, announce = true) {
+  challenge?.resetFlight();
   expedition?.leave('Free Explore · Continue your expedition from the journal.');
   if(skyLook)setSkyLook(null);
   if (!world || !lake) return;
@@ -776,6 +778,7 @@ function reset() {
   toast('Back over Luspa. Press Space to begin.');
 }
 function jumpToMap(x, z, route = null) {
+  challenge?.resetFlight();
   showWalkLesson();
   resetTravel();
   resetFlightDynamics(pilot);
@@ -2092,6 +2095,7 @@ function showWalkLesson(lesson) {
   setLessonLink($('camera-lesson'), lesson);
 }
 function placePilot(pose, lesson) {
+  challenge?.resetFlight();
   thermalPractice=false;
   showWalkLesson(lesson);
   resetFlightDynamics(pilot);
@@ -2174,7 +2178,8 @@ function setupExpedition(rawRoutes) {
   travel = createPlayerTravel({pilot, world, notice:toast, releaseInputs:clearInputs, changed:updateModeUI});
   renderer.domElement.tabIndex=-1;
   let returnLight, returnOpening;
-  slalom=createSlalom({scene,camera,condor,hiker,clearInputs,reduced:motionPref,
+  challenge=naturalist({world,grove:makeHike(rawRoutes).at(600),toast});
+  slalom=createSlalom({finished:id=>challenge.record({kind:'race',id}),scene,camera,condor,hiker,clearInputs,reduced:motionPref,
     chime:(streak,perfect)=>soundscape.chime(streak,perfect),
     exit:()=>{
       if(sceneAtmosphere!==returnLight)atmosphere(returnLight,false);
@@ -2279,7 +2284,8 @@ function setupExpedition(rawRoutes) {
       subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife,fauna,flora:world.wildFlora,camera}), locate:nearbyLakeLabel,
       camera,frame,source:renderer.domElement,copy,redraw:()=>renderer.render(scene,camera,true),
     }),
-    captured:(name,subject)=>expedition.photographed(name,subject)});
+    sunsetLake:frame=>sceneAtmosphere==='golden' && lakeInFrame(camera,frame,world),
+    captured:(name,subject,proof)=>{expedition.photographed(name,subject);challenge.record(proof);}});
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
     canResumeFreeExplore:()=>{
       freeRoamEntryFromOpeningBook = openingJournal;
@@ -2375,6 +2381,7 @@ function toggleMap() {
   if (mapOn) { closePanels(); closeTools(); ensureMap(); drawMap(); }
 }
 function controllerOverlay() {
+  if ($('naturalist').open) return $('naturalist');
   return $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
     $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
     fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') :
@@ -2481,6 +2488,8 @@ function animate(time){
   const showAir=freeFlight() && !overlay && !mapOn && !expedition.inBook;
   soaring.frame(showAir ? pilot : null,dt,showAir && !document.body.classList.contains('cinematic'));
   updateNightLight();
+  if(!watch && !overlay && !expedition.inBook && !mapOn && !fieldCamera.active)
+    challenge.tick(pilot,dt,skyLook ? skyControls.observedFigure(camera,world) : null,travel.phase==='perched');
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
   world.update(dt,elapsed,camera,motionPref,walkingCameraClearance,visibleHikerSightline(),watch?.target?.profile ? watch.target : null);
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
@@ -2724,6 +2733,7 @@ async function init(){
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
       getState:()=>({ready,practice:practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getThermal:()=>soaring.diagnostics(),
+      getChallenge:()=>challenge.snapshot(),
       getSlalom:()=>slalom.diagnostics(),
       getMamamagStudy:()=>mamamagStudy?.()??null,
       getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
@@ -2747,7 +2757,8 @@ async function init(){
       openingJournal = true;
       expedition.openBook();
       openingJournal = false;
-      if(params.has('slalom'))$('book-slalom').click();
+      if(params.has('challenge'))$('book-challenge').click();
+      else if(params.has('slalom'))$('book-slalom').click();
       else if(params.has('soar'))$('book-soar').click();
       else if(params.get('watch')==='meadow' && fauna)$('book-herd').click();
     }
