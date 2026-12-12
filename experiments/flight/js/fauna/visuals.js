@@ -54,7 +54,8 @@ class ProceduralVisual {
     const pos = new THREE.Vector3(ctx.position.x, ctx.position.y, ctx.position.z);
     this.ready = Promise.all([library(), config.baked ? loadBake(new URL(config.baked, ctx.base).href) : null])
       .then(([lib, baked]) => lib.createAnimal(config.species, { baked,
-      seed: ctx.seed ?? 1, quality: ctx.quality ?? config.quality ?? 'low', variant: config.variant,
+      seed: ctx.seed ?? 1, quality: ctx.meshQuality ?? ctx.quality ?? config.quality ?? 'low',
+      variant: ctx.member?.variant ?? config.variant, sex: ctx.member?.sex, age: ctx.member?.age, overrides: config.overrides,
       ground: ctx.ground, water: ctx.water, position: pos, heading: Math.PI - ctx.heading,
     })).then(animal => {
       if (this.disposed) { animal.dispose(); throw new Error('disposed while loading'); }
@@ -126,7 +127,7 @@ class ProceduralVisual {
     return list;
   }
   update(dt) { this.animal?.update(dt); }
-  setQuality(q) { this.animal?.setQuality(q); }
+  setQuality(q) { if (this.animal && this.animal.quality !== q) this.animal.setQuality(q); }
   stats() { const s = this.animal?.stats; return s ? { vertices: s.vertices, triangles: s.triangles, updateMs: s.updateMs } : { vertices: 0, triangles: 0 }; }
   dispose() { this.disposed = true; this.animal?.dispose(); this.object.removeFromParent(); }
 }
@@ -295,6 +296,7 @@ class ArticulatedVisual {
     this.shape = SHAPES[config.shape] ?? SHAPES.deer;
     this.object = new THREE.Group(); this.object.name = `Articulated ${config.shape}`;
     this.capabilities = Object.fromEntries(ACTIONS.map(a => [a, 'native']));
+    this.capabilities.groom = this.capabilities.thump = 'missing';
     if (!this.shape.paws) { this.capabilities.manipulate = 'missing'; }
     this.notes = this.shape.paws ? {} : { manipulate: 'Hoofed placeholder: no forepaw reach.' };
     this.maxSpeed = Infinity;

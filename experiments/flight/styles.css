@@ -884,6 +884,11 @@ body:is(.cinematic, .clean-view) #walk-lesson { display: none; }
 .bear-tools { display: none; }
 .bear-watch .watch-head { align-items: center; }
 .watch-bar.bear-watch { width: min(540px, calc(100vw - 24px)); padding: 10px 14px; }
+.watch-bar:has(#watch-cycle:not([hidden])) { width: min(650px, calc(100vw - 24px)); }
+@media (max-width: 590px) {
+  .watch-bar:has(#watch-cycle:not([hidden])) .watch-head { flex-wrap: wrap; gap: 6px; }
+  .watch-bar:has(#watch-cycle:not([hidden])) .bear-tools { order:2; flex-basis:100%; }
+}
 .bear-watch .watch-head > :first-child { flex: 1; min-width: 0; }
 .bear-watch .bear-tools { display: flex; gap: 6px; }
 .bear-tools button { min-height: 44px; padding: 0 10px; font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 5px; }

@@ -1,5 +1,19 @@
 {
   "_readme": "Visual providers per species. To replace a model, add or edit a provider and set 'default'. Behaviour, diet and movement stay in js/fauna/species.js. See experiments/flight/FAUNA.md#replacing-a-model.",
+  "rabbit": {
+    "default": "procedural",
+    "providers": {
+      "procedural": {
+        "type": "procedural",
+        "label": "Páramo rabbit study",
+        "species": "rabbit",
+        "variant": "wild",
+        "overrides": { "earLen": 0.76, "earWidth": 0.91, "coatWarmth": 0.37, "coatLightness": -0.14, "size": 0.89 },
+        "actions": { "graze": "eat", "alert": "periscope", "rest": "lie" },
+        "credit": "Adapted from threejs-procedural-animals, MIT, Majid Manzarpour"
+      }
+    }
+  },
   "deer": {
     "default": "procedural",
     "providers": {

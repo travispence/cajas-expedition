@@ -2,6 +2,17 @@
   "_readme": "Large animals placed in the normal Cajas scene. Only these appear outside the Wildlife Lab. Each group spawns when the hiker comes within spawnWithin metres and is removed beyond despawnBeyond. Set enabled to false to keep the normal scene bird-only.",
   "enabled": true,
   "entries": [
+    { "id": "toreadora-deer", "encounter": "meadow", "species": "deer", "at": [3047, -2552], "radius": 14, "spawnWithin": 125, "despawnBeyond": 280,
+      "members": [
+        { "role": "Doe", "offset": [0, 0], "heading": 2.4, "seed": 7, "sex": "female", "age": "adult" },
+        { "role": "Fawn", "offset": [1.4, -1.05], "heading": 2.15, "seed": 32, "sex": "female", "age": "juvenile" },
+        { "role": "Buck", "offset": [-4, -2], "heading": 1.3, "seed": 29, "sex": "male", "age": "adult", "variant": "winter" }
+      ] },
+    { "id": "toreadora-rabbits", "encounter": "meadow", "species": "rabbit", "at": [3025, -2540], "radius": 6, "spawnWithin": 115, "despawnBeyond": 280,
+      "members": [
+        { "offset": [0, 0], "heading": 2.5, "seed": 56 },
+        { "offset": [1.3, -0.4], "heading": 1.7, "seed": 9 }
+      ] },
     { "id": "luspa-deer", "species": "deer", "count": 2, "at": [-1760, -150], "radius": 25, "spawnWithin": 450, "despawnBeyond": 650 },
     { "id": "luspa-llamas", "species": "llama", "count": 3, "at": [-1900, 30], "radius": 20, "spawnWithin": 450, "despawnBeyond": 650 },
     { "id": "mamamag-bear", "species": "bear", "count": 1, "at": [6400, 3500], "radius": 25, "puya": 4, "spawnWithin": 450, "despawnBeyond": 650 }

@@ -1,5 +1,16 @@
 # Wildlife Lab: large animals in Flight World
 
+## Toreadora meadow
+
+[Watch wildlife](./?watch=meadow) opens a close view of the same animals that appear beside the trail. **Next** cycles through the doe, fawn, buck and two rabbits as they load. Open **Controls** for slow motion and actions such as grooming or thumping. Use **Camera** to photograph them. **Esc** leaves the viewer. The hiker stays in place.
+
+The encounter uses the bundled MIT-licensed threejs-procedural-animals rigs. Fixed seeds, age, sex and coat settings distinguish the deer. The rabbit is an illustrative adaptation of the library’s European rabbit with shorter ears, smaller proportions and a darker agouti coat. Its field notebook entry leaves the scientific name blank. The groupings, positions, reactions and timing are game choices. They do not document sightings or establish field identification.
+
+Each group builds one member at a time, sharing its loading job with the journal. WebGL renders the closest animals with layered fur and simplifies distant coats. The software preview omits these mammals.
+
+
+## Wildlife Lab controls
+
 Launch with `npm start`, open `http://127.0.0.1:8794/experiments/flight/?explore`, choose **Walk**, then **Tools → Lab** (or press <kbd>L</kbd>).
 
 - **Mixed grazing group:** two deer, two horses (one procedural, one glTF) and three llamas about 42 m ahead.
@@ -7,7 +18,7 @@ Launch with `npm start`, open `http://127.0.0.1:8794/experiments/flight/?explore
 - **Two bears, one patch:** two bears competing for the patch.
 - **Spawn ahead** adds any species, including the procedural library's other 20 animals (flying ones circle and land; swimmers go to the nearest lake).
 - The selected animal's card offers **Change model**, its actions (Find a Puya, Walk, Run, Graze, Sniff, Paw at plant, Alert, Rest, Disturb), **Follow** and **Remove**. Time controls, a population cap, quality and debug markers (labels, targets, mouth/paw/feet, bounds, reservations) are below. **Reset encounter** returns animals to their start and restores eaten Puya.
-- The normal scene only gets animals listed in `data/fauna/roster.json` (deer and llamas near Luspa, a bear with Puya at Mamamag). Set `enabled` to false to turn them off.
+- The normal scene only gets animals listed in `data/fauna/roster.json` (deer and rabbits near Toreadora, deer and llamas near Luspa, a bear with Puya at Mamamag). Set `enabled` to false to turn them off.
 
 ## Files
 

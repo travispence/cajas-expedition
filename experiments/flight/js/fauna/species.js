@@ -5,6 +5,15 @@
 // approximations, tuned for observation rather than measured.
 
 export const FAUNA = {
+  rabbit: {
+    name: 'Páramo rabbit', local: 'Conejo de páramo', latin: '',
+    plan: 'ground', group: [1, 2], spacing: .65, cohesion: 4,
+    speeds: { walk: 1, trot: 1.8, run: 3.5 }, turnRate: 5, accel: 8,
+    alert: { enter: 11, exit: 16 }, flee: { enter: 6, exit: 20 },
+    diet: { grass: 1 }, activities: { graze: [3, 6], scan: [2, 3], wander: [2, 5], groom: [4, 6] },
+    weights: { graze: .38, wander: .24, groom: .21, scan: .17 }, maxSlope: .64, body: .44,
+    notes: 'A simulated encounter. Watch for the upright lookout pose and a double thump before a dash.',
+  },
   deer: {
     name: 'White-tailed deer', local: 'Venado de cola blanca', latin: 'Odocoileus virginianus',
     plan: 'ground', group: [2, 4], spacing: 3, cohesion: 14,
@@ -48,7 +57,7 @@ export const FAUNA = {
   },
 };
 
-export const MANDATORY = ['deer', 'horse', 'llama', 'bear'];
+export const MANDATORY = ['deer', 'horse', 'llama', 'bear', 'rabbit'];
 
 // The procedural library's other species, previewed one at a time in the Lab.
 // Only explicitly rostered animals ever enter the normal scene.
@@ -68,4 +77,4 @@ export function catalogProfile(id) {
 export function profileFor(id) { return FAUNA[id] ?? catalogProfile(id); }
 
 // Semantic actions understood by every visual adapter.
-export const ACTIONS = ['idle', 'walk', 'run', 'graze', 'feed', 'sniff', 'manipulate', 'alert', 'rest'];
+export const ACTIONS = ['idle', 'walk', 'run', 'graze', 'feed', 'sniff', 'manipulate', 'alert', 'rest', 'groom', 'thump'];

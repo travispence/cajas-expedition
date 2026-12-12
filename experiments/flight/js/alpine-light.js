@@ -86,12 +86,13 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker) {
   shadow.needsUpdate=true;
   shadow.intensity=0;
   const direction=new THREE.Vector3();
-  return (light,enabled)=>{
+  const focus=new THREE.Vector3();
+  return (light,enabled,subject)=>{
     const actor=condor.group.visible?condor.group:hiker.group;
-    const p=actor.position;
+    const p=subject ? focus.set(subject.x,subject.y,subject.z) : actor.position;
     const altitude=p.y-world.sampleHeight(p.x,p.z);
     direction.copy(light).normalize();
-    const casts=enabled && actor.visible && actor.parent.visible && altitude<28 && direction.y>.15;
+    const casts=enabled && (subject || (actor.visible && actor.parent.visible)) && altitude<28 && direction.y>.15;
     shadow.intensity=casts ? .83*(1-THREE.MathUtils.smoothstep(altitude,16,28)) : 0;
     shadow.needsUpdate=casts || !shadow.map;
     sun.target.position.copy(p);

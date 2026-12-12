@@ -8,6 +8,8 @@ Choose **Start expedition**. Use WASD to hike or choose **Follow trail**. At Uni
 
 Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.
 
+Choose **[Watch wildlife](experiments/flight/?watch=meadow)** in the journal to follow a doe, a spotted fawn, a buck and two rabbits in the Toreadora meadow. Use **Next** or **N** to switch animals, drag to orbit, scroll to zoom and choose **Camera** to take a notebook photograph. The same groups appear near the beginning of the hike. Approach slowly and watch how the animals respond to one another. These are simulated encounters and require WebGL.
+
 Choose **[Ride a thermal](experiments/flight/?soar)** to start in the air above Luspa. Fly straight into the rising wisps. Once the lift meter turns gold, hold A or D to circle and watch the metres gained. Pitch down with S to build speed, then pull up with W. Fly low over water to measure a lake skim. The same simulated currents appear in daytime Free Explore. Practice leaves your previous saved position intact.
 
 For a short challenge, choose **[Condor slalom](experiments/flight/?slalom)** in the journal. The condor follows the altitude of each course automatically. Use A/D, the arrow keys, touch arrows or the left stick to steer through 12 gates. Aim for the center diamond and chain hits for more points. Hold Shift, Boost or the right trigger for a faster finish. Space pauses and R restarts.

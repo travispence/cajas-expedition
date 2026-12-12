@@ -695,9 +695,9 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
 
 // Close to the boot line individual curved blades break up the silhouettes
 // of the larger painted tussocks. All clumps share one indexed mesh.
-export function createGrassBlades(wind) {
+export function createGrassBlades(wind,focus,short=false) {
   const positions=[], colors=[], indices=[], random=seeded(412);
-  for(let i=0;i<16;i++){
+  for(let i=0;i<(short?6:16);i++){
     const angle=i*GOLDEN_ANGLE, x=Math.sin(angle), z=Math.cos(angle);
     const spread=.17+.38*random(), height=.65-spread*.61+random()*.17;
     const straw=new THREE.Color().lerpColors(new THREE.Color('#8c9444'),new THREE.Color('#efd181'),random());
@@ -716,9 +716,11 @@ export function createGrassBlades(wind) {
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geometry.setIndex(indices);
   const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,vertexColors:true,toneMapped:false});
+  material.customProgramCacheKey=()=>short?'short-grass':'wind-grass';
   material.onBeforeCompile=shader=>{
     shader.uniforms.uBreeze=wind;
-    shader.vertexShader='uniform float uBreeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.uWildlife=focus;
+    shader.vertexShader='uniform float uBreeze; uniform vec4 uWildlife;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 root=instanceMatrix[3].xyz;
       float bend=sin(dot(root.xz,vec2(.53,.29))-uBreeze*2.2);
@@ -726,7 +728,13 @@ export function createGrassBlades(wind) {
       transformed.x+=position.y*position.y*(.13+.34*bend+.38*gust);
       transformed.z-=position.y*position.y*.27*gust;
       vColor.rgb*=.80+.38*gust;
-      transformed*=1.-smoothstep(12.,21.,distance(root,cameraPosition));
+      if(uWildlife.w>0.){
+        vec2 ray=uWildlife.xz-cameraPosition.xz;
+        float s=clamp(dot(root.xz-cameraPosition.xz,ray)/max(.001,dot(ray,ray)),0.,1.);
+        float d=distance(root.xz,cameraPosition.xz+ray*s);
+        transformed*=mix(.28,1.,smoothstep(.18,uWildlife.w+.44,d));
+      }
+      transformed*=1.-smoothstep(${short?'2.1,3.6':'12.,21.'},distance(root,cameraPosition));
     `);
   };
   return {geometry,material};

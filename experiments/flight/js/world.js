@@ -470,6 +470,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       : '';
     Object.assign(shader.uniforms,alpine);
     shader.uniforms.uWeatherSun = sky.uniforms.uSun;
+    shader.uniforms.uWildlife = wildlifeFocus;
+    shader.uniforms.uAnimalAxis = animalAxis;
     shader.uniforms.uWeatherTime = wind;
     shader.uniforms.uWeatherLight = weatherLight;
     shader.uniforms.uShoreHabitat = {value:shoreTexture};
@@ -477,7 +479,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     shader.uniforms.uGroundGrid = {value:new THREE.Vector2(1/(cell*nx),-1/(cell*ny))};
     shader.uniforms.uTurf = {value:surfaces.turf}; shader.uniforms.uStone = {value:surfaces.stone};
     shader.uniforms.uFloor = {value:floorTexture}; shader.uniforms.uFloorCenter=floorCenter;shader.uniforms.uFloorVisible=floorVisible;
-    shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible,uWeatherTime,uWeatherLight; uniform vec3 uWeatherSun;\n' + imageryUniforms + noiseGLSL + alpineGLSL + shader.fragmentShader;
+    shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible,uWeatherTime,uWeatherLight; uniform vec3 uWeatherSun; uniform vec4 uWildlife; uniform vec2 uAnimalAxis;\n' + imageryUniforms + noiseGLSL + alpineGLSL + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${imageryCode}
@@ -573,6 +575,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       float haze=1.-exp(-max(0.,groundDistance-125.)*.00016);
       daylight=mix(daylight,vec3(.155,.245,.34),haze*.78);
       ground=mix(ground,daylight,uWeatherLight);
+      // Contact shade on the actual fitted terrain, including steep banks.
+      if(uWildlife.w>0. && groundDistance<14.){
+        vec2 offset=(p-uWildlife.xz)/uWildlife.w;
+        vec2 q=vec2(dot(offset,uAnimalAxis),dot(offset,vec2(-uAnimalAxis.y,uAnimalAxis.x)));
+        float occlusion=exp(-dot(q*q,vec2(1.1,3.9)));
+        float grit=n2(p*34.)*.42+n2(p*83.)*.58;
+        ground*=(1.-.62*occlusion)*(1.+(grit-.5)*.6*(1.-smoothstep(3.,10.,groundDistance)));
+      }
       diffuseColor.rgb=ground*mix(vec3(1.0),vec3(.39,.34,.29),rootShade);
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -757,6 +767,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   };
   const fieldTrees = await fieldTreesPromise;
   const fieldTreeEnd = 52;
+  // Ease long grass out of the line between a close lens and a small subject.
+  const wildlifeFocus = {value:new THREE.Vector4()};
+  const animalAxis = {value:new THREE.Vector2()};
   function distanceMaterial(material, layer) {
     const originalCompile = material.onBeforeCompile;
     material.onBeforeCompile = shader => {
@@ -767,12 +780,20 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const treeLayer = fieldLayer || ['near','tree-art','tree-infill'].includes(layer);
       if (treeLayer) Object.assign(shader.uniforms, hikerUniforms);
       const grassLayer=['grass','shore-grass','grass-infill'].includes(layer);
+      shader.uniforms.uWildlife = wildlifeFocus;
       const rootVarying = fieldTransition ? 'varying float vRootDistance;\n' : '';
       const treeVarying = treeLayer ? 'varying vec3 vTreeEye;\n' : '';
-      shader.vertexShader = rootVarying + treeVarying + 'varying float vVegetationDistance;\nuniform float uWalkingCameraClearance;\n' + shader.vertexShader;
+      shader.vertexShader = rootVarying + treeVarying + 'varying float vVegetationDistance;\nuniform float uWalkingCameraClearance; uniform vec4 uWildlife;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
         ${grassLayer ? `
           #ifdef USE_INSTANCING
+            if (uWildlife.w > 0.) {
+              vec3 base = (modelMatrix * instanceMatrix[3]).xyz;
+              vec3 ray = uWildlife.xyz - cameraPosition;
+              float section = clamp(dot(base-cameraPosition,ray)/max(.001,dot(ray,ray)),0.,1.);
+              float d = distance(base.xz,cameraPosition.xz+ray.xz*section);
+              transformed *= smoothstep(.22,uWildlife.w+.6,d);
+            }
             if (uWalkingCameraClearance > 0.0) {
               vec3 root = (modelMatrix * instanceMatrix[3]).xyz;
               transformed *= smoothstep(.65, 2.1, length(cameraPosition-root));
@@ -1724,10 +1745,30 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
-  const blades=createGrassBlades(wind);
+  const blades=createGrassBlades(wind,wildlifeFocus);
   const meadow=bufferedMesh(blades.geometry,blades.material,14500,'Windblown grass');
   vegetationGroup.add(meadow);
   const meadowCenter=new THREE.Vector3(Infinity,0,Infinity);
+  // Short blades below the tussocks restore scale at rabbit eye level.
+  // Anchor samples in world space so orbiting never reshuffles the ground.
+  const turf=createGrassBlades(wind,wildlifeFocus,true);
+  const shortGrass=bufferedMesh(turf.geometry,turf.material,5900,'Meadow undergrowth');
+  const turfCenter=new THREE.Vector3(Infinity,0,Infinity);
+  vegetationGroup.add(shortGrass);
+  function updateTurf(eye) {
+    shortGrass.visible=wildlifeFocus.value.w>0 && eye.y-wildlifeFocus.value.y<4;
+    if(!shortGrass.visible || Math.hypot(eye.x-turfCenter.x,eye.z-turfCenter.z)<1)return;
+    turfCenter.copy(eye);
+    shortGrass.count=0;
+    scatterInfill(eye.x,eye.z,3.6,.11,(x,z,i,v,y)=>{
+      if(shortGrass.count>=shortGrass.instanceMatrix.count || slopes[i]>38 || sampleWater(x,z))return;
+      position.set(x,y,z);
+      scale.setScalar(.12+.14*noise(x*2,z*2)+.09*v);
+      rotation.setFromAxisAngle(up,v*9);
+      shortGrass.setMatrixAt(shortGrass.count++,matrix.compose(position,rotation,scale));
+    },1.1);
+    shortGrass.instanceMatrix.needsUpdate=true;
+  }
   function updateMeadow(eye,ground){
     meadow.visible=eye.y-ground<24;
     if(!meadow.visible || Math.hypot(eye.x-meadowCenter.x,eye.z-meadowCenter.z)<6)return;
@@ -1784,7 +1825,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     },
   }) : null;
   const sky=makeSky();scene.add(sky.mesh);
-  const paintedPlants=[meadow.material,crownMaterial,farCrownMaterial,grassMesh.material,infillTussocks.material,modelMaterial,rosetteMaterial];
+  const paintedPlants=[shortGrass.material,meadow.material,crownMaterial,farCrownMaterial,grassMesh.material,infillTussocks.material,modelMaterial,rosetteMaterial];
   paintedPlants.push(...fieldMaterials);
   if (shoreGrassMaterial) paintedPlants.push(shoreGrassMaterial);
   if (wildFlora) paintedPlants.push(...wildFlora.materials);
@@ -1926,7 +1967,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     lastDetailAt=-10;
     if(!vegetationEnabled)floorVisible.value=0;
   }
-  function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0,hikerSightline=null) {
+  function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0,hikerSightline=null,subject=null) {
+    if(subject) {
+      animalAxis.value.set(Math.sin(subject.heading),-Math.cos(subject.heading));
+      wildlifeFocus.value.set(subject.x,subject.y,subject.z,subject.profile.body*(subject.member?.role==='Fawn' ? .26 : .45));
+    }
+    else wildlifeFocus.value.w=0;
     if(disposed)return;
     if(togllacocha){
       const low=camera.position.y-sampleBase(camera.position.x,camera.position.z)<55;
@@ -1973,6 +2019,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       }
     }
     if(!vegetationEnabled)return;
+    updateTurf(camera.position);
     updateMeadow(camera.position,ground);
     activeNearTiles=0;activeFarTiles=0;
     for(const tile of forestTiles) {

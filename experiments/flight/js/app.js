@@ -390,14 +390,16 @@ function startWatch(target, place = false, source = watch?.source ?? wildlife) {
     const facing = Math.atan2(target.x - pilot.x, -(target.z - pilot.z));
     pilot.heading = lastPilotHeading = walkingFacing = facing; walkingSpeed = 0;
   }
-  watch = { target, view, source, chase: watch?.chase ?? true, yaw: target.speciesId === 'bear' ? 2.05 : .55, pitch: target.speciesId === 'bear' ? .38 : target.isSoarer ? .12 : .2, distance: view.camera, actions: '', shift: 0, targetShift: 0 };
+  watch = { target, view, source, chase: watch?.chase ?? true, yaw: view.yaw ?? .55, pitch: view.pitch ?? (target.isSoarer ? .12 : .2), distance: view.camera, actions: '', shift: 0, targetShift: 0 };
   source.pin(target);
+  camera.near = target.member ? .075 : .5;
   document.body.classList.add('watching');
-  const bear = target.speciesId === 'bear';
-  $('watch-bar').classList.toggle('bear-watch', bear);
-  $('watch-extra').hidden = bear;
+  const compact = source === fauna?.watch;
+  $('watch-bar').classList.toggle('bear-watch', compact);
+  $('watch-cycle').hidden = !target.encounter;
+  $('watch-extra').hidden = compact;
   $('watch-more').setAttribute('aria-expanded', 'false');
-  if (bear) $('toast').hidden = true;
+  if (compact) $('toast').hidden = true;
   $('watch-bar').hidden = false;
   firstFrame = true;
   renderWatchBar();
@@ -408,6 +410,7 @@ function stopWatch() {
   if (!watch) return;
   const source = watch.source;
   watch = null;
+  camera.near = .5;
   source?.pin(null); source?.setTimeScale(1);
   document.body.classList.remove('watching');
   $('watch-bar').hidden = true;
@@ -415,6 +418,12 @@ function stopWatch() {
 }
 function nextBird() {
   if (!watch) return;
+  if (watch.target.encounter) {
+    const group = fauna.meadowAnimals();
+    const next = group[(group.indexOf(watch.target) + 1) % group.length];
+    if (next) startWatch(next, false, fauna.watch);
+    return;
+  }
   const list = watch.source.targets(pilot).filter(t => t !== watch.target);
   // Nearest other bird to the one being watched; condors only when nothing else is near.
   const next = list.filter(t => !t.isSoarer).sort((a, b) => Math.hypot(a.x - watch.target.x, a.z - watch.target.z) - Math.hypot(b.x - watch.target.x, b.z - watch.target.z))
@@ -433,7 +442,13 @@ function renderWatchBar() {
   const source = watch.source;
   if (!source.alive(watch.target)) { stopWatch(); toast('That animal has moved out of range.'); return; }
   const info = source.describe(watch.target);
-  text('watch-local', info.species.local);
+  const role = watch.target.member?.role;
+  if (watch.target.encounter) {
+    const cycle = $('watch-cycle');
+    cycle.disabled = fauna.meadowAnimals().length < 2;
+    cycle.textContent = cycle.disabled ? 'Finding…' : 'Next →';
+  }
+  text('watch-local', [info.species.local, role].filter(Boolean).join(' · '));
   text('watch-name', info.species.name);
   text('watch-activity', `${info.activity[0].toUpperCase()}${info.activity.slice(1)} · ${Math.round(Math.hypot(watch.target.x - pilot.x, watch.target.y - pilot.y, watch.target.z - pilot.z))} m from your hiker`);
   const actions = source.behaviours(watch.target), key = actions.map(a => a.id).join();
@@ -468,7 +483,8 @@ function updateWatchCamera(dt) {
   const snap = firstFrame || motionPref;
   const goal = tmp.set(t.x, t.y + height, t.z);
   if (snap) watchFocus.copy(goal); else watchFocus.lerp(goal, 1 - Math.exp(-14 * dt));
-  const angle = (watch.chase ? t.heading : 0) + watch.yaw, d = watch.distance;
+  const angle = (watch.chase ? t.heading : 0) + watch.yaw;
+  const d = watch.distance * (t.member ? clamp(.82/camera.aspect, 1, 1.85) : 1);
   desiredCamera.set(watchFocus.x - Math.sin(angle) * Math.cos(watch.pitch) * d, watchFocus.y + Math.sin(watch.pitch) * d, watchFocus.z + Math.cos(angle) * Math.cos(watch.pitch) * d);
   const floor = Math.max(world.sampleHeight(desiredCamera.x, desiredCamera.z), world.sampleWaterLevel?.(desiredCamera.x, desiredCamera.z) ?? -Infinity);
   desiredCamera.y = Math.max(desiredCamera.y, floor + .25);
@@ -1787,6 +1803,7 @@ function setupControls(){
   });
   on($('watch-close'),'click',stopWatch);
   on($('watch-next'),'click',nextBird);
+  on($('watch-cycle'),'click',nextBird);
   on($('watch-view'),'click',()=>{if(!watch)return;watch.yaw+=watch.chase?watch.target.heading:-watch.target.heading;watch.chase=!watch.chase;renderWatchBar();});
   on($('watch-calm'),'click',()=>{const s=watch?.source??wildlife;s?.setCalm(!s.calm);renderWatchBar();});
   document.querySelectorAll('#watch-bar [data-speed]').forEach(button=>on(button,'click',()=>setWatchSpeed(Number(button.dataset.speed))));
@@ -2198,6 +2215,39 @@ function setupExpedition(rawRoutes) {
     updateModeUI();
     toast('Luspa · Fly into the rising wisps, then hold a turn to climb.',5200);
   });
+  const herdButton = $('book-herd');
+  herdButton.hidden = !fauna;
+  on(herdButton, 'click', async () => {
+    const book = $('journey-book');
+    if (!fauna || herdButton.disabled) return;
+    if (travel.phase && travel.phase !== 'perched') {
+      herdButton.textContent = 'Finish travel first';
+      book.addEventListener('close', () => { herdButton.textContent = 'Watch wildlife'; }, {once:true});
+      return;
+    }
+    herdButton.disabled = true;
+    herdButton.textContent = 'Finding wildlife…';
+    let cancelled = false;
+    const cancel = () => { cancelled = true; };
+    book.addEventListener('close', cancel);
+    try {
+      const target = await fauna.meadow();
+      if (cancelled || !book.open) return;
+      if (!target) throw new Error('No meadow animals available');
+      book.close();
+      startWatch(target, false, fauna.watch);
+    } catch (error) {
+      if (!cancelled) {
+        $('book-status').textContent = 'Could not load the meadow encounter. Try again in a moment.';
+        $('book-status').hidden = false;
+      }
+      console.warn(error);
+    } finally {
+      book.removeEventListener('close', cancel);
+      herdButton.disabled = false;
+      herdButton.textContent = 'Watch wildlife';
+    }
+  });
   const gallery = makePhotoGallery();
   const notebook = makeWildlifeNotebook();
   on($('book-notebook'), 'click', () => notebook.open());
@@ -2224,7 +2274,7 @@ function setupExpedition(rawRoutes) {
       if(!motionPref&&pilot.mode==='walk'&&!preferences.walkFirstPerson)hiker?.lowerFieldCamera();
     },
     hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
-    draw:()=>{world.update(0,elapsed,camera,motionPref);renderer.render(scene,camera,true);},
+    draw:()=>{world.update(0,elapsed,camera,motionPref,0,null,watch?.target?.profile ? watch.target : null);renderer.render(scene,camera,true);},
     identify:(copy,frame)=>identifySubjects({
       subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife,fauna,flora:world.wildFlora,camera}), locate:nearbyLakeLabel,
       camera,frame,source:renderer.domElement,copy,redraw:()=>renderer.render(scene,camera,true),
@@ -2420,7 +2470,9 @@ function animate(time){
   if(fauna){
     // Large animals react to the hiker, or to a low-flying condor; not from high above.
     const high=pilot.mode!=='walk'&&pilot.y-world.sampleHeight(pilot.x,pilot.z)>40;
-    fauna.update(dt,{observer:pilot.mode==='walk'?{x:pilot.x,y:pilot.y-1.85,z:pilot.z}:high?{x:1e6,y:0,z:1e6}:pilot,frameDt:movementDt,camera});
+    fauna.update(dt,{deferRoster:expedition.inBook,
+      detail:quality==='auto' ? autoLevels[autoLevel].detail : quality,
+      observer:pilot.mode==='walk'?{x:pilot.x,y:pilot.y-1.85,z:pilot.z}:high?{x:1e6,y:0,z:1e6}:pilot,frameDt:movementDt,camera});
     lab?.frame(camera);
   }
   soundscape?.update(dt,{camera,speed:pilot.mode==='walk'?walkingSpeed:pilot.actualSpeed,atmosphere:sceneAtmosphere,timeScale:wildlife?.timeScale??1,
@@ -2430,14 +2482,14 @@ function animate(time){
   soaring.frame(showAir ? pilot : null,dt,showAir && !document.body.classList.contains('cinematic'));
   updateNightLight();
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
-  world.update(dt,elapsed,camera,motionPref,walkingCameraClearance,visibleHikerSightline());
+  world.update(dt,elapsed,camera,motionPref,walkingCameraClearance,visibleHikerSightline(),watch?.target?.profile ? watch.target : null);
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
   fieldPhotos?.frame(elapsed, !document.body.classList.contains('cinematic') && !watch && !mapOn && !travel?.phase && !skyLook && !expedition?.inBook, motionPref);
   drawFrame(rawDt);
   if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
 }
 function drawFrame(rawDt){
-  updateShadows(sunDirection,!slalom.active && !expedition.inBook && quality!=='low');
+  updateShadows(sunDirection,!slalom.active && !expedition.inBook && quality!=='low',watch?.target?.profile ? watch.target : null);
   const drawn=renderer.render(scene,camera);
   if(drawn!==false)fpsFrameCount++;
   updateFrameCount++;fpsAccum+=rawDt;
@@ -2697,6 +2749,7 @@ async function init(){
       openingJournal = false;
       if(params.has('slalom'))$('book-slalom').click();
       else if(params.has('soar'))$('book-soar').click();
+      else if(params.get('watch')==='meadow' && fauna)$('book-herd').click();
     }
     if (bearVisit) {
       if (lab) void lab.watchBear().catch(error => toast('Could not open the bear encounter: ' + error.message));

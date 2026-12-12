@@ -20,7 +20,7 @@ export const THINK_INTERVAL = .2;
 const MIN_TIME = { idle: 1, wander: 1.5, graze: 3, scan: 1.5, forage: 3, rest: 6, approach: 1, align: .4, investigate: 1, manipulate: 1, feed: 2, alert: 2, flee: 2, manual: .5 };
 const FEEDING = new Set(['approach', 'align', 'investigate', 'manipulate', 'feed']);
 export const STATE_LABELS = {
-  idle: 'standing', wander: 'walking', graze: 'grazing', scan: 'head up, looking around', forage: 'sniffing along the ground',
+  follow: 'catching up with the doe', groom: 'washing its face', thump: 'thumping a warning', idle: 'standing', wander: 'walking', graze: 'grazing', scan: 'head up, looking around', forage: 'sniffing along the ground',
   rest: 'resting', approach: 'approaching a Puya', align: 'lining up with the Puya', investigate: 'investigating the Puya',
   manipulate: 'parting the leaves', feed: 'eating the Puya heart', alert: 'alert, watching you', flee: 'fleeing', manual: 'requested action',
 };
@@ -58,18 +58,39 @@ function abandonFood(a, ctx, reason) {
 export function think(a, ctx) {
   const p = a.profile, o = ctx.observer;
   const dist = o ? Math.hypot(a.x - o.x, a.z - o.z) : Infinity;
-  const closing = o ? -((o.vx ?? 0) * (a.x - o.x) + (o.vz ?? 0) * (a.z - o.z)) / Math.max(dist, .1) : 0;
+  const closing = o ? ((o.vx ?? 0) * (a.x - o.x) + (o.vz ?? 0) * (a.z - o.z)) / Math.max(dist, .1) : 0;
   a.observerDistance = dist;
   const threat = !ctx.calm && dist < Infinity;
   if (threat) {
     // Approaching fast makes an animal react sooner.
     const k = a.vary.wary * (closing > 1.2 ? 1.3 : 1);
-    if (a.state !== 'flee' && dist < p.flee.enter * k) { goFlee(a, ctx); return; }
-    if (a.state !== 'flee' && a.state !== 'alert' && dist < p.alert.enter * k && now(ctx) > (a.alertCooldownUntil ?? 0)) { goAlert(a, ctx); return; }
+    if (a.state !== 'flee' && dist < p.flee.enter * k) {
+      goFlee(a, ctx);
+      // Only a direct startle propagates. One frightened animal cannot
+      // repeatedly re-trigger its neighbours after the hiker has gone.
+      if (a.speciesId === 'deer' || a.speciesId === 'rabbit') {
+        for (const other of a.herd ?? []) {
+          if (other === a || other.removed || other.state === 'flee') continue;
+          const gap = Math.hypot(other.x-a.x, other.z-a.z);
+          if (gap < p.cohesion*1.6) other.alarmAt = now(ctx) + .13 + gap*.025;
+        }
+      }
+      return;
+    }
+    if (a.alarmAt && now(ctx) >= a.alarmAt) {
+      const fresh = now(ctx)-a.alarmAt < 1;
+      a.alarmAt = 0;
+      if (fresh && a.state !== 'flee' && dist < p.alert.exit) { goFlee(a, ctx); return; }
+    }
+    if (a.state !== 'flee' && a.state !== 'alert' && a.state !== 'thump' && dist < p.alert.enter * k && now(ctx) > (a.alertCooldownUntil ?? 0)) { goAlert(a, ctx); return; }
   }
   // Hysteresis: leave flight and alertness only well beyond the entry distance.
   if (a.state === 'flee') {
-    if ((!threat || dist > p.flee.exit) && a.stateT > a.stateMin) enter(a, 'alert', ctx);
+    // The motor releases its target for the last 30 cm, which can clear
+    // its own arrived flag before the next behaviour decision.
+    const reached = !a.target || a.arrived || Math.hypot(a.x-a.target.x,a.z-a.target.z)<.3;
+    if ((!threat || dist > p.flee.exit) && a.stateT > a.stateMin) goAlert(a, ctx);
+    else if (threat && dist <= p.flee.exit && (reached || a.blocked > .4)) goFlee(a, ctx);
     return;
   }
   if (a.state === 'alert') {
@@ -79,7 +100,12 @@ export function think(a, ctx) {
     } else a.calmT = 0;
     return;
   }
+  if (a.state === 'thump') {
+    if (a.stateT > a.duration) enter(a, 'alert', ctx);
+    return;
+  }
   if (a.state === 'manual') { if (a.stateT > a.duration) resume(a, ctx); return; }
+  if (a.member?.role === 'Fawn' && followDoe(a, ctx)) return;
   if (a.meal) { ctx.food.renew(a.plant, a.id); return; }
   if (FEEDING.has(a.state)) { thinkFeeding(a, ctx); return; }
   if (a.stateT < a.stateMin) return;
@@ -90,9 +116,27 @@ export function think(a, ctx) {
 const now = ctx => ctx.food.now;
 function resume(a, ctx) { enter(a, 'idle', ctx, { duration: rand(.5, 1.5) }); }
 
+// Stay near the doe, leaving a gap between the two animals. Keep the
+// destination steady between decisions so the gait can actually settle.
+function followDoe(a, ctx) {
+  const doe = a.herd?.find(m => !m.removed && m.member?.role === 'Doe');
+  const d = doe ? Math.hypot(doe.x-a.x,doe.z-a.z) : 0;
+  if (d > (a.state === 'follow' ? 2.2 : 4)) {
+    const target = {x:doe.x + 1.45*(a.x-doe.x)/d, z:doe.z + 1.45*(a.z-doe.z)/d};
+    if (ctx.pathClear(a.x,a.z,target.x,target.z,a.profile)) {
+      if (a.state !== 'follow') enter(a,'follow',ctx,{target});
+      else if (Math.hypot(a.target.x-target.x,a.target.z-target.z) > .7) a.target = target;
+      return true;
+    }
+  }
+  if (a.state === 'follow') resume(a,ctx);
+  return false;
+}
+
 function goAlert(a, ctx) {
   if (FEEDING.has(a.state)) abandonFood(a, ctx, 'interrupted: alert');
-  enter(a, 'alert', ctx);
+  if (a.speciesId === 'rabbit' && a.state !== 'flee') enter(a, 'thump', ctx, {duration:1.45});
+  else enter(a, 'alert', ctx);
   a.calmT = 0;
 }
 function goFlee(a, ctx) {
@@ -100,10 +144,13 @@ function goFlee(a, ctx) {
   const o = ctx.observer, away = headingTo(a.x - o.x, a.z - o.z);
   let target = null;
   for (let i = 0; i < 12 && !target; i++) {
-    const h = away + rand(-.7, .7) * (1 + i / 6), d = rand(30, 50);
+    const rabbit = a.speciesId === 'rabbit';
+    const h = away + rand(-.7, .7) * (1 + i / 6);
+    const d = (rabbit ? rand(5, 10) : rand(30, 50)) * (i > 6 ? .45 : 1);
     const x = a.x + Math.sin(h) * d, z = a.z - Math.cos(h) * d;
     if (ctx.walkable(x, z, a.profile) && ctx.pathClear(a.x, a.z, x, z, a.profile)) target = { x, z };
   }
+  a.arrived = false; a.blocked = 0; a.alarmAt = 0;
   enter(a, 'flee', ctx, { target });
 }
 
@@ -129,7 +176,9 @@ function wanderTarget(a, ctx) {
   for (let i = 0; i < 12; i++) {
     const h = Math.random() * TAU, d = Math.sqrt(Math.random()) * r;
     const x = cx + Math.sin(h) * d, z = cz - Math.cos(h) * d;
-    if (Math.hypot(x - a.x, z - a.z) < 2) continue;
+    if (Math.hypot(x - a.x, z - a.z) < (a.speciesId === 'rabbit' ? .6 : 2)) continue;
+    if (mates?.some(m => Math.hypot(m.x-x,m.z-z) < p.spacing*.72)) continue;
+    if (a.member && Math.hypot(x-a.home.x,z-a.home.z) > a.home.r && Math.hypot(x-a.home.x,z-a.home.z) >= Math.hypot(a.x-a.home.x,a.z-a.home.z)) continue;
     if (ctx.walkable(x, z, p) && ctx.pathClear(a.x, a.z, x, z, p)) return { x, z };
   }
   return null;
@@ -255,6 +304,8 @@ export function step(a, dt, ctx) {
   const p = a.profile, v = a.visual;
   let target = null, speed = 0, face = null, action = 'idle', actionTarget = null;
   switch (a.state) {
+    case 'groom': case 'thump': action = a.state; break;
+    case 'follow': target = a.target; speed = p.speeds.trot; action = 'walk'; break;
     case 'wander': target = a.target; speed = p.speeds.walk; action = 'walk'; break;
     case 'graze': action = 'graze'; break;
     case 'forage': action = 'sniff'; if (!a.target || a.stateT % 5 < dt) a.target = nudge(a, ctx, 2.5); if (a.stateT % 5 < 2) { target = a.target; speed = p.speeds.walk * .5; action = 'walk'; } break;
