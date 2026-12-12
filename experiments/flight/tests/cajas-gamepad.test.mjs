@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeGamepadInput, gamepadLookDelta } from '../js/cajas-gamepad.js';
+import { mergeGamepadInput, gamepadLookDelta, remoteCode } from '../js/cajas-gamepad.js';
 
 function frame({ move = { x: 0, y: 0 }, look = { x: 0, y: 0 }, actions = {}, status = 'ready' } = {}) {
   return { move, look, actions, status };
@@ -139,4 +139,17 @@ test('free-look handles sensitivity limits, malformed axes and inactive frames',
   near(malformed.pitch, 0);
   assert.deepEqual(gamepadLookDelta(null, 1), { yaw: 0, pitch: 0 });
   assert.deepEqual(gamepadLookDelta(frame({ status: 'unsupported' }), 1), { yaw: 0, pitch: 0 });
+});
+
+test('remote directions steer independently of menu actions and up boosts only in slalom',()=>{
+  for(const racing of [false,true]){
+    assert.equal(remoteCode('left',racing),'ArrowLeft');
+    assert.equal(remoteCode('right',racing),'ArrowRight');
+    assert.equal(remoteCode('flap',racing),null);
+    assert.equal(remoteCode('back',racing),null);
+  }
+  assert.equal(remoteCode('up',false),'KeyW');
+  assert.equal(remoteCode('down',false),'KeyS');
+  assert.equal(remoteCode('up',true),'boost');
+  assert.equal(remoteCode('down',true),null);
 });

@@ -497,7 +497,20 @@ body[data-journey="active"]:not([data-stargazing="true"]) #sky-watchbar {
 .android-tv #book-pad-hint { font-size: 1rem; }
 [data-pad-focus]:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 button[data-pad-focus]:focus:not(:focus-visible) { outline: 2px solid var(--accent); }
-.android-tv [data-pad-focus]:focus { outline-width: 3px; }
+.android-tv #journey-book {
+  inset: 5vh auto auto 5vw; max-height:90dvh; width:min(630px,76vw); padding:clamp(20px,3vh,36px);
+}
+.android-tv #tools-popover {width:min(440px,78vw); right:4vw; max-height:80dvh}
+.android-tv #tools-popover .field-tool, .android-tv .book-actions button {
+  font-size:clamp(16px,1.25vw,23px); min-height:46px; scroll-margin:10px;
+}
+.android-tv #tools-popover .field-tool[hidden] {display:none}
+.android-tv :is(#journey-book,#tools-popover,#slalom-panel) button:focus,
+.android-tv [data-pad-focus]:focus {
+  outline: 3px solid #ffcf71; outline-offset:2px; box-shadow:0 0 0 6px #112d28;
+}
+.android-tv #tools-popover button:focus {color:#fff; background:#365d4f}
+.android-tv .field-tools-grid {gap:8px}
 #wildlife-notebook [data-pad-focus]:focus { outline-color: #305c44; }
 :is(.toggle-row, .input-method) input[data-pad-focus]:focus + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .input-method input[data-pad-focus]:focus + span { outline-color: var(--ink); outline-offset: -3px; }

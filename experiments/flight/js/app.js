@@ -9,7 +9,7 @@ import { makeWildlifeNotebook } from './wildlife-notebook.js';
 import { fieldSubjects, identifySubjects } from './photo-wildlife.js';
 import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
-import { mergeGamepadInput, gamepadLookDelta } from './cajas-gamepad.js';
+import { mergeGamepadInput, gamepadLookDelta, remoteCode } from './cajas-gamepad.js';
 import { applyControllerSettings, loadControllerSettings } from './controller-settings.js';
 import { focusPanelControl, navigatePanel } from './panel-navigation.js';
 import { createSkyControls } from './sky-controls.js';
@@ -45,7 +45,7 @@ const $ = id => document.getElementById(id);
 const androidTv = location.origin === 'https://appassets.androidplatform.net';
 if (androidTv) {
   document.body.classList.add('android-tv');
-  $('book-pad-hint').textContent = 'Connect a game controller to hike, fly and take photos. Use the D-pad and bottom button to choose.';
+  $('book-pad-hint').textContent = 'Remote · Up and down to move, left and right to turn. OK opens field tools. Back closes a menu.';
   $('book-pad-hint').hidden = false;
 }
 const params = new URLSearchParams(location.search);
@@ -71,6 +71,7 @@ pilot.speed = preferences.speed;
 pilot.walkPace = preferences.walkPace;
 const keys = new Set();
 const touchKeys = new Set();
+const remoteKeys = new Set();
 const gamepad = new GamepadInput({ getGamepads: bindControllerSource($('switch-usb'), $('switch-usb-detail')) });
 let soaring, slalom, travel, flightTarget = null;
 const perspectiveBlend = createPerspectiveBlend();
@@ -96,7 +97,8 @@ const autoLevels = [
   { detail: 'medium', pixels: 1400000, ratio: 1.25 },
   { detail: 'high', pixels: 2100000, ratio: 1.6 },
 ];
-let autoLevel = 2, autoCeiling = autoLevels.length - 1, fastSeconds = 0, lastEdgeToast = -10;
+const initialLevel=androidTv ? 1 : 2;
+let autoLevel = initialLevel, recoverySeconds=0, fastSeconds = 0, lastEdgeToast = -10;
 let lastHud = -1, fpsFrameCount = 0, fpsAccum = 0, averageFps = 60;
 let selectedLake = null, selectedRoute = null, toastTimeout, drag = null, firstFrame = true;
 let mapBase, selectedRouteMap, mapScale = 1, mapReady = false;
@@ -121,7 +123,10 @@ function on(el, type, callback, options) {
   el.addEventListener(type, callback, options);
   allListeners.push([el, type, callback, options]);
 }
-function text(id, value) { if ($(id)) $(id).textContent = value; }
+function text(id, value) {
+  const element=$(id);
+  if(element && element.textContent!==String(value))element.textContent=value;
+}
 function loading(percent, message) {
   if ($('loading-progress')) $('loading-progress').value = percent;
   text('loading-message', message);
@@ -141,7 +146,7 @@ function isFormTarget(target, code) {
     (['Space','Enter'].includes(code) && target.closest('button,a')));
 }
 function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
-function clearInputs() { resetWalkMotion(pilot); keys.clear(); touchKeys.clear(); drag = null; gamepad.rearm(); hiker?.cancelCameraLowering(); }
+function clearInputs() { resetWalkMotion(pilot); keys.clear(); touchKeys.clear(); remoteKeys.clear(); drag = null; gamepad.rearm(); hiker?.cancelCameraLowering(); }
 function active(id, value) {
   const element = $(id);
   if (!element) return;
@@ -937,8 +942,8 @@ function resizeRenderer() {
 }
 function setQuality(value) {
   quality = preferences.quality = value;
-  autoLevel = 2; autoCeiling = autoLevels.length - 1; fastSeconds = 0;
-  document.body.classList.toggle('simple-overlays', renderer.isSoftwareRenderer || value === 'low');
+  autoLevel = initialLevel; recoverySeconds=0; fastSeconds = 0;
+  document.body.classList.toggle('simple-overlays', androidTv || renderer.isSoftwareRenderer || value === 'low');
   resizeRenderer();
   world?.setQuality?.(renderer.isSoftwareRenderer ? 'low' : value === 'auto' ? autoLevels[autoLevel].detail : value);
 }
@@ -946,14 +951,18 @@ function adaptGraphics(fps, seconds) {
   if (document.hidden) return;
   if (renderer.isSoftwareRenderer) { renderer.adaptResolution(fps, seconds); return; }
   if (fps < 32) document.body.classList.add('simple-overlays');
-  if (quality !== 'auto') return;
+  if (quality !== 'auto' || webglPreview) return;
+  // A cold frame or temporary slowdown should not cap quality forever.
+  // Wait longer after a downgrade to avoid bouncing between adjacent levels.
   let next = autoLevel;
-  if (fps < 32 && autoLevel > 0) {
+  recoverySeconds=Math.max(0,recoverySeconds-seconds);
+  if (fps < (androidTv ? 26 : 32) && autoLevel > 0) {
     next = fps < 18 ? 0 : autoLevel - 1;
-    autoCeiling = autoLevel - 1;
+    recoverySeconds=35;
   }
   fastSeconds = fps >= 54 ? fastSeconds + seconds : 0;
-  if (fastSeconds >= 12 && autoLevel < autoCeiling) next++;
+  if (fastSeconds >= 12 && !recoverySeconds && autoLevel < (androidTv ? 2 : autoLevels.length-1)) next++;
+  if (!androidTv && fastSeconds>=12)document.body.classList.remove('simple-overlays');
   if (next === autoLevel) return;
   const previous = autoLevels[autoLevel];
   autoLevel = next; fastSeconds = 0;
@@ -1401,7 +1410,8 @@ function updateHud(){
   expedition?.refresh();
 }
 function inputState(){
-  const pressed=(...codes)=>codes.some(k=>keys.has(k)||touchKeys.has(k));
+  const pressed=(...codes)=>codes.some(k=>keys.has(k)||touchKeys.has(k)||
+    remoteKeys.has(k));
   if(!slalom?.active && pilot.mode==='walk')return{
     forward:(pressed('KeyW','forward')?1:0)-(pressed('KeyS','back')?1:0),
     strafe:(pressed('KeyD','right')?1:0)-(pressed('KeyA','left')?1:0),
@@ -1509,6 +1519,7 @@ function controllerLost(message = 'Controller disconnected. Movement paused.') {
 
 function pollController(dt, overlay) {
   if (overlay !== previousPadOverlay) {
+    if(overlay)remoteKeys.clear();
     gamepad.rearm();
     previousPadOverlay = overlay;
   }
@@ -1967,7 +1978,7 @@ function setupControls(){
     if (!event.repeat) keys.add(event.code);
   });
   on(window,'keyup',event=>keys.delete(event.code));
-  on(window,'blur',()=>{ if(slalom?.active){slalom.pause();return;} travel?.pause(); fieldCamera?.cancelCruiseResume(); stopFlight(); });
+  on(window,'blur',()=>{ remoteKeys.clear(); if(slalom?.active){slalom.pause();return;} travel?.pause(); fieldCamera?.cancelCruiseResume(); stopFlight(); });
   on(window,'gamepadconnected',()=>{nextPadCheck=0;});
   on(window,'pageshow',event=>{if (event.persisted) {lastPad=null;nextPadCheck=0;gamepad.rearm();}});
   on(window,'gamepaddisconnected',event=>{
@@ -2393,16 +2404,58 @@ function controllerOverlay() {
 }
 
 if (androidTv) {
-  window.cajasTvRemote = action => {
+  // Put frequent actions first so a remote-only player never needs a pointer.
+  const quick=document.createElement('div');
+  quick.className='field-tools-grid';
+  function shortcut(name,run){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='field-tool';
+    button.textContent=name;
+    button.onclick=()=>{closeTools();run();};
+    quick.append(button);
+    return button;
+  }
+  const objective=shortcut('Next objective',()=>expedition.active ? expedition.action() : contextualTravel());
+  const cruise=shortcut('Resume flight',toggleCruise);
+  shortcut('Camera',openFieldCamera);
+  shortcut('Journal',()=>expedition.openBook());
+  shortcut('Map',toggleMap);
+  $('tools-popover').prepend(quick);
+  $('tools-toggle').addEventListener('click',()=>{
+    objective.textContent=expedition.active?'Next objective':pilot.mode==='walk'?'Take flight':'Land on foot';
+    cruise.hidden=pilot.mode!=='flight' || !!travel.phase;
+    cruise.textContent=pilot.cruising?'Pause flight':'Resume flight';
+  });
+  window.cajasTvRemote = (action,down=true) => {
+    if(action==='reset'){remoteKeys.clear();slalom?.pause();return true;}
+    if(!down){
+      remoteKeys.delete(remoteCode(action,false));
+      remoteKeys.delete(remoteCode(action,true));
+      return true;
+    }
     if (!ready) return false;
-    if(slalom?.active){slalom.control({[action]:true});return true;}
+    if(slalom?.active && (!slalom.flying || action==='back' || action==='flap')){
+      remoteKeys.clear();
+      slalom.control({[action==='flap' && slalom.flying?'pause':action]:true});
+      return true;
+    }
     const overlay = controllerOverlay();
     if (action === 'back' && !overlay) {
       flushFreeRoam();
       return false;
     }
     if (overlay) controlOverlay(overlay, { pressed: { [action]: true }, look: { x: 0, y: 0 } }, 0);
-    else if (action === 'flap') expedition.openBook();
+    else if (action === 'flap') {
+      if(document.body.classList.contains('cinematic'))cleanView(false);
+      openFieldTools(objective,false);
+    } else {
+      const code=remoteCode(action,slalom.active);
+      if(code){
+        expedition.stopFollowing();
+        remoteKeys.add(code);
+      }
+    }
     return true;
   };
 }
@@ -2434,7 +2487,7 @@ function animate(time){
   if(watch || overlay || fieldCamera.active || expedition.inBook){resetWalkMotion(pilot);pilot.actualSpeed=0;}
   else if(skyLook) {
     resetWalkMotion(pilot);
-    const held=(a,b)=>Number(keys.has(a)||keys.has(b));
+    const held=(a,b)=>Number(keys.has(a)||keys.has(b)||remoteKeys.has(a)||remoteKeys.has(b));
     skyLook.heading=wrapAngle(skyLook.heading+(held('ArrowRight','KeyD')-held('ArrowLeft','KeyA'))*dt*.85);
     skyLook.pitch=clamp(skyLook.pitch+(held('ArrowUp','KeyW')-held('ArrowDown','KeyS'))*dt*.68,-.26,1.53);
     pilot.actualSpeed=0;

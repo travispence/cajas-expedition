@@ -171,12 +171,13 @@ public final class CajasActivity extends Activity implements InputManager.InputD
             case KeyEvent.KEYCODE_DPAD_DOWN -> "down";
             case KeyEvent.KEYCODE_DPAD_LEFT -> "left";
             case KeyEvent.KEYCODE_DPAD_RIGHT -> "right";
-            case KeyEvent.KEYCODE_DPAD_CENTER -> "flap";
+            case KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> "flap";
             default -> null;
         };
         if (web == null || action == null) return super.dispatchKeyEvent(event);
-        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-            web.evaluateJavascript("window.cajasTvRemote?.('" + action + "')", null);
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if ((down && event.getRepeatCount() == 0) || event.getAction() == KeyEvent.ACTION_UP) {
+            web.evaluateJavascript("window.cajasTvRemote?.('" + action + "'," + down + ")", null);
         }
         return true;
     }
@@ -201,7 +202,12 @@ public final class CajasActivity extends Activity implements InputManager.InputD
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused) hideSystemBars();
-        else controller.reset();
+        else resetInput();
+    }
+
+    private void resetInput() {
+        controller.reset();
+        if (web != null) web.evaluateJavascript("window.cajasTvRemote?.('reset')", null);
     }
 
     @SuppressWarnings("deprecation")
@@ -219,7 +225,7 @@ public final class CajasActivity extends Activity implements InputManager.InputD
 
     @Override
     protected void onPause() {
-        controller.reset();
+        resetInput();
         if (web != null) web.onPause();
         super.onPause();
     }

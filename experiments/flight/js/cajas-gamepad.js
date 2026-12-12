@@ -6,6 +6,18 @@
 const unit = value => Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
 const sum = (a, b) => unit((Number.isFinite(a) ? a : 0) + (Number.isFinite(b) ? b : 0));
 
+// Remote D-pad navigation is handled by the active panel. In the world
+// use the same actions as the keyboard, keeping physical keys independent.
+export function remoteCode(action,racing){
+  switch(action){
+    case 'up': return racing?'boost':'KeyW';
+    case 'down': return racing?null:'KeyS';
+    case 'left': return 'ArrowLeft';
+    case 'right': return 'ArrowRight';
+    default: return null;
+  }
+}
+
 export function mergeGamepadInput(mode, keyboard = {}, frame = null) {
   if (frame?.status !== 'ready') return { ...keyboard };
   const move = frame.move ?? { x: 0, y: 0 };

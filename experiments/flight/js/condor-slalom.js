@@ -183,7 +183,8 @@ export function createSlalom({scene,camera,condor,hiker,clearInputs,exit,chime,r
     } else if(next!=='flying'){
       showRecords();
       $('slalom-detail').textContent='Steer through the gold rings. Aim for the diamonds and chain hits for extra points.';
-      $('slalom-hint').textContent=matchMedia('(pointer: coarse)').matches ? 'Hold the arrows to steer. Boost for a faster finish.' :
+      $('slalom-hint').textContent=document.body.classList.contains('android-tv') ?
+        'Remote · Hold left or right to steer, up to boost and OK to pause.' : matchMedia('(pointer: coarse)').matches ? 'Hold the arrows to steer. Boost for a faster finish.' :
         'A / D or left stick to steer · Shift or right trigger to boost';
     }
     (panel.hidden ? $('slalom-pause') : $('slalom-go')).focus({preventScroll:true});
@@ -244,6 +245,10 @@ export function createSlalom({scene,camera,condor,hiker,clearInputs,exit,chime,r
     else keys.add(code);
   }
 
+  function label(id,value){
+    const element=$(id);
+    if(element.textContent!==value)element.textContent=value;
+  }
   function frame(dt,input){
     const {gates,altitude,heading}=route;
     if(state==='flying'){
@@ -259,7 +264,7 @@ export function createSlalom({scene,camera,condor,hiker,clearInputs,exit,chime,r
         if(hit)chime(run.streak,perfect);
         if(run.index===gates.length)menu('finished');
       }
-      if(run.time>feedbackUntil)$('slalom-feedback').textContent='';
+      if(run.time>feedbackUntil)label('slalom-feedback','');
     }
     const {distance,lane,lateral,index,time}=run;
     const y=altitude(distance), bank=lateral/31;
@@ -309,16 +314,16 @@ export function createSlalom({scene,camera,condor,hiker,clearInputs,exit,chime,r
       if(!reduced)gem.rotation.y=time*2.6;
     }
     const gate=gates[index];
-    $('slalom-count').textContent=run.hits+' / '+gates.length;
+    label('slalom-count',run.hits+' / '+gates.length);
     $('slalom-clock').classList.toggle('boosting',run.speed>34);
-    $('slalom-score').textContent=run.score+' pts';
-    $('slalom-clock').textContent=time.toFixed(1)+' s';
+    label('slalom-score',run.score+' pts');
+    label('slalom-clock',time.toFixed(1)+' s');
     if(gate){
       const error=gate.lane-lane;
-      $('slalom-aim').textContent=Math.abs(error)<=4?'◆':(error>0?'Right  →':'←  Left');
-      $('slalom-distance').textContent=Math.ceil(gate.distance-distance)+' m';
+      label('slalom-aim',Math.abs(error)<=4?'◆':(error>0?'Right  →':'←  Left'));
+      label('slalom-distance',Math.ceil(gate.distance-distance)+' m');
     }
   }
-  return {start,frame,control,key,pause,get speed(){return state==='flying'?run.speed:0;},get active(){return state!=='off';},
+  return {start,frame,control,key,pause,get flying(){return state==='flying';},get speed(){return state==='flying'?run.speed:0;},get active(){return state!=='off';},
     diagnostics:()=>({state,course:route.id,best:records[selected].score,ghost:!!records[selected].ghost,...run})};
 }

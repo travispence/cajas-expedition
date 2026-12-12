@@ -1759,18 +1759,23 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
-  const blades=createGrassBlades(wind,wildlifeFocus);
-  const meadow=bufferedMesh(blades.geometry,blades.material,14500,'Windblown grass');
-  vegetationGroup.add(meadow);
+  // The preview renderers skip updateMeadow and updateTurf. Avoid allocating
+  // either instance buffer on those paths, especially on low-memory TVs.
+  function grassLayer(short,capacity,name){
+    if(!withPlantTextures)return null;
+    const {geometry,material}=createGrassBlades(wind,wildlifeFocus,short);
+    const layer=bufferedMesh(geometry,material,capacity,name);
+    vegetationGroup.add(layer);
+    return layer;
+  }
+  const meadow=grassLayer(false,14500,'Windblown grass');
   const meadowCenter=new THREE.Vector3(Infinity,0,Infinity);
   // Short blades below the tussocks restore scale at rabbit eye level.
   // Anchor samples in world space so orbiting never reshuffles the ground.
-  const turf=createGrassBlades(wind,wildlifeFocus,true);
-  const shortGrass=bufferedMesh(turf.geometry,turf.material,5900,'Meadow undergrowth');
+  const shortGrass=grassLayer(true,5900,'Meadow undergrowth');
   const turfCenter=new THREE.Vector3(Infinity,0,Infinity);
-  vegetationGroup.add(shortGrass);
   function updateTurf(eye) {
-    shortGrass.visible=wildlifeFocus.value.w>0 && eye.y-wildlifeFocus.value.y<4;
+    shortGrass.visible=vegetationEnabled && wildlifeFocus.value.w>0 && eye.y-wildlifeFocus.value.y<4;
     if(!shortGrass.visible || Math.hypot(eye.x-turfCenter.x,eye.z-turfCenter.z)<1)return;
     turfCenter.copy(eye);
     shortGrass.count=0;
@@ -1784,7 +1789,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     shortGrass.instanceMatrix.needsUpdate=true;
   }
   function updateMeadow(eye,ground){
-    meadow.visible=eye.y-ground<24;
+    meadow.visible=vegetationEnabled && eye.y-ground<24;
     if(!meadow.visible || Math.hypot(eye.x-meadowCenter.x,eye.z-meadowCenter.z)<6)return;
     meadowCenter.copy(eye);
     meadow.count=0;
@@ -1839,7 +1844,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     },
   }) : null;
   const sky=makeSky();scene.add(sky.mesh);
-  const paintedPlants=[shortGrass.material,meadow.material,crownMaterial,farCrownMaterial,grassMesh.material,infillTussocks.material,modelMaterial,rosetteMaterial];
+  const paintedPlants=[crownMaterial,farCrownMaterial,grassMesh.material,infillTussocks.material,modelMaterial,rosetteMaterial];
+  if(meadow)paintedPlants.push(shortGrass.material,meadow.material);
   paintedPlants.push(...fieldMaterials);
   if (shoreGrassMaterial) paintedPlants.push(shoreGrassMaterial);
   if (wildFlora) paintedPlants.push(...wildFlora.materials);
