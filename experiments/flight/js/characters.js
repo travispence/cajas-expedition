@@ -483,8 +483,8 @@ export function createHiker() {
     const upper=mesh(shoulder,new THREE.CapsuleGeometry(.064,.17,3,7),jacket,'Upper sleeve',[0,-.13,0]);
     const elbow=new THREE.Group();elbow.position.y=-upperArmLength;elbow.name='Elbow';shoulder.add(elbow);
     mesh(elbow,new THREE.CapsuleGeometry(.052,.165,3,7),jacketDark,'Forearm sleeve',[0,-.12,0]);
-    mesh(elbow,small,skin,'Hand',[0,-forearmLength,0],[.044,.063,.045]);
-    shoulder.rotation.z=side*.08;arms.push({side,shoulder,elbow});
+    const hand=mesh(elbow,small,skin,'Hand',[0,-forearmLength,0],[.044,.063,.045]);
+    shoulder.rotation.z=side*.08;arms.push({side,shoulder,elbow,hand});
   }
   // Compact camera: the lens faces forward and the rear screen faces the hiker.
   const fieldCamera=new THREE.Group();fieldCamera.name='Handheld field camera';torso.add(fieldCamera);
@@ -736,5 +736,24 @@ export function createHiker() {
   }
   update(0,0,{moving:false,speed:0});
   const sightline=[head,hips,...legs.map(leg=>leg.boot)];
-  return {group,update,sightline,lowerFieldCamera,cancelCameraLowering,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
+  // Applied after the walking pose, so a visitor rides the actual wrist
+  // through breathing, head turns and inclines in the follow camera.
+  function offerHand(amount,tip){
+    const {shoulder,elbow,hand}=arms[1];
+    shoulder.rotation.x+=(1.35-shoulder.rotation.x)*amount;
+    shoulder.rotation.z+=(1.02-shoulder.rotation.z)*amount;
+    elbow.rotation.x+=(1.07-elbow.rotation.x)*amount;
+    return hand.getWorldPosition(tip).addScaledVector(Y_AXIS,.065);
+  }
+  function skippingPose(amount,swing,tip){
+    const {shoulder,elbow,hand}=arms[1];
+    torso.rotation.y+=amount*(swing-.53)*.86;
+    torso.rotation.z-=amount*.09;
+    shoulder.rotation.x+=amount*(-.64+2.03*swing-shoulder.rotation.x);
+    shoulder.rotation.z+=amount*(1.17-1.52*swing-shoulder.rotation.z);
+    elbow.rotation.x+=amount*(1.15-.91*swing-elbow.rotation.x);
+    arms[0].shoulder.rotation.x+=amount*(.9-1.52*swing);
+    return hand.getWorldPosition(tip).addScaledVector(Y_AXIS,.045);
+  }
+  return {group,update,sightline,offerHand,skippingPose,lowerFieldCamera,cancelCameraLowering,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
 }

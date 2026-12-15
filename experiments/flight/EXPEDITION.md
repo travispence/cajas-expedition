@@ -22,6 +22,14 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings. Its field observation section opens the Toreadora teal camera or a staged bear encounter.
 
+### Encounters along the way
+
+These appear as you explore. Keep walking or flying to pass them by. **Tools → Field guide → Free Explore** shows your colours, best skip count and most flocks joined in a single flight. Records stay in this browser. For a quieter walk or flight, turn off **Free Explore encounters** under **Tools → Settings → Wildlife & sound**.
+
+- **Butterflies.** Stop and choose **Offer hand** (F). When a butterfly lands, open the field camera (P) to frame a photo, or take a step to let it fly. Try the open grass at the trailhead, a water's edge, the [Llaviucu boulder bank](./?watch=llaviucu-boulders) and high ground above 4,100 m. Look for a mix of all four colours after your fourth discovery.
+- **Skipping stones.** Face open water from a low bank. Tap the water for a quick throw or hold **Skip stone** (K) and release when the marker reaches the gold band. Try changing direction if the stone catches a bank. [Start on the shore at Toreadora](./?watch=toreadora-stones).
+- **Flocks.** Glide through a crossing flock to gain two wingmates. Bank towards the next flock to add another pair, up to ten birds. Tap **Flap** (F) to send a wave through the formation. You can pause, check the map and resume your flight.
+
 ### The river remembers
 
 Open **Tools → Field walks → Streams → The river remembers** or [start at the Osohuaycu fork](./?watch=osohuaycu&walkView=first). Compare **Rain ends** and **Later**. The west branch is falling while the north branch is still rising. **Taller** opens the overhead study at the same simulated minute.

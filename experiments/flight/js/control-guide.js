@@ -5,6 +5,8 @@ const modes = {
     title: 'On foot',
     rows: [
       ['Take flight', 'T or 1', 'Fly', 'Left trigger in Free Explore'],
+      ['Offer hand to butterflies in Free Explore', 'F while still', 'Offer hand', 'Bottom button while still'],
+      ['Skip stones from a lakeshore', 'Hold K and release in gold', 'Tap water or hold Skip stone', 'Hold right shoulder and release in gold'],
       ['Walk / step sideways', 'W / S forward and back · A / D sideways', 'Direction pad', 'Left stick'],
       ['Look around', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
@@ -24,6 +26,7 @@ const modes = {
       ['Circle in rising wisps', 'Hold A or D', 'Hold left or right', 'Hold left stick sideways'],
       ['Dive and pull out', 'S then W', 'Down then up', 'Left stick down then up'],
       ['Flap', 'Hold F', 'Hold Flap', 'Hold bottom button'],
+      ['Gather a flock in Free Explore', 'Fly through the birds, then tap F', 'Fly through the birds, then tap Flap', 'Fly through the birds, then tap the bottom button'],
       ['Boost', 'Hold Shift', 'Hold Boost', 'Hold right trigger'],
       ['Look around', 'Drag · Double-click to recenter', 'Drag the landscape', 'Right stick · Click to recenter'],
       ['First-person view', 'G', 'First person', 'Left face button'],

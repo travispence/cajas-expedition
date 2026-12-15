@@ -60,6 +60,12 @@ Andean teal (*Anas andium*) swim on six assigned lakes. Some swim through open-w
 
 The swim loops and landing approaches are checked against the fitted water polygons and terrain. The water-landing animation is an artistic approximation informed by mallard braking and touchdown observations. [Whitehead and Socha](https://pubmed.ncbi.nlm.nih.gov/36807532/) Taller del Páramo’s teal generator builds the close, flock and Canvas models from the same mesh and animation source. [Teal model notes](https://github.com/travispence/taller-del-paramo/blob/48d1203547de6a6bff50ae16e4fa2548635089a0/examples/wildlife/andean-teal/README.md) The recorded call is XC76269 by Ian Davies, recorded at Cajas National Park, Azuay, on December 30, 2010. The original recording is included unchanged under CC BY-NC-ND 2.5. [Recording](https://xeno-canto.org/76269) · [Audio license](https://creativecommons.org/licenses/by-nc-nd/2.5/)
 
+## Free Explore encounters
+
+The butterfly patterns, fork-tailed birds and trail glove are original procedural artwork. Colours mark gameplay habitats selected from the fitted water and terrain, stream footprints and modelled boulder banks. Flocks cross a projected glide path and respond to the player. These are fictional encounters. Photos can go in the gallery without adding the illustrated visitors to the species list.
+
+Skipping stones use the fitted lake level, shoreline, islands and rock surfaces. The bounce model, ripple effects, synthesised water drops and suggested starting spot are for play. They make no claim about conditions or permitted activities at a real shore.
+
 ## Night sky and Andean traditions
 
 The star panorama places 7,008 entries through visual magnitude 6.3 from Hoffleit and Warren’s *Bright Star Catalogue*, fifth revised edition. The observer’s coordinates and mainland Ecuador time determine the sky orientation. [Yale Bright Star Catalogue](https://vizier.cfa.harvard.edu/ftp/cats/V/50/ReadMe) · [USNO sidereal time](https://aa.usno.navy.mil/faq/GAST)

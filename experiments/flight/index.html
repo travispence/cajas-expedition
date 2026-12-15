@@ -97,6 +97,7 @@
       <div class="flight-height"><dt>Clearance</dt><dd><span id="flight-readout-clearance">—</span> m</dd></div>
       <div class="flight-height"><dt>Altitude</dt><dd><span id="flight-readout-altitude">—</span> m</dd></div>
       <div id="lift-guide" hidden><dt class="flight-readout-spoken">Airspeed and lift</dt><dd></dd></div>
+      <div id="flock-guide" hidden><dt class="flight-readout-spoken">Passing flock</dt><dd></dd></div>
     </dl>
 
     <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i><span></span></div>
@@ -119,6 +120,19 @@
     </section>
     <div id="journey-marker" aria-hidden="true" hidden><i></i><span></span></div>
 
+    <div id="explore-actions" hidden>
+      <p id="butterfly-note" role="status" hidden></p>
+      <div id="stone-meter" hidden>Release in the gold<i></i></div>
+      <p id="stone-score" role="status" hidden></p>
+      <button id="stone-call" aria-keyshortcuts="K" type="button" title="Hold and release in the gold · K" hidden>
+        <svg viewBox="0 0 32 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 20Q10-6 16 20Q21 6 25 20Q28 14 30 20" stroke-dasharray="2 4"/><path d="M3 23h26"/><ellipse cx="9" cy="8" rx="5" ry="2.6" fill="currentColor" transform="rotate(-20 9 8)"/></svg>
+        <span>Skip stone</span><kbd>K</kbd>
+      </button>
+      <button id="butterfly-call" aria-keyshortcuts="F" aria-pressed="false" type="button" hidden>
+        <svg viewBox="0 0 32 26" aria-hidden="true"><path d="M15 14C14 8 7 2 2 2Q0 11 7 14C0 19 10 31 15 17M17 14C18 8 25 2 30 2Q32 11 25 14C32 19 22 31 17 17"/><path d="M3 5l10 9-6-2m22-7-10 9 6-2M16 20V10l-3-5m3 5 3-5" stroke="currentColor" stroke-width="1.45" fill="none"/></svg>
+        <span id="butterfly-action">Offer hand</span><kbd id="butterfly-key">F</kbd>
+      </button>
+    </div>
     <div class="play-dock">
       <div class="view-strip" role="group" aria-label="Exploration views and controls">
         <div class="mode-switch" role="group" aria-label="Travel mode">
@@ -341,6 +355,7 @@
         <div class="setting-row range-setting"><label for="forest-distance-slider">Forest detail distance</label><output id="forest-distance-setting" for="forest-distance-slider">2 km</output><input id="forest-distance-slider" type="range" min="500" max="5000" step="250" value="2000" aria-describedby="forest-distance-help"><div class="range-captions"><span>0.5 km</span><span>5 km</span></div><p id="forest-distance-help" class="setting-help">Keep detailed woodland farther ahead. Higher distances use more graphics power.</p></div>
       </details>
       <details class="settings-group"><summary>Wildlife &amp; sound</summary>
+        <label class="toggle-row" for="encounters-toggle"><span>Free Explore encounters<small>Butterflies, skipping stones and passing flocks</small></span><input id="encounters-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <label class="toggle-row" for="wildlife-toggle"><span>Birds &amp; wildlife<small id="wildlife-note">Páramo, lake and shrub birds react as you approach</small></span><input id="wildlife-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <div class="setting-row">
           <label for="teal-count">Teals per lagoon</label>
@@ -411,6 +426,16 @@
 
     <section id="help-panel" class="panel help-panel" aria-labelledby="help-title" hidden>
       <div class="panel-header"><div><h2 id="help-title">Field guide</h2></div><button class="close-button" data-close="help-panel" type="button" aria-label="Close guide"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <details class="source-details" id="wing-guide"><summary>Free Explore · Discoveries &amp; records</summary>
+        <p id="wing-count"></p>
+        <ul id="wing-samples"></ul>
+        <p>Stand still and choose <strong>Offer hand</strong> (F). Open <strong>Camera</strong> (P) for a photo or walk to let your visitor go. Find all four colours to see them fly together.</p>
+        <p id="stone-record"></p>
+        <p>On a low lakeshore, tap the water or hold <strong>Skip stone</strong> (K) and release in the gold. Try it at <a href="?watch=toreadora-stones">Toreadora</a>.</p>
+        <p id="flock-record"></p>
+        <p>As a condor, fly through a passing flock. Tap <strong>Flap</strong> (F) to send a wave through your wingmates. Each flock adds a pair, up to ten birds.</p>
+        <p>These encounters are playful illustrations. You can turn them off under Settings → Wildlife &amp; sound.</p>
+      </details>
       <p class="help-tip">Open <strong>Tools → Birds</strong> (B) to watch a species. Choose a behaviour, change playback speed, or select <strong>Next bird</strong> (N). Close the watch display to return.</p>
       <p class="help-tip">Gold dots on the map mark places where field photographs were taken. On foot, follow the glint or the arrow to a nearby site, then choose <strong>Retrieve photograph</strong> (V, or the controller’s right face button). Teal lines trace mapped watercourses.</p>
       <p class="help-tip">Open <strong>Journal</strong> (J) for your expedition, or the <strong>Field camera</strong> (P) for a photograph. Use <strong>Places</strong> to find a lake or hiking route, or click the overview map to move anywhere in the landscape. The map legend switches the two route layers on and off. Turn on <strong>Route color guides</strong> in World settings to see the gold and cyan lines in the 3D scene.</p>

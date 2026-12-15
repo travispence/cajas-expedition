@@ -64,6 +64,9 @@ A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bi
 | Pause a handoff, cancel it | Space, Escape | Flight action, Cancel | Start, right face |
 | Switch eye level and follow view | G | Settings on foot, First person in flight | Left face |
 | Inspect a field print, watch an attended bird | V, N | Context button | Right face for print, bottom face for bird |
+| Offer hand to butterflies in Free Explore | F while still | Offer hand | Bottom face while still, after any bird prompt |
+| Skip a stone from a low lakeshore | Click water or hold K and release in gold | Tap water or hold Skip stone | Hold right shoulder and release in gold |
+| Send a wave through a joined flock | Tap F | Tap Flap | Tap bottom face |
 | Photograph, map, journal | P, M, J | Camera, Map, Journal | Right face, Select, left-stick click |
 
 Adapters feed intent into one motion loop. The loop budgets short simulation steps, preserving response on slow frames and limiting the jump after an interruption. The field camera owns aim and shutter. The journal, map and panels suspend traversal. Explicit travel from the map, a place or a checkpoint is a relocation. Opening Orbit to inspect the current area keeps the physical position. Camera follow, free look and character facing have distinct state. A disconnect releases buttons and stops motion before rearming.

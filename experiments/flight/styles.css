@@ -1245,3 +1245,62 @@ body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-co
   #river-walk button {padding-inline:4px}
 }
 @media(pointer:coarse) {#river-walk button {min-height:44px}}
+
+/* Small, optional encounters during Free Explore. */
+#explore-actions {
+  position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--hud-bottom) + 64px);
+  display:flex; justify-content:center; align-items:center; gap:7px; min-height:44px; width:max-content; max-width:calc(100vw - 32px); z-index:4;
+}
+#explore-actions > * {
+  color:var(--ink); background:#132e29f2; border:1px solid #eef5cf45; border-radius:24px;
+  box-shadow:0 3px 15px #10221324; text-align:center; line-height:1.3;
+}
+#explore-actions button {
+  pointer-events:auto; min-height:44px; display:inline-flex; align-items:center; gap:9px;
+  padding:6px 14px; font-size:.875rem; font-weight:600;
+}
+#explore-actions button:is(:hover,:focus-visible) { border-color:var(--wing,#ffe196); background:#1b4139; }
+#butterfly-call.quiet:not(:hover,:focus-visible) { padding:6px 10px; }
+#butterfly-call.quiet:not(:hover,:focus-visible) :is(span,kbd) { position:absolute; clip-path:inset(50%); width:1px; height:1px; }
+body:has(#explore-actions:not([hidden]) #butterfly-call[aria-pressed="true"]:not([hidden])) #lake-label-layer { visibility:hidden; }
+#butterfly-call svg { width:25px; height:22px; fill:var(--wing); }
+#butterfly-call:disabled { visibility:hidden; }
+#explore-actions kbd { min-width:21px; padding:2px; border:1px solid #d9eeda50; border-radius:5px; font:500 .74rem system-ui; }
+#explore-actions :is(p,div) { position:absolute; bottom:calc(100% + 6px); width:max-content; max-width:calc(100vw - 28px); margin:0; padding:7px 14px; font-size:.82rem; }
+#stone-call { touch-action:none; user-select:none; -webkit-touch-callout:none; }
+#stone-call svg { width:24px; height:21px; color:#b8e5ec; }
+#stone-meter i { position:relative; display:block; width:184px; height:7px; margin:7px 0 3px; border-radius:5px;
+  background:linear-gradient(to right,#5b867b 70%,#ffce62 70% 90%,#5b867b 90%); }
+#stone-meter i::after { content:""; position:absolute; top:-4px; left:var(--power,0%); width:4px; height:15px;
+  border-radius:2px; background:white; box-shadow:0 0 0 1px #193630; }
+#stone-score { font-variant-numeric:tabular-nums; }
+#explore-actions:has(#butterfly-call[aria-pressed="true"]) #stone-score { display:none; }
+#wing-guide a { color:var(--accent); }
+#wing-guide :is(#wing-count,#stone-record,#flock-record) { color:var(--accent); font-weight:650; margin:16px 0 5px; }
+#wing-samples { display:grid; grid-template-columns:1fr 1fr; list-style:none; margin:10px 0; padding:0; gap:10px; }
+#wing-samples li { display:grid; grid-template-columns:auto 1fr; column-gap:7px; align-content:start; font-size:.78rem; line-height:1.34; margin:0; }
+#wing-samples span { grid-column:2; color:var(--muted); }
+#wing-samples svg { width:27px; height:22px; grid-row:span 2; fill:#ffffff26; color:#102a23; }
+#wing-samples li.seen svg { fill:var(--wing); }
+#wing-samples li.seen strong { color:var(--ink); }
+@media (max-width:375px) { #wing-samples { grid-template-columns:1fr; } }
+body[data-mode="walk"]:has(#explore-actions:not([hidden]) :is(p,div):not([hidden])) #toast {
+  top:calc(var(--hud-top) + 62px); bottom:auto;
+}
+#flock-guide { grid-column:1/-1; text-align:center; color:#ffe39e; padding-top:4px; }
+#flock-guide dd { white-space:normal; }
+@media (pointer:coarse) {
+  #explore-actions kbd { display:none; }
+  #explore-actions { bottom:calc(var(--hud-bottom) + 170px); }
+}
+@media (pointer:coarse) and (min-width:660px) {
+  #explore-actions { bottom:calc(var(--hud-bottom) + 64px); }
+}
+@media (max-height:540px) and (min-width:540px) {
+  #explore-actions { bottom:calc(var(--hud-bottom) + 64px); }
+  #explore-actions :is(p,div) { bottom:calc(100dvh - var(--hud-bottom) - var(--hud-top) - 176px); }
+}
+@media (max-width:365px) {
+  #explore-actions button { padding-inline:10px; gap:5px; }
+  #explore-actions kbd { display:none; }
+}

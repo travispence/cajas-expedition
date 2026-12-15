@@ -388,5 +388,19 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       tone.start(t); tone.stop(t+.66);
     }
   }
-  return { chime, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
+  // Short rising water drops through the same mute and master volume as
+  // the landscape. Successive taps get lighter as the stone loses speed.
+  function plink(skip) {
+    if (!enabled || ctx?.state !== 'running') return;
+    const t=ctx.currentTime, tone=ctx.createOscillator(), envelope=ctx.createGain();
+    const pitch=278+skip*53;
+    tone.frequency.setValueAtTime(pitch,t);
+    tone.frequency.exponentialRampToValueAtTime(pitch*2.35,t+.075);
+    envelope.gain.setValueAtTime(0,t);
+    envelope.gain.linearRampToValueAtTime(.14/Math.sqrt(skip),t+.004);
+    envelope.gain.exponentialRampToValueAtTime(.0001,t+.18);
+    tone.connect(envelope).connect(master);
+    tone.start(t);tone.stop(t+.2);
+  }
+  return { chime, plink, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
 }

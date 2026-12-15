@@ -6,6 +6,7 @@ const KEY = 'cajas-explorer-preferences-v2';
 const TEAL_COUNTS = [2, 8, 16, 32];
 const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 export const DEFAULT_PREFERENCES = Object.freeze({
+  encounters: true,
   quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
   walkFirstPerson: true, walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, wildlife: true, sound: true, soundVolume: .8, basicAudio: false, workbenchPlants: false, labels: true, chase: true,
@@ -32,6 +33,7 @@ export function sanitizePreferences(input = {}) {
     speed: bound(value.speed, 24, 8, 120),
     vegetation: typeof value.vegetation === 'boolean' ? value.vegetation : true,
     wildlife: value.wildlife !== false,
+    encounters: value.encounters !== false,
     sound: value.sound !== false,
     soundVolume: bound(value.soundVolume, .8, 0, 1),
     basicAudio: value.basicAudio === true,

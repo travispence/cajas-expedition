@@ -119,7 +119,7 @@ const groups = [
       {
         name: 'Toreadora shoreline and Andean teal',
         lesson: fieldLessons.shore,
-        starts: [['Open the teal camera', '?watch=teals']],
+        starts: [['Open the teal camera', '?watch=teals'],['Skip stones', '?watch=toreadora-stones']],
       },
     ],
   },
