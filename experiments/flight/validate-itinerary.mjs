@@ -11,7 +11,9 @@ import { mamamagLayout, buildMamamagStudy } from './js/mamamag-study.js';
 import { makeTrailFootprint } from './js/trail-surface.js';
 import { PLANT } from './js/plant-art.js';
 import { SoftwareRenderer } from './js/software-renderer.js';
-import { createPilot, HIKER_PACE } from './js/motion.js';
+import { createPilot, advancePilot, HIKER_PACE } from './js/motion.js';
+import { sites } from './js/atlas-stories.js';
+import { approach } from './js/field-atlas.js';
 import { AIR, EVENING, HIKE, distance, followHike, makeHike } from './js/expedition-route.js';
 import { figureDirection, parseSkyDate, SKY_FIGURES, skyAt } from './js/night-sky.js';
 
@@ -41,6 +43,19 @@ const routes = JSON.parse(await readFile(file('./data/routes.json')));
 const hike = makeHike(routes);
 const scene = new Scene();
 const world = await createWorld(scene, {trailData:routes,withPlantTextures:false,withFieldSites:true});
+// Every wind rose should have dry footing and a short, flyable lead-in.
+for (const site of sites) {
+  const hiker=approach(site,world,true);
+  for (const {x,z} of [site,hiker]) {
+    assert(!world.sampleWater(x,z),site.name+' lake');
+    assert(!world.streams.contains(x,z),site.name+' stream');
+  }
+  const bird=Object.assign(createPilot(),approach(site,world),{cruising:true});
+  const gap=()=>Math.hypot(bird.x-site.x,bird.z-site.z);
+  for(let i=0;i<800 && gap()>220;i++)advancePilot(bird,{thermalLift:0},.04,world);
+  assert(gap()<=220,site.name+' flight misses the wind rose');
+}
+console.log('All nine field atlas walks and glides reach their wind roses.');
 // Include camera overhang and a margin beyond both lateral stops. Check
 // the fitted ground and water, not just the uncut DEM under each gate.
 for(const course of courses) {

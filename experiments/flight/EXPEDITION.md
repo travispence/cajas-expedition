@@ -22,6 +22,16 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings. Its field observation section opens the Toreadora teal camera or a staged bear encounter.
 
+### Field atlas
+
+Open [the atlas at Toreadora](./?atlas), or choose **Map → Field atlas** (I) while walking or flying in Free Explore. The atlas pauses the world. Close it with Escape or I to carry on. The ordinary map and travel shortcuts stay available throughout.
+
+Walk a shoreline or glide over a ridge to put colour back into the map. Flying reveals more ground. Select a numbered wind rose on the atlas, use the row of numbers below its clue or press 1–9. **Track wind rose** adds a gold dot to the little north-up compass. The white arrow shows your direction. **Start nearby in flight** lines up a short approach. Press Space or choose **Start flying** to set off.
+
+At the wind rose, tap the compass or press I. Rub across the paper, or choose **Reveal print** to uncover the illustration and its story. You can fly past a wind rose and make the print later. Toreadora opens the mapped stretch of Ruta 9. Luspa, Burín Grande and Mamamag together light up Ruta 7. All nine prints unlock a full relief view and a poster you can save. **Show my travels** brings back the ground you personally charted.
+
+For a shorter trip, choose **Find a lake**. Match the north-up silhouette to the landscape. Once the lake comes into colour, tap the compass to read its inventory entry. You can give a lake with no inventory name a nickname in this browser. Return to it with **My nicknamed lakes**. To remove the nickname, clear the box and choose **Clear**. Pan, pinch or zoom to inspect individual lakes. The atlas tracks 307 lake outlines in this terrain crop. Charting a lake, collecting a print and completing the guided expedition are independent.
+
 ### Encounters along the way
 
 These appear as you explore. Keep walking or flying to pass them by. **Tools → Field guide → Free Explore** shows your colours, best skip count and most flocks joined in a single flight. Records stay in this browser. For a quieter walk or flight, turn off **Free Explore encounters** under **Tools → Settings → Wildlife & sound**.

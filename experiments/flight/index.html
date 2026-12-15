@@ -8,6 +8,7 @@
   <title>Cajas · A world to explore</title>
   <link rel="icon" href="../../studio/icons.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./atlas.css">
 </head>
 <body>
   <div id="scene" aria-label="Interactive three-dimensional landscape of the Cajas massif"></div>
@@ -22,6 +23,18 @@
   <section id="fatal-error" class="fatal-error" role="alert" hidden></section>
 
   <div id="hud">
+    <button id="atlas-cue" type="button" aria-haspopup="dialog" aria-controls="field-atlas" aria-keyshortcuts="I" hidden>
+      <svg viewBox="-16 -16 32 32" width="30" height="30" aria-hidden="true">
+        <circle r="11.5" fill="none" stroke="currentColor"/>
+        <path d="M-8-8L0-4 8-8 4 0 8 8 0 4-8 8-4 0Z" fill="#76c8b5"/>
+        <path d="M0-16L4-4 16 0 4 4 0 16-4 4-16 0-4-4Z" fill="currentColor"/>
+        <path d="M0-16V0L4-4ZM16 0H0L4 4ZM0 16V0L-4 4ZM-16 0H0L-4-4Z" fill="#ad642b"/>
+        <circle r="2.5" fill="#18575a" stroke="currentColor"/>
+      </svg>
+      <span><strong id="atlas-cue-title"></strong><small id="atlas-cue-detail"></small></span>
+      <kbd>I</kbd>
+      <canvas id="atlas-pocket" width="272" height="272" aria-hidden="true" hidden></canvas>
+    </button>
     <i id="photo-mote" aria-hidden="true" hidden></i>
     <p id="field-photo-clue" hidden><span id="field-photo-bearing" aria-hidden="true">↑</span><span id="field-photo-distance"></span></p>
     <button id="field-photo-open" aria-haspopup="dialog" type="button" hidden>
@@ -162,6 +175,7 @@
         <label class="route-switch" for="osm-routes"><input id="osm-routes" type="checkbox" aria-label="Show OSM trails" checked><span>OSM</span><i class="route-swatch osm" aria-hidden="true"></i></label>
       </div>
       <p class="field-map-key"><i></i> Photo site <b></b> Watercourse</p>
+      <button id="map-atlas" type="button" aria-haspopup="dialog" aria-controls="field-atlas" hidden>Field atlas <span></span></button>
       <div class="map-footer"><a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" aria-label="© OpenStreetMap contributors"><span class="attribution-full">© OpenStreetMap</span><span class="attribution-short" aria-hidden="true">© OSM</span></a><button id="map-toggle" type="button" title="Show or hide the map · M" aria-label="Hide map">Hide <kbd>M</kbd></button></div>
     </aside>
 
@@ -355,7 +369,7 @@
         <div class="setting-row range-setting"><label for="forest-distance-slider">Forest detail distance</label><output id="forest-distance-setting" for="forest-distance-slider">2 km</output><input id="forest-distance-slider" type="range" min="500" max="5000" step="250" value="2000" aria-describedby="forest-distance-help"><div class="range-captions"><span>0.5 km</span><span>5 km</span></div><p id="forest-distance-help" class="setting-help">Keep detailed woodland farther ahead. Higher distances use more graphics power.</p></div>
       </details>
       <details class="settings-group"><summary>Wildlife &amp; sound</summary>
-        <label class="toggle-row" for="encounters-toggle"><span>Free Explore encounters<small>Butterflies, skipping stones and passing flocks</small></span><input id="encounters-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+        <label class="toggle-row" for="encounters-toggle"><span>Free Explore encounters<small>Wind roses, butterflies, skipping stones and flocks</small></span><input id="encounters-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <label class="toggle-row" for="wildlife-toggle"><span>Birds &amp; wildlife<small id="wildlife-note">Páramo, lake and shrub birds react as you approach</small></span><input id="wildlife-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <div class="setting-row">
           <label for="teal-count">Teals per lagoon</label>
@@ -427,6 +441,8 @@
     <section id="help-panel" class="panel help-panel" aria-labelledby="help-title" hidden>
       <div class="panel-header"><div><h2 id="help-title">Field guide</h2></div><button class="close-button" data-close="help-panel" type="button" aria-label="Close guide"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
       <details class="source-details" id="wing-guide"><summary>Free Explore · Discoveries &amp; records</summary>
+        <p>Open <strong>Map → Field atlas</strong> (I). As you walk or fly, the terrain fills with colour. Follow the gold dot on the compass to a wind rose, then rub the paper to uncover a print and a story from Cajas. Choose numbers 1–9 in the atlas to read the clues.</p>
+        <p>Choose <strong>Find a lake</strong> for a mystery shoreline. Some lakes have no name in the inventory. Give them a nickname of your own once you chart them. The atlas stays in this browser.</p>
         <p id="wing-count"></p>
         <ul id="wing-samples"></ul>
         <p>Stand still and choose <strong>Offer hand</strong> (F). Open <strong>Camera</strong> (P) for a photo or walk to let your visitor go. Find all four colours to see them fly together.</p>
@@ -491,6 +507,72 @@
       </div>
     </div>
   </section>
+  <dialog id="field-atlas" aria-labelledby="atlas-heading">
+    <header>
+      <h1 id="atlas-heading">Field atlas</h1>
+      <div class="atlas-totals">
+        <button id="atlas-scout" type="button" title="Look for a lake you haven’t charted yet">Find a lake</button>
+        <span><strong id="atlas-lakes"></strong> lakes charted</span>
+        <span><strong id="atlas-prints"></strong> prints</span>
+      </div>
+      <button id="atlas-close" type="button" aria-label="Close field atlas" title="Return to Free Explore · Escape">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5L19 19M5 19L19 5"/></svg>
+      </button>
+    </header>
+    <div id="atlas-spread">
+      <div class="atlas-leaf" id="atlas-chart">
+        <div class="atlas-board">
+          <canvas id="atlas-map" width="600" height="596" role="img" aria-label="Explored terrain, lakes and numbered wind roses. Select a location on the map or choose its number in the collection."></canvas>
+          <div class="atlas-zoom">
+            <button id="atlas-in" aria-label="Zoom in">+</button><button id="atlas-out" aria-label="Zoom out">−</button>
+            <button id="atlas-fit" aria-label="Fit whole map" title="Fit whole map"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7V2H7M13 2H18V7M18 13V18H13M7 18H2V13"/></svg></button>
+          </div>
+        </div>
+        <div class="atlas-legend">
+          <span><i></i> You</span><span><i></i> Charted</span><span id="atlas-routes" hidden></span>
+          <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer" target="_blank" aria-label="© OpenStreetMap contributors">© OSM</a>
+        </div>
+      </div>
+      <div class="atlas-leaf" id="atlas-paper" hidden>
+        <canvas id="atlas-art" role="img" aria-describedby="atlas-story"></canvas>
+        <div id="atlas-rub-status"><progress id="atlas-rub" max="100" value="0" aria-label="Print revealed"></progress><span id="atlas-percent"></span></div>
+      </div>
+      <section id="atlas-notes" aria-labelledby="atlas-place">
+        <div class="atlas-location">
+          <div>
+            <div id="atlas-index"></div>
+            <h2 id="atlas-place"></h2>
+            <p id="atlas-altitude"></p>
+          </div>
+          <canvas id="atlas-outline" width="164" height="156" aria-label="Lake outline, north up" role="img"></canvas>
+        </div>
+        <div class="atlas-text" aria-live="polite">
+          <h3 id="atlas-title"></h3>
+          <p id="atlas-story"></p>
+          <a id="atlas-source" target="_blank" rel="noopener noreferrer" hidden></a>
+          <p id="atlas-hint"></p>
+        </div>
+        <form id="atlas-naming" hidden>
+          <label for="atlas-nickname">Your nickname in this browser</label>
+          <input type="text" id="atlas-nickname" maxlength="26" autocomplete="off" placeholder="Name this lake" enterkeyhint="done">
+          <button type="submit" id="atlas-save-name">Save</button>
+        </form>
+        <div id="atlas-actions">
+          <button id="atlas-primary" type="button"></button>
+          <button id="atlas-secondary" type="button"></button>
+        </div>
+        <div class="atlas-collection">
+          <div id="atlas-stamps" role="group" aria-label="Wind roses in the Cajas massif"></div>
+          <select id="atlas-personal" aria-label="Return to a lake you named" hidden></select>
+          <div id="atlas-rewards" hidden>
+            <button id="atlas-full" aria-pressed="false">Reveal all terrain</button>
+            <button id="atlas-poster">Save poster</button>
+          </div>
+          <p id="atlas-footnote"></p>
+        </div>
+      </section>
+    </div>
+  </dialog>
   <dialog id="naturalist" aria-labelledby="challenge-title">
     <form method="dialog"><button autofocus>Back to journal</button></form>
     <strong id="challenge-total"></strong>

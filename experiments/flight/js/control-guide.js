@@ -46,6 +46,7 @@ const shared = [
   ['Field camera', 'P', 'Camera', 'Right face button'],
   ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
   ['Overview map', 'M', 'Map', 'Select / −'],
+  ['Free Explore field atlas', 'I · choose 1–9 inside', 'Compass or Map → Field atlas', 'Map → Field atlas'],
   ['Journal', 'J', 'Journal', 'Click left stick'],
 ];
 

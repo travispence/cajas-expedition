@@ -990,6 +990,7 @@ export class SoftwareRenderer {
     paintActors(this.world.streamBoulders?.fringe,true);
     paintActors(scene.getObjectByName('Thermal currents'));
     paintActors(scene.getObjectByName('Free Explore encounters'),true);
+    paintActors(scene.getObjectByName('Cajas atlas wind rose'),true);
     paintActors(scene.getObjectByName('Condor slalom'));
     paintActors(scene.getObjectByName('Player characters'));
     paintActors(scene.getObjectByName('Lagoon wildlife'), true);

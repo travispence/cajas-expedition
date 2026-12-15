@@ -66,6 +66,14 @@ The butterfly patterns, fork-tailed birds and trail glove are original procedura
 
 Skipping stones use the fitted lake level, shoreline, islands and rock surfaces. The bounce model, ripple effects, synthesised water drops and suggested starting spot are for play. They make no claim about conditions or permitted activities at a real shore.
 
+## Field atlas in Free Explore
+
+The relief, stream lines and lake silhouettes reuse the terrain and water sources above. Six outlines have centres beyond the edge of the playable area. A shoreline point inside the crop lets the player chart each of them. The discovery radii, nine wind roses and all the block prints are original illustrations for the game. The sites represent broad landscape stories. They do not locate archaeological remains, sensitive species or real visitor facilities.
+
+The gold lines use the modern, clipped OpenStreetMap alignments for Rutas 7 and 9. The [ETAPA archaeological overview](https://www.etapa.net.ec/gestion-ambiental/parque-nacional-cajas/biofisico-cultural/arqueologia-y-vestigios-culturales/) describes the older highland crossing through Luspa, Burines, Mamamag and Llaviucu. No historic alignment was reconstructed. The other accounts of travel and trade draw on [ETAPA’s route guide, p. 27](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/rutas_editado.pdf?ver=2018-11-07-074845-667#page=27) and the [Ministry of Tourism’s account of the Mamamag route](https://historicomintur.produccion.gob.ec/recorra-en-ecuador-108-km-de-la-ruta-arqueologica-del-qhapaq-nan/).
+
+The other stops draw on the [Pallcacocha sediment study](https://doi.org/10.1016/j.quascirev.2021.106900), [ETAPA bird guide](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173#page=12), [ETAPA limnology overview](https://www.etapa.net.ec/gestion-ambiental/parque-nacional-cajas/biofisico-cultural/limnologia/), [Ramsar site 1203](https://rsis.ramsar.org/sites/default/files/rsiswp_search/exports/Ramsar-Sites-annotated-summary-Ecuador.pdf#page=8) and [park management plan, figure 7](https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf#page=29). Each print links to its source. Personal nicknames stay in the local game save and leave the inventory unchanged.
+
 ## Night sky and Andean traditions
 
 The star panorama places 7,008 entries through visual magnitude 6.3 from Hoffleit and Warren’s *Bright Star Catalogue*, fifth revised edition. The observer’s coordinates and mainland Ecuador time determine the sky orientation. [Yale Bright Star Catalogue](https://vizier.cfa.harvard.edu/ftp/cats/V/50/ReadMe) · [USNO sidereal time](https://aa.usno.navy.mil/faq/GAST)
