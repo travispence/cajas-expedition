@@ -1,3 +1,4 @@
+import { barBlocks } from './after-rain/reach-weather.js';
 import { advanceFlight } from './flight-dynamics.js';
 
 /** World coordinates are metres: +X east, -Z north, Y = metres ASL - 3000. */
@@ -40,7 +41,9 @@ function sweepWalk(p, world, dx, dz) {
     const z = startZ + dz * i / steps;
     const outside = Math.abs(x) >= world.width / 2 - 60 || Math.abs(z) >= world.depth / 2 - 60;
     const next = world.sampleHeight(x, z);
-    if (outside || world.sampleWater(x, z) || Math.abs(next - (p.y - WALK_EYE_HEIGHT)) > (1.5 * distance) / steps) {
+    if (outside || world.sampleWater(x, z) || world.ford?.blocks(p.x,p.z,x,z) ||
+        (world.streams?.climate?.challenge && barBlocks(world.streams.climate,p.x,p.z,x,z)) ||
+        Math.abs(next - (p.y - WALK_EYE_HEIGHT)) > (1.5 * distance) / steps) {
       resetWalkMotion(p);
       p.walkingBlocked = true;
       p.edge = outside;

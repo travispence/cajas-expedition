@@ -22,7 +22,7 @@ export function sampleWeather(hour,seconds,override='auto'){
   const day=smoothstep(height,-.20,.12);
   const gold=(1-smoothstep(Math.abs(height),.04,.46))*day;
   const rainbow=bow*smoothstep(height,0,.08)*(1-smoothstep(height,.47,.66));
-  return {hour,seconds,cover,rain,hail,rainbow,day,gold,angle,
+  return {hour,seconds,front:override,cover,rain,hail,rainbow,day,gold,angle,
     sunset:hour>12 && height>0 && height<.35 && cover<.4};
 }
 
@@ -84,13 +84,14 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
     for(const d of drops)d.visible=false;
     frame=null;
   }
-  function update(world,dt,distance){
-    if(!pause.checked){seconds+=dt;hour=wrap(hour+dt/duration,24);}
+  function update(world,dt,distance,replay){
+    if(!pause.checked && !replay){seconds+=dt;hour=wrap(hour+dt/duration,24);}
     const minutes=Math.floor(hour*60);
     if(+range.value!==minutes)range.value=minutes;
     const clock=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     if(label.textContent!==clock)label.textContent=clock;
-    frame=sampleWeather(hour,seconds,$('weather-front').value);
+    // Field walks can replay the squall without changing the player's clock.
+    frame=replay ? sampleWeather(replay.hour,replay.seconds) : sampleWeather(hour,seconds,$('weather-front').value);
     const {day,gold,cover,rain,hail,angle}=frame;
     const strength=day*(1-.86*cover);
     function paint(color,night,noon,dusk,storm){
@@ -123,7 +124,7 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
     drops.forEach((d,i)=>{
       const level=i?hail:rain;
       d.visible=level>.015;
-      d.material.uniforms.clock.value=seconds;
+      d.material.uniforms.clock.value=replay?.clock??seconds;
       d.material.uniforms.strength.value=level*(i ? .87 : .39)*(.35+.65*day);
     });
   }

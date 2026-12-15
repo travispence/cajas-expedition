@@ -1,3 +1,4 @@
+import { riverClimate } from './after-rain/reach-weather.js';
 import { joinStreamTriangles, roundConfluenceBanks } from './stream-junctions.js';
 import { decodeFieldSites } from './field-binary.js';
 import { makeTrailFootprint } from './trail-surface.js';
@@ -84,7 +85,50 @@ export function streamPath(line, width, ground, noise) {
   return samples;
 }
 
-export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell, toreadoraPilot=true, mappedReaches=new Map()) {
+// Tangent, downhill grade and wetted width in four signed bytes per vertex.
+// Use the fitted water levels, including the short drops over rocky sills.
+// Each original span has two half-channel quads and five vertices per bank row.
+function streamProfiles(positions,indices,wetSides) {
+  let data=new Int8Array(4*positions.length/3);
+  function row(first,tx,tz,grade) {
+    const p=3*first;
+    const half=i=>Math.hypot(positions[p+i]-positions[p+3],positions[p+i+2]-positions[p+5]);
+    const width=half(0)/Math.abs(wetSides[first])+half(6)/Math.abs(wetSides[first+2]);
+    const k=127/(Math.hypot(tx,tz)||1);
+    for(let j=4*first;j<4*(first+5);j+=4) {
+      data[j]=Math.round(tx*k);
+      data[j+1]=Math.round(tz*k);
+      data[j+2]=Math.round(Math.min(1,grade)*127);
+      data[j+3]=Math.round(Math.min(1,width/16)*127);
+    }
+  }
+  let last=-1,dx=0,dz=0,fall=0;
+  for(let i=0;i<indices.length;i+=12) {
+    const a=indices[i],b=indices[i+1],p=3*(a+1),q=3*(b+1);
+    const x=positions[q]-positions[p],z=positions[q+2]-positions[p+2];
+    const span=Math.max(.001,Math.hypot(x,z));
+    const tx=x/span,tz=z/span,grade=Math.max(0,(positions[p+1]-positions[q+1])/span);
+    if(a===last)row(a,tx+dx,tz+dz,(fall+grade)*.5);
+    else row(a,tx,tz,grade);
+    if(indices[i+12]!==b)row(b,tx,tz,grade);
+    last=b;dx=tx;dz=tz;fall=grade;
+  }
+  // New vertices from bank rounding and junction clipping must transport
+  // the same field as the triangles they split.
+  return {
+    interpolate(id,a,b,t) {
+      if(id*4>=data.length) {
+        const larger=new Int8Array(Math.ceil(data.length*1.4));
+        larger.set(data);data=larger;
+      }
+      for(let k=0;k<4;k++)data[id*4+k]=Math.round(data[a*4+k]*(1-t)+data[b*4+k]*t);
+    },
+    attribute:()=>new THREE.BufferAttribute(data.subarray(0,4*positions.length/3),4,true),
+  };
+}
+
+export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell, toreadoraPilot=true, mappedReaches=new Map(), surface=null, cover) {
+  const climate=riverClimate(field,ground,water,cover), responses=[];
   const positions = [], currents = [], wetSides = [], flowing = [], indices = [], ledges = [], gravelBars = [];
   const margin=[], bankIndices=[], widenedRows=new Set();
   const bankGrades=[], bedrock=[], rockMargins=[], fittedBanks=new Set();
@@ -123,6 +167,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     const stations = [0];
     for (let i=1;i<points.length;i++)
       stations.push(stations[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+    const response=climate.classify(points,index,stations);
     // Only the meadow bend featured in the gravel-bar walking view.
     const bendIndex=points.findIndex(([x,z])=>Math.abs(x-5860.30)<.1 && Math.abs(z-2905.04)<.1);
     let upstream=0, downstream=0, bar=0, lastBar=-200;
@@ -179,7 +224,9 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       const mineral=pilot?.stairs ? (toreadora ? 1 : 0)+(toreadora ? 1 : 2)*blend :
         toreadora ? 1 : -Math.max(blend,runWeight*.75);
       const first = positions.length/3;
-      if(blend && pilot.course)fittedBanks.add(first+1);
+      const kind=response(station);
+      responses.push(kind,kind,kind,kind,kind);
+      if(blend && (pilot.course || pilot.replaces))fittedBanks.add(first+1);
       const distance=bendIndex<0 ? Infinity : Math.abs(station-stations[bendIndex]);
       const retreat=distance<21 ? 6.9*Math.cos(distance*Math.PI/42)**2 : 0;
       const bed=retreat ? ground(x-sx*width,z-sz*width) : 0;
@@ -239,7 +286,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         const side=j===0?-1:1, id=positions.length/3;
         const bankGround=(xx,zz)=>{
           const old=ground(xx,zz);
-          if(!blend || !pilot.course)return old;
+          if(!blend || !(pilot.course || pilot.replaces))return old;
           const hit=pilot.project(xx,zz);
           return pilot.terrain(hit.station,hit.cross,old);
         };
@@ -250,7 +297,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         currents.push(side,station,0);wetSides.push(side);flowing.push(0);margin.push(1);bedrock.push(mineral);
         return id;
       });
-      const wetWidth=Math.max(width,blend ? pilot.width(s)*blend : 0)+retreat/2;
+      const wetWidth=Math.max(width,blend ? (pilot.clearance?.(s)??pilot.width(s))*blend : 0)+retreat/2;
       if (previous) {
         // The river is drawn on terrain triangles. Withhold visible current
         // across a rising centre seam, including the approach to an illustrated lip.
@@ -258,13 +305,17 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         if (y > previous.y + .02) {
           for (let j=0;j<3;j++) flowing[previous.first+j]=flowing[first+j]=0;
         }
-        for (let j=0;j<2;j++) {
-          const a=previous.first+j, b=first+j;
-          indices.push(a,b,a+1, a+1,b,b+1);
-        }
-        for(let j=0;j<2;j++) {
-          const a=previous.first+2*j,b=first+2*j,c=previous.apron[j],d=apron[j];
-          bankIndices.push(a,b,c,c,b,d);
+        // The ford draws its own changing shoreline. Retain the vegetation
+        // exclusion under it, but omit both the static water and its apron.
+        if (!pilot?.replaces?.(s-(station-previous.station)/2)) {
+          for (let j=0;j<2;j++) {
+            const a=previous.first+j, b=first+j;
+            indices.push(a,b,a+1, a+1,b,b+1);
+          }
+          for(let j=0;j<2;j++) {
+            const a=previous.first+2*j,b=first+2*j,c=previous.apron[j],d=apron[j];
+            bankIndices.push(a,b,c,c,b,d);
+          }
         }
         // Shift the wet footprint toward the cut without clearing the gravel bank.
         reserve(previous.wetCenter,[x-sx*retreat/2,z-sz*retreat/2],Math.max(wetWidth,previous.wetWidth));
@@ -392,6 +443,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
 
   // Give the exposed downhill bank a rounded shoulder and a soft toe where
   // it meets the hillside. Share shoulder vertices between adjacent faces.
+  const profiles=surface && streamProfiles(positions,indices,wetSides);
   const shoulders=new Map(),roundedBanks=[];
   function shoulder(edge,toe) {
     if(shoulders.has(edge))return shoulders.get(edge);
@@ -401,6 +453,8 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     const id=positions.length/3,x=mix(0,.58),z=mix(2,.58);
     const y=Math.max(ground(x,z),mix(1,.78));
     positions.push(x,y,z);
+    profiles?.interpolate(id,edge,toe,.58);
+    responses.push(responses[edge]);
     currents.push(currents[3*edge],currents[3*edge+1],0);
     wetSides.push(wetSides[toe]);flowing.push(0);margin.push(.58);bedrock.push(bedrock[edge]);
     shoulders.set(edge,id);
@@ -440,6 +494,8 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   for(let i=0;i<positions.length;i++)positions[i]=Math.fround(positions[i]);
   function interpolate(a,b,t) {
     const id=positions.length/3;
+    profiles?.interpolate(id,a,b,t);
+    responses.push(responses[t<.5?a:b]);
     for(const attr of [positions,currents])for(let k=0;k<3;k++)
       attr.push(attr[3*a+k]+t*(attr[3*b+k]-attr[3*a+k]));
     for(const attr of [wetSides,margin,flowing,junction,bedrock])attr.push(attr[a]+t*(attr[b]-attr[a]));
@@ -457,6 +513,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       flowing[lo]=flowing[hi]=0;
   }
   const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('response',new THREE.Uint8BufferAttribute(responses,1));
   geometry.setAttribute('bedrock',new THREE.Float32BufferAttribute(bedrock,1));
   geometry.setAttribute('junction',new THREE.Float32BufferAttribute(junction,1));
   geometry.setAttribute('margin',new THREE.Float32BufferAttribute(margin,1));
@@ -464,8 +521,9 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   geometry.setAttribute('wetSide',new THREE.Float32BufferAttribute(wetSides,1));
   geometry.setAttribute('flowing',new THREE.Float32BufferAttribute(flowing,1));
   geometry.setAttribute('current',new THREE.Float32BufferAttribute(currents,3));
+  if(profiles)geometry.setAttribute('river',profiles.attribute());
   geometry.setIndex(joined);
-  const material=new THREE.ShaderMaterial({
+  const material=surface?.material ?? new THREE.ShaderMaterial({
     side:THREE.DoubleSide, fog:true, polygonOffset:true, polygonOffsetFactor:0, polygonOffsetUnits:-1,
     uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime:lakeUniforms.uTime,
       uDeep:lakeUniforms.uDeep, uSky:lakeUniforms.uSky,
@@ -606,12 +664,12 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     tileMesh.name='Mapped watercourses tile';
     chunks.add(tileMesh);
   }
-  return {mesh, chunks, sections, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
+  return {mesh, chunks, sections, climate, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
 }
 
 // Synthesize a quiet loop locally; enable audio only from a player gesture.
 export function streamAmbience() {
-  let context, gain;
+  let context, gain, pan, tone;
   return {
     unlock() {
       if (!window.AudioContext) return;
@@ -627,11 +685,19 @@ export function streamAmbience() {
         const source = context.createBufferSource();
         source.buffer = buffer; source.loop = true;
         gain = context.createGain(); gain.gain.value = 0;
-        source.connect(gain).connect(context.destination); source.start();
+        tone=context.createBiquadFilter();
+        tone.type='lowpass';
+        pan=context.createStereoPanner?.();
+        source.connect(tone).connect(gain);
+        if(pan)gain.connect(pan).connect(context.destination);
+        else gain.connect(context.destination);
+        source.start();
       }
       if (context.state === 'suspended') void context.resume().catch(() => {});
     },
-    level(volume) {
+    level(volume,bearing=0,energy=.4) {
+      if(pan)pan.pan.setTargetAtTime(bearing,context.currentTime,.13);
+      if(tone)tone.frequency.setTargetAtTime(900+energy*4800,context.currentTime,.15);
       if (gain) gain.gain.setTargetAtTime(volume, context.currentTime, .18);
     },
   };

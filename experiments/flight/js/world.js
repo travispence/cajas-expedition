@@ -4,7 +4,7 @@ import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js
 import {crustFinish} from './taller-boulders/growth.js';
 import {createLlaviucuBoulders, createStreamBoulders} from './llaviucu-boulders.js';
 import {osohuaycuField, osohuaycuBed} from './osohuaycu.js';
-import { cutCascadeBed, cutMeadowBank, makeBankFringe } from './meadow-bank.js';
+import { cutCascadeBed, cutMeadowBank, makeBankFringe, makeStreamBanks, shadeStreamBanks } from './meadow-bank.js';
 import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams, prefetchFieldLandscape, streamBoulderBanks } from './field-landscape.js';
 import { createWildFlora } from './wild-flora.js';
 import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
@@ -196,11 +196,28 @@ function bufferedMesh(geometry, material, capacity, name) {
   return mesh;
 }
 
+// A missing local flow field should only disable the five-stone crossing.
+async function loadStreamAssets(withTextures) {
+  const model=import('./after-rain/crossing.js');
+  if(!withTextures)return model;
+  const [bytes,crossing,water]=await Promise.all([
+    fetch(new URL('../data/after-rain.bin',import.meta.url)).then(response=>{
+      if(!response.ok)throw Error('Water fields: '+response.status);
+      return response.arrayBuffer();
+    }).catch(error=>{console.warn('Skipping the ford:',error);return null;}),
+    model,import('./after-rain/water.js'),
+  ]);
+  return {bytes,...crossing,...water};
+}
+
 export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData } = {}) {
   onProgress(8, 'Reading the real terrain');
   // Kick off independent asset fetches in parallel so later stages don't stall on a network waterfall.
   const sceneryPrefetch = prefetchScenery();
   const fieldPrefetch = withFieldSites ? prefetchFieldLandscape() : null;
+  const streamAssets = withFieldSites && withMappedReaches && terrainDetail!=='preview'
+    ? loadStreamAssets(withPlantTextures).catch(error=>{console.warn('Using the original stream:',error);return null;})
+    : null;
   const fieldTreesPromise = withPlantTextures ? loadPolylepis().catch(error => {
     console.warn('Using simplified woodland trees:', error);
     return null;
@@ -307,8 +324,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const sampleBase = (x, z) => sampleGrid((x + width / 2) / cell, (depth / 2 - z) / cell) - BASE;
   const lakeLevelAt = (x,z) => shore.waterAt((x+width/2)/cell,(depth/2-z)/cell);
   const bendLevel=lakeLevelAt(30,-109);
-  let togllacocha=null;
-  const sampleHeight = (x,z) => rockSurface.heightAt(x,z,Math.max(sampleBase(x,z),togllacocha?.heightAt(x,z)??-Infinity));
+  let togllacocha=null, ford=null;
+  const sampleHeight = (x,z) => rockSurface.heightAt(x,z,Math.max(sampleBase(x,z),togllacocha?.heightAt(x,z)??-Infinity,ford?.floor(x,z)??-Infinity));
   const sampleWaterLevel = (x,z) => {
     const level=lakeLevelAt(x,z);
     if(level!==undefined && (togllacocha?.heightAt(x,z)??-Infinity)<=level-BASE)return level-BASE;
@@ -329,11 +346,21 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const walkModels=mappedStreamReaches(!previewTerrain && (withMappedReaches || withConnectedStream) ? field?.drainage?.lines : null,sampleBase,withConnectedStream);
   const mappedWalkViews=streamWalkViews(walkModels);
   const mappedReaches=withMappedReaches ? walkModels : new Map();
+  const assets=await streamAssets;
+  const fordSite=assets?.bytes && assets.fitCrossing(field?.drainage?.lines,sampleBase);
+  if(fordSite) {
+    try {
+      ford=assets.makeCrossing(fordSite,assets.bytes);
+      mappedReaches.set(ford.reach.key,ford.reach);
+    } catch(error) { console.warn('Skipping the ford:',error); }
+  }
+  const surfaces = withPlantTextures ? createSurfaceTextures() : { turf: null, stone: null };
+  const streamSurface=assets?.createStreamSurface?.(waterMaterial.uniforms,surfaces.stone,rockSurface,ford);
   const streams = field && !previewTerrain ? makeStreams(field, sampleBase, sampleWater, noise, waterMaterial.uniforms, noiseGLSL,
     (x,z)=>{
       const gx=Math.floor((x+width/2)/cell),gy=Math.floor((depth/2-z)/cell);
       return beds?.has(gx,gy) || osoBed?.has(gx,gy) || cascadeBed?.has(gx,gy);
-    }, toreadoraPilot,mappedReaches) : null;
+    }, toreadoraPilot,mappedReaches,streamSurface,sampleLandCover) : null;
   if (streams) await yieldFrame();
   meadowBank=cutMeadowBank(streams?.cutbank,meta,bedGrid,BASE,(x,y)=>Boolean(hills.pattern(x,y)),mappedReaches);
   togllacocha=Number.isFinite(bendLevel) ? makeShoreline(THREE,bendLevel-BASE,{lowDetail:!withPlantTextures,groundAt:sampleBase,
@@ -342,7 +369,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     terrainGroup.add(patch.mat);
     vegetationGroup.add(patch.detail);
   }
-  const bankFringe=meadowBank && makeBankFringe(streams.cutbank,sampleBase,hash);
+  const streamBanks=streamSurface && makeStreamBanks(streams,streamSurface,{
+    ground:sampleBase,water:sampleWater,trail:onTrail,rocks:rockSurface,noise,hash,ford,terrainGroup,vegetationGroup,
+  });
+  const bankFringe=meadowBank && !streamBanks && makeBankFringe(streams.cutbank,sampleBase,hash);
   if(bankFringe)vegetationGroup.add(bankFringe);
   const shoreHabitat = makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLevel, sampleBankHeight: sampleBase });
   const shoreReedSites = createReedSites(sampleWaterLevel);
@@ -413,7 +443,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if (gy % 100 === 0) await yieldFrame();
   }
 
-  const surfaces = withPlantTextures ? createSurfaceTextures() : { turf: null, stone: null };
+  const streamSpray=streamSurface?.addSpray(waterGroup,streams);
+  const fordScene=ford && assets.addCrossing(waterGroup,ford,surfaces.stone,waterMaterial.uniforms,sampleBase,streamSurface.grain);
   // Ground contact is painted onto the terrain itself: it follows steep banks
   // and cannot hover over a path or a fitted shoreline like a flat decal.
   const floorSize = 384,
@@ -603,9 +634,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       outgoingLight=valleyLight(outgoingLight,vGroundWorld,uWeatherSun,uWeatherTime);
       #include <opaque_fragment>
     `);
+    if(streamBanks)shadeStreamBanks(shader,streamBanks.uniforms);
   };
   terrainMaterial.defaultAttributeValues={streamBank:[0]};
-  terrainMaterial.customProgramCacheKey = () => `cajas-ground-${groundImageryAvailable ? 'imagery' : 'illustrated'}`;
+  terrainMaterial.customProgramCacheKey = () => `cajas-ground-${groundImageryAvailable ? 'imagery' : 'illustrated'}-${!!streamBanks}`;
   const CHUNK = 64;
   let terrainTriangles = 0;
   function addChunkMesh(chunk) {
@@ -1045,6 +1077,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if (!bankStone && unit === 'Glaciar') aspect *= 1.16;
     const shape=shapes[form], bounds=shape.boundingBox;
     const reach=size*Math.hypot(Math.max(-bounds.min.x,bounds.max.x)*aspect,Math.max(-bounds.min.z,bounds.max.z));
+    if (ford && ford.distance(x,z)<reach+11) return;
     if (llaviucuBoulders?.overlaps(x,z,reach) || streamBoulders?.overlaps(x,z,reach)) return;
     if (detailed && setting!=='stream-margin' && (wetBed(x,z) || nearTrail.clearance(x,z) < reach+.6)) return;
     if (bankStone ? nearTrail.clearance(x,z)<reach+.6 : nearTrail(x,z)||coverClasses?.[i]===COVER.water) return;
@@ -1154,6 +1187,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         talus(x, z, Math.sin(turn), Math.cos(turn), 17 + seed * 32, 4 + Math.floor(seed * 6), gx, gy);
     }
   for(const reach of mappedReaches.values()) {
+    if(reach===ford?.reach)continue;
     if(reach.stairs) {
       let rockCount=0;
       for(const [lip] of reach.lips) {
@@ -1162,7 +1196,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
           const seed=hash(x,z);
           const stone=addStone(side>0?'split':'pavement',x,z,1,1.24,seed*3,seed,'stream-margin',
             {diameter,burial:.19,light:.73});
-          if(stone && !reach.course)streams.mesh.material.uniforms.sillRocks.value[rockCount++].set(x,z,reach.start+s,diameter*.55);
+          if(stone && !reach.course && !streamSurface)streams.mesh.material.uniforms.sillRocks.value[rockCount++].set(x,z,reach.start+s,diameter*.55);
         }
       }
     } else {
@@ -2024,6 +2058,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     llaviucuBoulders?.update(camera.position);
     streamBoulders?.update(camera.position);
     const animationTime=reducedMotion?0:elapsed;
+    if(streams){
+      streams.runoff=assets?.streamRunoff(livingSky)??0;
+      streams.climate.setMinute(assets?.weatherMinute(livingSky)??0);
+    }
+    streamSurface?.update(camera,livingSky,reducedMotion);
+    streamBanks?.update(camera.position,vegetationEnabled);
+    streamBanks?.drift(dt,camera.position,reducedMotion);
+    streamSpray?.(camera.position,reducedMotion);
+    fordScene?.update(camera,livingSky,reducedMotion,vegetationEnabled);
     sky.mesh.position.copy(camera.position);sky.uniforms.uTime.value=animationTime;waterMaterial.uniforms.uTime.value=animationTime;wind.value=animationTime;
     distanceUniforms.uWalkingCameraClearance.value = walkingCameraClearance;
     hikerUniforms.uHikerSightlineDepth.value = hikerSightline && withPlantTextures && vegetationEnabled
@@ -2113,6 +2156,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     for (const texture of fieldTrees?.textures ?? []) texture.dispose();
     llaviucuBoulders?.dispose();
     streamBoulders?.dispose();
+    fordScene?.dispose();
+    streamSurface?.dispose();
+    streamBanks?.dispose();
     togllacocha?.patches[0].mat.material.map.dispose();
     artwork?.dispose();
     wildFlora?.dispose();
@@ -2135,7 +2181,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   onProgress(90, 'The Cajas world is ready');
   await yieldFrame();
   return {
-    field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
+    field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,

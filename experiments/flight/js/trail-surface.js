@@ -1,20 +1,29 @@
 import * as THREE from '../vendor/three.module.js';
+import { shadeStreamBanks } from './meadow-bank.js';
 
 const ROCKINESS = { dirt: .29, gravel: .68, rock: .91 };
+const TREAD_LIFT = .025;
 
-function trailMaterial() {
+function trailMaterial(banks) {
   const material = new THREE.MeshStandardMaterial({ roughness: .97, alphaTest: .24, alphaToCoverage: true,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const bankVaryings=banks ? 'varying vec3 vGroundWorld; varying float vUpright;\n' : '';
+  material.customProgramCacheKey=()=>`cajas-tread-${!!banks}`;
   material.onBeforeCompile = shader => {
-    shader.vertexShader = `attribute vec3 tread;
+    shader.vertexShader = bankVaryings+`attribute vec3 tread;
       varying vec3 vTread;
       varying vec2 vTrailWorld;\n` + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vTread = tread;
       vTrailWorld = position.xz;
+      ${banks ? `
+        vGroundWorld = position - vec3(0.,${TREAD_LIFT},0.);
+        vUpright = abs(normal.y);
+      ` : ''}
     `);
-    shader.fragmentShader = `varying vec3 vTread;
+    shader.fragmentShader = bankVaryings+`varying vec3 vTread;
+      ${banks ? 'uniform sampler2D uStone;' : ''}
       varying vec2 vTrailWorld;
       float trailHash(vec2 p) { return fract(sin(dot(p, vec2(121.7, 359.1))) * 43758.5453); }
       float trailNoise(vec2 p) {
@@ -26,6 +35,14 @@ function trailMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       float wornEdge = .58 + .34 * trailNoise(vTrailWorld * 2.2);
+      ${banks ? `
+        // The draped tread stands above the ground. Feather it out on the
+        // wet toe and across exposed walls, but keep the dry path legible.
+        vec4 toe=bankSample(vGroundWorld);
+        float wall=1.-smoothstep(.55,.88,vUpright);
+        float wear=1.-smoothstep(.05,.65,toe.x+.58*max(0.,toe.y));
+        diffuseColor.a*=1.-toe.w*max(wall,wear);
+      ` : ''}
       float across = abs(vTread.x);
       diffuseColor.a *= 1.0 - smoothstep(wornEdge, 1.0, across);
       float rockiness = vTread.y;
@@ -50,6 +67,7 @@ function trailMaterial() {
       soil *= 1.0 - .17 * rut * vTread.z;
       diffuseColor.rgb *= soil;
     `);
+    if(banks)shadeStreamBanks(shader,banks.uniforms);
   };
   return material;
 }
@@ -136,7 +154,7 @@ export function makeTrailFootprint(groups, margin = 0) {
 
 export function makeTrailSurface(groups, world) {
   const { nx, ny, cell } = world.meta, positions = [], normals = [], tread = [];
-  const material = trailMaterial();
+  const material = trailMaterial(world.streamBanks);
 
   function addFace(quad, a, b, c, rockiness, ruts) {
     const area = cross(a, b, c[0], c[1]);
@@ -150,7 +168,7 @@ export function makeTrailSurface(groups, world) {
       for (const [x, y, across] of [patch[0], patch[i], patch[i+1]]) {
         const u = cross(b,c,x,y) / area, v = cross(c,a,x,y) / area;
         const height = u * a[2] + v * b[2] + (1-u-v) * c[2];
-        positions.push(x * cell - world.width / 2, height - world.baseElevation + .025, world.depth / 2 - y * cell);
+        positions.push(x * cell - world.width / 2, height - world.baseElevation + TREAD_LIFT, world.depth / 2 - y * cell);
         normals.push(normal.x, normal.y, normal.z);
         tread.push(across, rockiness, ruts);
       }

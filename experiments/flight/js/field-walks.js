@@ -6,6 +6,16 @@ const groups = [
     lesson: fieldLessons.streams,
     walks: [
       {
+        name: 'After the rain · Toreadora west',
+        note: 'Five stepping stones in a simulated stream. Float a leaf, then replay the storm and watch what happens after the sky clears. Detailed water requires WebGL.',
+        starts: [
+          ['Walk to the ford', '?watch=after-rain&walkView=first'],
+          ['View from above', '?watch=after-rain&walkView=above'],
+          ['Cross at low water', '?watch=after-rain&walkView=steps'],
+          ['Read the stream', '?watch=after-rain&walkView=test'],
+        ],
+      },
+      {
         name: 'Quebrada Coles Surcu',
         note: '987 m inside the park. Turn right at the junction, about 120 m downstream.',
         starts: [
@@ -52,8 +62,11 @@ const groups = [
         starts: [['Start at the meadow bend', '?watch=taitachugo-meadow&walkView=first']],
       },
       {
-        name: 'Quebrada Osohuaycu',
+        name: 'The river remembers · Quebrada Osohuaycu',
+        note: 'Two branches rise at different times. Replay the storm and find the gravel bar as it emerges. Simulated crossing in WebGL.',
         starts: [
+          ['Watch both branches', '?watch=osohuaycu&walkView=first'],
+          ['Walk the gravel bar', '?watch=osohuaycu&walkView=bar'],
           ['Start at the reconstructed confluence', '?watch=osohuaycu'],
           ['Original bed', '?watch=osohuaycu&bed=original'],
         ],

@@ -316,16 +316,18 @@ function streamTexture(attr, wetSide, offset) {
   const width=128, atlas=new Uint8Array(width*width);
   for (let y=0;y<width;y++) for (let x=0;x<width;x++) {
     const u=2*Math.PI*x/width, v=2*Math.PI*y/width;
-    const wave=Math.sin(4*v+2*Math.sin(3*u+v)+Math.sin(u-5*v));
+    const wave=Math.sin(5*v+2*Math.sin(3*u+v)+Math.sin(u-5*v));
     const broken=.5+.5*Math.cos(3*u-2*v+1.7*Math.sin(2*u+4*v));
-    atlas[y*width+x]=Math.round(255*(.15+.82*broken*Math.max(0,wave)**2));
+    const threads=.5+.5*Math.sin(17*u+3*v+2.7*wave);
+    const ripple=.5+.5*Math.sin(9*u-19*v+4*broken+wave);
+    atlas[y*width+x]=Math.round(255*(.04+.26*ripple+.34*broken*threads+.35*Math.max(0,wave)**2));
   }
   const coords=attr.array.slice();
   for(let i=0;i<coords.length;i+=3) {
     coords[i]=(wetSide.getX(i/3)+1)*60;
     coords[i+1]*=14;
   }
-  return {atlas,width,coords,offset:offset*3,wrap:true,scroll:0};
+  return {atlas,width,coords,offset:offset*3,wrap:true,scroll:0,clocks:new Float64Array(5),time:0,edge:61};
 }
 
 // Perspective-correct lookup in the same shore-distance field used by the GPU.
@@ -335,12 +337,14 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
     if (iz <= depth[i]) continue;
     if (water.wrap) {
       const across=u/iz, along=v/iz, ix=Math.floor(across)&127;
-      if (across < -1 || across > 121) {
+      const bank=Math.abs(across-60);
+      if (bank>water.edge) {
         const grain=(Math.imul(Math.floor(across*3),31)^Math.imul(Math.floor(along*1.7),71))&31;
         pixels[i]=water.gravel[grain];
       } else {
         const iy=Math.floor(along-water.scroll)&127;
-        pixels[i]=palette[atlas[iy*width+ix]];
+        const current=atlas[iy*width+ix];
+        pixels[i]=bank>water.edge-9 ? water.shallow[current] : palette[current];
       }
       depth[i]=iz;
       continue;
@@ -642,7 +646,7 @@ export class SoftwareRenderer {
     // Reuse the indexed ledges directly. Each corner is projected once.
     for (const mesh of [...world.summitGroup.children, ...(world.bankFringe ? [world.bankFringe] : []), ...(world.streamMesh ? [world.streamMesh] : [])]) {
       const {current,flowing,wetSide,margin,bedrock} = mesh.geometry.attributes;
-      const pool = [63,65,57], riffle = [105,144,143], whitewater = [176,194,187], rock = [100,99,95];
+      const pool = [47,83,87], riffle = [105,144,143], whitewater = [176,194,187], rock = [100,99,95];
       const positions=mesh.geometry.attributes.position.array,indices=mesh.geometry.index.array,offset=this.points.length;
       if (current) this.streamSurface=streamTexture(current,wetSide,offset);
       for(let i=0;i<positions.length;i+=3)this.points.push([positions[i],positions[i+1],positions[i+2]]);
@@ -652,7 +656,7 @@ export class SoftwareRenderer {
         const fringe=mesh===world.bankFringe;
         const bank=margin && (margin.getX(indices[i])+margin.getX(indices[i+1])+margin.getX(indices[i+2]))>.001;
         const color = fringe ? mesh.userData.colors[indices[i]] : bank ? (bedrock?.getX(indices[i])>.5 ? [64,69,68] : [95,82,65]) : current ? (rough>.64 ? whitewater : rough>.22 ? riffle : pool) : rock;
-        addToTile({a,b,c,fringe,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),stream:current && !bank ? Math.round(rough*7) : undefined,water:false});
+        addToTile({a,b,c,fringe,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),response:current && mesh.geometry.attributes.response?.getX(indices[i]),stream:current && !bank ? Math.round(rough*7) : undefined,water:false});
       }
     }
     // These are the same triangulated, boundary-clipped polygons as WebGL uses.
@@ -773,15 +777,27 @@ export class SoftwareRenderer {
       return palettes[key];
     };
     const stream=this.streamSurface;
-    const streamScroll=stream ? this.world.streamMesh.material.uniforms.uTime.value*9 : 0;
+    const runoff=this.world.streams?.runoff??0;
+    const stages=this.world.streams?.climate?.levels;
+    if(stream) {
+      // Integrate the changing speed so a shower never jumps the texture.
+      const time=this.world.streamMesh.material.uniforms.uTime.value;
+      for(let i=0;i<stream.clocks.length;i++){
+        const rate=9+12*(stages?.[4*i]??runoff);
+        stream.clocks[i]=time>0 ? stream.clocks[i]+(time-stream.time)*rate : 0;
+      }
+      stream.time=time;
+    }
     if (this.streamLighting!==lighting) {
       this.streamLighting=lighting;
       if (stream) stream.gravel=Uint32Array.from({length:32},(_,i)=>
         shade(mix([121,111,94],[165,151,125],i/31),[0,1,0],true,60));
       this.streamPalettes=Array.from({length:8},(_,strength)=>Uint32Array.from({length:256},(_,i)=>{
-        const t=.035+(i/255)*(.10+.79*strength/7);
-        return shade(mix([51,55,49],[194,205,198],t),[0,1,0],true,60);
+        const t=Math.min(1,(i/255)*(.39+1.28*strength/7)+.12*strength/7);
+        return shade(mix([30,68,72],[216,235,232],t),[0,1,0],true,60);
       }));
+      if(stream)stream.shallow=Uint32Array.from({length:256},(_,i)=>
+        shade(mix([72,76,65],[152,170,154],i/255),[0,1,0],true,60));
     }
     const clippedScreen = new Float64Array(12);
     const clippedWater = { ...water, coords: new Float32Array(12), offset: 0 };
@@ -804,6 +820,7 @@ export class SoftwareRenderer {
       if (surface) {
         clippedWater.atlas=surface.atlas; clippedWater.width=surface.width;
         clippedWater.gravel=surface.gravel; clippedWater.wrap=surface.wrap; clippedWater.scroll=surface.scroll;
+        clippedWater.edge=surface.edge; clippedWater.shallow=surface.shallow;
         clippedWater.palette=surface.wrap ? surface.palette : paletteAt(average);
       }
       for (let i = 1; i < clipped.length - 1; i++) {
@@ -835,8 +852,10 @@ export class SoftwareRenderer {
         const texturedStream=face.stream!==undefined && Math.min(da,db,dc)<150;
         const surface=face.water ? water : texturedStream ? stream : null;
         if (texturedStream) {
-          stream.palette=this.streamPalettes[face.stream];
-          stream.scroll=face.still ? 0 : streamScroll;
+          const level=stages?.[4*face.response]??runoff;
+          stream.edge=61+9*level;
+          stream.palette=this.streamPalettes[Math.min(7,face.stream+Math.round(2*level))];
+          stream.scroll=face.still ? 0 : stream.clocks[face.response??0];
         }
         if (Math.min(da, db, dc) < near) {
           const corners = [a,b,c].map(j => {

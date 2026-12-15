@@ -45,6 +45,7 @@
     <section id="tools-popover" popover="auto" aria-label="Field tools">
       <h2 class="tools-heading">Explore</h2>
       <div class="field-tools-grid">
+        <button type="button" class="field-tool" id="ford-tool" aria-controls="ford" hidden>After the rain</button>
         <button id="places-toggle" class="field-tool" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
         <button id="field-walks-toggle" class="field-tool" type="button" aria-controls="field-walks-panel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 3 3 1M12 7l-1 7"/></svg><span>Field walks</span></button>
         <button id="sky-toggle" class="field-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Night sky</span></button>
@@ -158,6 +159,76 @@
       <p class="panel-note">Press <kbd>B</kbd> for this list. Select the bird named under your location to follow the nearest one.</p>
     </section>
 
+    <section id="river-walk" class="glass" aria-label="The river remembers · Osohuaycu simulation" hidden>
+      <div class="river-row">
+        <button id="river-fold" aria-controls="river-details" aria-expanded="true">Osohuaycu</button>
+        <div class="river-views" role="group" aria-label="Viewpoints">
+          <a id="river-study" href="https://travispence.github.io/taller-del-paramo/lab/river-memory/" target="_blank" rel="noopener" aria-label="Open the Taller storm study at this minute">Taller ↗</a>
+          <button data-river-view="fork">Fork</button>
+          <button data-river-view="bar">Gravel bar</button>
+        </div>
+      </div>
+      <div id="river-details">
+        <div class="river-row river-levels">
+          <span id="river-west"></span><span id="river-north"></span>
+          <output id="river-time" for="river-minute" aria-live="off"></output>
+        </div>
+        <input id="river-minute" type="range" aria-label="Minutes since the simulated storm began" min="0" max="75" value="16" step=".25">
+        <div class="river-row river-times">
+          <button data-minute="0">Before</button><button data-minute="13">Rain ends</button>
+          <button data-minute="21">Later</button><button id="river-play">Play storm</button>
+        </div>
+        <p id="river-hint" role="status"></p>
+      </div>
+    </section>
+
+    <section id="ford" class="glass" aria-label="After the rain · simulated crossing" hidden>
+      <div class="ford-head">
+        <button type="button" id="ford-fold" aria-controls="ford-study" aria-expanded="true">After the rain
+          <svg aria-hidden="true" viewBox="0 0 12 12"><path d="M2 8 6 4 10 8" fill="none"/></svg>
+        </button>
+        <div class="ford-views" role="group" aria-label="Viewpoints">
+          <button type="button" data-ford="bank">Bank</button>
+          <button type="button" data-ford="steps">Steps</button>
+          <button type="button" data-ford="above">Above</button>
+        </div>
+      </div>
+      <div id="ford-study">
+        <div class="ford-readings" id="ford-readings">
+          <label class="ford-curve">
+            <svg viewBox="-5 -2 160 56" aria-hidden="true">
+              <path d="M2 47V5H26V47Z" fill="#8cc9e8" opacity=".2"/>
+              <path id="ford-fill" fill="#97d9cc" opacity=".2"/>
+              <path id="ford-line" stroke="#b3e2d2" stroke-width="2.6" fill="none"/>
+              <path d="M0 48H150" stroke="currentColor" opacity=".36"/>
+              <circle id="ford-dot" r="4.6" fill="currentColor"/>
+            </svg>
+            <input type="range" id="ford-minute" min="0" max="75" step="1" aria-label="Simulated minutes since storm start">
+          </label>
+          <div>
+            <div id="ford-rate"></div>
+            <div id="ford-detail"></div>
+          </div>
+        </div>
+        <div class="ford-actions" id="ford-actions">
+          <button type="button" id="ford-low">Low</button>
+          <button type="button" id="ford-peak">Peak</button>
+          <button type="button" id="ford-storm">Play storm</button>
+          <button type="button" id="ford-leaf">Float a leaf</button>
+          <button type="button" id="ford-test" aria-label="Read the stream quiz">Quiz</button>
+        </div>
+        <div id="ford-quiz" hidden>
+          <p id="ford-prompt" role="status"></p>
+          <div class="ford-actions">
+            <button type="button" id="ford-a">Visit A</button>
+            <button type="button" id="ford-b">Visit B</button>
+            <button type="button" id="ford-pick"></button>
+            <button type="button" id="ford-back">Back</button>
+          </div>
+        </div>
+        <p id="ford-note" role="status" hidden></p>
+      </div>
+    </section>
     <section id="mamamag-study" class="glass" aria-label="Mamamag outlet scenery comparison" hidden>
       <h2>Upper Mamamag outlet</h2>
       <div class="mamamag-actions" role="group" aria-label="Scenery">
@@ -290,7 +361,7 @@
         <audio id="basic-audio-player" preload="none" loop playsinline hidden></audio>
         <div class="setting-row range-setting sound-volume-row"><label for="sound-volume">Volume</label><output id="sound-volume-setting" for="sound-volume">80%</output><input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.8"></div>
         <label class="toggle-row" for="wildlife-calls-toggle"><span>Wildlife calls</span><input id="wildlife-calls-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <label class="toggle-row" for="stream-sounds"><span>Stream sounds at trail crossings</span><input id="stream-sounds" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+        <label class="toggle-row" for="stream-sounds"><span>Directional stream sounds</span><input id="stream-sounds" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
       </details>
       <p class="panel-note">The landscape keeps its real proportions. One world unit is one metre.</p>
     </section>

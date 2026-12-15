@@ -22,7 +22,7 @@ export function mountainLight(meta,heights,base) {
 // The same relief field casts distant shadows and traces reflected skylines.
 // For the valley mist, integrate only the visible part of the view ray,
 // with density concentrated above the ground and below the cloud ceiling.
-export const alpineGLSL=`
+export const horizonGLSL=`
 uniform sampler2D uMassif;
 uniform vec2 uMapScale;
 uniform float uDatum,uMist,uDetail;
@@ -41,6 +41,8 @@ float horizon(vec3 eye, vec3 ray){
   }
   return slope*inversesqrt(1.+slope*slope);
 }
+`;
+export const alpineGLSL=horizonGLSL+`
 vec3 valleyLight(vec3 col,vec3 point,vec3 sun,float time){
   vec3 delta=point-cameraPosition;
   float d=length(delta);

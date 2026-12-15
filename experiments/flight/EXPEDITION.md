@@ -22,6 +22,27 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings. Its field observation section opens the Toreadora teal camera or a staged bear encounter.
 
+### The river remembers
+
+Open **Tools → Field walks → Streams → The river remembers** or [start at the Osohuaycu fork](./?watch=osohuaycu&walkView=first). Compare **Rain ends** and **Later**. The west branch is falling while the north branch is still rising. **Taller** opens the overhead study at the same simulated minute.
+
+Choose **Gravel bar**, then **Later**, and hold **W** to walk across. Turn back to see the wet prints. Try the same walk at **Rain ends**. Use **Play storm** to replay the sequence, or move the slider to compare visits. Select the Osohuaycu heading to fold the controls. The weather returns to your regular settings when you leave.
+
+The game crossing requires WebGL. The time and passage are illustrative. [How the branches respond](DATA-SOURCES.md#the-river-remembers)
+
+### After the rain
+
+Watch the water at the [Toreadora staircase](./?watch=toreadora-staircase&walkView=first) and the [Soldados headwater](./?watch=soldados-headwater&walkView=first). In **Tools → Settings**, choose **Living sky** and **Passing storms**. Follow the foam downstream from a rock. When the last rain rings disappear, some streams are still rising while others have peaked. Try **Clear** and **After rain** to compare the two stages on any stream. Enable **Directional stream sounds** in Settings to hear the nearest channel as you turn.
+
+Choose **Tools → Field walks → Streams → After the rain** or [start on the bank](./?watch=after-rain&walkView=first) for the interactive crossing upstream of the Toreadora staircase. The crossing requires WebGL. The Canvas preview shows a simpler animated stream.
+
+* Select **Steps**, then **Low**. Walk forward to cross the five stones. Try **Peak** from the same spot. If the water rises while you are on the steps, back up toward the nearer bank.
+* Select **Above** and **Float a leaf**. Run it once at low water and once at the peak. The dots mark the low-water route. The gold line follows your leaf. The storm holds still while the leaf drifts.
+* **Play storm** replays a 75-minute event in about 38 seconds. Drag the flow curve or use its arrow keys to inspect a minute. Watch the side channel between the end of the rain and the highest water. Outside the experiment, **Living sky** drives this crossing during passing storms.
+* [Read the stream](./?watch=after-rain&walkView=test) or choose **Quiz**. Compare the two visits without the gauges. Which came after the storm?
+
+The crossing and runoff are illustrative. [How the stream was made](DATA-SOURCES.md#after-the-rain)
+
 ## Controls
 
 - **Walk** at eye level with W/S to move forward or back and A/D to step sideways. Drag or use the arrow keys to look around. Hold Shift to run. Press G or use **Settings → First-person walking** to switch to the follow camera. The minus and plus keys adjust pace. **Follow trail** walks the same ground and follows its bends. Use **Stop walking** or a direction key to take over.
