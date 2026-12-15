@@ -1,4 +1,5 @@
 import { alpineGLSL } from './alpine-light.js';
+import { lakeEdgeGLSL, lakeJoinGLSL } from './lake-margin.js';
 import * as THREE from '../vendor/three.module.js';
 
 function dataTexture(bytes, width, height) {
@@ -46,6 +47,11 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       #include <fog_pars_fragment>
       ${noiseGLSL}
       ${alpineGLSL}
+      #ifdef LAKE_MARGIN
+        uniform sampler2D uLakeStone;
+        ${lakeEdgeGLSL}
+        ${lakeJoinGLSL}
+      #endif
       // Suppress wave frequencies too small to resolve in an airborne view.
       float ripple(float phase){return sin(phase)*(1.0-smoothstep(.45,2.7,fwidth(phase)));}
       void main(){
@@ -106,10 +112,29 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         // Short, broken wave crests run along the mapped shelf.
         float wash=1.-smoothstep(.01,.2,bank);
         col+=uSky*.12*wash*resolved*pow(max(0.,shoreWave),4.)*smoothstep(.24,.7,sediment);
+        #ifdef LAKE_MARGIN
+          vec4 shore=lakeEdge(vWorld);
+          if(shore.w>0.) {
+            // Keep the same grain across the wet edge, then lose sight of
+            // the bottom as the reflected sky takes over further offshore.
+            float rough=n2(p*1.08)+.53*n2(p*4.9);
+            float edge=shore.x+.33*(rough-.76);
+            float clear=1.-smoothstep(.08,1.18+.73*rough,edge);
+            vec3 gravel=lakeSediment(p,uLakeStone,d)*vec3(.56,.78,.83)*sqrt(uSky);
+            gravel+=uSky*vec3(.012,.045,.047)*smoothstep(.0,.88,edge);
+            col=mix(col,gravel,clear*shore.w*(.93-.41*fresnel));
+            float lap=ripple(edge*11.+rough*2.3+uTime*2.);
+            col+=uSky*shore.w*.085*max(0.,lap)*clear*smoothstep(.65,1.1,rough);
+            col*=1.-.64*shore.z*shore.w;
+          }
+        #endif
         col=valleyLight(col,vWorld,uSun,uTime);
         gl_FragColor=vec4(col,1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #ifdef LAKE_MARGIN
+          gl_FragColor.rgb=mixLakeFlow(gl_FragColor.rgb,vWorld,uSky,uTime);
+        #endif
         #include <fog_fragment>
       }`,
   });

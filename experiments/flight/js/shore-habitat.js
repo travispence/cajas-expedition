@@ -184,7 +184,7 @@ function reedFetch(bank, level, sampleWaterLevel) {
   return sum / fetchAngles.length;
 }
 
-function reedRingSegments(ring, meta) {
+export function shoreRingSegments(ring, meta) {
   let length = 0;
   const segments = [];
   for (let i = 0; i < ring.length; i++) {
@@ -234,7 +234,7 @@ export function makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLe
   }
   for (const [lakeIndex, lake] of meta.lakes.entries()) {
     for (const [ringIndex, ring] of [lake.outline, ...(lake.islands ?? [])].entries()) {
-      const { segments, length } = reedRingSegments(ring, meta);
+      const { segments, length } = shoreRingSegments(ring, meta);
       const ringSeed = reedSeed(Number.isInteger(lake.sourceId) ? lake.sourceId : lakeIndex, ringIndex);
       let start = 0, segment = 0, pocket = 0;
       while (length - start >= 12) {

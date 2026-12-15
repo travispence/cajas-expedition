@@ -208,6 +208,7 @@ function stoneGeometry(positions, colors, normals, indices) {
 // worn crown. Rounded surfaces share some shading across facets. The split
 // blocks keep their sharp inward faces and a real, open cleft between them.
 export function createRockGeometry(form) {
+  const feet = [];
   const positions = [],
     colors = [],
     normals = [];
@@ -250,6 +251,7 @@ export function createRockGeometry(form) {
         return [ox + (cutX + (cut ? 0.1 * z : 0)) * rx, ry * crown, oz + z * rz];
       }),
     );
+    feet.push(rings[0]);
     const top = [ox - rx * 0.22, ry * (round ? 0.92 : 0.75), oz + rz * 0.14];
     const a = new THREE.Vector3(),
       b = new THREE.Vector3(),
@@ -292,7 +294,9 @@ export function createRockGeometry(form) {
     block(0, 0, 1.18, 0.72, 0.87, 18, 0);
     block(0.69, -0.41, 0.67, 0.45, 0.65, 25, 0);
   } else block(0, 0, 1, round ? 1.18 : 0.83, round ? 0.92 : 0.76, round ? 37 : 8, 0);
-  return stoneGeometry(positions, colors, normals);
+  const geometry = stoneGeometry(positions, colors, normals);
+  geometry.userData.feet = feet;
+  return geometry;
 }
 
 // The GPU and ground contact use the same upward-facing triangles. A reusable

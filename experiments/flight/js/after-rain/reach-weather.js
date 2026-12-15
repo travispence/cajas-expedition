@@ -25,8 +25,9 @@ export function riverClimate(field,ground,water,cover){
   const junction=field.profiles?.[0].at(-1);
   const types=[];
   let minute=-1;
-  function classify(line,index,stations){
-    let type=responseFor(line,ground,water,cover,field.drainage?.outlets[index]);
+  function classify(line,index,stations,source=line){
+    // Extra clipping stations must not change the sampled catchment cover.
+    let type=responseFor(source,ground,water,cover,field.drainage?.outlets[index]);
     let split=Infinity;
     // Only the optional reconstructed site has these two branch assignments.
     // The northern branch continues as the receiving river on the same line.

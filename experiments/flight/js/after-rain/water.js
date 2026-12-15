@@ -7,6 +7,7 @@ import {barLimit} from './memory.mjs';
 import {bar} from './reach-weather.js';
 import {joinLevel} from './crossing.js';
 import {horizonGLSL} from '../alpine-light.js';
+import {lakeJoinGLSL} from '../lake-margin.js';
 import {bankGLSL} from '../meadow-bank.js';
 
 function random(seed) {
@@ -227,6 +228,9 @@ const streamVertex=`
 
 const streamFragment=`
   ${bankGLSL}
+  #ifdef LAKE_MARGIN
+    ${lakeJoinGLSL}
+  #endif
   ${waterOptics}
   ${horizonGLSL}
   varying vec4 profile,bank;
@@ -341,6 +345,9 @@ const streamFragment=`
     }
     if(uStepCount>0 && dist<13.)surface*=1.-.57*prints(w);
     surface*=1.-.58*contact.z*contact.w;
+    #ifdef LAKE_MARGIN
+      surface=mixLakeFlow(surface,point,uSky,time);
+    #endif
     gl_FragColor=vec4(surface,1.);
     #include <fog_fragment>
   }`;

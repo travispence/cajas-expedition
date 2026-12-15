@@ -127,12 +127,39 @@ function streamProfiles(positions,indices,wetSides) {
   };
 }
 
+// Prepared stations may predate rounding of the lake polygons. Split
+// only the segments crossing today's water mask. Keep wet stations as
+// separators so the mesh never takes a shortcut across a lake.
+export function fitLakeContacts(line, water) {
+  const points = [], wet = [];
+  for (const p of line) {
+    const inside = Boolean(water(...p));
+    if (points.length && inside !== wet.at(-1)) {
+      const last = points.at(-1);
+      const bank = inside ? last : p;
+      let dry = bank, lake = inside ? p : last;
+      while (Math.hypot(lake[0]-dry[0],lake[1]-dry[1]) > .004) {
+        const mid = [(dry[0]+lake[0])/2, (dry[1]+lake[1])/2];
+        if (water(...mid)) lake = mid;
+        else dry = mid;
+      }
+      if (Math.hypot(bank[0]-dry[0],bank[1]-dry[1]) > .02) {
+        points.push(dry);
+        wet.push(false);
+      }
+    }
+    points.push(p);
+    wet.push(inside);
+  }
+  return {points, wet};
+}
+
 export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell, toreadoraPilot=true, mappedReaches=new Map(), surface=null, cover) {
   const climate=riverClimate(field,ground,water,cover), responses=[];
   const positions = [], currents = [], wetSides = [], flowing = [], indices = [], ledges = [], gravelBars = [];
   const margin=[], bankIndices=[], widenedRows=new Set();
   const bankGrades=[], bedrock=[], rockMargins=[], fittedBanks=new Set();
-  const widthBands = new Map(), cutbank = [];
+  const widthBands = new Map(), cutbank = [], lakeJoins = [];
   // Conservative wet footprint. The extra metre accommodates overhanging blades.
   function reserve(a, b, halfWidth) {
     const width = Math.ceil(2*halfWidth) + 2;
@@ -158,7 +185,8 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       else runs.push([lo,hi]);
     }
     const prepared = field.drainage;
-    const points = prepared ? line : streamPath(line, halfWidth, ground, noise);
+    const source = prepared ? line : streamPath(line, halfWidth, ground, noise);
+    const {points, wet} = fitLakeContacts(source, water);
     const toreadora=toreadoraPilot && index===235 && points[0][0]===2273.5 && points[0][1]===-2739.1;
     const inCourse=station=>course && station>=course.entry && station<=course.bands.at(-1)[1]+.01;
     const wetland = prepared?.outlets[index]?.type === 'wetland';
@@ -167,7 +195,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     const stations = [0];
     for (let i=1;i<points.length;i++)
       stations.push(stations[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
-    const response=climate.classify(points,index,stations);
+    const response=climate.classify(points,index,stations,source);
     // Only the meadow bend featured in the gravel-bar walking view.
     const bendIndex=points.findIndex(([x,z])=>Math.abs(x-5860.30)<.1 && Math.abs(z-2905.04)<.1);
     let upstream=0, downstream=0, bar=0, lastBar=-200;
@@ -325,7 +353,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     for (let i=0;i<points.length;i++) {
       const [x,z]=points[i], [ax,az]=points[Math.max(0,i-1)], [bx,bz]=points[Math.min(points.length-1,i+1)];
       along += Math.hypot(x-ax,z-az);
-      if (water(x,z)) { previous=null; continue; }
+      if (wet[i]) { previous=null; continue; }
       const span=Math.hypot(bx-ax,bz-az);
       if (span < .01) continue;
       let tx=(bx-ax)/span, tz=(bz-az)/span;
@@ -371,7 +399,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       const recovery=lastLedge>=0 ? Math.min(1,Math.max(0,(belowLedge-5)/7)) : 1;
       const rough=Math.max(0,Math.min(.58,(grade-.045)*1.2))*recovery;
       const stepLength=Math.hypot(bx-x,bz-z);
-      const lip=!inCourse(along) && !patchBetween(along-1,along+1) && grade>.13 && stepLength>2 && along-lastLedge>65 && noise(x/23,z/23)>.54;
+      const lip=!wet[i-1] && !wet[i+1] && !inCourse(along) && !patchBetween(along-1,along+1) && grade>.13 && stepLength>2 && along-lastLedge>65 && noise(x/23,z/23)>.54;
       if (lip) {
         const rise=Math.min(.82,.24+grade*.72);
         section(x,z,tz,-tx,width,.68,Math.abs(grade));
@@ -380,6 +408,11 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         ledges.push({x,z,tx,tz,width,rise});
         lastLedge=along;
       } else section(x,z,tz,-tx,width,rough,Math.abs(grade));
+      if (wet[i-1] || wet[i+1]) {
+        const inflow = !!wet[i+1], sign = inflow ? 1 : -1;
+        lakeJoins.push({x,z,level:ground(...points[i+sign]),inflow,
+          dx:tx*sign,dz:tz*sign,center:previous.first+1,index});
+      }
     }
   }
   const lines=[...field.rivers.map(r=>r.line),...field.channels];
@@ -441,6 +474,17 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     }
   }
 
+  for (const site of lakeJoins) {
+    site.width = bankWidth(site.center,-1) + bankWidth(site.center,1);
+    // Lose the artificial bed clearance at the last row. Keep a few
+    // millimetres over the terrain and never push a bank below its bed.
+    let highest=site.level;
+    for (let k=3*site.center-3;k<=3*site.center+3;k+=3)
+      highest=Math.max(highest,ground(positions[k],positions[k+2]));
+    const level=Math.min(positions[3*site.center+1],highest+.006);
+    for (let k=3*site.center-3;k<=3*site.center+3;k+=3) positions[k+1]=level;
+  }
+
   // Give the exposed downhill bank a rounded shoulder and a soft toe where
   // it meets the hillside. Share shoulder vertices between adjacent faces.
   const profiles=surface && streamProfiles(positions,indices,wetSides);
@@ -490,6 +534,8 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     junction.push(blend);
     wetSides[i/3]*=1-blend;
   }
+  // As at a tributary junction, the receiving sheet fixes the stage.
+  for (const site of lakeJoins) junction[site.center]=1;
   // Use the positions that both renderers can actually represent.
   for(let i=0;i<positions.length;i++)positions[i]=Math.fround(positions[i]);
   function interpolate(a,b,t) {
@@ -664,7 +710,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     tileMesh.name='Mapped watercourses tile';
     chunks.add(tileMesh);
   }
-  return {mesh, chunks, sections, climate, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
+  return {mesh, chunks, sections, climate, lakeJoins, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
 }
 
 // Synthesize a quiet loop locally; enable audio only from a player gesture.

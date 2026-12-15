@@ -21,29 +21,48 @@ export async function loadFieldProps(withBarkFungi) {
   return Object.fromEntries(results);
 }
 
-// The baked rocks have a flat, clipped foot. Sample its perimeter once and
-// seat that foot on the actual terrain under each rotated, scaled instance.
+// A baked rock has a clipped sole. Keep the vertices bordering a rising
+// face, including concavities missed by the eight compass directions.
 const feet = new WeakMap();
+function clippedFoot(geometry) {
+  const p = geometry.attributes.position, index = geometry.index;
+  const rim = new Set();
+  for (let i = 0; i < index.count; i += 3) {
+    const ids = [index.getX(i), index.getX(i+1), index.getX(i+2)];
+    if (ids.some(id => p.getY(id) > .00001))
+      for (const id of ids) if (p.getY(id) <= .00001) rim.add(id);
+  }
+  return Array.from(rim, i => [p.getX(i), p.getY(i), p.getZ(i)]);
+}
+
 export function seatRock(geometry, matrix, ground) {
-  if (!feet.has(geometry)) {
-    const positions=geometry.getAttribute('position'), rim=[];
-    for (let k=0;k<8;k++) {
-      const dx=Math.cos(k*Math.PI/4), dz=Math.sin(k*Math.PI/4);
-      let best=-Infinity, at=0;
-      for (let i=0;i<positions.count;i++) {
-        if (positions.getY(i)>.00001) continue;
-        const projection=dx*positions.getX(i)+dz*positions.getZ(i);
-        if (projection>best) {best=projection; at=i;}
+  // Use the same rounded XZ footprint as the instance and walking surface.
+  const e = matrix.elements;
+  let y = e[13];
+  function support(x, h, z) {
+    const floor = ground(e[12]+x*e[0]+z*e[8], e[14]+x*e[2]+z*e[10]);
+    y = Math.min(y, floor - h*e[5] - .004);
+  }
+  if (geometry.userData.feet) {
+    // Procedural split blocks and shelves have separate open lower rings.
+    // Also probe long edges over a break in the triangulated bank.
+    for (const ring of geometry.userData.feet) {
+      let [a,b,c] = ring.at(-1);
+      for (const [x,h,z] of ring) {
+        support(x,h,z);
+        if ((x-a)**2*(e[0]**2+e[2]**2) + (z-c)**2*(e[8]**2+e[10]**2) > 1)
+          support((x+a)/2,(h+b)/2,(z+c)/2);
+        a=x; b=h; c=z;
       }
-      rim.push([positions.getX(at),positions.getZ(at)]);
     }
-    feet.set(geometry,rim);
+  } else {
+    if (!feet.has(geometry)) feet.set(geometry, clippedFoot(geometry));
+    for (const [x,h,z] of feet.get(geometry)) support(x,h,z);
   }
-  const e=matrix.elements;
-  for (const [x,z] of feet.get(geometry)) {
-    const height=ground(e[12]+x*e[0]+z*e[8],e[14]+x*e[2]+z*e[10]);
-    e[13]=Math.min(e[13],height);
-  }
+  // A severe drop would leave the entire crown below its original anchor.
+  if (y + geometry.boundingBox.max.y*e[5] <= e[13]) return false;
+  e[13] = Math.fround(y);
+  return true;
 }
 
 // Only the full-detail studio rock has the original painting and joint fields.

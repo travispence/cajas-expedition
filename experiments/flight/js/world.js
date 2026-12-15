@@ -4,7 +4,7 @@ import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js
 import {crustFinish} from './taller-boulders/growth.js';
 import {createLlaviucuBoulders, createStreamBoulders} from './llaviucu-boulders.js';
 import {osohuaycuField, osohuaycuBed} from './osohuaycu.js';
-import { cutCascadeBed, cutMeadowBank, makeBankFringe, makeStreamBanks, shadeStreamBanks } from './meadow-bank.js';
+import { cutCascadeBed, cutMeadowBank, makeBankFringe, makeStreamBanks, shadeStreamBanks, bankSampleGLSL } from './meadow-bank.js';
 import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams, prefetchFieldLandscape, streamBoulderBanks } from './field-landscape.js';
 import { createWildFlora } from './wild-flora.js';
 import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
@@ -15,6 +15,7 @@ import { fieldRockForms, loadFieldProps, seatRock, colonyMatrices } from './fiel
 import { loadPolylepis } from './polylepis.js';
 import { createGrassBlades, createLandscapePlants, loadPlantArtwork, PLANT, treeHabit } from './plant-art.js';
 import { BED_DIVISIONS, COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, streambedSurface, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, prefetchScenery, woodlandSuitability } from './scenery.js';
+import { makeLakeMargin, lakeEdgeGLSL, lakeSampleGLSL } from './lake-margin.js';
 import { createLakeSurface } from './lake-surface.js';
 import { makeReedHabitat, makeShoreHabitat, makeTrailPlantTiles, visitBankSites } from './shore-habitat.js';
 import { createReedSites, createShoreReeds } from './shore-reeds.js';
@@ -372,6 +373,17 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const streamBanks=streamSurface && makeStreamBanks(streams,streamSurface,{
     ground:sampleBase,water:sampleWater,trail:onTrail,rocks:rockSurface,noise,hash,ford,terrainGroup,vegetationGroup,
   });
+  const lakeMargin = withPlantTextures && !previewTerrain ? makeLakeMargin(meta,
+    shore.levels.map(h=>h-BASE),streams,{
+      ground:sampleBase,water:sampleWater,trail:onTrail,rocks:rockSurface,hash,noise,stone:surfaces.stone,grain:streamSurface?.grain,wetland:togllacocha,
+    }) : null;
+  if (lakeMargin) {
+    for (const mat of [waterMaterial,streamSurface?.material]) if (mat) {
+      mat.defines.LAKE_MARGIN=1;
+      Object.assign(mat.uniforms,lakeMargin.uniforms);
+    }
+    terrainGroup.add(lakeMargin.gravel);
+  }
   const bankFringe=meadowBank && !streamBanks && makeBankFringe(streams.cutbank,sampleBase,hash);
   if(bankFringe)vegetationGroup.add(bankFringe);
   const shoreHabitat = makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLevel, sampleBankHeight: sampleBase });
@@ -514,6 +526,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       ? 'uniform sampler2D uGroundImagery;\nuniform float uGroundImageryMix;\nuniform vec2 uGroundImageScale;\n'
       : '';
     Object.assign(shader.uniforms,alpine);
+    if (lakeMargin) Object.assign(shader.uniforms,lakeMargin.uniforms);
     shader.uniforms.uWeatherSun = sky.uniforms.uSun;
     shader.uniforms.uWildlife = wildlifeFocus;
     shader.uniforms.uAnimalAxis = animalAxis;
@@ -524,7 +537,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     shader.uniforms.uGroundGrid = {value:new THREE.Vector2(1/(cell*nx),-1/(cell*ny))};
     shader.uniforms.uTurf = {value:surfaces.turf}; shader.uniforms.uStone = {value:surfaces.stone};
     shader.uniforms.uFloor = {value:floorTexture}; shader.uniforms.uFloorCenter=floorCenter;shader.uniforms.uFloorVisible=floorVisible;
-    shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible,uWeatherTime,uWeatherLight; uniform vec3 uWeatherSun; uniform vec4 uWildlife; uniform vec2 uAnimalAxis;\n' + imageryUniforms + noiseGLSL + alpineGLSL + shader.fragmentShader;
+    shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible,uWeatherTime,uWeatherLight; uniform vec3 uWeatherSun; uniform vec4 uWildlife; uniform vec2 uAnimalAxis;\n' + imageryUniforms + noiseGLSL + alpineGLSL + (lakeMargin ? lakeEdgeGLSL : '') + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${imageryCode}
@@ -549,14 +562,20 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       // Project stone in three planes: the texture retains its scale even
       // on a cliff facing straight up the valley. The coarse grain breaks up
       // the contact with turf on a much larger scale than the face texture.
-      if(cover.r>.19) {
-        vec3 w=vSlopeNormal*vSlopeNormal; w/=max(.001,w.x+w.y+w.z);
+      // Narrow cut banks and lake cliffs can be steeper than the
+      // surrounding 40 m cell. Blend the face slope into the smooth
+      // hillside normal only where the mesh turns sharply downward.
+      vec3 faceNormal=normalize(cross(dFdx(vGroundWorld),dFdy(vGroundWorld)));
+      float wall=(1.-smoothstep(.28,.72,abs(faceNormal.y)))*closeGround;
+      float exposure=max(cover.r,wall*.91);
+      if(exposure>.19) {
+        vec3 w=mix(vSlopeNormal*vSlopeNormal,faceNormal*faceNormal,wall); w/=max(.001,w.x+w.y+w.z);
         vec3 mineral=texture2D(uStone,vGroundWorld.zy*.14).rgb*w.x
           +texture2D(uStone,p*.14).rgb*w.y+texture2D(uStone,vGroundWorld.xy*.14).rgb*w.z;
         vec2 coarseUv=vec2(dot(p,vec2(.84,-.54)),dot(p,vec2(.54,.84)))*.008+vec2(broad*.19,hummock*.03);
         float coarse=dot(texture2D(uStone,coarseUv).rgb,vec3(.24,.51,.25));
         float fracture=n2(p*.044+vGroundWorld.y*.014)*.52+n2(p*.131)*.31+n2(p*.37)*.17;
-        float rock=smoothstep(.36,.67,cover.r*.82+fracture*.24+coarse*.24+(broad-.5)*.31);
+        float rock=smoothstep(.36,.67,exposure*.82+fracture*.24+coarse*.24+(broad-.5)*.31);
         vec3 crag=mix(vec3(.078,.084,.083),vec3(.205,.200,.182),fracture)*(.46+mineral*1.75+coarse*1.10);
         // Broken seams follow the tilt of the exposed rock. Warp the beds
         // across the slope so they never read as regular contour lines.
@@ -565,8 +584,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         float seam=abs(n2(p*.053+.7*fracture)-.49);
         float fissure=(1.-smoothstep(.013,.085,seam))*smoothstep(.38,.67,coarse);
         float beds=mix(1.,.64+.74*strata-.36*fissure,
-          smoothstep(.19,.8,cover.r)*(1.-smoothstep(900.,2700.,groundDistance)));
+          smoothstep(.19,.8,exposure)*(1.-smoothstep(900.,2700.,groundDistance)));
         crag*=beds*mix(vec3(.62,.70,.8),vec3(1.22,1.13,.95),coarse+.33);
+        if(wall>.01){
+          vec2 face=vec2(dot(p,vec2(.74,.67)),vGroundWorld.y);
+          float joint=abs(fract(face.y*.13+face.x*.043+.31*broad+.09*n2(face*vec2(.15,.42)))-.5);
+          float crack=1.-smoothstep(.013,.061,joint);
+          float flakes=n2(face*vec2(.98,1.82))*.63+n2(face*5.5)*.37;
+          crag*=1.+wall*(.65*(flakes-.5)-.45*crack);
+        }
         ground=mix(ground,crag,rock*.95);
       }
       if(cover.a>.015) {
@@ -584,8 +610,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         float tussocks=smoothstep(.27,.72,drift*.49+hummock*.28+tuft*.23);
         vec3 straw=mix(vec3(.102,.082,.044),vec3(.34,.257,.133),tussocks)*(.80+.55*litter);
         float soil=shore.b*smoothstep(.38,.80,1.0-drift*.64-hummock*.36);
-        ground=mix(ground,straw,shore.r*(.38+.31*closeGround)*(1.0-.65*shore.g));
-        ground=mix(ground,vec3(.065,.053,.043)*(.65+.85*hummock),soil*.88);
+        ground=mix(ground,straw,shore.r*(.38+.31*closeGround)*(1.0-.65*shore.g)*(1.-wall));
+        ground=mix(ground,vec3(.065,.053,.043)*(.65+.85*hummock),soil*.88*(1.-.75*wall));
       }
       float canopy=cover.g*smoothstep(.12,.71,broad*.42+n2(p*.092)*.58);
       vec3 woodland=mix(vec3(.044,.061,.039),vec3(.112,.138,.085),n2(p*.11+3.0));
@@ -604,6 +630,19 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vec3 gravel=mix(vec3(.11,.096,.082),vec3(.31,.28,.23),grain);
         ground=mix(ground,vStreamBank>0. ? slab : gravel,abs(vStreamBank));
       }
+      ${lakeMargin ? `
+      vec4 littoral=lakeEdge(vGroundWorld);
+      if(littoral.w>0.){
+        float ankle=littoral.x+1.58*max(0.,littoral.y)+1.1*(tuft-.5);
+        float wet=1.-smoothstep(.08,.97,ankle);
+        float bare=1.-smoothstep(.4,2.05+.91*hummock,ankle);
+        vec3 sediment=lakeSediment(p,uStone,groundDistance);
+        vec3 moss=mix(ground,vec3(.097,.107,.048)*(.55+.85*tuft),.53);
+        ground=mix(ground,mix(moss,sediment*(1.-.38*wet),bare),
+          littoral.w*(1.-smoothstep(1.26,3.55,ankle)));
+        ground*=1.-.63*littoral.z*littoral.w;
+      }
+      ` : ''}
       // Travelling pools of light across the massif. Keep mapped colour
       // variation and bring out dry straw and cooler shadowed gullies.
       vec2 skyCell=p*.00155+vec2(-.005,.002)*uWeatherTime;
@@ -827,6 +866,26 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       if (treeLayer) Object.assign(shader.uniforms, hikerUniforms);
       const grassLayer=['grass','shore-grass','grass-infill'].includes(layer);
       shader.uniforms.uWildlife = wildlifeFocus;
+      // The same local water levels that stain the bank darken only
+      // the foot of an exposed rock, even on a tilted or split face.
+      const stain = lakeMargin && ['plain','pavement','field-rock','bank-crust'].includes(layer);
+      if (stain) {
+        const varying='varying vec3 vRockContact;\n';
+        Object.assign(shader.uniforms,lakeMargin.uniforms);
+        if (streamBanks) Object.assign(shader.uniforms,streamBanks.uniforms);
+        shader.vertexShader=varying+shader.vertexShader;
+        shader.fragmentShader=varying+lakeSampleGLSL+(streamBanks ? bankSampleGLSL : '')+
+          shader.fragmentShader.replace('#include <opaque_fragment>',`
+            vec4 lake=lakeEdge(vRockContact);
+            float stain=lake.w*(1.-smoothstep(.08,.56,lake.y))*(1.-smoothstep(.42,2.54,lake.x));
+            ${streamBanks ? `
+            vec4 margin=bankSample(vRockContact);
+            stain=max(stain,margin.w*(1.-smoothstep(.09,.48,margin.y))*(1.-smoothstep(.35,1.65,margin.x)));
+            ` : ''}
+            outgoingLight*=mix(vec3(1.),vec3(.46,.54,.56),stain);
+            #include <opaque_fragment>
+          `);
+      }
       const rootVarying = fieldTransition ? 'varying float vRootDistance;\n' : '';
       const treeVarying = treeLayer ? 'varying vec3 vTreeEye;\n' : '';
       shader.vertexShader = rootVarying + treeVarying + 'varying float vVegetationDistance;\nuniform float uWalkingCameraClearance; uniform vec4 uWildlife;\n' + shader.vertexShader;
@@ -852,6 +911,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
           ${fieldTransition ? 'vRootDistance = distance(cameraPosition, (modelMatrix * instanceMatrix[3]).xyz);' : ''}
         #endif
         vegetationPosition = modelMatrix * vegetationPosition;
+        ${stain ? 'vRockContact=vegetationPosition.xyz;' : ''}
         vVegetationDistance = length(vegetationPosition.xyz - cameraPosition);
         #include <project_vertex>
         ${treeLayer ? 'vTreeEye = mvPosition.xyz;' : ''}
@@ -1089,10 +1149,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     rotation.setFromAxisAngle(up, turn);
     scale.set(size * aspect, size * (0.81 + seed * 0.45), size * (0.77 + seed * 0.26));
     const transform = new THREE.Matrix4().compose(position, rotation, scale);
-    if (detailed) seatRock(shape,transform,sampleBase);
     // Instance buffers use floats. Use those same coefficients for ground
     // contact, especially on almost-vertical faces at large world coordinates.
     transform.elements = transform.elements.map(Math.fround);
+    if (!seatRock(shape,transform,sampleBase)) return;
     const sheltered = colonyHabitat(i,setting==='lake-bank' || setting==='stream-bar');
     const colonyRoll = hash(Math.round(x*4)+813,Math.round(z*4)+17);
     const fungus = detailed && reach > .46 && sheltered > .27 && !['talus','stream-sill'].includes(setting)
@@ -1421,6 +1481,18 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
+  // Shore and stream cuts can be near vertical inside a gently sloping
+  // grid cell. Check the local rooting surface only on fitted patches.
+  function supportsTurf(x,z,y) {
+    const gx=(x+width/2)/cell, gy=(depth/2-z)/cell;
+    const ix=Math.floor(gx), iy=Math.floor(gy);
+    // Avoid materializing full triangle patches for individual blades.
+    if (!shore.patchAt(ix,iy,gx-ix+gy-iy<=1?0:1) &&
+        !beds?.has(ix,iy) && !bankFills?.has(ix,iy) && !meadowBank?.has(ix,iy) &&
+        !osoBed?.has(ix,iy) && !cascadeBed?.has(ix,iy)) return true;
+    const dx=sampleBase(x+.35,z)-y, dz=sampleBase(x,z+.35)-y;
+    return dx*dx+dz*dz < .42*.42;
+  }
   const bankPlantable = (i,land,x,z) => (!nonVegetated(land) || (land===COVER.water && banks.peat[i]>.13)) && !togllacocha?.onWaterline(x,z);
   function groundArtwork(zone, elevation, variation, land) {
     if (land === COVER.pasture || land === COVER.agriculture) return 'paramo-tussock';
@@ -1475,7 +1547,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     canGrow(x,z,i) {
       if (!bankPlantable(i,coverClasses?.[i],x,z) || slopes[i]>43 || onTrail(x,z) || wetBed(x,z)) return false;
       const y=sampleBase(x,z);
-      return rockSurface.heightAt(x,z,y)<y+.10;
+      return rockSurface.heightAt(x,z,y)<y+.10 && supportsTurf(x,z,y);
     },
   });
   const shoreGrassMaterial = withPlantTextures ? distanceMaterial(plants.material('ground',wind),'shore-grass') : null;
@@ -1566,7 +1638,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const land = coverClasses?.[i];
         if ((land === COVER.water && banks.peat[i]<.13) || land === COVER.built || onTrail(x,z) || wetBed(x,z)) continue;
         const y=sampleBase(x,z);
-        if(rockSurface.heightAt(x,z,y)>y+.14)continue;
+        if(rockSurface.heightAt(x,z,y)>y+.14 || !supportsTurf(x,z,y))continue;
         const r=hash(ix,iz), slope=slopes[i], forest=forests[i], zone=zones[i];
         if (vegetationEnabled && bankPlantable(i,land,x,z) && slope < 41 && r > (land === COVER.agriculture ? .58 : .15) && ng < maxGrass) {
           const shortGrass = (land === COVER.pasture && banks.meadow[i]<.35) || land === COVER.agriculture;
@@ -1614,7 +1686,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const i = Math.round((depth / 2 - z) / cell) * nx + Math.round((x + width / 2) / cell);
         if (onTrail(x,z) || wetBed(x,z)) continue;
         const y=sampleBase(x,z);
-        if(rockSurface.heightAt(x,z,y)<=y+.14)place(x,z,i,hash(ix+59,iz+277),y);
+        if(rockSurface.heightAt(x,z,y)<=y+.14 && supportsTurf(x,z,y))place(x,z,i,hash(ix+59,iz+277),y);
       }
     }
   }
@@ -1690,7 +1762,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const i = Math.round((depth / 2 - z) / cell) * nx + Math.round((x + width / 2) / cell), land = coverClasses?.[i];
         if (land === COVER.water || land === COVER.built || onTrail(x, z) || sampleWater(x, z)) continue;
         const y = sampleBase(x, z);
-        if (rockSurface.heightAt(x, z, y) > y + .14) continue;
+        if (rockSurface.heightAt(x, z, y) > y + .14 || !supportsTurf(x,z,y)) continue;
         const exposure = habitat[i * 4] / 255, seed = hash(ix + 15, iz + 91);
         if (seed >= .026 + exposure * .34 + (zones[i] === 1 ? .038 : 0)) continue;
         const size = .16 + hash(ix + 61, iz + 18) ** 2 * (.40 + .47 * exposure);
@@ -1728,6 +1800,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     infillX = Math.round(cx / INFILL_STEP) * INFILL_STEP;
     infillZ = Math.round(cz / INFILL_STEP) * INFILL_STEP;
     floorCenter.value.set(infillX,infillZ);floorData.fill(0);
+    // Place the occlusion on the real slope. The bounds include the
+    // yawed footprint and second piece of split boulders and shelves.
+    for (const {box,boulder} of rockSurface.itemsNear(infillX,infillZ,floorSpan/2)) {
+      if (!boulder) continue;
+      const {min,max}=box, x=(min.x+max.x)*.5, z=(min.z+max.z)*.5;
+      const radius=(max.x-min.x+max.z-min.z)*.37;
+      if (radius>.28 && max.y>sampleBase(x,z)+.06)
+        markRoot(x,z,radius+.24,.83);
+    }
     nativeTussocks=0;
     fieldCandidates.length = 0;
     lastFieldEye.set(Infinity, Infinity, Infinity);
@@ -2062,6 +2143,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       streams.runoff=assets?.streamRunoff(livingSky)??0;
       streams.climate.setMinute(assets?.weatherMinute(livingSky)??0);
     }
+    if (lakeMargin) lakeMargin.update(camera.position);
     streamSurface?.update(camera,livingSky,reducedMotion);
     streamBanks?.update(camera.position,vegetationEnabled);
     streamBanks?.drift(dt,camera.position,reducedMotion);
@@ -2159,6 +2241,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     fordScene?.dispose();
     streamSurface?.dispose();
     streamBanks?.dispose();
+    if (lakeMargin) lakeMargin.dispose();
     togllacocha?.patches[0].mat.material.map.dispose();
     artwork?.dispose();
     wildFlora?.dispose();

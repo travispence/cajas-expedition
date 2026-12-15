@@ -291,15 +291,18 @@ function makeMat(T,level,{lowDetail=false,groundAt=()=>level,clearanceAt=()=>Inf
   mat.material.map=tile;
   mat.geometry.setAttribute('cushionCover',new T.Float32BufferAttribute(coverWeights,3));
   mat.material.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute vec3 cushionCover; varying vec3 vCover;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n vCover=cushionCover;');
-    shader.fragmentShader='varying vec3 vCover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.uPeatLevel={value:level};
+    shader.vertexShader='attribute vec3 cushionCover; varying vec3 vCover; varying float vPeatRise; uniform float uPeatLevel;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n vCover=cushionCover; vPeatRise=position.y-uPeatLevel;');
+    shader.fragmentShader='varying vec3 vCover; varying float vPeatRise;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 grain=texture2D(map,vMapUv).rgb;
       float speckle=texture2D(map,vMapUv*.29+vec2(.17,.61)).g-.52;
       diffuseColor.rgb*=dot(vCover,vec3(.46)+.78*grain);
       diffuseColor.rgb*=1.+speckle*(vCover.x*.72+vCover.y*.46);
       diffuseColor.rgb+=vCover.y*smoothstep(.57,.86,grain.g)*vec3(.032,.019,.006);
       diffuseColor.rgb+=vCover.z*smoothstep(.76,.94,grain.b)*vec3(.075,.048,.016);
+      float damp=1.-smoothstep(.035,.32,vPeatRise+.22*speckle);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.049,.036,.021)*(.56+.85*grain.g),damp*.85);
     `);
   };
   const uv=[];

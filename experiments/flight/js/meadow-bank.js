@@ -9,8 +9,21 @@ const size=512,span=96,step=span/size,band=3.75;
 
 // The ribbon and the surrounding ground use the same distance, water level
 // and contact shade. Both materials call this in display space before fog.
-export const bankGLSL=`
+export const bankSampleGLSL=`
   uniform vec4 uBankCenter;
+  uniform sampler2D uBankMap;
+  vec4 bankSample(vec3 p){
+    vec2 d=p.xz-uBankCenter.xz;
+    float fade=uBankCenter.w*(1.-smoothstep(26.,40.,distance(cameraPosition,p)));
+    if(fade<=0. || max(abs(d.x),abs(d.y))>47.)return vec4(4.,0.,0.,0.);
+    vec4 data=texture2D(uBankMap,d/${span.toFixed(1)}+.5);
+    float level=uBankCenter.y+dot(data.gb,vec2(255.,255./256.));
+    float rise=p.y-level;
+    return vec4((1.-data.r)*${band},rise,data.a,
+      fade*smoothstep(.03,.21,data.r)*(1.-smoothstep(1.35,2.7,abs(rise))));
+  }
+`;
+export const bankGLSL=bankSampleGLSL+`
   uniform sampler2D uReachMap;
   uniform vec4 uStages[5];
   uniform vec4 uSteps[12];
@@ -36,17 +49,6 @@ export const bankGLSL=`
       ink=max(ink,tread*(1.-smoothstep(.82,1.1,min(toe,heel)))*min(1.,-mark.w));
     }
     return ink;
-  }
-  uniform sampler2D uBankMap;
-  vec4 bankSample(vec3 p){
-    vec2 d=p.xz-uBankCenter.xz;
-    float fade=uBankCenter.w*(1.-smoothstep(26.,40.,distance(cameraPosition,p)));
-    if(fade<=0. || max(abs(d.x),abs(d.y))>47.)return vec4(4.,0.,0.,0.);
-    vec4 data=texture2D(uBankMap,d/${span.toFixed(1)}+.5);
-    float level=uBankCenter.y+dot(data.gb,vec2(255.,255./256.));
-    float rise=p.y-level;
-    return vec4((1.-data.r)*${band},rise,data.a,
-      fade*smoothstep(.03,.21,data.r)*(1.-smoothstep(1.35,2.7,abs(rise))));
   }
   // Bare gravel near the toe grades into damp peat, then moss. The width
   // depends on the local rise, so a cut wall and a gravel shelf differ.
