@@ -22,11 +22,27 @@ test('all nine sites have distinct lake records and fit inside the playable terr
   }
 });
 
-test('a whole lake can be charted from its visible bank even when its centre is outside the terrain',()=>{
+test('a visible bank can be charted, while a lake entirely outside the crop is omitted',()=>{
+  const crop={width:4000,depth:4000,meta:{nx:5,ny:5,cell:1000},lakes:[
+    {sourceId:1,worldX:2300,worldZ:0,outline:[[5,1],[4,2],[5,3]]},
+    {sourceId:2,worldX:-3000,worldZ:0,outline:[[-2,1],[-1,2],[-2,3]]},
+  ]};
+  const atlas=createAtlasProgress(crop,[],shelf());
+  assert.deepEqual(atlas.water.map(p=>[p.lake.sourceId,p.x,p.z]),[[1,2000,0]]);
+  atlas.move({x:2000,z:0,mode:'walk'},1);
+  assert.equal(atlas.count,1);
+});
+
+test('each mapped lake has a distinct chartable entry in the fitted shoreline inventory',()=>{
   const atlas=createAtlasProgress(world,sites,shelf());
-  assert.equal(atlas.water.length,307);
+  const shores=JSON.parse(readFileSync(new URL('../data/shorelines.json',import.meta.url)));
+  assert.deepEqual(shores.grid.slice(0,3),[meta.nx,meta.ny,meta.cell]);
+  assert.equal(lakes.length,shores.levels.length);
+  const ids=lakes.map(lake=>lake.sourceId);
+  assert.ok(ids.every(Number.isInteger));
+  assert.equal(new Set(ids).size,ids.length);
+  assert.deepEqual(atlas.water.map(p=>p.lake.sourceId).sort((a,b)=>a-b),ids.sort((a,b)=>a-b));
   const partial=atlas.water.filter(({lake})=>Math.abs(lake.worldX)>width/2||Math.abs(lake.worldZ)>depth/2);
-  assert.equal(partial.length,6);
   for(const pool of partial){
     assert.ok(Math.abs(pool.x)<=width/2 && Math.abs(pool.z)<=depth/2);
     atlas.move({...pool,mode:'walk'},1);
@@ -67,7 +83,8 @@ test('lake searches offer a new shoreline, exclude discoveries and can finish th
     atlas.move(pilot,n);
     assert.ok(next.charted && atlas.count>count);
   }
-  assert.equal(atlas.count,307);
+  assert.equal(atlas.count,lakes.length);
+  assert.ok(atlas.water.every(pool=>pool.charted));
   assert.equal(nextLake(atlas.water,pilot),null);
 });
 
