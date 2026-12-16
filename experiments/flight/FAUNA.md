@@ -27,6 +27,7 @@ Launch with `npm start`, open `http://127.0.0.1:8794/experiments/flight/?explore
 | `js/fauna/species.js` | Species profiles: identity, diet, speeds, alert and flee distances (enter/exit), spacing, activity timings, bear feeding tuning |
 | `js/fauna/brain.js` | State machine (idle, wander, graze, scan, forage, rest, approach, align, investigate, manipulate, feed, alert, flee, fly, manual) and terrain-following movement |
 | `js/fauna/visuals.js` | Visual adapters: procedural library, glTF, articulated placeholder |
+| `js/fauna/local-model.js` | Single-file glTF and GLB previews, embedded resources and clip matching |
 | `js/fauna/food.js` | Edible Puya: id, heart, approach points, food, reservation, visible condition |
 | `js/fauna/fauna.js` | Spawning, model swaps, presets, roster, debug markers, follow-camera interface |
 | `js/fauna/lab.js` | The Lab panel |
@@ -54,7 +55,7 @@ Add a provider under the species in `data/fauna/models.json` and point `default`
 - `poses` are bone rotations (radians, added on top of the clip) used when there is no clip. Actions with neither are reported as missing, never faked.
 - `attachments` place the mouth (and paw) in a bone's local space; check them with the **Mouth, paw, feet** debug markers.
 - Procedural providers take `species`, `variant`, `quality` and an `actions` map to the library's action names.
-- The animal keeps its identity during a model swap. Changing models during the authored meal stops the feeding pose, releases the reservation and leaves the broken plant in place. A model that fails to load leaves the animal on its current model and shows the error in the panel. **Try a local glTF / GLB** in the panel previews a file without saving it.
+- The animal keeps its identity during a model swap. Changing models during the authored meal stops the feeding pose, releases the reservation and leaves the broken plant in place. A model that fails to load leaves the animal on its current model and shows the error in the panel. **Try a local glTF / GLB** in the panel previews one self-contained file without saving it. Embed buffers and images as base64 in JSON or use a GLB. External assets and separate sibling files are unsupported. Embedded object URLs are released after parsing.
 
 ## Sources and changes
 
@@ -70,14 +71,36 @@ Add a provider under the species in `data/fauna/models.json` and point `default`
 - **glTF horse and llama:** no eat, run or lie clips. Grazing holds the head as low as the rig allows (muzzle about 0.8 m up), running is the walk sped up to 2.6× (about 1.6 m/s), and resting is standing with the head lowered. They cannot paw at plants.
 - **Edible puya:** the Lab and Mamamag use the supplied interactive flowering plant. Remaining food, damage and scraps belong to that plant. Wild scenery uses separate plant instances.
 
-## Verified and not verified
+## Browser checks on 16 December 2026
 
-- **Headless** (`validate-fauna.mjs`, passing): behaviour loops for all four animals, hiker approach → alert → flee → settle, the full bear sequence with mouth within 0.55 m of the heart and visible damage, interruption releasing the reservation, two bears never sharing a plant, stale reservations, remove and reset, model swaps keeping behaviour, a failed load keeping the model, and missing actions not offered.
-- **Browser, real terrain:**
-  - Library shaders compile after the patches.
-  - The earlier rosette interaction remains available with the articulated test provider.
-  - The grazing group spawned with correct providers and states.
-  - The glTF horse's graze pose works.
-  - One horse swapped glTF → procedural → articulated → glTF, keeping its state.
-  - Two bears reserved different plants.
-- **Not verified in the browser:** two bears finishing their feeding, a Disturb button press, flying and swimming catalog previews, the local-file preview, and frame-rate cost. The preview pane throttled to about 2 fps late in testing, so these ran only in the headless checks or not at all. On an M1 MacBook Air the cost is still unmeasured; in the pane, 12 animals added about 23 draw calls and about 2.5 ms of animal update per frame.
+Run `npm test` from the repository root for the animal checks and regression tests. For the interactive checks start the server, open [the WebGL encounter](./?watch=bear-puya), leave Follow with Esc, open the Lab with L and remove existing Lab animals. These checks used a real map and rigs in desktop Chrome.
+
+- Choose **Animals ignore me**, spawn a procedural horse, press **Walk** and pause. Type the start of “Animated” in the selector, wait through several telemetry refreshes, then Tab and Enter. The choice and focus held for 42 frames. Cycling through the Quaternius, articulated, procedural and local versions preserved the same ID, position, manual walk and goal. Arrow keys also moved selection between animals. Empty fields were absent. The panel and model controls fit at 320 and 390 CSS px.
+- Package the bundled horse as one GLB or embed its buffer as base64 in JSON. Both loaded. Invalid JSON and a glTF referring to a sibling binary kept the previous visual. Reset retained the local file for this session. The page policy was unchanged.
+- Enable **State labels**, **Targets** and **Food reservations**, then choose **Two bears, one patch** and follow the first. Both went through approach, inspection, grasp, bend, break, lift, sit, eat and finish. Each depleted its own puya. Neither occupied the other's plant. After reset, Disturb freed the first plant. The other bear preferred its own and the original claimant took the released plant again. The isolated one-plant test in `tests/wildlife-lab.test.mjs` proves transfer to a different bear.
+- The default bear has a recognizable face, textured fur and jointed feeding gestures. The articulated fallback reads as simple hinged shapes. Both glTF grazers lowered their heads without reaching ground level, ran with a faster walk and rested upright. The Lab marks these substitutes.
+- A fish placed 106.06 m away read **106 m**. In 187 samples it stayed over water, moved about 14 m from the spawn and reached 1.86 m/s. Before the fix it stayed in place for the full 34-second observation. The terrain has no lake bed below the visible surface. The catalog rig uses a simulated 4 m column inside the existing shoreline. Its visible body and Follow target track the waterline of the opaque shader. This depth is illustrative and the map data is unchanged.
+- An eagle reached 10.31 m above terrain and returned to zero clearance. The ordinary roster stayed at 50 birds, with 16–21 visible. The nearby set included feeding, swimming, preening, perching and flight. The catalog examples do not enter the regular roster.
+
+| Rising at the reserved plant | Feeding on the detached flower |
+| --- | --- |
+| ![Bear reaching at the red target ring](../../docs/gameplay/wildlife-lab/puya-rise.jpg) | ![Bear eating with the target markers visible](../../docs/gameplay/wildlife-lab/puya-feed.jpg) |
+
+### Warmed comparison
+
+Apple M1 MacBook Air on power, 16 GB, Chrome 159 headless, Metal via ANGLE. Walk at Toreadora facing 205°, 1280 × 800 CSS px, fixed 1145 × 715 buffer, daylight, Performance rendering, low Lab quality, normal speed, no panel or markers. Keep the five regular mammals loaded. Set the Lab cap to 12 and add the mixed group twice for four deer, four horses and four llamas. The second group is capped. Keep the same camera and verify the number of animals before and after every interval.
+
+Take 160 warm-up frames followed by 360 consecutive animation-frame intervals per row. Use the difference between successive `requestAnimationFrame` timestamps and read `window.cajasExplorer.getState().drawCalls` in the same callback. Take two consecutive populated samples and remove the Lab animals for the return baseline. The second run switches only the regular bird setting off before measuring, to reduce variation from birds moving in and out of view.
+
+| Birds | Lab animals | Median ms | p95 ms | Worst ms | ≥66 ms | >100 ms | Median draws (range) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| On | 0 before | 33.3 | 50 | 66.8 | 1 | 0 | 648 (647–650) |
+| On | 12 first | 33.2 | 33.4 | 50.1 | 0 | 0 | 643 (642–661) |
+| On | 12 second | 33.2 | 33.4 | 50 | 0 | 0 | 684 (675–688) |
+| On | 0 after | 16.7 | 33.4 | 100.1 | 8 | 1 | 653 (644–662) |
+| Off | 0 before | 33.4 | 50 | 66.7 | 3 | 0 | 379 (379–379) |
+| Off | 12 first | 33.3 | 33.4 | 50.1 | 0 | 0 | 416 (416–431) |
+| Off | 12 second | 33.3 | 33.4 | 66.6 | 1 | 0 | 431 (431–431) |
+| Off | 0 after | 33.2 | 33.4 | 66.6 | 1 | 0 | 409 (409–409) |
+
+With ordinary birds off, median triangle counts rose from 4.75–4.76 million to 4.89–4.90 million. The last populated interval ended at 431 draw calls and the return baseline at 409. Both populated medians were 33.3 ms, within the spread of the baselines. With birds on, the rolling bird and vegetation counts varied and the single longest interval occurred after removal. These are descriptive frame intervals on a shared Mac. Scene streaming, browser scheduling and other desktop activity make a precise per-animal timing estimate unreliable.

@@ -28,6 +28,14 @@ export function createFauna(scene, world, options = {}) {
 
   /* ------------------------------------------------------- ground queries */
   const half = () => Math.min(world.width, world.depth) / 2 - 70;
+  // The terrain grid has a flat lake at surface height and no bathymetry.
+  // Giving the motion engine that same height twice strands every swimmer.
+  // Use an illustrative water column only for the Lab's catalog previews.
+  const water = (x, z) => world.sampleWaterLevel?.(x, z) ?? null;
+  function swimBed(x, z) {
+    const surface = water(x, z);
+    return surface === null ? world.sampleHeight(x, z) : surface - 4;
+  }
   function walkable(x, z, profile) {
     if (Math.abs(x) > world.width / 2 - 70 || Math.abs(z) > world.depth / 2 - 70) return false;
     // Swimmers keep to open water, clear of the shore.
@@ -97,7 +105,7 @@ export function createFauna(scene, world, options = {}) {
     const visual = createVisual(config.type === 'procedural' ? { ...config, quality: config.quality ?? quality } : config, {
       base, position: { x: a.x, y: a.y, z: a.z }, heading: a.heading, seed: a.seed, quality,
       member: a.member, meshQuality: a.member ? 'medium' : undefined,
-      ground: (x, z) => world.sampleHeight(x, z), water: (x, z) => world.sampleWaterLevel?.(x, z) ?? null,
+      ground: a.profile.plan === 'swimming' ? swimBed : (x, z) => world.sampleHeight(x, z), water,
     });
     a.pending = visual; a.loadingProvider = providerId;
     try { await visual.ready; } catch (error) {
@@ -132,7 +140,8 @@ export function createFauna(scene, world, options = {}) {
   function removeAll(source = null) { for (const a of [...animals]) if (!source || a.source === source) remove(a); }
   // Reset: plants restored, animals back where they were spawned, idle.
   async function reset() {
-    const specs = animals.filter(a => a.source === 'lab').map(a => ({ ...a.spawnSpec, provider: a.providerId === 'placeholder' ? undefined : a.providerId, herdKey: a.herdKey }));
+    const specs = animals.filter(a => a.source === 'lab').map(a => ({ ...a.spawnSpec, provider: a.providerId === 'placeholder' ? undefined : a.providerId,
+      providerConfig: a.providerId === 'placeholder' ? a.spawnSpec.providerConfig : a.providerConfig, herdKey: a.herdKey }));
     removeAll('lab');
     for (const a of animals) if (a.plant) {
       brain.abandonFood(a, ctx(), 'patch reset'); brain.enter(a, 'idle', ctx());
@@ -367,6 +376,12 @@ export function createFauna(scene, world, options = {}) {
       if (animated || a.meal) continue;
       if (!far) a.visual.update(step);
       else if ((a.farClock = (a.farClock ?? 0) + step) > .25) { a.visual.update(a.farClock); a.farClock = 0; }
+      // The lake shader is opaque. Show the swimmer at the waterline while
+      // retaining the rig's actual depth and the shoreline constraints.
+      if (a.profile.plan === 'swimming' && a.visual.ownsLocomotion && a.visual.position) {
+        const p = a.visual.position;
+        a.visual.object.position.y = Math.max(0, (water(p.x, p.z) ?? p.y) - p.y);
+      }
     }
     updateDebug();
     lastUpdateMs = lastUpdateMs * .9 + (performance.now() - t0) * .1;
@@ -411,16 +426,36 @@ export function createFauna(scene, world, options = {}) {
 
   /* ------------------------------------------------------ watch interface */
   const actionLabels = { idle: 'Stand', walk: 'Walk', run: 'Run', graze: 'Graze', feed: 'Feed', sniff: 'Sniff', manipulate: 'Paw at plant', alert: 'Alert', rest: 'Rest', groom: 'Groom', thump: 'Thump' };
+  function actionLabel(a, action) {
+    if (a.profile.plan === 'swimming') {
+      if (action === 'walk') return 'Swim';
+      if (action === 'run') return 'Swim fast';
+    }
+    return actionLabels[action];
+  }
+  function activity(a) {
+    if (a.meal) return a.meal.state.label;
+    if (a.state === 'manual') return actionLabel(a, a.manual.action);
+    if (a.state === 'fly') return a.landing ? 'landing' : 'flying';
+    if (a.profile.plan === 'swimming') {
+      if (a.state === 'wander') return 'swimming';
+      if (a.state === 'idle' || a.state === 'scan') return 'holding position in water';
+    }
+    return brain.STATE_LABELS[a.state] ?? a.state;
+  }
   const watch = {
     alive: a => !!a && !a.removed && animals.includes(a),
-    describe: a => ({ species: { id: a.speciesId, name: a.profile.name, local: a.profile.local || a.profile.name, latin: a.profile.latin }, activity: a.meal?.state.label ?? (a.state === 'manual' ? actionLabels[a.manual.action] : brain.STATE_LABELS[a.state]) ?? a.state }),
-    viewing: a => ({ yaw: a.speciesId === 'bear' ? 2.05 : 2.17, pitch: a.speciesId === 'bear' ? .38 : a.speciesId === 'rabbit' ? .29 : .15, standOff: a.profile.alert.enter * 1.15, camera: a.speciesId === 'bear' ? 3.35 : a.speciesId === 'rabbit' ? .89 : a.member?.role === 'Fawn' ? 1.95 : a.speciesId === 'deer' ? 3.2 : Math.max(4, a.profile.body * 3),
-      height: a.member?.role === 'Fawn' ? .42 : a.speciesId === 'rabbit' ? .16 : a.profile.body * .45 }),
+    describe: a => ({ species: { id: a.speciesId, name: a.profile.name, local: a.profile.local || a.profile.name, latin: a.profile.latin }, activity: activity(a) }),
+    viewing: a => ({ yaw: a.speciesId === 'bear' ? 2.05 : 2.17, pitch: a.profile.plan === 'swimming' ? .58 : a.speciesId === 'bear' ? .38 : a.speciesId === 'rabbit' ? .29 : .15, standOff: a.profile.alert.enter * 1.15, camera: a.speciesId === 'fish' ? 1.25 : a.speciesId === 'bear' ? 3.35 : a.speciesId === 'rabbit' ? .89 : a.member?.role === 'Fawn' ? 1.95 : a.speciesId === 'deer' ? 3.2 : Math.max(4, a.profile.body * 3),
+      get height() {
+        if (a.profile.plan === 'swimming') return Math.max(0, (water(a.x, a.z) ?? a.y) - a.y) + .04;
+        return a.member?.role === 'Fawn' ? .42 : a.speciesId === 'rabbit' ? .16 : a.profile.body * .45;
+      } }),
     behaviours: a => {
       if (!watch.alive(a)) return [];
       const list = [{ id: 'auto', label: 'Automatic' }];
       if (a.profile.feeding) list.push({ id: 'feed', label: 'Find a Puya' });
-      for (const act of ACTIONS) if (act !== 'idle' && act !== 'feed' && a.visual.capabilities[act] && a.visual.capabilities[act] !== 'missing') list.push({ id: act, label: actionLabels[act] });
+      for (const act of ACTIONS) if (act !== 'idle' && act !== 'feed' && a.visual.capabilities[act] && a.visual.capabilities[act] !== 'missing') list.push({ id: act, label: actionLabel(a, act) });
       list.push({ id: 'disturb', label: 'Disturb' });
       return list;
     },
@@ -436,6 +471,11 @@ export function createFauna(scene, world, options = {}) {
     get calm() { return calm; }, setCalm: v => { calm = !!v; },
   };
 
+  function goal(a) {
+    const target = a.state === 'manual' ? a.manual.target : a.approach ?? a.target;
+    return target ? { x: target.x, z: target.z } : null;
+  }
+
   function diagnostics() {
     let vertices = 0, triangles = 0;
     for (const a of animals) { const s = a.visual.stats?.() ?? {}; vertices += s.vertices ?? 0; triangles += s.triangles ?? 0; }
@@ -443,6 +483,9 @@ export function createFauna(scene, world, options = {}) {
       animals: animals.map(a => ({
         id: a.id, species: a.speciesId, role: a.member?.role, detail: a.visual.animal?.quality, provider: a.providerId, loading: a.loadingProvider, error: a.loadError, state: a.state, source: a.source,
         x: +a.x.toFixed(1), z: +a.z.toFixed(1), speed: +a.speed.toFixed(2), plant: a.plant?.id ?? null,
+        goal: goal(a), action: a.state === 'manual' ? a.manual.action : a.acting,
+        ...(a.profile.plan === 'flying' ? { landing: !!a.landing, clearance: +(a.y - world.sampleHeight(a.x, a.z)).toFixed(2) } : {}),
+        ...(a.profile.plan === 'swimming' ? { overWater: !!world.sampleWater(a.x, a.z), surface: world.sampleWaterLevel?.(a.x, a.z) ?? null, y: a.y } : {}),
         feedingPhase: a.meal?.state.phase ?? null, contact: a.contact, contactDistance: a.contactDistance === undefined ? null : +a.contactDistance.toFixed(2), observer: Number.isFinite(a.observerDistance) ? +a.observerDistance.toFixed(1) : null,
         capabilities: a.visual.capabilities, temporary: !!(a.providerConfig?.temporary ?? a.visual.config?.temporary), log: a.feedLog?.slice(-4),
       })),

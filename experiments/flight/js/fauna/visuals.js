@@ -1,4 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
+import { parseLocalModel, previewClips } from './local-model.js';
 import { ACTIONS } from './species.js';
 
 // Visual adapters: the only part of an animal that knows about its model.
@@ -139,10 +140,13 @@ const loadTools = () => (gltfTools ??= Promise.all([
 ]).then(([loader, skeleton]) => ({ GLTFLoader: loader.GLTFLoader, clone: skeleton.clone })));
 // One parsed asset per URL, shared by every instance and freed with the last one.
 const assets = new Map();
-function acquire(url) {
-  let entry = assets.get(url);
+function acquire(source) {
+  let entry = assets.get(source);
   if (!entry) {
-    entry = { refs: 0, promise: loadTools().then(({ GLTFLoader }) => new GLTFLoader().loadAsync(url)).then(gltf => {
+    entry = { refs: 0, promise: loadTools().then(({ GLTFLoader }) => {
+      if (typeof source === 'string') return new GLTFLoader().loadAsync(source);
+      return parseLocalModel(new GLTFLoader(new THREE.LoadingManager()), source);
+    }).then(gltf => {
       // Lock any horizontal root translation: our code owns world movement.
       for (const clip of gltf.animations) for (const track of clip.tracks) {
         if (!/^root\.position$/i.test(track.name)) continue;
@@ -151,16 +155,16 @@ function acquire(url) {
       }
       return gltf;
     }) };
-    assets.set(url, entry);
-    entry.promise.catch(() => assets.delete(url));
+    assets.set(source, entry);
+    entry.promise.catch(() => assets.delete(source));
   }
   entry.refs++;
   return entry.promise;
 }
-function release(url) {
-  const entry = assets.get(url);
+function release(source) {
+  const entry = assets.get(source);
   if (!entry || --entry.refs > 0) return;
-  assets.delete(url);
+  assets.delete(source);
   entry.promise.then(gltf => gltf.scene.traverse(o => {
     if (!o.isMesh) return;
     o.geometry.dispose();
@@ -173,14 +177,17 @@ class GltfVisual {
   constructor(config, ctx) {
     this.kind = 'gltf'; this.config = config; this.ownsLocomotion = false;
     this.object = new THREE.Group(); this.object.name = `glTF ${config.label ?? config.url}`;
-    this.url = new URL(config.url, ctx.base).href;
+    // The File itself is the local cache key. There is no external URL to fetch or leak.
+    this.source = config.file ?? new URL(config.url, ctx.base).href;
     this.capabilities = {}; this.notes = { ...(config.missing ?? {}) };
     this.poseWeight = 0; this.pose = null; this.semantic = 'idle'; this.speed = 0;
-    const speeds = Object.values(config.clipSpeeds ?? {});
-    this.maxSpeed = speeds.length ? Math.max(...speeds) * (config.maxTimeScale ?? 2.5) : Infinity;
-    this.ready = Promise.all([acquire(this.url), loadTools()]).then(([gltf, tools]) => {
+    this.maxSpeed = Infinity;
+    this.ready = Promise.all([acquire(this.source), loadTools()]).then(([gltf, tools]) => {
       if (this.disposed) throw new Error('disposed while loading');
       this.owned = true;
+      if (config.file) Object.assign(config, previewClips(gltf.animations));
+      const speeds = Object.values(config.clipSpeeds ?? {});
+      if (speeds.length) this.maxSpeed = Math.max(...speeds) * (config.maxTimeScale ?? 2.5);
       const model = tools.clone(gltf.scene);
       model.scale.setScalar(config.scale ?? 1);
       // Our forward is -Z; turn models authored facing +Z around.
@@ -208,7 +215,7 @@ class GltfVisual {
       if (this.capabilities.manipulate === 'missing') this.notes.manipulate = 'No forelimb clip or pose: cannot part leaves.';
       this.playClip(config.clips?.idle, 1, 0);
     });
-    this.ready.catch(() => { if (this.owned === undefined) release(this.url); });
+    this.ready.catch(() => { if (this.owned === undefined) release(this.source); });
   }
   playClip(name, timeScale, fade = .3) {
     const clip = this.clips?.[name];
@@ -276,7 +283,7 @@ class GltfVisual {
     this.disposed = true;
     if (this.mixer) { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.model); }
     this.object.removeFromParent();
-    if (this.owned) release(this.url);
+    if (this.owned) release(this.source);
   }
 }
 

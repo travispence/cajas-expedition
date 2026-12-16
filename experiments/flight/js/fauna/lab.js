@@ -8,10 +8,10 @@ import { libraryCatalog, speciesInfo } from './visuals.js';
 // the callbacks it is given.
 
 const CSS = `
-.lab-panel{width:400px}.lab-panel h3{margin:18px 0 8px;font-size:.8125rem;font-weight:600;color:#e1e9db}
+.lab-panel{width:min(400px,calc(100% - 24px));overflow-wrap:anywhere}.lab-panel input[type=file]{max-width:100%}.lab-panel h3{margin:18px 0 8px;font-size:.8125rem;font-weight:600;color:#e1e9db}
 .lab-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.lab-row select,.lab-row input[type=number]{flex:1 1 110px;min-width:0;color:#e7eddf;background:#0d251f;border:1px solid var(--line);border-radius:7px;padding:8px 9px;font-size:.8125rem}
-.lab-btn{height:34px;padding:0 11px;border-radius:7px;border:1px solid var(--line);background:#ecf2e40d;font-size:.8125rem;color:#e6ecdc}
+.lab-row select,.lab-row input[type=number]{flex:1 1 110px;max-width:100%;min-width:0;color:#e7eddf;background:#0d251f;border:1px solid var(--line);border-radius:7px;padding:8px 9px;font-size:.8125rem}
+.lab-btn{min-height:34px;padding:0 11px;border-radius:7px;border:1px solid var(--line);background:#ecf2e40d;font-size:.8125rem;color:#e6ecdc}
 .lab-btn:hover{background:#ecf2e41f}.lab-btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:650}
 .lab-btn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .lab-list{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:6px 0}
@@ -19,9 +19,10 @@ const CSS = `
 .lab-item[aria-selected=true]{background:#e3cf9826}.lab-item small{grid-column:1/-1;color:var(--muted)}
 .lab-caps{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.lab-cap{font-size:.72rem;padding:2px 7px;border-radius:10px;border:1px solid var(--line)}
 .lab-cap.native,.lab-cap.mapped{color:#bfe6b8;border-color:#5f8f5a}.lab-cap.fallback{color:#f0d68c;border-color:#94813f}.lab-cap.missing{color:#f1a39b;border-color:#8f4e47;text-decoration:line-through}
+@media(max-width:420px){.lab-selected select{flex-basis:100%}}
 .lab-note{font-size:.75rem;line-height:1.5;color:var(--muted);margin:4px 0}.lab-note b{color:#e6ecdc;font-weight:600}
 .lab-warn{color:#f0d68c}.lab-error{color:#f1a39b}.lab-checks{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:.78rem;margin:6px 0}
-.lab-checks label{display:flex;gap:6px;align-items:center}.lab-perf{font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums;margin:10px 0 0}
+.lab-checks label{display:flex;min-width:0;gap:6px;align-items:center}.lab-perf{font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums;margin:10px 0 0}
 .lab-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}.lab-label{position:absolute;transform:translate(-50%,-100%);font-size:.72rem;line-height:1.35;padding:3px 6px;border-radius:6px;background:#0b1d18d9;color:#eef0e2;white-space:nowrap}
 .lab-label b{color:var(--accent);font-weight:600}
 `;
@@ -52,7 +53,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
   const variantSelect = el('select', { 'aria-label': 'Variant' });
   const providerSelect = el('select', { 'aria-label': 'Visual provider' });
   const list = el('div', { class: 'lab-list', role: 'listbox', 'aria-label': 'Animals in the Lab' });
-  const selectedBox = el('div', { class: 'lab-selected', 'aria-live': 'polite' });
+  const selectedBox = el('div', { class: 'lab-selected' });
   const perf = el('p', { class: 'lab-perf' });
   const status = el('p', { class: 'lab-note', role: 'status' });
   const capInput = el('input', { type: 'number', min: 1, max: 16, value: fauna.cap, 'aria-label': 'Population cap' });
@@ -85,7 +86,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
     el('div', { class: 'lab-row' }, speciesSelect, variantSelect),
     el('div', { class: 'lab-row' }, providerSelect, button('Spawn ahead', spawnAhead, { primary: true })),
     el('details', {}, el('summary', { class: 'lab-note' }, 'Try a local glTF / GLB on the selected animal'),
-      el('p', { class: 'lab-note' }, 'A temporary preview. To keep a model, add a provider to data/fauna/models.json.'),
+      el('p', { class: 'lab-note' }, 'Choose a self-contained GLB or a glTF with embedded base64 buffers and images. The preview stays in this session.'),
       el('div', { class: 'lab-row' }, fileInput), el('div', { class: 'lab-row' }, scaleInput, forwardSelect, button('Apply', applyLocalModel))),
     status,
     el('h3', {}, 'Animals'), list, selectedBox,
@@ -98,7 +99,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
   hud.append(panel);
   const labels = el('div', { class: 'lab-labels', hidden: '' }); hud.append(labels);
 
-  let selected = null, renderClock = 0, localUrl = null;
+  let selected = null, renderClock = 0;
   const say = text => { status.textContent = text; };
   let startingBear = false;
   async function watchBear() {
@@ -127,31 +128,25 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
     const providerConfig = variantSelect.value && base?.type === 'procedural' ? { ...base, variant: variantSelect.value } : null;
     const r = await fauna.spawn(id, { x, z, provider, providerConfig });
     if (r.error) { say(r.error); return; }
-    selected = r.animal; say(`${profileFor(id).name} added ${d.toFixed(0)} m ahead.`); render();
-  }
-  async function applyLocalModel() {
-    const file = fileInput.files?.[0];
-    if (!selected || !file) { say('Select an animal and choose a .glb or .gltf file first.'); return; }
-    if (localUrl) URL.revokeObjectURL(localUrl);
-    localUrl = URL.createObjectURL(file);
-    const config = { type: 'gltf', label: `Local file: ${file.name}`, url: localUrl, scale: Number(scaleInput.value) || 1, forward: forwardSelect.value, temporary: true,
-      clips: {}, missing: {} };
-    // Guess clip names; anything unmatched is reported as missing.
-    const ok = await fauna.setProvider(selected, 'local', await guessClips(config));
-    say(ok ? `${file.name} loaded. Check its capabilities below.` : `${file.name} could not be used: ${selected.loadError}. The animal kept its current model.`);
+    selected = r.animal;
+    const distance = Math.hypot(selected.x - o.x, selected.z - o.z);
+    const profile = profileFor(id);
+    say(`${profile.name} added${profile.plan === 'swimming' ? ' in water' : ''}, ${distance.toFixed(0)} m from you.`);
     render();
   }
-  async function guessClips(config) {
-    try {
-      const { GLTFLoader } = await import('../../vendor/addons/loaders/GLTFLoader.js');
-      const gltf = await new GLTFLoader().loadAsync(config.url);
-      const names = gltf.animations.map(c => c.name), find = re => names.find(n => re.test(n));
-      config.clips = { idle: find(/idle|stand/i), walk: find(/walk(?!.*slow)/i) ?? find(/walk/i), walkSlow: find(/walk.*slow|slow.*walk/i), run: find(/run|gallop|trot/i), graze: find(/eat|graze|feed/i), rest: find(/lie|rest|sleep|sit/i) };
-      for (const k of Object.keys(config.clips)) if (!config.clips[k]) delete config.clips[k];
-      config.clipSpeeds = Object.fromEntries(Object.values(config.clips).map(n => [n, /run|gallop|trot/i.test(n) ? 3 : /slow/i.test(n) ? .5 : 1]));
-      config.missing = { note: `Clips found: ${names.join(', ') || 'none'}. Clip speeds are guesses; set clipSpeeds in models.json to stop foot sliding.` };
-    } catch {}
-    return config;
+  async function applyLocalModel() {
+    const file = fileInput.files?.[0], animal = selected;
+    if (!animal || !file) { say('Select an animal and choose a .glb or .gltf file first.'); return; }
+    const config = {
+      type: 'gltf', label: `Local file: ${file.name}`, file, temporary: true,
+      scale: Number(scaleInput.value) || 1, forward: forwardSelect.value,
+    };
+    say(`Opening ${file.name}…`);
+    const ok = await fauna.setProvider(animal, 'local', config);
+    if (selected !== animal || animal.removed) return;
+    say(ok ? `${file.name} loaded. Check its capabilities below.`
+      : `${file.name} could not be used. The animal kept its current model.`);
+    render();
   }
 
   async function refreshVariants() {
@@ -162,7 +157,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
     const libId = FAUNA[id] ? fauna.providersFor(id).procedural?.species : id;
     if (!libId) { variantSelect.disabled = true; return; }
     variantSelect.disabled = false;
-    try { const info = await speciesInfo(libId); variantSelect.append(...info.variants.map(v => el('option', { value: v.id }, v.name))); } catch {}
+    try { const info = await speciesInfo(libId); if (id !== speciesSelect.value) return; variantSelect.append(...info.variants.map(v => el('option', { value: v.id }, v.name))); } catch {}
   }
   speciesSelect.addEventListener('change', refreshVariants);
   fauna.ready.then(async () => {
@@ -173,43 +168,113 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
     } catch (e) { catalogGroup.append(el('option', { disabled: '' }, 'Library unavailable')); }
   });
 
+  // Keep the native controls attached while telemetry changes. Replacing the
+  // select during a keyboard interaction closes its menu and loses the choice.
+  const animalRows = new WeakMap();
+  let card = null;
+  function renderAnimals(d) {
+    const oldRows = new Set(list.children);
+    for (const [index, animal] of fauna.animals.entries()) {
+      const info = d.animals[index];
+      let row = animalRows.get(animal);
+      if (!row) {
+        row = el('button', {
+          type: 'button', class: 'lab-item', role: 'option',
+          onclick: () => { selected = animal; render(); },
+        }, el('span', {}, `${animal.profile.name} · ${animal.id}`),
+        el('span', {}, animal.source === 'roster' ? 'world' : ''), el('small'));
+        animalRows.set(animal, row);
+        list.append(row);
+      }
+      oldRows.delete(row);
+      row.setAttribute('aria-selected', String(animal === selected));
+      row.tabIndex = animal === (selected ?? fauna.animals[0]) ? 0 : -1;
+      row.lastChild.textContent = `${info.state}${info.loading ? ` · loading ${info.loading}` : ''} · ${info.provider}${info.plant ? ` · ${info.plant}` : ''}`;
+    }
+    for (const row of oldRows) row.remove();
+    if (!fauna.animals.length) list.append(el('p', { class: 'lab-note' }, 'No animals yet. Start an encounter or spawn one.'));
+  }
+  list.addEventListener('keydown', event => {
+    const index = fauna.animals.findIndex(animal => animalRows.get(animal) === event.target);
+    const next = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: fauna.animals.length - 1 }[event.key];
+    if (index === -1 || next === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    selected = fauna.animals[Math.max(0, Math.min(fauna.animals.length - 1, next))];
+    render();
+    animalRows.get(selected).focus();
+  });
+
+  function showAnimal(animal) {
+    const swap = el('select', { 'aria-label': 'Change model' },
+      Object.entries(fauna.providersFor(animal.speciesId)).map(([pid, config]) =>
+        el('option', { value: pid }, config.label ?? pid)));
+    const summary = el('p', { class: 'lab-note' });
+    const model = el('div'), error = el('p', { class: 'lab-note lab-error' }), log = el('p', { class: 'lab-note' });
+    const details = { animal, swap, summary, model, error, log, visual: null, chosen: false };
+    swap.addEventListener('change', () => { details.chosen = true; });
+    const change = button('Change model', async () => {
+      const choice = swap.value;
+      say('Loading the new model…');
+      const ok = await fauna.setProvider(animal, choice);
+      if (card !== details || animal.removed) return;
+      if (ok && swap.value === choice) details.chosen = false;
+      say(ok ? `Now shown as ${animal.providerConfig.label ?? choice}.`
+        : `Kept the current model. ${animal.loadError ?? 'Another model was selected.'}`);
+      render();
+    });
+    selectedBox.replaceChildren(
+      el('h3', {}, animal.profile.name + (animal.profile.latin ? ' · ' + animal.profile.latin : '')),
+      summary, el('div', { class: 'lab-row' }, swap, change), error, model,
+      el('div', { class: 'lab-row' }, button('Follow', () => follow(animal), { primary: true }),
+        button('Remove', () => { fauna.remove(animal); selected = null; render(); })),
+      log,
+    );
+    return details;
+  }
+
+  function updateModel(a) {
+    card.visual = a.visual;
+    const cfg = a.providerConfig ?? a.visual.config ?? {};
+    if (!card.chosen && Object.hasOwn(fauna.providersFor(a.speciesId), a.providerId)) {
+      card.swap.value = a.providerId;
+    }
+    const caps = ACTIONS.map(action => {
+      const value = a.visual.capabilities[action] ?? 'missing';
+      return el('span', { class: `lab-cap ${value}`, title: a.visual.notes?.[action] ?? value }, action);
+    });
+    const notes = Object.entries(a.visual.notes ?? {}).filter(([, value]) => value)
+      .map(([key, value]) => el('div', {}, el('b', {}, `${key}: `), value));
+    const actions = fauna.watch.behaviours(a).map(b => button(b.label, () => {
+      if (!fauna.watch.trigger(a, b.id)) say(`${b.label} is not available right now.`);
+      render();
+    }));
+    card.model.replaceChildren(
+      el('p', { class: 'lab-note' }, el('b', {}, 'Model: '),
+        `${cfg.label ?? a.providerId}${cfg.temporary ? ' (temporary artwork)' : ''}. ${cfg.note ?? ''} ${cfg.credit ? `Credit: ${cfg.credit}.` : ''}`),
+      el('div', { class: 'lab-caps', 'aria-label': 'Supported actions' }, caps),
+      ...(notes.length ? [el('div', { class: 'lab-note lab-warn' }, notes)] : []),
+      el('div', { class: 'lab-row' }, actions),
+    );
+  }
+
   function render() {
     for (const b of timeButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === 0 ? fauna.paused : !fauna.paused && Number(b.dataset.speed) === fauna.timeScale));
     calmButton.setAttribute('aria-pressed', String(fauna.calm));
     const d = fauna.diagnostics();
-    list.replaceChildren(...fauna.animals.map(a => {
-      const info = d.animals.find(x => x.id === a.id);
-      return el('button', { type: 'button', class: 'lab-item', role: 'option', 'aria-selected': String(a === selected), onclick: () => { selected = a; render(); } },
-        el('span', {}, `${a.profile.name} · ${a.id}`), el('span', {}, a.source === 'roster' ? 'world' : ''),
-        el('small', {}, `${info.state}${info.loading ? ` · loading ${info.loading}` : ''} · ${info.provider}${info.plant ? ` · ${info.plant}` : ''}`));
-    }));
-    if (!fauna.animals.length) list.append(el('p', { class: 'lab-note', style: 'padding:8px' }, 'No animals yet. Start an encounter or spawn one.'));
     if (selected && !fauna.animals.includes(selected)) selected = null;
-    selectedBox.replaceChildren();
+    renderAnimals(d);
+    if (!selected && card) { selectedBox.replaceChildren(); card = null; }
     if (selected) {
-      const a = selected, info = d.animals.find(x => x.id === a.id), cfg = a.providerConfig ?? a.visual.config ?? {};
-      const swap = el('select', { 'aria-label': 'Change model' }, Object.entries(fauna.providersFor(a.speciesId)).map(([pid, c]) => el('option', { value: pid, selected: pid === a.providerId ? '' : null }, c.label ?? pid)));
-      const caps = ACTIONS.map(act => {
-        const v = a.visual.capabilities[act] ?? 'missing';
-        return el('span', { class: `lab-cap ${v}`, title: a.visual.notes?.[act] ?? v }, act);
-      });
-      const notes = Object.entries(a.visual.notes ?? {}).map(([k, v]) => el('div', {}, el('b', {}, `${k}: `), v));
+      const a = selected, info = d.animals.find(x => x.id === a.id);
+      if (card?.animal !== a) card = showAnimal(a);
+      if (card.visual !== a.visual) updateModel(a);
       const plant = info.plant && d.plants.find(p => p.id === info.plant);
-      selectedBox.append(
-        el('h3', {}, `${a.profile.name}${a.profile.latin ? ` · ${a.profile.latin}` : ''}`),
-        el('p', { class: 'lab-note' }, `${info.state}, ${info.speed} m/s${info.observer !== null ? `, ${info.observer} m from you` : ''}${plant ? `. ${plant.id}: ${Math.round(plant.food * 100)}% food, ${plant.condition}${info.contactDistance !== null ? `, mouth ${info.contactDistance} m from the heart${info.contact ? ' (contact)' : ''}` : ''}` : ''}.`),
-        el('div', { class: 'lab-row' }, swap, button('Change model', async () => {
-          say('Loading the new model; the animal keeps going meanwhile…');
-          const ok = await fauna.setProvider(a, swap.value);
-          say(ok ? `Now shown as ${a.providerConfig.label}.` : `Kept the current model: ${a.loadError}`); render();
-        })),
-        el('p', { class: 'lab-note' }, el('b', {}, 'Model: '), `${cfg.label ?? a.providerId}${cfg.temporary ? ' (temporary artwork)' : ''}. ${cfg.note ?? ''} ${cfg.credit ? `Credit: ${cfg.credit}.` : ''}`),
-        info.error ? el('p', { class: 'lab-note lab-error' }, info.error) : null,
-        el('div', { class: 'lab-caps', 'aria-label': 'Supported actions' }, caps),
-        notes.length ? el('div', { class: 'lab-note lab-warn' }, notes) : null,
-        el('div', { class: 'lab-row' }, fauna.watch.behaviours(a).map(b => button(b.label, () => { if (!fauna.watch.trigger(a, b.id)) say(`${b.label}: not possible right now.`); render(); }))),
-        el('div', { class: 'lab-row' }, button('Follow', () => follow(a), { primary: true }), button('Remove', () => { fauna.remove(a); selected = null; render(); })),
-        info.log?.length ? el('p', { class: 'lab-note' }, `Feeding log: ${info.log.join(' · ')}`) : null);
+      card.summary.textContent = `${info.state}, ${info.speed} m/s${info.observer !== null ? `, ${info.observer} m from you` : ''}${plant ? `. ${plant.id}: ${Math.round(plant.food * 100)}% food, ${plant.condition}${info.contactDistance !== null ? `, mouth ${info.contactDistance} m from the heart${info.contact ? ' (contact)' : ''}` : ''}` : ''}.`;
+      card.error.hidden = !info.error;
+      card.error.textContent = info.error ?? '';
+      card.log.hidden = !info.log?.length;
+      card.log.textContent = info.log?.length ? `Feeding log: ${info.log.join(' · ')}` : '';
     }
     perf.textContent = `${d.animals.length} animals · ${(d.vertices / 1000).toFixed(0)}k vertices · ${(d.triangles / 1000).toFixed(0)}k triangles · animal update ${d.updateMs} ms/frame`;
   }
