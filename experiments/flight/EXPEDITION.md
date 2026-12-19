@@ -1,6 +1,6 @@
 # From the shore to the sky
 
-Open the player, choose **Start expedition**, and walk from Toreadora to Unidas. The walk follows one kilometre of mapped Ruta 1. A photograph, two flight checkpoints and an evening observation complete the field journal.
+Open the player, choose **Guided expedition**, and walk from Toreadora to Unidas. The walk follows one kilometre of mapped Ruta 1. A photograph, two flight checkpoints and an evening observation complete the field journal.
 
 ## Open the player
 
@@ -8,17 +8,28 @@ Play the [published expedition](https://travispence.github.io/cajas-expedition/)
 
 Choose **Walk**, **Fly** or **Orbit** on the bottom bar to change views. **Camera** opens the viewfinder and **Controls** shows bindings for your current view. Switching to a mode outside the current objective saves the expedition for later in **Journal**.
 
-Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Tools → Settings**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. The field camera saves the framed area at full Canvas resolution.
+Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Settings → Graphics**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. The field camera saves the framed area at full Canvas resolution.
+
+## Game menu
+
+Press **Esc** or choose **Menu** to pause while exploring. Choose **Resume game** or press **Esc** again to return. During a launch or landing, **Esc** cancels the approach first. Use **Menu** to pause the transition.
+
+- **[How to play](./?learn)** has eight illustrated lessons. Start an activity directly from its lesson. **Controls** (?) shows bindings for walking, flight and orbit. Choose keyboard, touch or controller to change the prompts.
+- **[Simulations](./?simulations)** opens flight practice, storm replays, wildlife, sky and weather, field walks and lake discoveries. Under **Field walks**, search by place or activity. For example, enter “rio cajas” to find Río Cajas. Some activities load a new starting point.
+- **Settings → HUD & map** offers standard and compact layouts. In Free Explore on wide screens, a gold diamond on the compass points to the atlas destination you are tracking. A gold arrow at the edge means turn farther. **H** hides the interface.
+- **Field journal** holds expedition checkpoints, the notebook, the photo gallery and Naturalist Challenge progress.
+
+Move through menu choices with the arrows or W A S D. Press **Enter** or right to move from a category to its actions. On phones, use the chapter selector or its arrows. The D-pad moves between actions, the bottom face button selects and the right face button goes back.
 
 ## Free Explore
 
-Choose **Free Explore** in the opening journal. At walking pace, follow a bank, stop at a field photograph or wait for a bird to settle in view. A nearby print gives a brief direction and distance. A bird you quietly observe may offer **Watch**. Use the field camera to add a recognizable plant or animal to your notebook.
+Choose **Free Explore** on the main menu. At walking pace, follow a bank, stop at a field photograph or wait for a bird to settle in view. A nearby print gives a brief direction and distance. A bird you quietly observe may offer **Watch**. Use the field camera to add a recognizable plant or animal to your notebook.
 
 Choose **Tools → Condor Vision** or press **X** to highlight birds and animals in gold. Toggle it again to return to normal light. The field camera and Clean view hide the glow. In the Canvas preview, Condor Vision highlights lagoon teals.
 
 Choose **Fly** or press **T** on dry ground. The condor unfolds and launches along a clear path. In flight, release Flap to glide. Watch the compass readout for rising or sinking air and height above ground. Close to a dry bank or a broad rock, choose **Land** or press **T** again. The condor lines up, flares, touches down and folds its wings. **Walk** or **T** steps off the perch. **Take off** launches again. Space or the flight action pauses a moving transition. Escape or **Cancel** interrupts it. If there is too little room or you are too high, the player gives you a reason to try another spot.
 
-**Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** in the opening journal restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.
+**Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** on the main menu restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.
 
 The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings. Its field observation section opens the Toreadora teal camera or a staged bear encounter.
 
@@ -34,7 +45,7 @@ For a shorter trip, choose **Find a lake**. Match the north-up silhouette to the
 
 ### Encounters along the way
 
-These appear as you explore. Keep walking or flying to pass them by. **Tools → Field guide → Free Explore** shows your colours, best skip count and most flocks joined in a single flight. Records stay in this browser. For a quieter walk or flight, turn off **Free Explore encounters** under **Tools → Settings → Wildlife & sound**.
+These appear as you explore. Keep walking or flying to pass them by. **Tools → Field guide → Free Explore** shows your colours, best skip count and most flocks joined in a single flight. Records stay in this browser. For a quieter walk or flight, turn off **Free Explore encounters** under **Settings → Wildlife**.
 
 - **Butterflies.** Stop and choose **Offer hand** (F). When a butterfly lands, open the field camera (P) to frame a photo, or take a step to let it fly. Try the open grass at the trailhead, a water's edge, the [Llaviucu boulder bank](./?watch=llaviucu-boulders) and high ground above 4,100 m. Look for a mix of all four colours after your fourth discovery.
 - **Skipping stones.** Face open water from a low bank. Tap the water for a quick throw or hold **Skip stone** (K) and release when the marker reaches the gold band. Try changing direction if the stone catches a bank. [Start on the shore at Toreadora](./?watch=toreadora-stones).
@@ -50,7 +61,7 @@ The game crossing requires WebGL. The time and passage are illustrative. [How th
 
 ### After the rain
 
-Watch the water at the [Toreadora staircase](./?watch=toreadora-staircase&walkView=first) and the [Soldados headwater](./?watch=soldados-headwater&walkView=first). In **Tools → Settings**, choose **Living sky** and **Passing storms**. Follow the foam downstream from a rock. When the last rain rings disappear, some streams are still rising while others have peaked. Try **Clear** and **After rain** to compare the two stages on any stream. Enable **Directional stream sounds** in Settings to hear the nearest channel as you turn.
+Watch the water at the [Toreadora staircase](./?watch=toreadora-staircase&walkView=first) and the [Soldados headwater](./?watch=soldados-headwater&walkView=first). In **Settings → Weather**, choose **Living sky** and **Passing storms**. Follow the foam downstream from a rock. When the last rain rings disappear, some streams are still rising while others have peaked. Try **Clear** and **After rain** to compare the two stages on any stream. Enable **Directional stream sounds** in Settings to hear the nearest channel as you turn.
 
 Choose **Tools → Field walks → Streams → After the rain** or [start on the bank](./?watch=after-rain&walkView=first) for the interactive crossing upstream of the Toreadora staircase. The crossing requires WebGL. The Canvas preview shows a simpler animated stream.
 
@@ -63,7 +74,7 @@ The crossing and runoff are illustrative. [How the stream was made](DATA-SOURCES
 
 ## Controls
 
-- **Walk** at eye level with W/S to move forward or back and A/D to step sideways. Drag or use the arrow keys to look around. Hold Shift to run. Press G or use **Settings → First-person walking** to switch to the follow camera. The minus and plus keys adjust pace. **Follow trail** walks the same ground and follows its bends. Use **Stop walking** or a direction key to take over.
+- **Walk** at eye level with W/S to move forward or back and A/D to step sideways. Move the mouse, drag on a touchscreen or use the arrow keys to look around. Hold Alt (Option on Mac) to reach a button without changing your view. Double-click the landscape for continuous mouse turning on foot. Escape releases it. Adjust **Settings → Movement → Mouse sensitivity** or turn off **Follow mouse** for drag only. Hold Shift to run. Press G or use **Settings → Movement → First-person walking** to switch to the follow camera. The minus and plus keys adjust pace. **Follow trail** walks the same ground and follows its bends. Use **Stop walking** or a direction key to take over.
 - **Photograph Unidas** from the marked overlook. Open the field camera. Move the cursor inside the viewfinder to aim. The camera holds its framing when the cursor stops. Click or tap a subject to center it, drag to pan, or use the arrow keys for fine adjustments. **Reset framing** (R) restores the opening aim and zoom. Zoom from 1× to 12× with the slider, presets, +/− buttons or keys, mouse wheel, or a two-finger pinch. **Take photo** (C) saves the framed PNG to your browser gallery. A saved Unidas shot records its filename, position, light and scene time in the journal. While exploring freely, the camera stays open between shots. Escape or **Back** leaves the camera.
 - **Take flight** and cross the ridge and eastern lookout markers in order. The objective button aims the condor toward the next marker. WASD steers, F flaps, Shift boosts, and Space pauses or resumes.
 - **Land** at the eastern lookout to visit 15 June 2026 at 20:30 in mainland Ecuador. Look at Yacana and choose **Record Yacana**. The guide draws on Quechua accounts from Peru. The Sky panel includes the source and independent date controls.
@@ -73,7 +84,9 @@ The crossing and runoff are illustrative. [How the stream was made](DATA-SOURCES
 
 Connect by USB or Bluetooth, open the game, press and release a button, then centre the sticks. The browser’s standard gamepad mapping uses physical positions across controller brands. A Switch Pro Controller or Joy-Con pair exposed as one standard device uses the defaults.
 
-Choose **Start** or **Continue expedition** with the bottom face button. The left stick moves or steers and the right looks around. Hold the right trigger to run or boost. The left trigger activates the current expedition objective, including following the hike, opening the Unidas camera, launching toward a ridge and recording the sky observation. In the field camera, aim with the right stick, zoom with the shoulders and take the photo with the bottom button. Click the right stick to reset framing, or click the left stick in the camera to open the gallery. Click the left stick to reopen the journal. In Free Explore, the left trigger takes flight, lands or dismounts according to your current position. The left face button switches perspective. From a perch, the flight action launches again.
+Press **Start / +** on foot to open the menu. In flight, **Start / +** controls cruise. Click the left stick for the journal, then press **Start / +** to reach the menu.
+
+Choose **Guided expedition** or **Continue expedition** with the bottom face button. The left stick moves or steers and the right looks around. Hold the right trigger to run or boost. The left trigger activates the current expedition objective, including following the hike, opening the Unidas camera, launching toward a ridge and recording the sky observation. In the field camera, aim with the right stick, zoom with the shoulders and take the photo with the bottom button. Click the right stick to reset framing, or click the left stick in the camera to open the gallery. Click the left stick to reopen the journal. In Free Explore, the left trigger takes flight, lands or dismounts according to your current position. The left face button switches perspective. From a perch, the flight action launches again.
 
 In **Controls → Controller**, see all bindings or open the [controller check](controller/index.html). The check displays the raw axes and buttons and can save tuning and an explicit mapping for that controller in this browser. Separate Joy-Cons need a combined device mapping to play as one controller. A disconnect pauses movement. Release held controls and centre the sticks when returning to the game.
 
@@ -81,11 +94,19 @@ In **Controls → Controller**, see all bindings or open the [controller check](
 
 In Free Explore or during the guided expedition, frame a plant, bird or other animal clearly in the field camera and take a photograph. The first recognizable shot opens a page for its species. Later photographs appear as choices on that page. You can photograph multiple species in one frame. Wildlife Lab encounters are labelled on their photographs.
 
-All 18 modelled plants have a field mark, such as the orange flower heads on Chuquiraga or the crooked branches of Polylepis. To study a plant up close, open **Journal → Botanical walk**, choose a stop, then **Record plant**. **Open field notebook** takes you to its page. Walk photographs show the simulated Ruta 1 stop; photographs taken in the landscape show the field location.
+All 18 modelled plants have a field mark, such as the orange flower heads on Chuquiraga or the crooked branches of Polylepis. To study a plant up close, open **Simulations → Field walks → Botanical walk**, choose a stop, then **Record plant**. **Open field notebook** takes you to its page. Walk photographs show the simulated Ruta 1 stop; photographs taken in the landscape show the field location.
 
 Open **Notebook** in the camera or **Journal → Field notebook** to write a field note. Notes save as you type. Select a thumbnail to preview a different picture, then choose **Keep this photograph**. Your first sighting, note, and chosen image survive deleting the gallery original or restarting the route.
 
 **Tools → Return to base** takes you to the Toreadora trailhead and opens the notebook. You can resume a guided outing from the journal. The notebook stays in this browser at this site address.
+
+## Wildlife close-ups
+
+Open **Simulations → Close encounters**. Escape returns to your previous view. The journal has four new badges, including a field photograph of a metaltail and a Puya together. Try the [trail camera](./?watch=puya-field) or [reed bed](./?watch=reed-bed) with wildlife, plants and encounters enabled.
+
+- [Hummingbird watch](./?watch=puya) follows five visits on each of two flowering spikes. Capture a hover, then a bill touching a bloom during the same visit. Pause and scrub to check the moment. C takes a picture. The gallery and field notebook keep the photos.
+- [Reed patrol](./?watch=dragonfly) asks when to launch from the reed. Use Space to launch, then adjust your timing from the miss. Catch a midge on all three courses. Practice a different wind in Taller without changing those scores.
+- [Frog chorus](./?watch=frogs) has two calls from each of three frogs. Compare recordings or match the rhythm bars. Turn **Call shapes** off to play by ear. Six first tries earn the badge.
 
 ## Lagoon wildlife
 

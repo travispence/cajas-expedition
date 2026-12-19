@@ -3,7 +3,6 @@ import { createSoaring, thermalLift } from './soaring.js';
 import { livingWeather } from './weather.js';
 import { naturalist, lakeInFrame } from './naturalist.js';
 import { createSlalom } from './condor-slalom.js';
-import { showControlGuide } from './control-guide.js';
 import { makePhotoGallery } from './photo-gallery.js';
 import { makeWildlifeNotebook } from './wildlife-notebook.js';
 import { fieldSubjects, identifySubjects } from './photo-wildlife.js';
@@ -17,8 +16,13 @@ import { createExpedition } from './expedition.js';
 import { createFreeRoamSave } from './free-roam-save.js';
 import { createEncounters } from './free-encounters.js';
 import { createFieldAtlas } from './field-atlas.js';
+import { fieldEncounters } from './close-up/field.js';
+import { createCloseUps, closeUpNames } from './close-up/encounters.js';
+import { createGameMenu } from './game-menu.js';
+import { createMouseLook } from './mouse-look.js';
 import { makeFieldCamera } from './field-camera.js';
 import { fieldLessons, setLessonLink } from './field-lessons.js';
+import { createCompass } from './hud-compass.js';
 import { renderFieldWalks } from './field-walks.js';
 import { bearing, makeHike } from './expedition-route.js';
 import * as THREE from '../vendor/three.module.js';
@@ -56,6 +60,7 @@ const webglPreview = androidTv && params.get('renderer') === 'webgl-preview';
 const streamCourse=courseForWalk(params.get('watch'));
 const practiceId = PRACTICE_SITES.find(site => site.id === params.get('practice'))?.id;
 const preferences = loadPreferences();
+const drawCompass = createCompass($('course-strip'));
 const savePreferences = practiceId ? () => true : persistPreferences;
 if (params.get('walkView')==='first' && (streamCourse || ['toreadora-staircase','taitachugo-meadow'].includes(params.get('watch')))) {
   preferences.walkFirstPerson=true;
@@ -78,6 +83,7 @@ const remoteKeys = new Set();
 const gamepad = new GamepadInput({ getGamepads: bindControllerSource($('switch-usb'), $('switch-usb-detail')) });
 let soaring, slalom, travel, encounters, fieldAtlas, flightTarget = null;
 const perspectiveBlend = createPerspectiveBlend();
+const mouse = createMouseLook();
 const padLook = {yaw:0, pitch:0};
 let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
 const scene = new THREE.Scene();
@@ -114,7 +120,7 @@ const lookTarget = new THREE.Vector3(), labelForward = new THREE.Vector3(), labe
 const lakeLabels = [];
 const allListeners = [];
 const brook = streamAmbience();
-let fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera, tealCameraObserver;
+let closeUps, smallWildlife, fieldPhotos, skyControls, skyLook=null, expedition, fieldCamera, tealCameraObserver;
 let mamamagStudy = null;
 let freeRoamSave, thermalPractice = false, openingJournal = false, freeRoamEntryFromOpeningBook = false, visitedFreeRoamMode;
 const visitedFreeRoamPosition = new THREE.Vector3();
@@ -154,7 +160,9 @@ function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
 function clearInputs() {
   resetWalkMotion(pilot);
   keys.clear(); touchKeys.clear(); remoteKeys.clear();
+  mouse.reset();
   drag=null;flapTap=false;
+  if(renderer)renderer.domElement.style.cursor=preferences.mouseLook?'crosshair':'grab';
   gamepad.rearm();
   hiker?.cancelCameraLowering();
   encounters?.skipping.cancel();
@@ -835,7 +843,15 @@ function jumpToMap(x, z, route = null) {
   updateCamera(1); updateHud();
   toast(route ? `${route.source === 'etapa' ? 'ETAPA' : 'OSM'} · ${route.name}` : 'Moved to your map location.');
 }
-let guideDevice;
+let guideDevice,gameMenu;
+function openMenu(page='home') {
+  if(!ready || !gameMenu || slalom?.active)return;
+  if(mapOn)toggleMap();
+  closePanels();closeTools();
+  if(document.body.classList.contains('cinematic'))cleanView(false);
+  if(document.pointerLockElement)document.exitPointerLock?.();
+  expedition.openBook(page);
+}
 function preferredGuideDevice() {
   if (lastPad?.status === 'ready') return 'controller';
   return matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
@@ -843,13 +859,16 @@ function preferredGuideDevice() {
 function togglePanel(id) {
   const panel = $(id);
   if (!panel) return;
+  if(panel.classList.contains('menu-page')){
+    openMenu(id.replace(/-panel$/,''));
+    return;
+  }
   const show = panel.hidden;
   closeTools();
   closePanels();
   panel.hidden = !show;
   if (show) {
     if(mapOn)toggleMap();
-    if (id === 'controls-panel') showControlGuide(pilot.mode, guideDevice ?? preferredGuideDevice());
     if(id==='sky-panel')skyControls.open();
     stopFlight();
     const first = panel.querySelector('input,button,select');
@@ -945,7 +964,11 @@ function atmosphere(preset, remember=true) {
   if(sceneAtmosphere==='living' && world)weather.update(world,0,distance);
   updateNightLight();
 }
+let redrawPause = false;
 function resizeRenderer() {
+  // Resizing or changing quality clears the WebGL drawing buffer. Repaint
+  // the paused landscape once, without stepping any simulation clock.
+  redrawPause = true;
   if (renderer.isSoftwareRenderer) { renderer.setSize(innerWidth, innerHeight); return; }
   if (webglPreview) {
     renderer.setDrawingBufferSize(innerWidth, innerHeight, Math.min(1, 640 / innerWidth, 360 / innerHeight));
@@ -993,6 +1016,12 @@ function syncPreferencesUI() {
   syncWalkPace();
   text('view-distance-setting',`${(preferences.viewDistance/1000).toFixed(0)} km`);
   text('forest-distance-setting',`${Number((preferences.forestDistance/1000).toFixed(2))} km`);
+  document.body.classList.toggle('compact-hud',preferences.compactHud);
+  $('hud-layout').value=preferences.compactHud?'compact':'standard';
+  $('course-toggle').checked=preferences.compassStrip;
+  $('mouse-look').checked=preferences.mouseLook;
+  $('mouse-sensitivity').value=preferences.mouseSensitivity;
+  text('mouse-speed',preferences.mouseSensitivity+'%');
   $('walk-first-person').checked=preferences.walkFirstPerson;
   $('camera-distance-slider').disabled=preferences.walkFirstPerson;
   text('camera-distance-setting',`${preferences.walkDistance.toFixed(1)} m`);
@@ -1447,6 +1476,8 @@ function inputState(){
 }
 // Dialogs use their existing buttons, so confirming a new run goes through the same save protection.
 function controlJournal(dialog, pressed) {
+  if(dialog.id==='close-up'){closeUps.control(pressed);return;}
+  if(dialog.id==='journey-book'){gameMenu.control(pressed);return;}
   if (pressed.back || pressed.journal) {
     dialog.close();
     if (pressed.back && toolOpened(dialog)) openFieldTools(fieldToolInvoker);
@@ -1552,9 +1583,10 @@ function pollController(dt, overlay) {
     previousPadOverlay = overlay;
   }
   // An idle or blocked API only needs occasional discovery. A connection event wakes it immediately.
-  if (!lastPad?.connected && elapsed < nextPadCheck) return null;
+  const now=performance.now()/1000;
+  if (!lastPad?.connected && now < nextPadCheck) return null;
   const pad = gamepad.update(), device = pad.device;
-  nextPadCheck = pad.connected ? 0 : elapsed + .3;
+  nextPadCheck = pad.connected ? 0 : now + .3;
   const prior = lastPad?.device;
   const changed = device?.index !== prior?.index || device?.id !== prior?.id || device?.mapping !== prior?.mapping;
   const statusChanged = changed || pad.status !== lastPad?.status;
@@ -1575,6 +1607,7 @@ function pollController(dt, overlay) {
     };
     text('controller-status', hint[pad.status] || 'Controller input paused.');
     $('book-pad-hint').hidden = !androidTv && pad.status !== 'ready';
+    if(!guideDevice)gameMenu?.inputChanged();
   }
   if (slalom?.active && (interrupted || lost)) { slalom.pause(); return null; }
   if (interrupted) controllerLost('Controller signal unstable. Movement paused. See Controls → Controller.');
@@ -1593,11 +1626,7 @@ function pollController(dt, overlay) {
   if (pressed.pause) {
     if (skyLook) setSkyLook(null);
     else if (birdView()) { toggleCruise(); gamepad.rearm(); }
-    else {
-      guideDevice = 'controller';
-      togglePanel('controls-panel');
-      $('controller-guide').open = true;
-    }
+    else openMenu();
     return null;
   }
   if (!expedition.active && !skyLook && (pressed.left || pressed.right)) {
@@ -1646,7 +1675,7 @@ const followCamera = createFollowCamera();
 function visibleHikerSightline() {
   return hiker?.group.visible && !watch && !skyLook && !fieldCamera?.active ? hiker.sightline : null;
 }
-// An establishing shot above the trailhead for the opening journal only.
+// An establishing shot above the trailhead for the opening menu only.
 // The walker and saved checkpoint stay on Ruta 1 below the camera.
 function frameToreadora(){
   const narrow=camera.aspect<1.1;
@@ -1809,11 +1838,12 @@ function setupControls(){
   });
   on($('orbit-in'), 'click', () => zoomOrbit(.8));
   on($('orbit-out'), 'click', () => zoomOrbit(1.25));
+  on($('pause-toggle'), 'click', () => openMenu());
   on($('controls-toggle'), 'click', () => togglePanel('controls-panel'));
   on($('controls-panel'), 'change', event => {
     if (event.target.name !== 'guide-input') return;
     guideDevice = event.target.value;
-    showControlGuide(pilot.mode, guideDevice);
+    gameMenu.bindings(undefined,guideDevice);
   });
   on($('reset-button'),'click',()=>{reset();$('reset-button').blur();});
   on($('camera-toggle'),'click',event=>{toggleFlightCamera();if(event.detail)event.currentTarget.blur();});
@@ -1821,11 +1851,8 @@ function setupControls(){
   renderFieldWalks($('field-walk-categories'), $('field-walk-directory'));
   on($('field-walks-toggle'), 'click', () => togglePanel('field-walks-panel'));
   on($('guide-walks'), 'click', () => togglePanel('field-walks-panel'));
-  on($('book-walks'), 'click', () => {
-    $('journey-book').close();
-    if (document.body.classList.contains('cinematic')) cleanView(false);
-    togglePanel('field-walks-panel');
-  });
+  for(const button of $('tools-popover').querySelectorAll('[data-game-page]'))
+    on(button,'click',()=>openMenu(button.dataset.gamePage));
   on($('watch-teals'), 'click', watchTeals);
   on($('settings-toggle'),'click',()=>togglePanel('settings-panel'));
   on($('sky-toggle'),'click',()=>{
@@ -1861,11 +1888,21 @@ function setupControls(){
   on(document,'fullscreenchange',()=>{ $('fullscreen-toggle')?.setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen'); });
   on($('walk-pace-slider'),'input',event=>changeWalkPace(event.target.valueAsNumber));
   on($('speed-slider'),'input',event=>{pilot.speed=clamp(Number(event.target.value),8,120);preferences.speed=pilot.speed;syncPreferencesUI();savePreferences(preferences);});
-  on($('time-select'),'change',event=>{atmosphere(event.target.value);if(event.target.value==='sky')togglePanel('sky-panel');savePreferences(preferences);});
+  on($('time-select'),'change',event=>{atmosphere(event.target.value);savePreferences(preferences);});
   on($('ground-style'), 'change', event => void applyGroundStyle(event.target.value));
   on($('quality-select'),'change',event=>{setQuality(event.target.value);savePreferences(preferences);});
   on($('view-distance-slider'),'input',event=>{preferences.viewDistance=clamp(Number(event.target.value),8000,40000);applyDistances();savePreferences(preferences);});
   on($('forest-distance-slider'),'input',event=>{preferences.forestDistance=clamp(Number(event.target.value),500,5000);applyDistances();savePreferences(preferences);});
+  on($('mouse-look'),'change',event=>{
+    preferences.mouseLook=event.target.checked;
+    clearInputs();
+    savePreferences(preferences);
+  });
+  on($('mouse-sensitivity'),'input',event=>{
+    preferences.mouseSensitivity=event.target.valueAsNumber;
+    text('mouse-speed',preferences.mouseSensitivity+'%');
+    savePreferences(preferences);
+  });
   on($('walk-first-person'),'change',event=>setWalkFirstPerson(event.target.checked));
   on($('camera-distance-slider'),'input',event=>changeWalkDistance(Number(event.target.value)));
   on($('vegetation-toggle'),'change',event=>{
@@ -1925,6 +1962,15 @@ function setupControls(){
   for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) on(window,type,unlockOnGesture,{passive:true});
   on(document,'visibilitychange',syncSound);
   on($('wildlife-toggle'),'change',event=>{preferences.wildlife=event.target.checked;syncWildlife();savePreferences(preferences);updateHud();});
+  on($('hud-layout'),'change',event=>{
+    preferences.compactHud=event.target.value==='compact';
+    document.body.classList.toggle('compact-hud',preferences.compactHud);
+    savePreferences(preferences);
+  });
+  on($('course-toggle'),'change',event=>{
+    preferences.compassStrip=event.target.checked;
+    savePreferences(preferences);
+  });
   on($('labels-toggle'),'change',event=>{labelsOn=event.target.checked;preferences.labels=labelsOn;updateLabels();savePreferences(preferences);});
   on($('teal-count'), 'change', event => {
     preferences.tealCount = Number(event.target.value);
@@ -1951,7 +1997,7 @@ function setupControls(){
   on(window, 'keydown', unlockWildlifeCalls);
   on(window,'keydown',event=>{
     if(slalom?.active){slalom.key(event,keys);return;}
-    if(!ready || expedition?.inBook || $('field-atlas').open || $('field-print').open || $('photo-gallery').open || $('wildlife-notebook').open)return;
+    if(!ready || closeUps?.active || expedition?.inBook || $('field-atlas').open || $('field-print').open || $('photo-gallery').open || $('wildlife-notebook').open)return;
     if (fieldToolsOpen) {
       if (event.code === 'Escape') { event.preventDefault(); closeTools(); $('tools-toggle').focus({preventScroll:true}); }
       return;
@@ -1986,7 +2032,6 @@ function setupControls(){
       closePanels();
       return;
     }
-    if (!$('controls-panel').hidden) return;
     if (event.code === 'KeyX' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
         !mapOn && !skyLook && !isFormTarget(event.target, event.code) && !document.querySelector('dialog[open], .panel:not([hidden])')) {
       event.preventDefault();
@@ -2012,10 +2057,15 @@ function setupControls(){
     if(event.code==='KeyB' && !event.repeat && !isFormTarget(event.target,event.code)){togglePanel('birds-panel');return;}
     if(event.code==='KeyL' && !event.repeat && lab && !isFormTarget(event.target,event.code)){togglePanel('lab-panel');return;}
     if(event.code==='Escape'){
+      // A dialog opened by this keydown must not consume the same Escape
+      // again as the browser's default close request.
+      event.preventDefault();
       if(mapOn){toggleMap();$('map-show-button').focus({preventScroll:true});return;}
       if(skyLook){setSkyLook(null);cleanView(false);return;}
       if (travel?.cancel()) { cleanView(false); return; }
-      stopFlight('Paused.');closePanels();cleanView(false);return;
+      if(document.body.classList.contains('cinematic')){cleanView(false);return;}
+      if(!event.repeat)openMenu();
+      return;
     }
     if (document.querySelector('.panel:not([hidden])')) return;
     if(event.code==='KeyI' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
@@ -2098,15 +2148,19 @@ function setupControls(){
     const [first, second] = cameraTouches.values();
     return second ? Math.hypot(second.x - first.x, second.y - first.y) : 0;
   }
+  on(canvas,'pointerleave',()=>{if(!drag && !document.pointerLockElement)mouse.reset();});
+  on(window,'keydown',event=>{if(event.key==='Alt')mouse.reset();});
   on(canvas,'contextmenu',event=>event.preventDefault());
   on(canvas,'pointerdown',event=>{
-    if(!ready || mapOn || fieldToolsOpen || expedition?.inBook)return;
+    if(!ready || mapOn || fieldToolsOpen || expedition?.inBook || closeUps?.active || slalom?.active)return;
+    mouse.reset();
     if(pilot.mode==='walk' && !fieldCamera?.active && (event.button!==0 || drag))return;
     closePanels();document.activeElement?.blur();
     const point = {x:event.clientX,y:event.clientY,id:event.pointerId};
     if (fieldCamera?.active && event.pointerType === 'touch') cameraTouches.set(event.pointerId, point);
     aimTap = (fieldCamera?.active || pilot.mode!=='orbit') && event.button === 0 && event.isPrimary && cameraTouches.size < 2 ?
       { ...point,photo:fieldCamera?.active } : null;
+    if(event.pointerType==='mouse' && !document.pointerLockElement)mouse.move(mouseView(),event);
     drag=point;canvas.setPointerCapture?.(event.pointerId);canvas.style.cursor='grabbing';
   });
   on(canvas,'pointermove',event=>{
@@ -2122,23 +2176,21 @@ function setupControls(){
       return;
     }
     const locked=document.pointerLockElement===canvas;
-    if(!locked && drag?.id!==event.pointerId)return;
-    const dx=locked?event.movementX:event.clientX-drag.x,dy=locked?event.movementY:event.clientY-drag.y;
-    if(drag){drag.x=event.clientX;drag.y=event.clientY;}
-    if(fieldCamera?.active)fieldCamera.turn(dx*.003,-dy*.003);
-    else if(watch){watch.yaw-=dx*.005;watch.pitch=clamp(watch.pitch+dy*.004,-.3,1.35);}
-    else if(skyLook){skyLook.heading=wrapAngle(skyLook.heading+dx*.003);skyLook.pitch=clamp(skyLook.pitch-dy*.003,-.26,1.53);}
-    else if(pilot.mode==='orbit'){orbit.angle-=dx*.004;orbit.tilt=clamp(orbit.tilt+dy*.003,.14,1.48);}
-    else if(birdView()){
-      padLook.yaw=wrapAngle(padLook.yaw+dx*.003);
-      padLook.pitch=clamp(padLook.pitch-dy*.003,-.9,.9);
+    if(event.pointerType==='mouse'){
+      const held=drag?.id===event.pointerId;
+      if(event.altKey || event.metaKey || event.ctrlKey || (!locked && !held &&
+        (!preferences.mouseLook || event.buttons || (expedition.following && !fieldCamera.active)))) {
+        mouse.reset();
+        return;
+      }
+      mouse.move(mouseView(),event,locked);
+      if(held){drag.x=event.clientX;drag.y=event.clientY;}
+      return;
     }
-    else if(pilot.mode==='walk' && preferences.walkFirstPerson){
-      if(dx || dy) expedition?.stopFollowing();
-      pilot.heading=wrapAngle(pilot.heading+dx*.006);
-      pilot.pitch=clamp(pilot.pitch-dy*.005,-1.12,1.12);
-    }
-    else{pilot.heading=wrapAngle(pilot.heading+dx*.003);pilot.pitch=clamp(pilot.pitch-dy*.003,pilot.mode==='walk'?-.95:-1.2,pilot.mode==='walk'?.32:1.2);}
+    if(drag?.id!==event.pointerId)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    drag.x=event.clientX;drag.y=event.clientY;
+    turnView(dx,dy,false);
   });
   function endDrag(event) {
     if (event.pointerId === aimTap?.id) {
@@ -2151,13 +2203,14 @@ function setupControls(){
     }
     if (cameraTouches.delete(event.pointerId)) drag = cameraTouches.values().next().value ?? null;
     else if (drag?.id === event.pointerId) drag = null;
-    if (!drag) canvas.style.cursor = 'grab';
+    if (!drag) canvas.style.cursor = preferences.mouseLook?'crosshair':'grab';
+    if(event.type==='pointercancel')mouse.reset();
   }
   on(canvas,'lostpointercapture',endDrag);
   on(canvas,'pointerup',endDrag);
   on(canvas,'pointercancel',endDrag);
-  on(canvas,'dblclick',async()=>{if(pilot.mode==='orbit'||fieldCamera?.active||encounters?.skipping.busy)return;if(birdView()){padLook.yaw=padLook.pitch=0;return;}try{await canvas.requestPointerLock?.();}catch{toast('Drag to look around.');}});
-  on(document,'pointerlockchange',()=>{if(!document.pointerLockElement){clearInputs();pilot.cruising=false;updateModeUI();}});
+  on(canvas,'dblclick',async()=>{if(pilot.mode==='orbit'||fieldCamera?.active||encounters?.skipping.busy)return;if(birdView()){mouse.reset();padLook.yaw=padLook.pitch=0;return;}try{await canvas.requestPointerLock?.();}catch{toast('Drag to look around.');}});
+  on(document,'pointerlockchange',()=>{mouse.reset();if(!document.pointerLockElement){clearInputs();pilot.cruising=false;updateModeUI();}});
   on(canvas,'wheel',event=>{
     event.preventDefault();
     if(fieldCamera?.active){
@@ -2333,7 +2386,7 @@ function setupExpedition(rawRoutes) {
       updateCharacters(0);
       updateCamera(0);
       openingJournal=returnOpening;
-      expedition.openBook();
+      expedition.openBook('simulations');
       openingJournal=false;
     }});
   on($('book-slalom'),'click',()=>{
@@ -2401,6 +2454,12 @@ function setupExpedition(rawRoutes) {
   });
   const gallery = makePhotoGallery();
   const notebook = makeWildlifeNotebook();
+  closeUps = createCloseUps({ gallery, notebook, clearInputs, reduced:motionPref, challenge });
+  if(!renderer.isSoftwareRenderer)smallWildlife=fieldEncounters(scene,world,rawRoutes);
+  on($('camera-encounter'),'click',()=>{
+    const id=smallWildlife?.inView(camera);
+    if(id)void closeUps.open(id);
+  });
   on($('book-notebook'), 'click', () => notebook.open());
   on($('camera-notebook'), 'click', () => notebook.open($('camera-notebook').dataset.species));
   on($('field-base'), 'click', () => {
@@ -2414,7 +2473,7 @@ function setupExpedition(rawRoutes) {
     clearInputs();
     gallery.open();
   });
-  fieldCamera=makeFieldCamera({camera,renderer,world,
+  fieldCamera=makeFieldCamera({camera,renderer,world,mouseLook:()=>preferences.mouseLook,
     controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
     resume:cruising=>{
@@ -2427,12 +2486,13 @@ function setupExpedition(rawRoutes) {
     hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
     draw:()=>{world.update(0,elapsed,camera,motionPref,0,null,watch?.target?.profile ? watch.target : null);renderer.render(scene,camera,true);},
     identify:(copy,frame)=>identifySubjects({
-      subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife,fauna,flora:world.wildFlora,camera}), locate:nearbyLakeLabel,
+      subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife,fauna,flora:world.wildFlora,camera,nearby:smallWildlife?.targets}), locate:nearbyLakeLabel,
       camera,frame,source:renderer.domElement,copy,redraw:()=>renderer.render(scene,camera,true),
     }),
     sunsetLake:frame=>(sceneAtmosphere==='golden' || weather.frame?.sunset) && lakeInFrame(camera,frame,world),
-    captured:(name,subject,proof)=>{expedition.photographed(name,subject);challenge.record(proof);}});
+    captured:(name,subject,proof)=>{expedition.photographed(name,subject);challenge.record({...proof,field:true});}});
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
+    presentMenu:page=>gameMenu.present(page,openingJournal),
     canResumeFreeExplore:()=>{
       freeRoamEntryFromOpeningBook = openingJournal;
       return thermalPractice ? Boolean(freeRoamSave?.lastPose) : openingJournal && Boolean(freeRoamSave?.initialPose);
@@ -2462,6 +2522,16 @@ function setupExpedition(rawRoutes) {
     skyState:()=>skyControls.diagnostics(),
     canObserve:()=>skyControls.observingYacana(camera,world),
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
+  gameMenu=createGameMenu({
+    mode:()=>pilot.mode,device:()=>guideDevice??preferredGuideDevice(),
+    software:renderer.isSoftwareRenderer,hasLab:!!lab,
+    active:()=>expedition.active,practice:()=>thermalPractice,
+    clear:clearInputs,
+    openPanel:id=>{
+      if(id==='sky-panel')$('sky-toggle').click();
+      else togglePanel(id);
+    },
+  });
   return notebook;
 }
 let fieldToolsOpen = false, fieldToolsFromBook = false, fieldToolInvoker = null;
@@ -2530,7 +2600,7 @@ function controllerOverlay() {
   if ($('field-atlas').open) return $('field-atlas');
   if ($('naturalist').open) return $('naturalist');
   return $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
-    $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
+    closeUps?.active ? $('close-up') : $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
     fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') :
     document.querySelector('.panel:not([hidden])') ?? (mapOn ? $('map-container') : watch ? $('watch-bar') :
       $('river-walk').matches(':focus-within') && document.activeElement.hasAttribute('data-pad-focus') ? $('river-walk') :
@@ -2600,6 +2670,51 @@ if (androidTv) {
   };
 }
 
+function mouseView() {
+  return fieldCamera?.active ? 'photo' : watch || skyLook || (birdView() ? 'flight' : pilot.mode);
+}
+function turnMouse(dx,dy) {
+  const gain=preferences.mouseSensitivity/100;
+  turnView(dx*gain,dy*gain,true);
+}
+function turnView(dx,dy,isMouse) {
+  if(fieldCamera?.active){
+    if(isMouse)fieldCamera.panPixels(dx,dy);
+    else fieldCamera.turn(dx*.003,-dy*.003);
+    return;
+  }
+  // Keep the original touch travel for each view. For a mouse, keep the
+  // same gain on both axes when switching from walking to flying.
+  const yaw=dx*(isMouse ? .0025 : watch ? .005 : pilot.mode==='orbit' ? .004 : .003);
+  const pitch=-dy*(isMouse ? .0025 : watch ? .004 : .003);
+  if(watch){
+    watch.yaw=wrapAngle(watch.yaw-yaw);
+    watch.pitch=clamp(watch.pitch-pitch,-.3,1.35);
+  }else if(skyLook){
+    skyLook.heading=wrapAngle(skyLook.heading+yaw);
+    skyLook.pitch=clamp(skyLook.pitch+pitch,-.26,1.53);
+  }else if(pilot.mode==='orbit'){
+    orbit.angle=wrapAngle(orbit.angle-yaw);
+    orbit.tilt=clamp(orbit.tilt-pitch,.14,1.48);
+  }else if(birdView()){
+    padLook.yaw=wrapAngle(padLook.yaw+yaw);
+    padLook.pitch=clamp(padLook.pitch+pitch,-.9,.9);
+  }else{
+    if(dx||dy)expedition.stopFollowing();
+    const first=preferences.walkFirstPerson;
+    pilot.heading=wrapAngle(pilot.heading+(first&&!isMouse ? dx*.006 : yaw));
+    pilot.pitch=clamp(pilot.pitch+(first&&!isMouse ? -dy*.005 : pitch), first ? -1.12 : -.95, first ? 1.12 : .32);
+  }
+}
+function updateMouse(overlay,dt) {
+  if(slalom.active || (overlay && overlay!==$('watch-bar') && overlay!==$('field-camera')) ||
+    (fieldCamera.active && fieldCamera.capturing) || (expedition.following && !drag && !fieldCamera.active)){
+    mouse.reset();
+    return;
+  }
+  mouse.flush(mouseView(),dt,turnMouse,motionPref || fieldCamera.active || !!watch);
+}
+
 function animate(time){
   if(!ready)return;
   requestAnimationFrame(animate);
@@ -2607,9 +2722,22 @@ function animate(time){
   if(suspended)return;
   const dt=Math.min(rawDt,.1);
   const overlay = controllerOverlay();
+  updateMouse(overlay,dt);
+  if(closeUps.active){
+    pollController(dt,overlay);
+    if(overlay===$('close-up'))closeUps.frame(dt);
+    return;
+  }
   // Keep the last frame behind the paper. The atlas handles its own drawing
   // and gestures, so the world and any passing flocks can pause completely.
-  if(overlay===$('field-atlas')){pollController(dt,overlay);return;}
+  if(overlay===$('field-atlas') || (expedition.inBook && !gameMenu.opening)){
+    if(redrawPause){
+      renderer.render(scene,camera,true);
+      redrawPause=false;
+    }
+    pollController(dt,overlay);
+    return;
+  }
   elapsed+=dt;
   const skyDt=expedition.inBook || fieldCamera.active || mapOn ? 0 : dt;
   const replay=riverWalk?.advance(skyDt) ?? fordControls?.advance(skyDt);
@@ -2702,6 +2830,15 @@ function animate(time){
   soaring.frame(showAir ? pilot : null,dt,showAir && !document.body.classList.contains('cinematic'));
   const exploring=!expedition.active && !travel.phase && sceneAtmosphere!=='sky' && !thermalPractice;
   const covered=overlay || mapOn || expedition.inBook || watch || skyLook || fieldCamera.active;
+  if(smallWildlife){
+    const active=exploring && !watch && !skyLook && !tealCameraObserver && !expedition.inBook &&
+      preferences.wildlife && preferences.encounters && world.vegetationEnabled && pilot.mode==='walk';
+    smallWildlife.frame(camera.position,dt,active,motionPref);
+    const kind=fieldCamera.active && active && smallWildlife.inView(camera);
+    const button=$('camera-encounter');
+    if(button.hidden===!!kind)button.hidden=!kind;
+    if(kind && button.textContent!==closeUpNames[kind])button.textContent=closeUpNames[kind];
+  }
   const hudVisible=!document.body.classList.contains('cinematic');
   fieldAtlas.frame(elapsed,{
     enabled:exploring && pilot.mode!=='orbit' && !watch && !skyLook,
@@ -2724,6 +2861,10 @@ function animate(time){
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
   fieldPhotos?.frame(elapsed, !document.body.classList.contains('cinematic') && !watch && !mapOn && !travel?.phase && !skyLook && !expedition?.inBook, motionPref);
   drawFrame(rawDt);
+  redrawPause=false;
+  drawCompass(angleHeading(),fieldAtlas.targetBearing,
+    preferences.compassStrip && hudVisible && !covered && !expedition.active &&
+    !skyLook && !watch && pilot.mode!=='orbit' && !travel.phase);
   if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
 }
 function drawFrame(rawDt){
@@ -2766,7 +2907,7 @@ async function init(){
     renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
     resizeRenderer();
     renderer.domElement.id='world-canvas';renderer.domElement.setAttribute('aria-label','Three-dimensional Cajas terrain. Drag to look, use the flight controls, or select a lake or route.');
-    renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor='grab';
+    renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor=preferences.mouseLook?'crosshair':'grab';
     $('scene').append(renderer.domElement);
     on(renderer.domElement,'webglcontextlost',event=>{event.preventDefault();suspended=true;stopFlight();toast('Graphics paused. Waiting for the browser to restore the scene…',20000);});
     on(renderer.domElement,'webglcontextrestored',()=>{suspended=false;previousTime=performance.now();toast('Graphics restored. Ready to explore.');});
@@ -2946,7 +3087,21 @@ async function init(){
       : Object.hasOwn(world.streamBoulders?.views ?? {},bankKey) && world.streamBoulders.views[bankKey];
     const bankLesson = streamBankStops.find(([kind]) => kind === bankKey)?.[2];
     const atBoulders = !skyControls.direct && visitBoulderBank(bankView, bankLesson);
-    const atStones=!skyControls.direct && params.get('watch')==='toreadora-stones';
+    const closeStart=!skyControls.direct && !practice && Object.hasOwn(closeUpNames,bankKey) ? bankKey : null;
+    const fieldStart=!skyControls.direct && !practice && ['reed-bed','puya-field'].includes(bankKey);
+    const plantVisit=closeStart==='puya' || (fieldStart && bankKey==='puya-field');
+    const reeds=closeStart==='dragonfly' || (fieldStart && bankKey==='reed-bed');
+    const site=plantVisit ? smallWildlife?.site : reeds ? smallWildlife?.prepareReeds() : null;
+    const atStones=!skyControls.direct && (bankKey==='toreadora-stones' || (reeds && !site) || closeStart==='frogs');
+    if(site){
+      placePilot(site.pose,plantVisit?fieldLessons.puya:fieldLessons.shore);
+      if(plantVisit && preferences.wildlife && preferences.encounters && world.vegetationEnabled)
+        await smallWildlife.preparePlant();
+    }else if(plantVisit){
+      const hike=makeHike(routeData), spot=hike.at(12);
+      placePilot({mode:'walk',x:spot.x,z:spot.z,y:world.sampleHeight(spot.x,spot.z)+1.85,
+        heading:bearing(spot,hike.at(24)),pitch:-.12},fieldLessons.puya);
+    }
     if(atStones){
       const x=2872.43,z=-2440.79;
       placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:3.11,pitch:-.14},fieldLessons.shore);
@@ -2964,7 +3119,7 @@ async function init(){
     const shoreView={'togllacocha':'walk','togllacocha-condor':'condor',
       'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'}[shoreWatch];
     const atTogllacocha=!skyControls.direct && ['walk','condor'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
-    const watching = atFord || atTogllacocha || atBoulders || atStones || atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const watching = !!closeStart || fieldStart || atFord || atTogllacocha || atBoulders || atStones || atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
@@ -2995,7 +3150,10 @@ async function init(){
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
       getState:()=>({ready,practice:practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getView:()=>({yaw:-camera.rotation.y,pitch:camera.rotation.x,mouseLook:preferences.mouseLook,sensitivity:preferences.mouseSensitivity}),
       getThermal:()=>soaring.diagnostics(),
+      getCloseUp:()=>closeUps.diagnostics(),
+      getSmallWildlife:()=>smallWildlife?.diagnostics()??null,
       getEncounters:()=>encounters.diagnostics(),
       getAtlas:()=>fieldAtlas.diagnostics(),
       getWeather:()=>weather.frame && {...weather.frame},
@@ -3023,7 +3181,7 @@ async function init(){
     } else if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'));
     else if (entryBook) {
       openingJournal = true;
-      expedition.openBook();
+      expedition.openBook(params.has('learn')?'learn':params.has('simulations')?'simulations':'home');
       openingJournal = false;
       if(params.has('challenge'))$('book-challenge').click();
       else if(params.has('slalom'))$('book-slalom').click();
@@ -3036,6 +3194,17 @@ async function init(){
       else toast('The spectacled bear encounter requires WebGL graphics.', 8000);
     }
     requestAnimationFrame(animate);
+    if(closeStart)void closeUps.open(closeStart);
+    if(fieldStart){
+      if(!site)void closeUps.open(plantVisit?'puya':'dragonfly');
+      else if(!preferences.wildlife || !preferences.encounters || !world.vegetationEnabled)
+        toast('Turn on wildlife, vegetation and encounters to see these visitors.',7000);
+      else{
+        const {x,y,z}=site.pose;
+        fieldCamera.open(new THREE.Vector3(x,y,z),
+          {...site.target,name:plantVisit?'Woolly Puya':'Reed bed'},{zoom:plantVisit?3:7});
+      }
+    }
     if(openAtlas)requestAnimationFrame(()=>fieldAtlas.open());
   }catch(error){
     console.error('Cajas explorer failed to start:',error);

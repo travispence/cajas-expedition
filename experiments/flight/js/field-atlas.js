@@ -375,6 +375,7 @@ export function createFieldAtlas({world,routes,pilot,scene,camera,reduced,chime,
     updateCue(pilot,nearby,d,input.show,input.pad);
   }
   return {frame,open,close,
+    get targetBearing() {return active && tracked ? bearing(pilot,tracked)*180/Math.PI : null;},
     get mysteryLake() {return active && !tracked?.charted ? tracked?.lake : null;},
     tap(x,y) {
       if(!active || !rose.hit(x,y))return false;

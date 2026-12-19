@@ -7,7 +7,7 @@ const MAX_ZOOM = 12;
 const ZOOM_STEP = 1.25;
 const BASE_HALF_TANGENT = Math.tan(BASE_FOV * Math.PI / 360);
 
-export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, sunsetLake, controllerReady }) {
+export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, sunsetLake, controllerReady, mouseLook }) {
   const $ = (id) => document.getElementById(id);
   const overlay = $('field-camera');
   const frame = $('photo-frame');
@@ -44,7 +44,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       ? 'Right stick to aim · Shoulders to zoom · Bottom button to shoot'
       : matchMedia('(pointer: coarse)').matches
         ? 'Tap to aim · Drag to pan · Pinch to zoom'
-        : 'Move the cursor to aim · Click to center · C to shoot';
+        : mouseLook() ? 'Move mouse to aim · Hold Alt to keep framing · C to shoot'
+          : 'Drag to aim · Click to center · C to shoot';
   }
 
   function open(position, subject, { zoom = 1, requireSubject = false } = {}) {
@@ -107,28 +108,6 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     view.heading = wrapAngle(view.heading + dx / view.zoom);
     view.pitch = clamp(view.pitch + dy / view.zoom, -1.42, 1.42);
     apply();
-  }
-  function clearCursor() {
-    if (view) view.cursor = null;
-  }
-  function followCursor(event) {
-    if (!view) return;
-    if (event.pointerType !== 'mouse' || event.buttons || busy || document.pointerLockElement) {
-      clearCursor();
-      return;
-    }
-    const { clientX: x, clientY: y } = event;
-    const rect = frame.getBoundingClientRect();
-    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
-      clearCursor();
-      return;
-    }
-    const previous = view.cursor;
-    view.cursor = { x, y };
-    if (!previous) return;
-    // Convert CSS pixels to angles on the framed image. turn() accounts for lens zoom.
-    const radiansPerPixel = 2 * BASE_HALF_TANGENT / rect.height;
-    turn((x - previous.x) * radiansPerPixel, (previous.y - y) * radiansPerPixel);
   }
   function resetFraming() {
     if (!view || busy) return;
@@ -265,10 +244,6 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     }
   }
   $('photo-reset').addEventListener('click', resetFraming);
-  source.addEventListener('pointermove', followCursor);
-  source.addEventListener('pointerdown', clearCursor);
-  source.addEventListener('pointerleave', clearCursor);
-  window.addEventListener('blur', clearCursor);
   $('photo-gallery').addEventListener('close', refreshCount);
   const tools = overlay.querySelector('.camera-tools');
   new ResizeObserver(() => {
@@ -290,6 +265,12 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     close,
     apply,
     turn,
+    panPixels(dx,dy) {
+      if (!view) return;
+      const scale = 2 * BASE_HALF_TANGENT / (view.frame.height * source.clientHeight);
+      if (Number.isFinite(scale)) turn(dx * scale, -dy * scale);
+    },
+    get capturing() { return busy; },
     zoomBy,
     aimAt,
     resetFraming,

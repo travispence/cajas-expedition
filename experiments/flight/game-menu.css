@@ -1,0 +1,542 @@
+/* Game menu. Keep the live Toreadora view behind the title, and carry
+   the field atlas paper, ink and brass through the secondary screens. */
+#journey-book {
+  --gold:#f4d790;
+  --paper:#fff5d9;
+  --deep:#0d2523;
+  --raised:#1b3832;
+  --unit:clamp(18px,3.1vw,44px);
+  --menu-width:min(1060px,92vw);
+  position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;
+  margin:0;border:0;border-radius:0;box-shadow:none;padding:0;overflow:hidden;
+  color:var(--ink);background:none;
+}
+#journey-book::backdrop {background:#081a1ab5;backdrop-filter:blur(6px);}
+#journey-book[open] {display:grid;place-items:center;}
+#journey-book button,#journey-book a {touch-action:manipulation;}
+#journey-book :where(button,a,select,summary):is(:focus-visible,[data-pad-focus]){
+  outline:2px solid var(--gold);outline-offset:-2px;
+}
+#journey-book button {font:550 .97rem/1.25 var(--font);min-height:44px;border-radius:6px;}
+#journey-book button:disabled {opacity:.55;}
+#journey-book .game-surface {
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  width:var(--menu-width);height:min(774px,91dvh);
+  background:#102c28;border-radius:15px;
+  border:1px solid #e3d5a746;box-shadow:0 26px 88px #010d1066;
+  overflow:hidden;
+}
+.game-head,.game-foot {display:flex;align-items:center;justify-content:space-between;gap:18px;}
+.game-head {padding:18px var(--unit);border-bottom:1px solid var(--line);}
+#journey-book #game-heading {margin:0;font:400 clamp(2.05rem,3vw,2.75rem)/1.06 Georgia,serif;letter-spacing:-.035em;color:var(--paper);}
+.game-identity {flex:1;}
+.game-ridge,#game-subtitle,.game-location {display:none;}
+#journey-book #game-back,#journey-book #game-exit {
+  display:inline-flex;align-items:center;justify-content:center;
+  gap:8px;color:var(--muted);padding:0 12px;
+}
+#journey-book #game-exit {font-size:1.65rem;font-weight:400;width:44px;}
+#journey-book #game-back {margin-left:-12px;}
+#journey-book #game-back:hover,#journey-book #game-exit:hover {background:#ffffff0d;color:var(--paper);}
+.game-foot {border-top:1px solid var(--line);color:var(--muted);padding:8px var(--unit);font-size:.84rem;}
+#journey-book .game-foot #game-bindings {
+  display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;
+  margin-left:auto;margin-right:-10px;color:var(--gold);font-size:.92rem;
+}
+#game-bindings::after {content:'?';border:1px solid;border-radius:50%;font-size:.74rem;width:17px;height:17px;line-height:16px;}
+#journey-book .game-foot #game-bindings:hover {background:#ffffff12;}
+#game-keys:has(+ #book-pad-hint:not([hidden])) {display:none;}
+#journey-book #book-pad-hint {margin:0;line-height:1.45;color:var(--muted);font-size:.87rem;}
+#game-keys kbd,.input-hint,#pause-toggle kbd {
+  display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:22px;
+  padding:0 5px;border:1px solid currentColor;border-radius:4px;
+  font:550 .75rem/1 var(--font);opacity:.88;vertical-align:middle;
+}
+#game-keys kbd:nth-child(n+3) {margin-left:15px;}
+#game-keys kbd:not(:first-child) {margin-right:4px;}
+#game-body {position:relative;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;}
+#journey-book :is(#game-body,.menu-page,.settings-group,.game-feature,.game-list,#field-walk-directory) {
+  scrollbar-color:#aac8b25c transparent;scrollbar-width:thin;overscroll-behavior:contain;
+}
+#journey-book .menu-page {min-width:0;width:100%;height:100%;max-height:none;margin:0;}
+#play-slot,#play-choices,.journal-list,#journal-slot {display:contents;}
+#journey-book .redundant,#home-panel #book-recover {display:none;}
+#journey-book .game-list {
+  display:flex;flex-direction:column;min-height:0;gap:3px;
+  padding:6px;overflow:auto;
+}
+#journey-book .game-list button {
+  position:relative;flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:13px 16px;min-height:49px;gap:12px;color:#dbe6dc;
+  border:0;text-align:left;font-size:1.025rem;line-height:1.25;
+}
+#journey-book .game-list button:after {content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:1.6px 1.6px 0 0;transform:rotate(45deg);opacity:.5;}
+#journey-book .game-list button:hover {background:#ffffff0b;color:#fff;}
+#journey-book .game-list button:is([aria-pressed="true"],.pointed){
+  color:var(--accent-ink);background:var(--gold);font-weight:650;
+}
+#journey-book .game-list button:is([aria-pressed="true"],.pointed):after {opacity:1;}
+#journey-book .game-list button[aria-pressed="true"]:focus-visible {outline-color:var(--accent-ink);outline-offset:-4px;}
+#book-status {margin:6px 0;color:var(--gold);line-height:1.45;}
+
+/* Opening title and paused game share the same column and navigation. */
+#journey-book[data-page="home"]::backdrop {background:transparent;backdrop-filter:none;}
+#journey-book[data-page="home"] {
+  --inset:max(env(safe-area-inset-left),clamp(38px,7.3vw,164px));
+  --column:clamp(330px,28vw,426px);
+  place-items:stretch start;
+  background:linear-gradient(90deg,#081f1fef 0%,#0a2524dc 21%,#0c2726a6 33%,#0b262545 51%,transparent 70%),
+    linear-gradient(0deg,#061b1dd4,transparent 21%);
+}
+#journey-book[data-page="home"][data-opening="false"] {background:linear-gradient(90deg,#061c1bf7,#0a201ed9 34%,#0b241f47 79%);}
+#journey-book[data-page="home"] .game-surface {
+  display:flex;flex-direction:column;justify-content:safe center;gap:clamp(12px,3.2dvh,34px);
+  width:calc(var(--column) + 16px);height:100dvh;margin-left:var(--inset);
+  background:none;border:none;box-shadow:none;border-radius:0;
+  padding:max(24px,env(safe-area-inset-top)) 6px max(18px,env(safe-area-inset-bottom));
+  overflow:auto;scrollbar-width:none;
+}
+#journey-book[data-page="home"] .game-head {padding:0;border:0;display:block;}
+#journey-book[data-page="home"] .game-identity {width:fit-content;text-align:center;display:grid;justify-items:center;}
+#journey-book[data-page="home"] .game-ridge {display:block;color:var(--gold);width:77%;max-height:53px;margin-bottom:8px;}
+#journey-book[data-page="home"] #game-heading {
+  font:400 clamp(4rem,min(6.9vw,11dvh),6.4rem)/1 Georgia,serif;
+  letter-spacing:.087em;margin-right:-.087em;text-transform:uppercase;text-shadow:0 3px 12px #091e1f33;
+}
+#journey-book[data-page="home"] #game-subtitle {
+  display:block;font-size:clamp(.84rem,1.14vw,1.1rem);font-weight:550;letter-spacing:.51em;
+  margin:10px -.51em 0 0;text-transform:uppercase;color:var(--gold);
+}
+#journey-book[data-opening="false"][data-page="home"] .game-ridge {display:none;}
+#journey-book[data-opening="false"][data-page="home"] #game-heading {
+  font-size:clamp(3.4rem,5.4vw,5.1rem);letter-spacing:-.04em;text-transform:none;margin:0;
+}
+#journey-book[data-opening="false"][data-page="home"] .game-identity {justify-items:start;}
+#journey-book[data-opening="false"][data-page="home"] #game-subtitle {font-size:.8rem;letter-spacing:.24em;}
+#journey-book[data-page="home"] #game-exit {display:none;}
+#journey-book[data-page="home"] #game-body {min-height:auto;overflow:visible;}
+#journey-book #home-panel {height:auto;}
+#home-panel .game-list {padding-inline:4px;}
+#journey-book #home-panel button {
+  background:transparent;
+  font-size:clamp(1.04rem,1.37vw,1.32rem);color:#fff9ea;min-height:clamp(46px,6.2dvh,62px);
+  padding:10px 20px 10px 23px;letter-spacing:-.012em;font-weight:520;
+}
+#journey-book #home-panel button::after {opacity:0;}
+#journey-book #home-panel button.pointed {
+  background:var(--gold);color:#122c28;box-shadow:0 4px 22px #0a171b22;font-weight:670;
+}
+#journey-book #home-panel button.pointed::after {opacity:1;margin-right:4px;}
+#journey-book #home-panel button.pointed:focus-visible {outline:2px solid #1d3f39;outline-offset:-5px;}
+#game-description {
+  min-height:3.15em;margin:12px 8px 0 0;padding:16px 0 0;
+  border-top:1px solid #ffe7ae55;line-height:1.48;color:#e1e7dc;font-size:.98rem;text-wrap:pretty;
+}
+#journey-book[data-page="home"] .game-foot {
+  padding:0;border:none;flex-direction:row-reverse;justify-content:space-between;gap:8px;
+}
+#journey-book[data-page="home"] #game-bindings {margin:0 0 0 -10px;}
+#journey-book[data-page="home"] #game-keys {white-space:nowrap;font-size:.8rem;}
+#journey-book[data-page="home"][data-opening="true"] .game-location {
+  display:grid;gap:6px;text-align:right;position:absolute;right:5%;bottom:max(5.8%,env(safe-area-inset-bottom));
+  color:var(--paper);text-shadow:0 1px 7px #061616;pointer-events:none;
+}
+.game-location span:first-child {font:400 clamp(1.5rem,2.1vw,2.25rem) Georgia,serif;}
+.game-location span+span {font-size:.84rem;color:#e1e6d6;letter-spacing:.025em;}
+
+/* Activity choices stay in sight while the illustration, bindings and
+   launch actions on the right change. */
+#journey-book :is(.game-browser,.settings-panel) {
+  display:grid;grid-template-columns:clamp(226px,28%,292px) minmax(0,1fr);
+  gap:var(--unit);padding:var(--unit);
+}
+#journey-book :is(.game-browser,.settings-panel) .game-list {
+  padding:0 5px 4px; margin-inline:-5px;
+}
+#journey-book :is(.game-feature,.settings-group) {
+  min-width:0;min-height:0;margin:0;padding:0 5px 5px;overflow:auto;
+  border:0;scroll-padding:4px;
+}
+.lesson-scene {width:100%;height:clamp(156px,28dvh,296px);border-radius:8px;overflow:hidden;background:#254739;}
+#learn-panel .lesson-scene {height:clamp(150px,24dvh,232px);}
+.lesson-scene svg {display:block;width:100%;height:100%;}
+.game-feature-text {padding-top:clamp(14px,2.5vh,25px);}
+#journey-book .game-feature h2,#journey-book #book-title {
+  font:400 clamp(1.7rem,2.55vw,2.5rem)/1.08 Georgia,serif;
+  letter-spacing:-.025em;color:var(--paper);margin:0;text-wrap:balance;
+}
+#journey-book .game-feature p,#book-description {
+  margin:10px 0 0;max-width:63ch;line-height:1.55;font-size:1rem;color:#d0ded3;text-wrap:pretty;
+}
+#learn-steps {margin:14px 0;border-top:1px solid var(--line);}
+#learn-steps div {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.22fr);align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92rem;}
+#learn-steps dd {margin:0;text-align:right;color:var(--gold);font-weight:600;}
+.sim-actions,.lesson-actions,#journal-slot {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px;}
+#journey-book :is(.sim-actions,.lesson-actions,#journal-slot,.journal-list) :is(button,a),#journey-book #settings-sky {
+  display:inline-flex;justify-content:center;align-items:center;gap:8px;
+  background:#1d4038;border:1px solid #e2cc9454;min-height:46px;text-decoration:none;color:var(--paper);
+  padding:10px 18px;font-size:.95rem;border-radius:6px;font-weight:600;
+}
+#journey-book #game-body :is(.sim-actions,.lesson-actions) :is(button,a):nth-child(1 of :not([hidden])),
+#journey-book #journal-slot :is(#book-continue,#book-start.book-primary),#journey-book #settings-sky {
+  background:var(--gold);color:#14302b;
+}
+#journey-book :is(.sim-actions,.lesson-actions,#journal-slot,.journal-list) :is(button,a):is(:hover,:focus-visible),
+#journey-book #settings-sky:hover {border-color:var(--gold);filter:brightness(1.15);}
+#journey-book :is(.sim-actions,.lesson-actions,#journal-slot,.journal-list) :is(button,a):focus-visible {outline-color:var(--ink);outline-offset:3px;}
+#journey-book #journal-panel {
+  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr); gap:var(--unit);
+  align-content:start;overflow:auto;padding:var(--unit);
+}
+#journal-panel .journal-list {display:flex;flex-direction:column;gap:9px;}
+#journey-book .journal-list button {justify-content:flex-start;font-size:1rem;min-height:54px;}
+#book-entries li {padding:14px 0;color:var(--paper);font-size:1rem;}
+#book-entries small {font-size:.88rem;line-height:1.45;color:var(--muted);}
+#book-itinerary {font-size:.88rem;line-height:1.5;}
+#journey-book[data-page="journal"] .game-surface {height:min(635px,90dvh);}
+
+/* Input and display options. All settings still use the original inputs,
+   labels and preference store, including the live sky clock. */
+#journey-book .settings-group {padding:0 18px 10px 4px;scrollbar-gutter:stable;}
+#journey-book .settings-group .setting-row,
+#journey-book .settings-group .toggle-row {
+  margin:0;min-height:62px;padding:16px 0;border:0;border-bottom:1px solid var(--line);
+  font-size:1.01rem;line-height:1.35;
+}
+#journey-book .settings-group :is(.setting-row,.toggle-row):first-child {padding-top:4px;}
+#journey-book .settings-group .setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(165px,42%);align-items:center;gap:9px 20px;}
+#journey-book .setting-row.range-setting {grid-template-columns:minmax(0,1fr) auto;}
+#journey-book .setting-row output {color:var(--gold);font-variant-numeric:tabular-nums;}
+#journey-book .setting-row input[type=range] {grid-column:1/-1;accent-color:var(--gold);height:28px;min-width:0;width:100%;margin:0;}
+#journey-book .setting-row select {max-width:100%;min-width:0;background-color:#09221f;color:var(--paper);font-size:.94rem;min-height:44px;}
+#journey-book .settings-group :is(.setting-help,small) {font:.88rem/1.45 var(--font);color:var(--muted);margin:4px 0 0;}
+#journey-book .settings-group .toggle-row {cursor:pointer;}
+#journey-book .settings-group button:not(#settings-sky) {padding:9px 12px;border:1px solid var(--line);width:fit-content;}
+#journey-book .settings-group button {margin-top:14px;}
+#journey-book .settings-group .setting-row:has(#audio-mode-toggle) {display:block;}
+#journey-book .settings-group .setting-row:has(#audio-mode-toggle[hidden]) {display:none;}
+#journey-book .settings-group .setting-row #audio-mode-toggle {margin:0;}
+#journey-book .settings-group .toggle-row:focus-within {color:var(--gold);}
+#journey-book .settings-group :where(input,select):focus-visible {outline:2px solid var(--gold);outline-offset:2px;}
+#journey-book #controls-panel {padding:24px var(--unit);overflow-y:auto;}
+#journey-book .input-method {min-width:0;}
+.view-bindings {display:flex;align-items:center;margin:12px 0 0;border-bottom:1px solid var(--line);}
+#journey-book .view-bindings button {min-width:84px;color:var(--muted);padding:0 16px;border-bottom:3px solid transparent;border-radius:0;}
+#journey-book .view-bindings button[aria-pressed=true] {color:var(--gold);border-bottom-color:var(--gold);}
+#journey-book .bindings > div {font-size:.95rem;padding:10px 2px;}
+#journey-book .bindings dd {color:#f5dfa7;}
+#journey-book #field-walks-panel {padding:16px var(--unit) 24px;}
+#journey-book #field-walk-categories {margin-bottom:8px;}
+#journey-book #field-walk-categories a {font-size:.95rem;min-height:44px;text-underline-offset:6px;}
+#journey-book #field-walk-directory {min-height:0;max-height:none;overflow:auto;padding:0 16px 18px 3px;}
+#journey-book #field-walk-directory h3 {font:1.65rem Georgia,serif;color:var(--gold);margin:18px 0 0;}
+#journey-book #field-walk-directory h4 {font-size:1.08rem;}
+#journey-book #field-walk-directory :is(p,a) {font-size:.95rem;}
+#journey-book #field-walk-directory a {min-height:44px;}
+#journey-book #field-walk-directory .walk-start {background:var(--gold);color:var(--accent-ink);padding:0 14px;}
+
+/* Shortcut hints are quiet while exploring and disappear on touch. */
+#hud #pause-toggle {
+  display:flex;align-items:center;gap:9px;border:1px solid var(--line);pointer-events:auto;
+  background:var(--glass);color:var(--ink);padding:0 13px 0 10px;
+  border-radius:8px;font-size:.9rem;font-weight:570;min-height:44px;text-shadow:none;
+}
+#hud #pause-toggle .brand-mark {width:32px;height:25px;color:var(--accent);}
+#hud #pause-toggle:hover {background:var(--raised,#234237);color:var(--accent);}
+#hud .input-hint,#hud #pause-toggle kbd {opacity:.81;font-size:.73rem;min-width:20px;height:21px;font-weight:500;}
+#hud .top-actions .tool-button {font-size:.9rem;font-weight:560;}
+#hud .view-strip button[aria-pressed=true] .input-hint {opacity:.9;}
+#tools-popover {width:min(372px,calc(100% - 26px));padding:12px;}
+#tools-popover .field-tool {font-size:.93rem;line-height:1.2;padding-inline:10px;min-height:45px;}
+#tools-popover .field-tool[data-game-page] {color:var(--accent);font-weight:650;}
+#tools-popover #vision-toggle {grid-column:auto;}
+#tools-popover #vision-toggle kbd {display:none;}
+#tools-popover #vision-toggle i {flex:none;width:25px;height:14px;padding:2px;}
+#tools-popover #vision-toggle i::before {width:10px;height:10px;}
+#tools-popover .tools-heading {font-size:.78rem;text-transform:uppercase;letter-spacing:.075em;padding-bottom:4px;}
+#hud .view-strip button,#hud .top-actions button {transition:background-color .13s ease,color .13s ease;}
+#hud .view-strip button:focus-visible,#hud .topbar button:focus-visible {outline-offset:2px;}
+@media (max-width:1040px),(pointer:coarse) {
+  #hud .input-hint,#hud #pause-toggle kbd {display:none;}
+}
+@media(pointer:coarse) {
+  #game-keys {display:none;}
+  #game-bindings::after {display:none;}
+}
+body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle kbd) {display:none;}
+
+@media(max-width:1000px) {
+  #journey-book {--unit:24px;--menu-width:95vw;}
+  #journey-book :is(.game-browser,.settings-panel) {grid-template-columns:minmax(190px,27%) minmax(0,1fr);gap:22px;}
+  #journey-book .game-list button {font-size:.97rem;}
+  #journey-book[data-page="home"] {--inset:5vw;background:linear-gradient(90deg,#081e1ef7,#102d2cd9 31%,#102d2c45 62%,transparent 90%),linear-gradient(0deg,#081d1da8,transparent 22%);}
+}
+@media(max-height:790px) {
+  #journey-book .game-surface {height:94dvh;}
+  #journey-book .game-head {padding-block:12px;}
+  #journey-book[data-page="home"] .game-surface {gap:14px;padding-block:20px;}
+  #journey-book[data-page="home"] .game-ridge {max-height:37px;}
+  #journey-book[data-page="home"] #game-heading {font-size:clamp(3.75rem,8.8dvh,5rem);}
+  #journey-book :is(.game-browser,.settings-panel) {padding-block:20px;}
+  #journey-book :is(.sim-actions,.lesson-actions) {margin-top:14px;}
+  .game-feature-text {padding-top:15px;}
+  .game-feature #learn-steps div {padding-block:7px;}
+  .game-feature #learn-steps {margin-block:10px;}
+  #learn-panel .lesson-scene {height:clamp(130px,21dvh,192px);}
+}
+@keyframes rising-wind {to{stroke-dashoffset:-85}}
+@keyframes floating-leaf {from{transform:translate(43px,-7px)}to{transform:translate(-19px,14px)}}
+@keyframes hovering {to{translate:0 7px;}}
+@media(prefers-reduced-motion:no-preference) {
+  .guide-wind {animation:rising-wind 4s linear infinite;}
+  .guide-leaf {animation:floating-leaf 3s ease-in-out infinite alternate;}
+  .guide-butterfly {animation:hovering 1.45s ease infinite alternate;}
+}
+@media(prefers-reduced-motion:reduce) {
+  #hud .view-strip button,#hud .top-actions button {transition:none;}
+}
+
+
+#journey-book #home-panel button.pointed:focus:not(:focus-visible){outline:none;}
+@media(min-height:640px) and (min-width:761px) {
+  #journey-book .game-feature {display:grid;grid-template-rows:minmax(118px,1fr) auto;align-content:start;}
+  #journey-book .game-feature .lesson-scene {height:100%;min-height:118px;max-height:320px;}
+  #journey-book .game-feature-text {padding-top:18px;}
+  #journey-book #learn-steps {margin-block:12px;}
+  #journey-book #learn-steps div {padding-block:8px;}
+  #journey-book .lesson-actions {margin-top:15px;}
+}
+
+.chapter-picker {display:none;}
+@media(max-width:760px) and (orientation:portrait),(max-width:610px),(max-height:620px) and (orientation:landscape) {
+  #journey-book {--unit:clamp(14px,4vw,24px);--menu-width:100%;}
+  #journey-book:not([data-page="home"]) .game-surface {
+    height:100dvh;width:100%;border:none;border-radius:0;
+    padding:max(6px,env(safe-area-inset-top)) max(0px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(0px,env(safe-area-inset-left));
+  }
+  #journey-book:not([data-page="home"]) .game-head {gap:12px;padding:6px var(--unit);}
+  #journey-book:not([data-page="home"]) #game-heading {font-size:1.72rem;}
+  #journey-book:not([data-page="home"]) .game-foot {padding-block:4px;}
+  #journey-book[data-page="controls"] .game-foot {display:none;}
+  #journey-book .game-feature-text p {font-size:.94rem;line-height:1.43;}
+  #journey-book :is(.sim-actions,.lesson-actions) {margin-top:14px;gap:9px;}
+  #journey-book :is(.sim-actions,.lesson-actions) :is(button,a) {padding-inline:12px;}
+  #journey-book .settings-group {padding-right:6px;}
+  #journey-book #game-keys {display:none;}
+  #journey-book .view-bindings button {flex:1;min-width:0;}
+  #journey-book .bindings > div {font-size:.89rem;}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:510px) {
+  #journey-book[data-page="home"] {
+    background:linear-gradient(0deg,#071d1df7 0%,#0a2524f2 40%,#0b2422ab 66%,transparent 85%);
+    --inset:0px;place-items:end center;
+  }
+  #journey-book[data-page="home"] .game-surface {
+    width:min(100%,465px);height:auto;max-height:100dvh;
+    padding:12px max(21px,env(safe-area-inset-right)) max(13px,env(safe-area-inset-bottom)) max(21px,env(safe-area-inset-left));
+    gap:clamp(8px,1.9dvh,20px);margin:0;overflow-y:auto;
+  }
+  #journey-book[data-page="home"] .game-identity {margin:auto;}
+  #journey-book[data-page="home"] #game-heading {font-size:clamp(3.1rem,min(16vw,8.3dvh),5rem);}
+  #journey-book[data-page="home"] #game-subtitle {font-size:.8rem;margin-top:6px;}
+  #journey-book[data-page="home"] .game-ridge {display:none;}
+  #journey-book[data-page="home"][data-opening] .game-location {display:none;}
+  #journey-book[data-page="home"][data-opening="false"] .game-identity {justify-items:center;}
+  #journey-book #home-panel button {padding:10px 16px;min-height:clamp(44px,5.8dvh,57px);font-size:1.08rem;}
+  #game-description {margin:8px 0 0;min-height:3.45rem;padding-top:12px;font-size:.9rem;line-height:1.45;}
+  #journey-book[data-page="home"] .game-foot {justify-content:center;}
+  #journey-book[data-page="home"] #game-bindings {margin:0;}
+  #journey-book :is(.game-browser,.settings-panel){
+    padding:12px var(--unit) 0;display:grid;grid-template-columns:100%;
+    grid-template-rows:auto minmax(0,1fr);gap:13px;
+  }
+  #journey-book :is(.game-browser,.settings-panel) .game-list {display:none;}
+  .chapter-picker {
+    display:grid;gap:7px;grid-template-columns:44px minmax(0,1fr) 44px;
+    align-items:stretch;
+  }
+  .chapter-picker select,#journey-book .chapter-picker button {
+    border:1px solid #dfd4aa55;color:var(--gold);
+    background-color:var(--deep);border-radius:6px;font-weight:580;
+  }
+  .chapter-picker select {padding:0 5px;text-align:center;font-size:.92rem;width:100%;min-width:0;}
+  #journey-book .chapter-picker button {font:400 1.8rem Georgia,serif;}
+  #journey-book .game-feature {padding:0 0 16px;}
+  #journey-book .lesson-scene {height:auto;aspect-ratio:720/306;max-height:225px;}
+  #journey-book .game-feature-text {padding-top:16px;}
+  #journey-book .game-feature-text h2 {font-size:clamp(1.55rem,6.7vw,2rem);}
+  #journey-book #learn-steps div {font-size:.87rem;}
+  #journey-book :is(.sim-actions,.lesson-actions) :is(button,a) {padding:10px;font-size:.9rem;flex:auto;}
+  #journey-book .settings-group .setting-row:not(.range-setting) {grid-template-columns:1fr;}
+  #journey-book .settings-group .setting-row select {font-size:1rem;width:100%;}
+  #journey-book #journal-panel {display:flex;flex-direction:column;}
+  #journey-book :is(#journal-slot,.journal-list) {display:grid;grid-template-columns:1fr;}
+  #journey-book #journal-panel button {justify-content:center;min-height:46px;}
+  #journey-book #controls-panel {padding-block:12px;}
+  #journey-book #field-walk-categories {gap:0 12px;}
+  #journey-book #field-walk-categories a {font-size:.87rem;}
+  #journey-book #field-walk-directory {padding-right:4px;}
+  #hud #pause-toggle {gap:6px;padding-inline:9px;font-size:.86rem;flex:none;}
+  #hud #pause-toggle .brand-mark {width:23px;}
+  #hud .top-actions :is(.tool-button,#journal-open,#map-show-button){padding-inline:8px;gap:5px;font-size:.85rem;}
+}
+@media(max-width:394px) {
+  #hud #pause-toggle .brand-mark {display:none;}
+  #hud .top-actions :is(.tool-button,#journal-open,#map-show-button){padding-inline:7px;gap:5px;}
+  #journey-book #game-back span {display:none;}
+  #journey-book #game-keys {display:none;}
+}
+@media(max-width:355px) {
+  #tools-popover .field-tool {padding-inline:6px;font-size:.86rem;}
+  #hud .topbar {gap:4px;}
+  #hud .top-actions {gap:4px;}
+  #hud #pause-toggle {padding-inline:7px;}
+  #journey-book .chapter-picker select {font-size:.85rem;}
+  #journey-book .input-method span {font-size:.77rem;}
+}
+@media(max-width:760px) and (max-height:715px) and (orientation:portrait) {
+  #game-description {display:none;}
+  #journey-book[data-page="home"] .game-surface {gap:5px;}
+  #journey-book #home-panel button {min-height:44px;}
+  #journey-book .lesson-scene {max-height:120px;}
+}
+@media(max-height:620px) and (orientation:landscape) {
+  #journey-book[data-page="home"] {
+    --inset:max(4vw,env(safe-area-inset-left));--column:clamp(268px,38vw,365px);
+    background:linear-gradient(90deg,#0b211ff7,#0b2423e3 32%,transparent 78%);
+  }
+  #journey-book[data-page="home"] .game-surface {
+    padding-block:max(9px,env(safe-area-inset-top)) max(9px,env(safe-area-inset-bottom));
+    width:calc(var(--column) + 14px);margin-left:var(--inset);gap:8px;
+  }
+  #journey-book[data-page="home"] .game-ridge,#game-description {display:none;}
+  #journey-book[data-page="home"] #game-heading {font-size:2.45rem;}
+  #journey-book[data-page="home"] .game-identity {display:flex;gap:12px;align-items:baseline;}
+  #journey-book[data-page="home"] #game-subtitle {margin:0;font-size:.68rem;letter-spacing:.22em;}
+  #journey-book[data-page="home"] .game-foot {position:absolute;right:var(--inset);top:9px;}
+  #journey-book[data-page="home"] #game-bindings {background:#102925dc;margin:0;padding:0 14px;}
+  #journey-book[data-page="home"] #book-pad-hint {display:none;}
+  #journey-book #home-panel button {min-height:44px;padding:8px 14px;font-size:.98rem;}
+  #journey-book #home-panel .game-list {gap:2px;padding-block:1px;}
+  #journey-book[data-page="home"] .game-location span:first-child {font-size:1.1rem;}
+  #journey-book[data-page="home"] .game-location span+span {font-size:.74rem;}
+  #journey-book:not([data-page="home"]) .game-surface {padding-top:0;}
+  #journey-book:not([data-page="home"]) .game-head {padding-block:4px;padding-right:142px;}
+  #journey-book:not([data-page="home"]) .game-foot {position:absolute;top:0;right:max(0px,env(safe-area-inset-right));border:none;}
+  #journey-book[data-opening="false"]:not([data-page="home"]) #game-exit {position:absolute;top:4px;right:max(7px,env(safe-area-inset-right));}
+  #journey-book[data-opening="false"]:not([data-page="home"]) .game-foot {right:calc(49px + env(safe-area-inset-right));}
+  #journey-book:not([data-page="home"]) #book-pad-hint {display:none;}
+  #journey-book:not([data-page="home"]) #game-heading {font-size:1.62rem;}
+  #journey-book :is(.game-browser,.settings-panel) {padding-block:12px;gap:18px;}
+  #journey-book .game-list button {padding:9px 12px;min-height:44px;font-size:.91rem;}
+  #journey-book .lesson-scene {height:clamp(74px,26dvh,136px);}
+  #journey-book .game-feature-text {padding-top:10px;}
+  #journey-book .game-feature h2 {font-size:1.46rem;}
+  #journey-book .game-feature p {font-size:.87rem;margin-top:6px;}
+  #journey-book .game-feature :is(button,a) {font-size:.88rem;padding:8px 12px;}
+  #journey-book .settings-group .setting-row {gap:8px 14px;}
+}
+@media(max-height:353px) and (orientation:landscape){
+  #journey-book[data-page="home"] #game-heading {font-size:1.75rem;}
+  #journey-book[data-page="home"] .game-surface {gap:2px;}
+}
+
+.walk-finder {display:flex;align-items:center;gap:18px;justify-content:space-between;}
+.walk-finder label {
+  display:flex;align-items:center;flex:1;gap:9px;min-width:0;
+  padding:0 13px;background:#0b211f;color:#baccbf;border:1px solid #e3d5a746;border-radius:6px;
+}
+.walk-finder label:focus-within {border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);}
+.walk-finder input {
+  flex:1;min-width:0;height:44px;outline:none;background:none;border:0;
+  font:400 1rem var(--font);color:var(--ink);padding:0;
+}
+.walk-finder input::placeholder {color:var(--muted);}
+.walk-finder output {color:var(--gold);font-size:.93rem;white-space:nowrap;}
+#journey-book #walk-clear {align-self:center;color:var(--gold);margin-block:20px;text-decoration:underline;}
+@media(min-width:761px) {
+  #journey-book #field-walks-panel {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);
+    gap:6px 24px;
+  }
+  #journey-book #field-walk-categories {margin:0;align-items:center;border:none;}
+  #journey-book :is(#field-walk-directory,#walk-clear) {grid-column:1/-1;}
+  #journey-book #field-walk-directory {border-top:1px solid var(--line);margin-top:8px;}
+}
+@media(max-width:760px){
+  .walk-finder {gap:10px;}
+  .walk-finder label {padding-inline:9px;}
+  .walk-finder output {font-size:.86rem;}
+}
+/* In a short landscape viewport, the action row stays at the foot of
+   the lesson even when the step list needs to scroll. */
+@media(max-height:620px) and (orientation:landscape){
+  #journey-book .lesson-actions {
+    position:sticky;bottom:-5px;background:linear-gradient(0deg,#102c28 84%,transparent);
+    margin-top:0;padding:13px 0 5px;
+  }
+  #journey-book #learn-steps {margin-top:8px;}
+  #journey-book #learn-steps div {font-size:.84rem;padding-block:6px;}
+}
+
+
+/* The strip fits between the menu and the map controls on wide screens. */
+#hud .heading-display.with-scale {
+  display:block;top:max(18px,env(safe-area-inset-top));width:360px;height:44px;
+  filter:none;border-radius:8px;
+  background:linear-gradient(90deg,transparent,#0c2523bd 14%,#0c2523df 50%,#0c2523bd 86%,transparent);
+}
+#hud .with-scale #compass {display:none;}
+#hud .with-scale .heading-value {
+  position:absolute;inset:4px 0 auto;margin:0;text-align:center;
+  color:#ffdf93;font:650 14px/17px var(--font);font-variant-numeric:tabular-nums;
+}
+#hud .with-scale #course-strip {display:block;width:360px;height:44px;}
+.compact-hud #hud :is(.input-hint,#pause-toggle kbd) {display:none;}
+.compact-hud #hud .view-strip button > span {
+  position:absolute;clip-path:inset(50%);width:1px;height:1px;
+  overflow:hidden;white-space:nowrap;
+}
+.compact-hud #hud .view-strip button {
+  display:flex;align-items:center;justify-content:center;
+  min-width:46px;width:46px;min-height:44px;padding:0;
+}
+.compact-hud #hud .view-strip svg {width:20px;height:20px;}
+.compact-hud #hud .view-strip {width:fit-content;}
+
+
+@media(min-height:366px) and (max-height:430px) and (orientation:landscape) {
+  #journey-book[data-page="home"][data-opening="false"] #game-heading {font-size:2.1rem;}
+  #journey-book[data-page="home"][data-opening="false"] #game-subtitle {display:none;}
+  #journey-book[data-page="home"] .game-surface {gap:5px;padding-block:6px;}
+  #journey-book[data-page="home"] #home-panel .game-list {gap:1px;}
+}
+@media(max-height:365px) and (orientation:landscape) and (min-width:511px) {
+  #journey-book[data-page="home"] {
+    --inset:0;place-items:center start;
+    background:linear-gradient(90deg,#061e1eef,#0d2625d9 50%,#0c222186);
+  }
+  #journey-book[data-page="home"] .game-surface {
+    width:min(95vw,660px);height:100dvh;
+    display:grid;grid-template-columns:1fr 1.24fr;grid-template-rows:1fr 1fr;
+    gap:12px 22px;padding:4px 12px 4px max(14px,env(safe-area-inset-left));align-items:center;
+  }
+  #journey-book[data-page="home"] .game-head {align-self:end;}
+  #journey-book[data-page="home"] .game-identity {display:grid;gap:6px;margin:auto;}
+  #journey-book[data-page="home"] .game-identity #game-heading {font-size:clamp(1.8rem,6vw,2.55rem);}
+  #journey-book[data-page="home"] .game-identity #game-subtitle {font-size:.7rem;}
+  #journey-book[data-page="home"] .game-foot {position:static;align-self:start;justify-content:center;}
+  #journey-book[data-page="home"] #game-body {grid-column:2;grid-row:1/-1;min-height:0;max-height:100%;overflow:auto;}
+  #journey-book[data-page="home"] #home-panel .game-list {gap:0;padding-block:0;}
+  #journey-book[data-page="home"][data-opening] .game-location {display:none;}
+}
+@media(max-height:410px) and (orientation:landscape) and (max-width:680px) {
+  #journey-book:not([data-page="home"]) .game-head {gap:8px;}
+  #journey-book #game-back span {display:none;}
+  #journey-book :is(.game-browser,.settings-panel) {grid-template-columns:minmax(145px,31%) minmax(0,1fr);gap:12px;}
+  #journey-book .game-list button {font-size:.85rem;padding:7px 10px;}
+  #journey-book .game-feature .lesson-scene {height:70px;}
+  #journey-book .game-feature .lesson-actions {gap:6px;}
+  #journey-book .game-feature .lesson-actions button {font-size:.82rem;padding-inline:7px;}
+  #journey-book .settings-group .setting-row:not(.range-setting) {grid-template-columns:1fr;}
+}

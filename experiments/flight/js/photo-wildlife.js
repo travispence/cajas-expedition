@@ -5,7 +5,8 @@ import { speciesCard } from './birds.js';
 const tealActions = { swim: 'Swimming', takeoff: 'Taking off', flight: 'Flying', approach: 'Approaching the lake', landing: 'Landing' };
 
 // Only subjects rendered in the scene can appear on a notebook page.
-export function* fieldSubjects({ lagoon, wildlife, fauna, flora, camera }) {
+export function* fieldSubjects({ lagoon, wildlife, fauna, flora, camera, nearby = [] }) {
+  yield* nearby;
   for (const duck of lagoon.photoTargets()) {
     yield { ...duck, species: speciesCard('teal'), activity: tealActions[duck.state] || 'On the lake', origin: 'Field' };
   }

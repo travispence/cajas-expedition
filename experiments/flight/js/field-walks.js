@@ -103,6 +103,18 @@ const groups = [
     lesson: fieldLessons.wetland,
     walks: [
       {
+        name: 'Hummingbird watch · Ruta 1',
+        note: 'Start at the first botanical stop. Capture the hover and the visit to a woolly Puya in a staged close-up.',
+        lesson: fieldLessons.puya,
+        starts: [['Watch the metaltail', '?watch=puya'], ['Field camera', '?watch=puya-field']],
+      },
+      {
+        name: 'Reed patrol · Toreadora',
+        note: 'Time a dragonfly’s launch over the water, or match three frog calls. Both activities return to the shore.',
+        lesson: fieldLessons.shore,
+        starts: [['Chase a midge', '?watch=dragonfly'], ['Reed camera', '?watch=reed-bed'], ['Frog chorus', '?watch=frogs']],
+      },
+      {
         name: 'Togllacocha wetland bend',
         starts: [
           ['Walk the original bend', '?watch=togllacocha'],
@@ -132,9 +144,17 @@ function link(label, href) {
   return anchor;
 }
 
+const fold = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
 export function renderFieldWalks(categories, directory) {
+  const sections = [];
+  const search = document.getElementById('walk-search');
+  const count = document.getElementById('walk-count');
+  const reset = document.getElementById('walk-clear');
   for (const group of groups) {
-    categories.append(link(group.shortName, `#${group.id}`));
+    const category = link(group.shortName, '#' + group.id);
+    categories.append(category);
+    const entries = [];
     const heading = document.createElement('h3');
     heading.id = group.id;
     heading.tabIndex = -1;
@@ -175,7 +195,39 @@ export function renderFieldWalks(categories, directory) {
         row.append(alternateStarts);
       }
       list.append(row);
+      const keywords = [group.shortName,group.title,walk.name,walk.note,...walk.starts.map(([name])=>name)];
+      entries.push({row, words:fold(keywords.join(' '))});
     }
     directory.append(heading, list);
+    sections.push({category,heading,list,entries});
   }
+  function filter() {
+    const terms = fold(search.value).split(/\s+/);
+    let matches = 0;
+    for(const {entries,category,heading,list} of sections){
+      let shown = 0;
+      for(const {row,words} of entries){
+        row.hidden = !terms.every(word=>words.includes(word));
+        if(!row.hidden)shown++;
+      }
+      heading.hidden = list.hidden = category.hidden = !shown;
+      matches += shown;
+    }
+    count.textContent = matches ? matches + (matches===1 ? ' walk' : ' walks') : 'No walks';
+    reset.hidden = !!matches;
+    directory.hidden = categories.hidden = !matches;
+    directory.scrollTop = 0;
+  }
+  search.addEventListener('input',filter);
+  search.addEventListener('keydown',e=>{
+    if(!['ArrowDown','Enter'].includes(e.key))return;
+    e.preventDefault();
+    (directory.querySelector('li:not([hidden]) .walk-start') || reset).focus();
+  });
+  reset.addEventListener('click',()=>{
+    search.value = '';
+    filter();
+    search.focus();
+  });
+  filter();
 }

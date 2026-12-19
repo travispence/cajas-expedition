@@ -9,6 +9,8 @@
   <link rel="icon" href="../../studio/icons.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./atlas.css">
+  <link rel="stylesheet" href="./game-menu.css">
+  <link rel="stylesheet" href="./js/close-up/close-up.css">
 </head>
 <body>
   <div id="scene" aria-label="Interactive three-dimensional landscape of the Cajas massif"></div>
@@ -43,13 +45,13 @@
       <span class="relic-action"><span id="relic-direction" aria-hidden="true">↑</span>Retrieve photograph <kbd>V</kbd></span>
     </button>
     <header class="topbar">
-      <a class="brand" href="../" aria-label="Cajas Flight World, back to experiments" title="Back to Cajas experiments">
+      <button type="button" class="brand" id="pause-toggle" aria-haspopup="dialog" aria-controls="journey-book" title="Game menu · Esc">
         <svg class="brand-mark" width="50" height="40" viewBox="0 0 50 40" fill="none" aria-hidden="true"><path d="m3 34 15-26 11 18 8-13 11 21M11 20l7 4 4-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div><div class="brand-name">CAJAS</div><div class="brand-subtitle">Expedition</div></div>
-      </a>
+        <span>Menu</span><kbd>Esc</kbd>
+      </button>
       <nav class="top-actions" aria-label="Field tools">
-        <button id="map-show-button" class="tool-button" type="button" aria-label="Overview map" aria-controls="map-container" aria-expanded="false" title="Overview map · M"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg><span>Map</span></button>
-        <button id="journal-open" class="tool-button" type="button" aria-label="Expedition journal" aria-haspopup="dialog" title="Expedition journal · J"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h12a3 3 0 0 1 3 3v14H6a2 2 0 0 1-2-2V4Zm0 14a3 3 0 0 1 3-2h12M8 4v9l2-1 2 1V4"/></svg><span>Journal</span></button>
+        <button id="map-show-button" class="tool-button" type="button" aria-label="Overview map" aria-controls="map-container" aria-expanded="false" title="Overview map · M"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg><span>Map</span><kbd class="input-hint">M</kbd></button>
+        <button id="journal-open" class="tool-button" type="button" aria-label="Expedition journal" aria-haspopup="dialog" title="Expedition journal · J"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h12a3 3 0 0 1 3 3v14H6a2 2 0 0 1-2-2V4Zm0 14a3 3 0 0 1 3-2h12M8 4v9l2-1 2 1V4"/></svg><span>Journal</span><kbd class="input-hint">J</kbd></button>
         <button id="tools-toggle" class="tool-button" type="button" popovertarget="tools-popover" aria-controls="tools-popover" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Tools</span></button>
       </nav>
       <a id="walk-lesson" class="tool-button" target="_blank" rel="noopener noreferrer" aria-label="Taller lesson (opens in a new tab)" hidden>Taller lesson <span aria-hidden="true">↗</span></a>
@@ -59,6 +61,7 @@
       <h2 class="tools-heading">Explore</h2>
       <div class="field-tools-grid">
         <button type="button" class="field-tool" id="ford-tool" aria-controls="ford" hidden>After the rain</button>
+        <button type="button" id="tools-simulations" class="field-tool" data-game-page="simulations">Simulations</button>
         <button id="places-toggle" class="field-tool" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
         <button id="field-walks-toggle" class="field-tool" type="button" aria-controls="field-walks-panel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 3 3 1M12 7l-1 7"/></svg><span>Field walks</span></button>
         <button id="sky-toggle" class="field-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Night sky</span></button>
@@ -71,6 +74,7 @@
       </div>
       <h2 class="tools-heading">Display &amp; settings</h2>
       <div class="field-tools-grid">
+        <button id="tools-learn" class="field-tool" data-game-page="learn" type="button">How to play</button>
         <button id="settings-toggle" class="field-tool" type="button" aria-label="World settings" aria-controls="settings-panel" aria-expanded="false" title="World settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3v7m0 4v7M12 3v12m0 4v2M19 3v2m0 4v12M2 10h6m1 9h6m1-14h6"/></svg><span>Settings</span></button>
         <button id="cinematic-button" class="field-tool" type="button" aria-label="Hide controls for a clear view" title="Clean view · H"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><path d="M9 12h6"/></svg><span>Clean view</span></button>
         <button id="fullscreen-toggle" class="field-tool" type="button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>Fullscreen</span></button>
@@ -100,6 +104,7 @@
     </section>
 
     <div class="heading-display" aria-label="Heading">
+      <canvas id="course-strip" width="720" height="88" aria-hidden="true" hidden></canvas>
       <div id="compass" class="compass"><span>W</span><i></i><span>N</span><i></i><span>E</span><svg id="compass-needle" viewBox="0 0 16 20" aria-hidden="true"><path d="m8 0 5 13-5-2-5 2Z" fill="currentColor"/></svg></div>
       <div id="heading-value" class="heading-value">000° N</div>
     </div>
@@ -149,12 +154,12 @@
     <div class="play-dock">
       <div class="view-strip" role="group" aria-label="Exploration views and controls">
         <div class="mode-switch" role="group" aria-label="Travel mode">
-          <button id="mode-walk" class="mode-button" type="button" aria-pressed="false" aria-keyshortcuts="2" title="Walk · 2"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 5 4 1M12 7l-1 7"/></svg><span>Walk</span></button>
-          <button id="mode-flight" class="mode-button active" type="button" aria-pressed="true" aria-keyshortcuts="1" title="Fly · 1"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 11 18-7-7 18-3-8-8-3Z"/><path d="m11 14 5-5"/></svg><span>Fly</span></button>
-          <button id="mode-orbit" class="mode-button" type="button" aria-pressed="false" aria-keyshortcuts="3" title="Orbit · 3"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Orbit</span></button>
+          <button id="mode-walk" class="mode-button" type="button" aria-pressed="false" aria-keyshortcuts="2" title="Walk · 2"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 5 4 1M12 7l-1 7"/></svg><span>Walk</span><kbd class="input-hint">2</kbd></button>
+          <button id="mode-flight" class="mode-button active" type="button" aria-pressed="true" aria-keyshortcuts="1" title="Fly · 1"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 11 18-7-7 18-3-8-8-3Z"/><path d="m11 14 5-5"/></svg><span>Fly</span><kbd class="input-hint">1</kbd></button>
+          <button id="mode-orbit" class="mode-button" type="button" aria-pressed="false" aria-keyshortcuts="3" title="Orbit · 3"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Orbit</span><kbd class="input-hint">3</kbd></button>
         </div>
-        <button id="photo-open" type="button" aria-label="Open field camera" aria-controls="field-camera" title="Field camera · P"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg><span>Camera</span></button>
-        <button id="controls-toggle" type="button" aria-controls="controls-panel" aria-expanded="false" title="Controls · ?"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg><span>Controls</span></button>
+        <button id="photo-open" type="button" aria-label="Open field camera" aria-controls="field-camera" title="Field camera · P"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg><span>Camera</span><kbd class="input-hint">P</kbd></button>
+        <button id="controls-toggle" type="button" aria-controls="controls-panel" aria-expanded="false" title="Controls · ?"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg><span>Controls</span><kbd class="input-hint">?</kbd></button>
       </div>
     </div>
 
@@ -284,7 +289,7 @@
         <button id="watch-calm" type="button" aria-pressed="false" title="Ignore the hiker while watching">Ignore me</button>
         <button id="watch-next" type="button" title="Watch the next animal · N">Next animal</button>
       </div>
-      <p class="watch-note">Drag to orbit · scroll to zoom · number keys trigger behaviours · <kbd>N</kbd> next · <kbd>Esc</kbd> stop</p>
+      <p class="watch-note">Move mouse or drag to orbit · scroll to zoom · number keys trigger behaviours · <kbd>N</kbd> next · <kbd>Esc</kbd> stop</p>
       </div>
     </section>
 
@@ -338,106 +343,6 @@
       <button type="button" id="sky-leave">Return to daylight</button>
     </section>
 
-    <section id="settings-panel" class="panel settings-panel" aria-labelledby="settings-title" hidden>
-      <div class="panel-header"><div><h2 id="settings-title">World settings</h2></div><button class="close-button" data-close="settings-panel" type="button" aria-label="Close settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
-      <details class="settings-group" open><summary>Movement &amp; cameras</summary>
-        <div class="setting-row range-setting hiker-pace-row">
-          <label for="walk-pace-slider">Hiker pace</label><output id="walk-pace-setting" for="walk-pace-slider">2×</output>
-          <input id="walk-pace-slider" type="range" min="1" max="12" step="1" value="2">
-          <p class="setting-help" id="walk-pace-speeds">3.3 m/s walking · 8.3 m/s running</p>
-        </div>
-        <label class="toggle-row" for="walk-first-person"><span>First-person walking</span><input type="checkbox" id="walk-first-person" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <div class="setting-row range-setting"><label for="camera-distance-slider">Follow camera distance</label><output id="camera-distance-setting" for="camera-distance-slider">7 m</output><input id="camera-distance-slider" type="range" min="3" max="18" step="0.5" value="7" aria-describedby="camera-distance-help"><div class="range-captions"><span>Close</span><span>Wide</span></div><p id="camera-distance-help" class="setting-help">Press G to switch walking views. Scroll out from eye level to follow your hiker.</p></div>
-        <div class="setting-row range-setting flight-speed-row"><label for="speed-slider">Cruising speed</label><output id="speed-setting" for="speed-slider">24 m/s</output><input id="speed-slider" type="range" min="8" max="120" step="2" value="24"><div class="range-captions"><span>Take your time</span><span>Cover ground</span></div></div>
-      </details>
-      <details class="settings-group"><summary>Landscape &amp; display</summary>
-        <div class="setting-row"><label for="ground-style">Ground texture</label><select id="ground-style" aria-describedby="ground-style-note"><option value="aerial">Aerial imagery · 2010</option><option value="satellite">Sentinel-2 · 2025–26</option><option value="illustrated">Illustrated terrain</option></select><p id="ground-style-note" class="setting-help" hidden></p></div>
-        <label class="toggle-row" for="vegetation-toggle"><span>Plants &amp; woodland<small id="vegetation-source">Guided by the shape of the terrain</small></span><input id="vegetation-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <label class="toggle-row" for="workbench-plants-toggle"><span>Taller del Páramo plants<small id="workbench-plants-note">Generated plants and Polylepis up close</small></span><input id="workbench-plants-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
-        <label class="toggle-row" for="trail-guides-toggle"><span>Route color guides<small id="trail-guides-note">Gold ETAPA and cyan OSM in the 3D scene</small></span><input id="trail-guides-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
-        <label class="toggle-row" for="labels-toggle"><span>Lake labels<small>Keep your bearings as you fly</small></span><input id="labels-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <div class="setting-row"><label for="time-select">Light &amp; atmosphere</label><select id="time-select"><option value="daylight">Highland daylight</option><option value="golden">Golden hour</option><option value="mist">Mountain mist</option><option value="living">Living sky</option><option value="sky">Andean night sky</option></select></div>
-        <div id="living-settings" hidden>
-          <div class="setting-row"><label for="weather-front">Weather</label><select id="weather-front">
-            <option value="auto">Passing storms</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="hail">Hail</option><option value="clearing">After rain</option>
-          </select></div>
-          <div class="setting-row range-setting"><label for="weather-clock">Local time</label><output id="weather-hour" for="weather-clock">15:15</output><input id="weather-clock" type="range" min="0" max="1439" value="915"></div>
-          <label class="toggle-row" for="weather-pause"><span>Pause cycle<small>Moving the clock pauses time. Look away from a low sun after rain to find the rainbow.</small></span><input id="weather-pause" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
-        </div>
-        <div class="setting-row"><label for="quality-select">Rendering quality</label><select id="quality-select"><option value="auto">Automatic</option><option value="high">High detail</option><option value="low">Performance</option></select></div>
-        <div class="setting-row range-setting"><label for="view-distance-slider">View distance</label><output id="view-distance-setting" for="view-distance-slider">28 km</output><input id="view-distance-slider" type="range" min="8000" max="40000" step="2000" value="28000" aria-describedby="view-distance-help"><div class="range-captions"><span>8 km</span><span>40 km</span></div><p id="view-distance-help" class="setting-help">How far the landscape remains visible. The supplied terrain still covers the same 20 km area.</p></div>
-        <div class="setting-row range-setting"><label for="forest-distance-slider">Forest detail distance</label><output id="forest-distance-setting" for="forest-distance-slider">2 km</output><input id="forest-distance-slider" type="range" min="500" max="5000" step="250" value="2000" aria-describedby="forest-distance-help"><div class="range-captions"><span>0.5 km</span><span>5 km</span></div><p id="forest-distance-help" class="setting-help">Keep detailed woodland farther ahead. Higher distances use more graphics power.</p></div>
-      </details>
-      <details class="settings-group"><summary>Wildlife &amp; sound</summary>
-        <label class="toggle-row" for="encounters-toggle"><span>Free Explore encounters<small>Wind roses, butterflies, skipping stones and flocks</small></span><input id="encounters-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <label class="toggle-row" for="wildlife-toggle"><span>Birds &amp; wildlife<small id="wildlife-note">Páramo, lake and shrub birds react as you approach</small></span><input id="wildlife-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <div class="setting-row">
-          <label for="teal-count">Teals per lagoon</label>
-          <select id="teal-count" name="tealCount">
-            <option value="2">2 · Pair</option>
-            <option value="8" selected>8 · Small flock</option>
-            <option value="16">16 · Large flock</option>
-            <option value="32">32 · Crowded lagoon</option>
-          </select>
-        </div>
-        <label class="toggle-row" for="sound-toggle"><span>Sound<small id="sound-note">Bird calls, frogs, wind and water around you</small></span><input id="sound-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <p class="setting-help" id="sound-status" role="status">Waiting for a tap to start audio.</p>
-        <button class="tool-button" type="button" id="enable-sound" aria-describedby="sound-status" hidden>Enable sound</button>
-        <div class="setting-row">
-          <button class="tool-button" type="button" id="audio-mode-toggle" aria-describedby="sound-mode-help" hidden>Use basic audio</button>
-          <p class="setting-help" id="sound-mode-help">If the full soundscape is silent, try basic audio. It plays wind without the wildlife or water effects.</p>
-        </div>
-        <audio id="basic-audio-player" preload="none" loop playsinline hidden></audio>
-        <div class="setting-row range-setting sound-volume-row"><label for="sound-volume">Volume</label><output id="sound-volume-setting" for="sound-volume">80%</output><input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.8"></div>
-        <label class="toggle-row" for="wildlife-calls-toggle"><span>Wildlife calls</span><input id="wildlife-calls-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
-        <label class="toggle-row" for="stream-sounds"><span>Directional stream sounds</span><input id="stream-sounds" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
-      </details>
-      <p class="panel-note">The landscape keeps its real proportions. One world unit is one metre.</p>
-    </section>
-
-    <section id="controls-panel" class="panel controls-panel" aria-labelledby="controls-title" hidden>
-      <div class="panel-header">
-        <h2 id="controls-title">Controls</h2>
-        <button class="close-button" data-close="controls-panel" type="button" aria-label="Close controls"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-      </div>
-      <fieldset class="input-method">
-        <legend>Input method</legend>
-        <label><input type="radio" name="guide-input" value="keyboard" checked><span>Keyboard</span></label>
-        <label><input type="radio" name="guide-input" value="touch"><span>Touch</span></label>
-        <label><input type="radio" name="guide-input" value="controller"><span>Controller</span></label>
-      </fieldset>
-      <h3 id="guide-mode"></h3>
-      <dl id="mode-bindings" class="bindings"></dl>
-      <h3>Across views</h3>
-      <dl id="shared-bindings" class="bindings"></dl>
-      <details id="controller-guide" class="source-details" hidden>
-        <summary>Controller setup &amp; bindings</summary>
-        <p id="controller-status" role="status">Connect a controller by USB or Bluetooth. With the game in focus, press and release a button.</p>
-        <button id="switch-usb" type="button" title="Switch the input source for a Nintendo Switch Pro Controller" hidden>Use direct USB input</button>
-        <p id="switch-usb-detail" role="status" hidden></p>
-        <dl class="key-list">
-          <div><dt>Left stick</dt><dd>Walk or steer the condor</dd></div>
-          <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
-          <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
-          <div><dt>Face buttons</dt><dd>Bottom selects, takes a photo or flaps. Right goes back or opens the camera or a nearby field photograph. Top switches walk and flight. Left changes the flight view.</dd></div>
-          <div><dt>Shoulders</dt><dd>Right to climb, left to descend. In the camera or orbit view they zoom.</dd></div>
-          <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes.</dd></div>
-          <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open or close this guide.</dd></div>
-          <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal and choose Field tools for birds, places, or settings.</dd></div>
-        </dl>
-        <a href="./controller/index.html">Test or configure your controller</a>
-      </details>
-    </section>
-
-    <section id="field-walks-panel" class="panel field-walks-panel" aria-labelledby="field-walks-title" hidden>
-      <div class="panel-header">
-        <h2 id="field-walks-title">Field walks</h2>
-        <button class="close-button" data-close="field-walks-panel" type="button" aria-label="Close field walks"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
-      </div>
-      <nav id="field-walk-categories" aria-label="Field walk categories"></nav>
-      <div id="field-walk-directory"></div>
-    </section>
-
     <section id="help-panel" class="panel help-panel" aria-labelledby="help-title" hidden>
       <div class="panel-header"><div><h2 id="help-title">Field guide</h2></div><button class="close-button" data-close="help-panel" type="button" aria-label="Close guide"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
       <details class="source-details" id="wing-guide"><summary>Free Explore · Discoveries &amp; records</summary>
@@ -450,7 +355,7 @@
         <p>On a low lakeshore, tap the water or hold <strong>Skip stone</strong> (K) and release in the gold. Try it at <a href="?watch=toreadora-stones">Toreadora</a>.</p>
         <p id="flock-record"></p>
         <p>As a condor, fly through a passing flock. Tap <strong>Flap</strong> (F) to send a wave through your wingmates. Each flock adds a pair, up to ten birds.</p>
-        <p>These encounters are playful illustrations. You can turn them off under Settings → Wildlife &amp; sound.</p>
+        <p>These encounters are playful illustrations. You can turn them off under Settings → Wildlife.</p>
       </details>
       <p class="help-tip">Open <strong>Tools → Birds</strong> (B) to watch a species. Choose a behaviour, change playback speed, or select <strong>Next bird</strong> (N). Close the watch display to return.</p>
       <p class="help-tip">Gold dots on the map mark places where field photographs were taken. On foot, follow the glint or the arrow to a nearby site, then choose <strong>Retrieve photograph</strong> (V, or the controller’s right face button). Teal lines trace mapped watercourses.</p>
@@ -503,7 +408,7 @@
       <div class="book-actions">
         <button type="button" id="slalom-go" class="book-primary"></button>
         <button type="button" id="slalom-restart">Restart</button>
-        <button type="button" id="slalom-exit">Journal</button>
+        <button type="button" id="slalom-exit">Simulations</button>
       </div>
     </div>
   </section>
@@ -583,31 +488,252 @@
       <h3 id="challenge-goal"></h3>
       <p id="challenge-tip"></p>
       <div id="challenge-finds"></div>
+      <button type="button" id="challenge-try" hidden></button>
+      <a id="challenge-portrait" href="?watch=puya-field" hidden>Open the trail camera ↗</a>
     </section>
   </dialog>
-  <dialog id="journey-book" aria-labelledby="book-title">
-    <form method="dialog" class="book-close"><button type="submit" aria-label="Close journal">×</button></form>
-    <p class="book-kicker">Cajas field journal</p>
-    <h1 id="book-title">From the shore to the sky</h1>
-    <p id="book-description">Walk from Toreadora to Unidas, photograph the lake, then take flight above the trail.</p>
-    <div id="book-itinerary">1 km on foot <span>·</span> 2.8 km by condor <span>·</span> Evening sky</div>
-    <ol id="book-entries" hidden></ol>
-    <p id="book-status" role="status" hidden></p>
-    <p id="book-pad-hint" hidden>D-pad to choose · Bottom button to select · Right button to go back</p>
-    <div class="book-actions">
-      <button type="button" id="book-continue" class="book-primary" hidden>Continue expedition</button>
-      <button type="button" id="book-start" class="book-primary">Start expedition</button>
-      <button type="button" id="book-recover" hidden>Return to checkpoint</button>
-      <button type="button" id="book-free">Free Explore</button>
-      <button type="button" id="book-slalom"><svg viewBox="0 0 36 16" width="32" height="16" aria-hidden="true"><path fill="currentColor" d="M0 1 15 6l3 4 3-4 15-5-7 5-7 2-4 7-4-7-7-2Z"/></svg>Condor slalom</button>
-      <button type="button" id="book-soar">Ride a thermal</button>
-      <button type="button" id="book-herd" hidden>Watch wildlife</button>
-      <button type="button" id="book-challenge" aria-haspopup="dialog" aria-controls="naturalist">Naturalist Challenge</button>
-      <button type="button" id="book-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Field notebook</button>
-      <button type="button" id="book-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Photo gallery</button>
-      <button type="button" id="book-tools" aria-controls="tools-popover">Field tools</button>
-      <button type="button" id="book-walks">Field walks</button>
-      <a href="./botanical/index.html" style="align-self:center;color:inherit;padding:.5em">Botanical walk</a>
+  <dialog id="journey-book" aria-labelledby="game-heading">
+    <div class="game-surface">
+      <header class="game-head">
+        <button type="button" id="game-back" aria-label="Back" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M11 4 3 12l8 8M3 12H22" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Back</span>
+        </button>
+        <div class="game-identity">
+          <svg class="game-ridge" viewBox="0 0 214 48" aria-hidden="true">
+            <path d="M1 42h61L80 26l9 5 17-26 19 24 8-7 24 20h56M61 42l20-8 8 4 17-33m0 0-1 21-5 11 18-10 12 11 3-16 11 17M39 46h134" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/>
+          </svg>
+          <h1 id="game-heading">Cajas</h1>
+          <span id="game-subtitle">Expedition</span>
+        </div>
+        <button type="button" id="game-exit" aria-label="Resume game" title="Resume game" hidden>×</button>
+      </header>
+      <div id="game-body">
+        <section class="menu-page" id="home-panel" aria-label="Main menu">
+          <nav class="game-list" aria-label="Play and configure">
+            <button id="game-resume" type="button" hidden>Resume game</button>
+            <div id="play-slot">
+              <div id="play-choices">
+                <button type="button" id="book-free">Free Explore</button>
+                <button type="button" id="book-continue" hidden>Continue expedition</button>
+                <button type="button" id="book-start">Guided expedition</button>
+                <button type="button" id="book-recover" hidden>Return to checkpoint</button>
+              </div>
+            </div>
+            <button id="game-simulations" data-game-page="simulations" type="button">Simulations</button>
+            <button id="game-journal" data-game-page="journal" type="button">Field journal</button>
+            <button id="game-learn" data-game-page="learn" type="button">How to play</button>
+            <button id="game-settings" data-game-page="settings" type="button">Settings</button>
+          </nav>
+          <p id="game-description"></p>
+        </section>
+        <section class="menu-page" id="journal-panel" aria-labelledby="book-title" hidden>
+          <div class="journal-copy">
+            <h2 id="book-title">From the shore to the sky</h2>
+            <p id="book-description">Walk from Toreadora to Unidas, photograph the lake, then take flight above the trail.</p>
+            <div id="book-itinerary">1 km on foot <span>·</span> 2.8 km by condor <span>·</span> Evening sky</div>
+            <ol id="book-entries" hidden></ol>
+            <div id="journal-slot"></div>
+          </div>
+          <nav class="journal-list" aria-label="Collections">
+            <button type="button" id="book-challenge" aria-haspopup="dialog" aria-controls="naturalist">Naturalist Challenge</button>
+            <button type="button" id="book-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Field notebook</button>
+            <button type="button" id="book-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Photo gallery</button>
+            <button type="button" id="book-tools" aria-controls="tools-popover">Field tools</button>
+          </nav>
+        </section>
+        <section class="menu-page game-browser" id="simulations-panel" aria-label="Simulations" hidden>
+          <nav class="game-list" id="sim-choices" aria-label="Choose a simulation"></nav>
+          <article class="game-feature">
+            <div id="sim-scene" class="lesson-scene" aria-hidden="true"></div>
+            <div class="game-feature-text">
+              <h2 id="sim-title"></h2>
+              <p id="sim-description"></p>
+              <div class="sim-actions" id="sim-flight">
+                <button type="button" id="book-slalom"><svg viewBox="0 0 36 16" width="32" height="16" aria-hidden="true"><path fill="currentColor" d="M0 1 15 6l3 4 3-4 15-5-7 5-7 2-4 7-4-7-7-2Z"/></svg>Condor slalom</button>
+                <button type="button" id="book-soar">Ride a thermal</button>
+              </div>
+              <div class="sim-actions" id="sim-river" hidden>
+                <a href="?watch=after-rain&amp;walkView=first">Toreadora ford</a>
+                <a href="?watch=osohuaycu&amp;walkView=first">Osohuaycu crossing</a>
+              </div>
+              <div class="sim-actions" id="sim-fauna" hidden>
+                <button type="button" id="game-lab">Wildlife lab</button>
+                <button type="button" id="book-herd" hidden>Watch wildlife</button>
+                <button type="button" id="game-birds">Birds</button>
+                <a href="?watch=teals">Teal camera</a>
+              </div>
+              <div class="sim-actions" id="sim-close" hidden>
+                <button type="button" id="book-puya" data-encounter="puya" aria-haspopup="dialog">Hummingbird watch</button>
+                <button type="button" data-encounter="dragonfly" aria-haspopup="dialog">Reed patrol</button>
+                <button type="button" data-encounter="frogs" aria-haspopup="dialog">Frog chorus</button>
+              </div>
+              <div class="sim-actions" id="sim-sky" hidden>
+                <button type="button" id="game-night">Explore the night sky</button>
+                <button type="button" id="game-weather">Weather settings</button>
+              </div>
+              <div class="sim-actions" id="sim-walks" hidden>
+                <button type="button" id="book-walks">Field walks</button>
+                <a href="./botanical/index.html">Botanical walk</a>
+                <a href="./llaviucu/index.html">Llaviucu walk</a>
+              </div>
+              <div class="sim-actions" id="sim-explore" hidden>
+                <a href="?atlas">Open field atlas</a>
+                <a href="?watch=toreadora-stones">Skip stones</a>
+                <a href="?watch=llaviucu-boulders">Find butterflies</a>
+              </div>
+            </div>
+          </article>
+        </section>
+        <section class="menu-page game-browser" id="learn-panel" aria-label="How to play" hidden>
+          <nav class="game-list" id="learn-choices" aria-label="Lessons"></nav>
+          <article class="game-feature">
+            <div id="learn-scene" class="lesson-scene" aria-hidden="true"></div>
+            <div class="game-feature-text">
+              <h2 id="learn-title"></h2>
+              <p id="learn-description"></p>
+              <dl id="learn-steps"></dl>
+              <div class="lesson-actions">
+                <button id="lesson-try" type="button"></button>
+                <button id="lesson-next" type="button">Next lesson →</button>
+              </div>
+            </div>
+          </article>
+        </section>
+        <section id="settings-panel" class="menu-page settings-panel" aria-label="Settings" hidden>
+          <nav id="settings-nav" class="game-list" aria-label="Settings categories">
+            <button type="button" data-group="movement" aria-controls="options-movement">Movement</button>
+            <button type="button" data-group="display" aria-controls="options-display">Graphics</button>
+            <button type="button" data-group="weather" aria-controls="options-weather">Weather</button>
+            <button type="button" data-group="wildlife" aria-controls="options-wildlife">Wildlife</button>
+            <button type="button" data-group="audio" aria-controls="options-audio">Sound</button>
+            <button type="button" data-group="hud" aria-controls="options-hud">HUD &amp; map</button>
+          </nav>
+          <section id="options-movement" aria-label="Movement" class="settings-group" hidden>
+            <label class="toggle-row" for="mouse-look"><span>Follow mouse<small>Hold Alt to move the cursor without turning. Switch off for drag only.</small></span><input type="checkbox" id="mouse-look" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <div class="setting-row range-setting">
+              <label for="mouse-sensitivity">Mouse sensitivity</label><output id="mouse-speed" for="mouse-sensitivity">100%</output>
+              <input id="mouse-sensitivity" type="range" min="25" max="200" step="5" value="100">
+            </div>
+            <div class="setting-row range-setting hiker-pace-row">
+              <label for="walk-pace-slider">Hiker pace</label><output id="walk-pace-setting" for="walk-pace-slider">2×</output>
+              <input id="walk-pace-slider" type="range" min="1" max="12" step="1" value="2">
+              <p class="setting-help" id="walk-pace-speeds">3.3 m/s walking · 8.3 m/s running</p>
+            </div>
+            <label class="toggle-row" for="walk-first-person"><span>First-person walking</span><input type="checkbox" id="walk-first-person" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <div class="setting-row range-setting"><label for="camera-distance-slider">Follow camera distance</label><output id="camera-distance-setting" for="camera-distance-slider">7 m</output><input id="camera-distance-slider" type="range" min="3" max="18" step="0.5" value="7" aria-describedby="camera-distance-help"><div class="range-captions"><span>Close</span><span>Wide</span></div><p id="camera-distance-help" class="setting-help">Press G to switch walking views. Scroll out from eye level to follow your hiker.</p></div>
+            <div class="setting-row range-setting flight-speed-row"><label for="speed-slider">Cruising speed</label><output id="speed-setting" for="speed-slider">24 m/s</output><input id="speed-slider" type="range" min="8" max="120" step="2" value="24"><div class="range-captions"><span>Take your time</span><span>Cover ground</span></div></div>
+          </section>
+          <section id="options-display" aria-label="Graphics" class="settings-group" hidden>
+            <div class="setting-row"><label for="quality-select">Rendering quality</label><select id="quality-select"><option value="auto">Automatic</option><option value="high">High detail</option><option value="low">Performance</option></select></div>
+            <div class="setting-row range-setting"><label for="view-distance-slider">View distance</label><output id="view-distance-setting" for="view-distance-slider">28 km</output><input id="view-distance-slider" type="range" min="8000" max="40000" step="2000" value="28000" aria-describedby="view-distance-help"><div class="range-captions"><span>8 km</span><span>40 km</span></div><p id="view-distance-help" class="setting-help">How far the landscape remains visible. The supplied terrain still covers the same 20 km area.</p></div>
+            <div class="setting-row range-setting"><label for="forest-distance-slider">Forest detail distance</label><output id="forest-distance-setting" for="forest-distance-slider">2 km</output><input id="forest-distance-slider" type="range" min="500" max="5000" step="250" value="2000" aria-describedby="forest-distance-help"><div class="range-captions"><span>0.5 km</span><span>5 km</span></div><p id="forest-distance-help" class="setting-help">Keep detailed woodland farther ahead. Higher distances use more graphics power.</p></div>
+            <div class="setting-row"><label for="ground-style">Ground texture</label><select id="ground-style" aria-describedby="ground-style-note"><option value="aerial">Aerial imagery · 2010</option><option value="satellite">Sentinel-2 · 2025–26</option><option value="illustrated">Illustrated terrain</option></select><p id="ground-style-note" class="setting-help" hidden></p></div>
+            <label class="toggle-row" for="vegetation-toggle"><span>Plants &amp; woodland<small id="vegetation-source">Guided by the shape of the terrain</small></span><input id="vegetation-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="workbench-plants-toggle"><span>Taller del Páramo plants<small id="workbench-plants-note">Generated plants and Polylepis up close</small></span><input id="workbench-plants-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+          </section>
+          <section id="options-hud" aria-label="HUD and map" class="settings-group" hidden>
+            <div class="setting-row">
+              <label for="hud-layout">HUD layout</label>
+              <select id="hud-layout" aria-describedby="hud-layout-help"><option value="standard">Standard</option><option value="compact">Compact</option></select>
+              <p id="hud-layout-help" class="setting-help">Compact uses icons for the view bar and hides shortcut hints. Map directions and nearby actions stay visible.</p>
+            </div>
+            <label class="toggle-row" for="course-toggle"><span>Compass strip<small>On wide screens, follow the gold marker to your tracked atlas destination.</small></span><input id="course-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="trail-guides-toggle"><span>Route color guides<small id="trail-guides-note">Gold ETAPA and cyan OSM in the 3D scene</small></span><input id="trail-guides-toggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="labels-toggle"><span>Lake labels<small>Keep your bearings as you fly</small></span><input id="labels-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <p class="setting-help">For an unobstructed view, press H or choose Tools → Clean view while exploring.</p>
+          </section>
+          <section id="options-weather" aria-label="Weather" class="settings-group" hidden>
+            <div class="setting-row"><label for="time-select">Light &amp; atmosphere</label><select id="time-select"><option value="daylight">Highland daylight</option><option value="golden">Golden hour</option><option value="mist">Mountain mist</option><option value="living">Living sky</option><option value="sky">Andean night sky</option></select></div>
+            <div id="living-settings" hidden>
+              <div class="setting-row"><label for="weather-front">Weather</label><select id="weather-front">
+                <option value="auto">Passing storms</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="hail">Hail</option><option value="clearing">After rain</option>
+              </select></div>
+              <div class="setting-row range-setting"><label for="weather-clock">Local time</label><output id="weather-hour" for="weather-clock">15:15</output><input id="weather-clock" type="range" min="0" max="1439" value="915"></div>
+              <label class="toggle-row" for="weather-pause"><span>Pause cycle<small>Moving the clock pauses time. Look away from a low sun after rain to find the rainbow.</small></span><input id="weather-pause" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+            </div>
+            <button type="button" id="settings-sky">Open sky viewer</button>
+          </section>
+          <section id="options-wildlife" aria-label="Wildlife" class="settings-group" hidden>
+            <label class="toggle-row" for="encounters-toggle"><span>Free Explore encounters<small>Wind roses, butterflies, skipping stones and flocks</small></span><input id="encounters-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="wildlife-toggle"><span>Birds &amp; wildlife<small id="wildlife-note">Páramo, lake and shrub birds react as you approach</small></span><input id="wildlife-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <div class="setting-row">
+              <label for="teal-count">Teals per lagoon</label>
+              <select id="teal-count" name="tealCount">
+                <option value="2">2 · Pair</option>
+                <option value="8" selected>8 · Small flock</option>
+                <option value="16">16 · Large flock</option>
+                <option value="32">32 · Crowded lagoon</option>
+              </select>
+            </div>
+          </section>
+          <section id="options-audio" aria-label="Sound" class="settings-group" hidden>
+            <label class="toggle-row" for="sound-toggle"><span>Sound<small id="sound-note">Bird calls, frogs, wind and water around you</small></span><input id="sound-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <p class="setting-help" id="sound-status" role="status">Waiting for a tap to start audio.</p>
+            <button class="tool-button" type="button" id="enable-sound" aria-describedby="sound-status" hidden>Enable sound</button>
+            <div class="setting-row">
+              <button class="tool-button" type="button" id="audio-mode-toggle" aria-describedby="sound-mode-help" hidden>Use basic audio</button>
+              <p class="setting-help" id="sound-mode-help">If the full soundscape is silent, try basic audio. It plays wind without the wildlife or water effects.</p>
+            </div>
+            <audio id="basic-audio-player" preload="none" loop playsinline hidden></audio>
+            <div class="setting-row range-setting sound-volume-row"><label for="sound-volume">Volume</label><output id="sound-volume-setting" for="sound-volume">80%</output><input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.8"></div>
+            <label class="toggle-row" for="wildlife-calls-toggle"><span>Wildlife calls</span><input id="wildlife-calls-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="stream-sounds"><span>Directional stream sounds</span><input id="stream-sounds" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
+          </section>
+        </section>
+        <section id="controls-panel" class="menu-page controls-panel" aria-labelledby="game-heading" hidden>
+          <fieldset class="input-method">
+            <legend>Input method</legend>
+            <label><input type="radio" name="guide-input" value="keyboard" checked><span>Keyboard</span></label>
+            <label><input type="radio" name="guide-input" value="touch"><span>Touch</span></label>
+            <label><input type="radio" name="guide-input" value="controller"><span>Controller</span></label>
+          </fieldset>
+          <nav class="view-bindings" aria-label="View controls"><button data-view="walk">Walk</button><button data-view="flight">Fly</button><button data-view="orbit">Orbit</button></nav>
+          <h3 id="guide-mode"></h3>
+          <dl id="mode-bindings" class="bindings"></dl>
+          <h3>Across views</h3>
+          <dl id="shared-bindings" class="bindings"></dl>
+          <details id="controller-guide" class="source-details" hidden>
+            <summary>Controller setup &amp; bindings</summary>
+            <p id="controller-status" role="status">Connect a controller by USB or Bluetooth. With the game in focus, press and release a button.</p>
+            <button id="switch-usb" type="button" title="Switch the input source for a Nintendo Switch Pro Controller" hidden>Use direct USB input</button>
+            <p id="switch-usb-detail" role="status" hidden></p>
+            <dl class="key-list">
+              <div><dt>Left stick</dt><dd>Walk or steer the condor</dd></div>
+              <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
+              <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
+              <div><dt>Face buttons</dt><dd>Bottom selects, takes a photo or flaps. Right goes back or opens the camera or a nearby field photograph. Top switches walk and flight. Left changes the flight view.</dd></div>
+              <div><dt>Shoulders</dt><dd>Right to climb, left to descend. In the camera or orbit view they zoom.</dd></div>
+              <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes.</dd></div>
+              <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open the game menu. In flight, click the left stick for the journal, then press Start for the menu.</dd></div>
+              <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal and choose Field tools for birds, places, or settings.</dd></div>
+            </dl>
+            <a href="./controller/index.html">Test or configure your controller</a>
+          </details>
+        </section>
+        <section id="field-walks-panel" class="menu-page field-walks-panel" aria-labelledby="game-heading" hidden>
+          <div class="walk-finder">
+            <label for="walk-search">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input id="walk-search" type="search" placeholder="Find a place or activity" aria-label="Search field walks" autocomplete="off">
+            </label>
+            <output id="walk-count" for="walk-search"></output>
+          </div>
+          <nav id="field-walk-categories" aria-label="Field walk categories"></nav>
+          <div id="field-walk-directory"></div>
+          <button id="walk-clear" type="button" hidden>Clear search and show all walks</button>
+        </section>
+        <p id="book-status" role="status" hidden></p>
+      </div>
+      <footer class="game-foot">
+        <span id="game-keys"><kbd>↑</kbd> <kbd>↓</kbd> Choose <kbd>Enter</kbd> Select <kbd>Esc</kbd> <span id="game-cancel-key">Back</span></span>
+        <p id="book-pad-hint" hidden>D-pad to choose · Bottom button to select · Right button to go back</p>
+        <button type="button" id="game-bindings" data-game-page="controls">Controls</button>
+      </footer>
+    </div>
+    <div class="game-location" aria-hidden="true">
+      <span>Laguna Toreadora</span>
+      <span>Parque Nacional Cajas &nbsp; · &nbsp; 3,917 m</span>
     </div>
   </dialog>
   <dialog id="field-print" aria-labelledby="field-print-title">
@@ -627,6 +753,36 @@
     <p id="restart-detail">Your discoveries stay in the field journal.</p>
     <form method="dialog" class="book-actions"><button autofocus value="cancel">Keep current run</button><button value="start" class="book-primary">Start again</button></form>
   </dialog>
+  <dialog id="close-up" aria-labelledby="close-title">
+    <div class="close-layout">
+      <header>
+        <button type="button" id="close-return">‹ Back</button>
+        <h2 id="close-title"></h2>
+        <span id="close-progress"></span>
+      </header>
+      <div class="close-body">
+        <section class="close-view">
+          <div id="close-frame"></div>
+          <div id="close-transport"></div>
+        </section>
+        <section class="close-play">
+          <p class="eyebrow" id="close-scene"></p>
+          <h3 id="close-task"></h3>
+          <p id="close-hint"></p>
+          <div id="close-actions"></div>
+          <p id="close-feedback" role="status"></p>
+          <div id="close-record"></div>
+        </section>
+      </div>
+      <footer>
+        <span>Simulated encounter</span><strong id="close-badge" role="status"></strong>
+        <a id="close-study" target="_blank" rel="noopener noreferrer">Taller study ↗</a>
+        <button type="button" id="close-notebook">Notebook</button>
+        <button type="button" id="close-gallery">Gallery</button>
+      </footer>
+    </div>
+  </dialog>
+
   <section id="field-camera" aria-label="Field camera" hidden>
     <div class="camera-frame" id="photo-frame" aria-hidden="true">
       <span class="camera-reticle"></span>
@@ -636,6 +792,7 @@
       <span id="camera-subject">Field camera</span>
       <div class="camera-library"><button type="button" id="camera-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Notebook</button>
         <button type="button" id="camera-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Gallery <span id="camera-count"></span></button></div>
+      <button id="camera-encounter" class="tool-button" type="button" aria-haspopup="dialog" hidden></button>
       <a id="camera-lesson" class="tool-button" target="_blank" rel="noopener noreferrer" aria-label="Taller lesson (opens in a new tab)" hidden>Taller lesson <span aria-hidden="true">↗</span></a>
     </div>
     <div class="camera-tools">

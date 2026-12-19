@@ -44,6 +44,7 @@ export function createExpedition({
   sceneTime,
   canResumeFreeExplore = () => false,
   enterFreeExplore = () => {},
+  presentMenu,
 }) {
   const hike = makeHike(rawRoutes),
     first = hike.points[0],
@@ -174,9 +175,13 @@ export function createExpedition({
     refresh();
     if (message) notice(message);
   }
-  function openBook() {
-    pause();
-    stopFollowing();
+  function openBook(page='journal') {
+    // During a pause the simulation clock stops in app.js. Keep cruise
+    // and auto-walk intact until a different activity is chosen.
+    if (page==='journal') {
+      pause();
+      stopFollowing();
+    }
     flush();
     if (storageStatus === 'changed') {
       leave();
@@ -185,6 +190,7 @@ export function createExpedition({
       storageStatus = latest.status;
     }
     renderBook();
+    if (presentMenu) { presentMenu(page);return; }
     if (!book.open) {
       $('book-continue').autofocus = !$('book-continue').hidden;
       $('book-start').autofocus = $('book-continue').hidden;
@@ -227,7 +233,7 @@ export function createExpedition({
       list.append(li);
     }
     list.hidden = !list.children.length;
-    $('book-start').textContent = progress ? 'Start again' : 'Start expedition';
+    $('book-start').textContent = progress ? 'Start again' : 'Guided expedition';
     $('book-start').classList.toggle('book-primary', !mid);
     $('book-continue').hidden = !mid;
     $('book-continue').textContent = active ? 'Back to expedition' : 'Continue expedition';
@@ -490,7 +496,7 @@ export function createExpedition({
     }
     ctx.restore();
   }
-  $('journal-open').addEventListener('click', openBook);
+  $('journal-open').addEventListener('click', () => openBook());
   objectiveAction.addEventListener('click', () => {
     const walking = isHike();
     action();

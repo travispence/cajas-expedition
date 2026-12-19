@@ -8,7 +8,7 @@ const modes = {
       ['Offer hand to butterflies in Free Explore', 'F while still', 'Offer hand', 'Bottom button while still'],
       ['Skip stones from a lakeshore', 'Hold K and release in gold', 'Tap water or hold Skip stone', 'Hold right shoulder and release in gold'],
       ['Walk / step sideways', 'W / S forward and back · A / D sideways', 'Direction pad', 'Left stick'],
-      ['Look around', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
+      ['Look around', 'Move mouse or use arrows · Alt holds view', 'Drag the landscape', 'Right stick'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
       ['Adjust pace', '− / +', 'Hiker pace in Settings', 'D-pad up / down'],
       ['Eye level / follow hiker', 'G', 'First-person walking in Settings', 'Left face button'],
@@ -28,20 +28,21 @@ const modes = {
       ['Flap', 'Hold F', 'Hold Flap', 'Hold bottom button'],
       ['Gather a flock in Free Explore', 'Fly through the birds, then tap F', 'Fly through the birds, then tap Flap', 'Fly through the birds, then tap the bottom button'],
       ['Boost', 'Hold Shift', 'Hold Boost', 'Hold right trigger'],
-      ['Look around', 'Drag · Double-click to recenter', 'Drag the landscape', 'Right stick · Click to recenter'],
+      ['Look around', 'Move mouse · Double-click to recenter', 'Drag the landscape', 'Right stick · Click to recenter'],
       ['First-person view', 'G', 'First person', 'Left face button'],
     ],
   },
   orbit: {
     title: 'Terrain orbit',
     rows: [
-      ['Circle the terrain', 'Arrow keys or drag', 'Drag the landscape', 'Right stick'],
+      ['Circle the terrain', 'Move mouse or use arrows', 'Drag the landscape', 'Right stick'],
       ['Zoom in / out', '+ / − or scroll', 'Zoom + / −', 'Right / left shoulder'],
       ['Return to your position', '2 on foot · 1 in flight', 'Walk or Fly in the view bar', 'D-pad left / right'],
     ],
   },
 };
 const shared = [
+  ['Game menu', 'Esc', 'Menu', 'Start / + on foot · In flight, click left stick then Start'],
   ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
   ['Field camera', 'P', 'Camera', 'Right face button'],
   ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
