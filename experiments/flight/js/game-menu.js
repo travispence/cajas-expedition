@@ -42,10 +42,19 @@ function focus(control) {
   control.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 
+function scrollPage(panel,pressed) {
+  const direction=pressed.down ? 1 : pressed.up ? -1 : 0;
+  if(!direction)return false;
+  const {scrollTop,scrollHeight,clientHeight}=panel;
+  if(direction<0 ? scrollTop<=0 : scrollTop+clientHeight>=scrollHeight-2)return false;
+  panel.scrollBy(0,direction*clientHeight*.65);
+  return true;
+}
+
 // The journal remains the owner of its save, restart confirmation and game
 // actions. These pages move its existing buttons, so there is only one
 // entrance to each activity, regardless of the input used.
-export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,clear,active,practice}) {
+export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openPanel,clear,active,practice}) {
   const book=$('journey-book'), body=$('game-body'), home=$('home-panel');
   const trail=[];
   let current='home',opening=false,canContinue=false,view,sim=0,lesson=0,group='movement';
@@ -96,7 +105,7 @@ export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,
     for(const row of $('simulations-panel').querySelectorAll('.sim-actions'))row.hidden=row.id!=='sim-'+entry.id;
     if(software && entry.id==='river')
       $('sim-description').textContent='Open these river banks in the Canvas landscape. Interactive storm crossings need WebGL.';
-    if(software && entry.id==='fauna')
+    if(!hasWildlife && entry.id==='fauna')
       $('sim-description').textContent='Photograph Andean teals on the lake. The wildlife lab and land animals need WebGL.';
     $('simulations-panel').querySelector('.game-feature').scrollTop=0;
   }
@@ -115,8 +124,8 @@ export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,
   compactPicker($('sim-choices'),'simulation group');
   compactPicker($('learn-choices'),'lesson');
   compactPicker($('settings-nav'),'settings category');
-  $('game-lab').hidden=!hasLab;
-  $('game-birds').hidden=software;
+  $('game-lab').hidden=!hasWildlife;
+  $('game-birds').hidden=!hasWildlife;
   $('lesson-next').addEventListener('click',()=>{
     renderLesson((lesson+1)%lessons.length);
     focusChapter();
@@ -140,7 +149,7 @@ export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,
   function bindings(next=view,method=getDevice()) {
     view=next;
     choose(book.querySelector('.view-bindings'),book.querySelector('[data-view="'+view+'"]'));
-    showControlGuide(view,method,mouseMode());
+    showControlGuide(view,method,mouseMode(),hasWildlife);
   }
   for(const button of book.querySelectorAll('[data-view]'))
     button.addEventListener('click',()=>bindings(button.dataset.view));
@@ -267,15 +276,8 @@ export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,
       const item=views[(views.indexOf(target)+(pressed.right?1:-1)+views.length)%views.length];
       item.click();focus(item);return;
     }
-    if(current==='controls' && pressed.down && target.closest('.view-bindings,.source-details') &&
-      section().scrollTop+section().clientHeight < section().scrollHeight-2){
-      section().scrollBy(0,section().clientHeight*.65);
-      return;
-    }
-    if(current==='controls' && pressed.up && section().scrollTop>0 && target.closest('.view-bindings')){
-      section().scrollBy(0,-section().clientHeight*.65);
-      return;
-    }
+    if(current==='controls' && (target.closest('.view-bindings') || (pressed.down && target.closest('.source-details')))
+      && scrollPage(section(),pressed))return;
     if(current==='controls' && pressed.up && target.closest('.view-bindings')){
       focusPanelControl(book,book.querySelector('.input-method input:checked'));
       return;
@@ -284,17 +286,8 @@ export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,
       focusPanelControl(book,book.querySelector('.view-bindings [aria-pressed=true]'));
       return;
     }
-    if(current==='journal' && !$('book-entries').hidden) {
-      const journal=section();
-      if(pressed.down && target===$('book-tools') && journal.scrollTop+journal.clientHeight<journal.scrollHeight-2){
-        journal.scrollBy(0,journal.clientHeight*.65);
-        return;
-      }
-      if(pressed.up && journal.scrollTop>0 && target===$('book-tools')){
-        journal.scrollBy(0,-journal.clientHeight*.65);
-        return;
-      }
-    }
+    if(current==='journal' && target===$('book-tools') && !$('book-entries').hidden &&
+      scrollPage(section(),pressed))return;
     if(current==='home' && (pressed.up||pressed.down)){
       const buttons=Array.from(book.querySelectorAll('#home-panel button,#game-bindings')).filter(b=>b.getClientRects().length);
       const index=buttons.indexOf(target);
@@ -322,7 +315,10 @@ export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,
       if(!event.repeat){if(current==='controls')back();else go('controls');}
       return;
     }
-    if(event.target.matches('select,textarea,input[type=search],input[type=radio]'))return;
+    if(event.target.matches('select,textarea,input[type=search]'))return;
+    // Horizontal arrows still select a device using native radio behavior.
+    // Down returns to the current view without changing the chosen device.
+    if(event.target.matches('input[type=radio]') && !['ArrowDown','KeyS'].includes(event.code))return;
     if(event.target.matches('input[type=range]') && ['ArrowLeft','ArrowRight'].includes(event.key))return;
     const dir=directions[event.code];
     if(dir){event.preventDefault();control({[dir]:true});}

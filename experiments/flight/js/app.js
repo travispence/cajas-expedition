@@ -158,12 +158,8 @@ function isFormTarget(target, code) {
     (['Space','Enter','NumpadEnter'].includes(code) && target.closest('button,a,summary')));
 }
 function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
-function mouseMode() {
-  if(!preferences.mouseLook)return 'drag';
-  return preferences.lockMouse ? 'lock' : 'follow';
-}
 function syncMouseSettings() {
-  const mode=mouseMode();
+  const mode=preferences.mouseMode;
   $('mouse-look').value=mode;
   const hint={
     lock:'Click the landscape to turn freely. Esc or Alt releases the mouse.',
@@ -180,7 +176,7 @@ function clearInputs() {
   keys.clear(); touchKeys.clear(); remoteKeys.clear();
   mouse.reset();
   drag=null;flapTap=false;
-  if(renderer)renderer.domElement.style.cursor=mouseMode()==='drag'?'grab':'crosshair';
+  if(renderer)renderer.domElement.style.cursor=preferences.mouseMode==='drag'?'grab':'crosshair';
   gamepad.rearm();
   hiker?.cancelCameraLowering();
   encounters?.skipping.cancel();
@@ -877,19 +873,25 @@ function preferredGuideDevice() {
   if (lastPad?.status === 'ready') return 'controller';
   return touchPointer.matches ? 'touch' : 'keyboard';
 }
-function walkingHint(following) {
+function walkingHint(following, freeLook) {
+  if(freeLook && lastPad?.status==='ready')return 'Press the right stick to face the trail. Left stick to take over.';
   if(lastPad?.status==='ready')return following ? 'Look with the right stick. Move the left stick to take over.' :
     'Left stick to walk · Left trigger to follow the trail';
   if(touchPointer.matches)return following ? 'Drag to look around. Use the arrows to take over.' :
     'Hold an arrow to walk or tap Follow trail. Drag to look.';
+  if(freeLook)return 'Double-click to face the trail · WASD to take over';
   if(following)return 'Look around freely · WASD to take over';
   if(mouseLock?.active)return 'WASD to walk · Move the mouse to look around';
   const look = {lock:'Click the landscape to look around',follow:'Move the mouse to look around',drag:'Drag to look around'};
-  return 'WASD to walk · '+look[mouseMode()];
+  return 'WASD to walk · '+look[preferences.mouseMode];
 }
 function togglePanel(id) {
   const panel = $(id);
   if (!panel) return;
+  if(id==='birds-panel' && !wildlife){
+    toast(birdsUnavailable());
+    return;
+  }
   if(panel.classList.contains('menu-page')){
     openMenu(id.replace(/-panel$/,''));
     return;
@@ -1900,8 +1902,8 @@ function setupControls(){
   on($('cinematic-button'),'click',()=>cleanView());
   on($('exit-clean-view'),'click',()=>cleanView(false));
   setupFieldTools();
-  on($('map-toggle'),'click',toggleMap);
-  on($('map-show-button'),'click',()=>toggleMap());
+  on($('map-toggle'),'click',()=>toggleMap());
+  on($('map-show-button'),'click',event=>toggleMap(event.currentTarget));
   for (const source of ['etapa', 'osm']) {
     const input = $(`${source}-routes`), visible = preferences[routePreference[source]];
     input.checked = visible;
@@ -1929,8 +1931,7 @@ function setupControls(){
   on($('view-distance-slider'),'input',event=>{preferences.viewDistance=clamp(Number(event.target.value),8000,40000);applyDistances();savePreferences(preferences);});
   on($('forest-distance-slider'),'input',event=>{preferences.forestDistance=clamp(Number(event.target.value),500,5000);applyDistances();savePreferences(preferences);});
   on($('mouse-look'),'change',event=>{
-    preferences.mouseLook=event.target.value!=='drag';
-    preferences.lockMouse=event.target.value==='lock';
+    preferences.mouseMode=event.target.value;
     syncMouseSettings();
     clearInputs();
     savePreferences(preferences);
@@ -2208,7 +2209,7 @@ function setupControls(){
   const cameraTouches = new Map();
   let aimTap = null;
   function canLock() {
-    if(!ready || mouseMode()!=='lock' || suspended || slalom.active)return false;
+    if(!ready || preferences.mouseMode!=='lock' || suspended || slalom.active)return false;
     const overlay=controllerOverlay();
     return !overlay || overlay===$('watch-bar');
   }
@@ -2272,7 +2273,7 @@ function setupControls(){
     }
     if(event.pointerType==='mouse'){
       const held=drag?.id===event.pointerId;
-      if(event.altKey || event.metaKey || event.ctrlKey || (!held && (mouseMode()!=='follow' || event.buttons))) {
+      if(event.altKey || event.metaKey || event.ctrlKey || (!held && (preferences.mouseMode!=='follow' || event.buttons))) {
         mouse.reset();
         return;
       }
@@ -2300,7 +2301,7 @@ function setupControls(){
     }
     if (cameraTouches.delete(event.pointerId)) drag = cameraTouches.values().next().value ?? null;
     else if (drag?.id === event.pointerId) drag = null;
-    if (!drag) canvas.style.cursor = preferences.mouseLook?'crosshair':'grab';
+    if (!drag) canvas.style.cursor = preferences.mouseMode==='drag'?'grab':'crosshair';
     if(event.type==='pointercancel')mouse.reset();
   }
   on(canvas,'lostpointercapture',endDrag);
@@ -2576,7 +2577,7 @@ function setupExpedition(rawRoutes) {
     clearInputs();
     gallery.open();
   });
-  fieldCamera=makeFieldCamera({camera,renderer,world,mouseLook:()=>mouseMode()==='follow',
+  fieldCamera=makeFieldCamera({camera,renderer,world,mouseLook:()=>preferences.mouseMode==='follow',
     controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
     resume:cruising=>{
@@ -2607,7 +2608,7 @@ function setupExpedition(rawRoutes) {
       thermalPractice=false;
       if (returning && freeRoamSave?.lastPose) placePilot(freeRoamSave.lastPose);
       else if (firstEntry && freeRoamSave?.initialPose) placePilot(freeRoamSave.initialPose);
-      else if (firstEntry && preferredGuideDevice()==='keyboard' && mouseMode()==='lock')
+      else if (firstEntry && preferredGuideDevice()==='keyboard' && preferences.mouseMode==='lock')
         toast('Click the landscape to lock the mouse · Esc to release',4500);
       flushFreeRoam(firstEntry || leavingGuided || returning);
     },
@@ -2628,8 +2629,8 @@ function setupExpedition(rawRoutes) {
     canObserve:()=>skyControls.observingYacana(camera,world),
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
   gameMenu=createGameMenu({
-    mode:()=>fieldCamera.active?'camera':pilot.mode,device:()=>guideDevice??preferredGuideDevice(),mouseMode,
-    software:renderer.isSoftwareRenderer,hasLab:!!lab,
+    mode:()=>fieldCamera.active?'camera':pilot.mode,device:()=>guideDevice??preferredGuideDevice(),mouseMode:()=>preferences.mouseMode,
+    software:renderer.isSoftwareRenderer,hasWildlife:!!wildlife,
     active:()=>expedition.active,practice:()=>thermalPractice,
     clear:clearInputs,
     openPanel:id=>{
@@ -2694,7 +2695,10 @@ function setupFieldTools() {
   on(menu,'click',event=>{ fieldToolInvoker = event.target.closest('button[aria-controls]'); }, true);
   on(menu,'click',event=>{ if (event.target.closest('button')) closeTools(); });
 }
-function toggleMap() {
+// M should give Enter and Space back to gameplay. Opening the map with
+// its button instead should return keyboard focus to that button.
+let mapReturnTarget;
+function toggleMap(invoker=renderer.domElement) {
   const panel=$('map-container'),trigger=$('map-show-button');
   const restore=panel.contains(document.activeElement);
   mapOn = !mapOn;
@@ -2702,12 +2706,13 @@ function toggleMap() {
   trigger.setAttribute('aria-expanded',String(mapOn));
   clearInputs();
   if (mapOn) {
+    mapReturnTarget=invoker;
     mouseLock.release();
     if(document.body.classList.contains('cinematic'))cleanView(false);
     closePanels();closeTools();ensureMap();drawMap();
     panel.scrollTop=0;
     $('etapa-routes').focus({preventScroll:true});
-  } else if(restore)trigger.focus({preventScroll:true});
+  } else if(restore)mapReturnTarget.focus({preventScroll:true});
 }
 function controllerOverlay() {
   if ($('field-atlas').open) return $('field-atlas');
@@ -3027,7 +3032,7 @@ async function init(){
     renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
     resizeRenderer();
     renderer.domElement.id='world-canvas';
-    renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor=preferences.mouseLook?'crosshair':'grab';
+    renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor=preferences.mouseMode==='drag'?'grab':'crosshair';
     $('scene').append(renderer.domElement);
     on(renderer.domElement,'webglcontextlost',event=>{event.preventDefault();suspended=true;stopFlight();toast('Graphics paused. Waiting for the browser to restore the scene…',20000);});
     on(renderer.domElement,'webglcontextrestored',()=>{suspended=false;previousTime=performance.now();toast('Graphics restored. Ready to explore.');});
@@ -3059,6 +3064,7 @@ async function init(){
     renderer.setWorld?.(world, { compactTerrain: terrainDetail === 'preview' });
     loading(88,'Placing lake names and preparing your map…');
     if(fullScenery) wildlife=createWildlife(scene,world);
+    $('birds-toggle').hidden=!wildlife;
     soundscape=createSoundscape({world,wildlife,onStatus:syncSoundStatus});
     if(fullScenery){
       fauna=createFauna(scene,world);
@@ -3261,7 +3267,6 @@ async function init(){
     $('loading-overlay').hidden=true;
     document.body.classList.add('world-ready');
     if (renderer.isSoftwareRenderer) {
-      if($('birds-toggle')) $('birds-toggle').hidden=true;
       if($('quality-select')) { $('quality-select').value='low'; $('quality-select').disabled=true; }
       if($('forest-distance-slider')) { $('forest-distance-slider').disabled=true; $('forest-distance-slider').title='Forest rendering needs WebGL. View distance is available in this preview.'; }
       const notice=document.createElement('div');notice.className='compatibility-notice';notice.textContent='Canvas preview · software graphics';notice.setAttribute('role','status');$('hud').append(notice);
@@ -3270,7 +3275,7 @@ async function init(){
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
       getState:()=>({ready,practice:practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
-      getView:()=>({yaw:-camera.rotation.y,pitch:camera.rotation.x,mouseLook:preferences.mouseLook,sensitivity:preferences.mouseSensitivity}),
+      getView:()=>({yaw:-camera.rotation.y,pitch:camera.rotation.x,mouseLook:preferences.mouseMode!=='drag',mouseMode:preferences.mouseMode,sensitivity:preferences.mouseSensitivity}),
       getThermal:()=>soaring.diagnostics(),
       getCloseUp:()=>closeUps.diagnostics(),
       getSmallWildlife:()=>smallWildlife?.diagnostics()??null,

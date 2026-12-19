@@ -41,9 +41,13 @@ test('hover, pointer lock and focus changes never bridge the previous position',
   assert.deepEqual(turns,[[10,1],[-15,3]]);
 });
 
-test('older preferences enable tracking, with bounded sensitivity and drag-only opt-out',()=>{
-  assert.equal(sanitizePreferences({}).mouseLook,true);
-  assert.equal(sanitizePreferences({mouseLook:false}).mouseLook,false);
+test('mouse modes preserve previous choices and bound sensitivity',()=>{
+  for (const [saved,mode] of [
+    [{},'lock'], [{mouseLook:true},'lock'], [{mouseLook:false},'drag'],
+    [{mouseLook:true,lockMouse:false},'follow'], [{mouseMode:'invalid'},'lock'],
+  ]) assert.equal(sanitizePreferences(saved).mouseMode,mode);
+  for(const mouseMode of ['lock','follow','drag'])
+    assert.equal(sanitizePreferences({mouseMode}).mouseMode,mouseMode);
   for(const [input,want] of [[null,100],['invalid',100],[-10,25],[345,200],[75,75]])
     assert.equal(sanitizePreferences({mouseSensitivity:input}).mouseSensitivity,want);
 });

@@ -14,6 +14,7 @@ const modes = {
       ['Walk and sidestep', 'W A S D', 'Direction pad', 'Left stick'],
       lookAround,
       ['Look with keys', '← ↑ ↓ →'],
+      ['Face trail on guided walk', 'Double-click', null, 'Click right stick'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
       ['Change pace', '− / +', 'Settings → Hiker pace', 'D-pad up / down'],
       ['Eye level / follow hiker', 'G', 'Settings → First-person walking', 'Left face button'],
@@ -38,7 +39,7 @@ const modes = {
       ['Cancel approach', 'Esc', 'Cancel', 'Right face button'],
       ['Circle in rising air', 'Hold A or D', 'Hold left or right', 'Hold left stick sideways'],
       ['Dive and pull out', 'S then W', 'Down then up', 'Left stick down then up'],
-      ['Call a passing flock', 'Fly through and tap F', 'Fly through and tap Flap', 'Fly through and tap the bottom button'],
+      ['Call a passing flock', 'Tap F in the flock', 'Tap Flap in the flock', 'Tap bottom button in flock'],
     ],
   },
   orbit: {
@@ -63,7 +64,7 @@ const modes = {
     ],
   },
 };
-const shared = [
+const shared = hasWildlife => [
   ['Guided action', 'Enter', 'Tap the objective button', 'Left trigger'],
   ['Game menu', 'Esc', 'Menu', 'Start / + on foot · In flight, click left stick then Start'],
   ['Overview map', 'M', 'Map', 'Select / −'],
@@ -72,7 +73,7 @@ const shared = [
   ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
   ['Field atlas in Free Explore', 'I · Pick a clue with 1–9', 'Map → Field atlas', 'Map → Field atlas'],
   ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
-  ['Watch birds', 'B', 'Tools → Birds', 'Journal → Field tools → Birds'],
+  ...(hasWildlife ? [['Watch birds', 'B', 'Tools → Birds', 'Journal → Field tools → Birds']] : []),
   ['Clean view', 'H', 'Tools → Clean view', 'Journal → Field tools → Clean view'],
   ['Controls', '?', 'Controls', 'Menu → Controls'],
 ];
@@ -91,13 +92,13 @@ export function renderBindings(id, rows, device, mouse) {
   }));
 }
 
-export function showControlGuide(mode, device, mouse) {
+export function showControlGuide(mode, device, mouse, hasWildlife) {
   const panel = document.getElementById('controls-panel');
   const radio = panel.querySelector('input[value="' + device + '"]');
   radio.checked = true;
   const guide = modes[mode];
   document.getElementById('guide-mode').textContent = guide.title;
   renderBindings('mode-bindings', guide.rows, device, mouse);
-  renderBindings('shared-bindings', shared, device, mouse);
+  renderBindings('shared-bindings', shared(hasWildlife), device, mouse);
   document.getElementById('controller-guide').hidden = device !== 'controller';
 }

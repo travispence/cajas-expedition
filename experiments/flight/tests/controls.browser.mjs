@@ -5,20 +5,24 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const url = 'http://127.0.0.1:8794/experiments/flight/';
+const port = process.env.CAJAS_PORT || process.env.SVG_WORKBENCH_PORT || 8794;
+const url = `http://127.0.0.1:${port}/experiments/flight/`;
 let browser;
 before(async () => { browser = await chromium.launch({channel:'chrome'}); });
 after(async () => { await browser?.close(); });
 
-async function player(t, path = '', options = {}) {
-  const page = await browser.newPage({viewport:{width:1100,height:740}, reducedMotion:'reduce', ...options});
+async function player(t, path = '', {canvas=false, ...options} = {}) {
+  const engine = canvas ? await chromium.launch({channel:'chrome',args:['--disable-webgl']}) : browser;
+  const page = await engine.newPage({viewport:{width:1100,height:740}, reducedMotion:'reduce', ...options});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(async () => {
     await page.close();
+    if(canvas)await engine.close();
     assert.deepEqual(errors, []);
   });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(35000);
+  await page.bringToFront();
   await page.goto(url + path, {timeout:120000});
   await page.waitForFunction(() => window.cajasExplorer?.getState().ready, null, {timeout:180000});
   await settle(page);
@@ -26,8 +30,10 @@ async function player(t, path = '', options = {}) {
 }
 const lockState = (page, expected) => page.waitForFunction(
   locked => locked ? document.pointerLockElement === document.querySelector('#world-canvas') : !document.pointerLockElement,
-  expected, {timeout:8000}
+  expected, {timeout:15000}
 );
+// Wait for the landscape itself to receive clicks after the book closes.
+const clickLandscape = (page,x,y) => page.locator('#world-canvas').click({position:{x,y}});
 const view = page => page.evaluate(() => window.cajasExplorer.getView());
 const settle = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -36,7 +42,7 @@ test('one click lets a walker turn through 360 degrees, then Escape frees the po
   const page = await player(t);
   await page.locator('#book-free').click();
   await page.locator('#journey-book').waitFor({state:'hidden'});
-  await page.mouse.click(540, 340);
+  await clickLandscape(page,540,340);
   await lockState(page,true);
   let previous = await view(page), turn = 0;
   for(let i=1;i<=6;i++){
@@ -59,7 +65,7 @@ test('the free pointer stays still after release and clicks belong to the map an
   await page.locator('#book-start').click();
   const key = code => page.keyboard.press(code);
   const lock = async () => {
-    await page.mouse.click(490,340);
+    await clickLandscape(page,490,340);
     await lockState(page,true);
   };
   await lock();
@@ -119,7 +125,8 @@ test('guided play leads for a new trip and on return, with one clear resume acti
 test('Enter follows the trail hands-free and looking around keeps the walker on route', async t => {
   const page = await player(t);
   await page.locator('#book-start').click();
-  await page.mouse.click(480,340);
+  await page.locator('#journey-strip').waitFor();
+  await clickLandscape(page,480,340);
   await lockState(page,true);
   const action = page.locator('#journey-action');
   await page.keyboard.press('Enter');
@@ -133,14 +140,27 @@ test('Enter follows the trail hands-free and looking around keeps the walker on 
   const end = await page.evaluate(() => window.cajasExplorer.getState());
   assert.ok(Math.abs(after.yaw - before.yaw)>1,'can look to the side while walking');
   assert.ok(Math.hypot(end.x-start.x,end.z-start.z)>0,'still walking');
+  // Wait for a real bend in Ruta 1. The hiker should turn without taking the
+  // player's view along, even if the next keypress comes several seconds later.
+  await page.waitForFunction(heading => {
+    const hiker = window.cajasExplorer.getState();
+    return Math.cos((hiker.heading-heading)*Math.PI/180) < .94;
+  }, end.heading, {timeout:90000});
+  assert.ok(Math.cos((await view(page)).yaw-after.yaw)>.99999,'keep looking in the same direction at a bend');
   assert.equal(await action.innerText(),'Stop walking');
   await page.keyboard.press('Enter');
   await settle(page);
   assert.equal(await action.innerText(),'Follow trail');
   await lockState(page,true);
   const stopped = await view(page);
-  assert.ok(Math.cos(stopped.yaw-after.yaw)>.98,'no snap back on manual takeover');
+  assert.ok(Math.cos(stopped.yaw-after.yaw)>.99999,'no snap back on manual takeover');
   await page.keyboard.press('Enter');
+  await page.mouse.move(1600,340);
+  const faceTrail = page.locator('#journey-hint').filter({hasText:/Double-click/});
+  await faceTrail.waitFor();
+  await page.mouse.dblclick(1600,340);
+  await faceTrail.waitFor({state:'hidden'});
+  await lockState(page,true);
   await page.keyboard.press('w');
   await settle(page);
   assert.equal(await action.innerText(),'Follow trail');
@@ -200,6 +220,9 @@ test('open panels own their keys and a click to dismiss never captures the mouse
   assert.equal(await page.locator('#journey-book').isVisible(),false);
   await key('m');
   await map.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'world-canvas');
+  await page.locator('#map-show-button').click();
+  await key('Escape');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'map-show-button');
   await key('j');
   await page.locator('#journal-panel').waitFor();
@@ -224,6 +247,37 @@ test('open panels own their keys and a click to dismiss never captures the mouse
   await lockState(page,false);
   await clickWorld();
   await lockState(page,true);
+});
+
+test('the Canvas player keeps keyboard focus in play after the map and offers available activities', async t => {
+  const page = await player(t,'',{canvas:true});
+  const key = value => page.keyboard.press(value);
+  assert.equal(await page.locator('body').getAttribute('data-renderer'),'software');
+  await page.locator('#book-start').click();
+  await key('m');
+  await page.locator('#map-container').waitFor();
+  await key('m');
+  await key('Enter');
+  await settle(page);
+  assert.equal(await page.locator('#journey-action').innerText(),'Stop walking');
+  await key('Enter');
+  await key('Shift+Slash');
+  await page.locator('#controls-panel').waitFor();
+  await key('ArrowUp');
+  await key('ArrowRight');
+  assert.ok(await page.locator('.input-method [value=touch]').isChecked());
+  await key('ArrowDown');
+  assert.ok(await page.locator('.view-bindings [data-view=walk]:focus').count());
+  await key('w');
+  await key('ArrowLeft');
+  await key('s');
+  assert.ok(await page.locator('.view-bindings [data-view=walk]:focus').count());
+  assert.ok(await page.locator('.input-method [value=keyboard]').isChecked());
+  assert.doesNotMatch(await page.locator('#shared-bindings').innerText(),/Watch birds/i);
+  await key('Escape');
+  await key('b');
+  assert.equal(await page.locator('#birds-panel').isVisible(),false);
+  assert.match(await page.locator('#toast').innerText(),/graphics/i);
 });
 
 test('landscape touch keeps the map and tools usable without locking or moving the hiker', async t => {
@@ -353,7 +407,7 @@ test('players can tune the mouse from Controls and keep their choice on the next
 test('flight and orbit keep full turns and a visible aim point across a keyboard view change', async t => {
   const page = await player(t,'?explore',{reducedMotion:'no-preference'});
   await page.locator('#mode-flight[aria-pressed=true]').waitFor();
-  await page.mouse.click(535,340);
+  await clickLandscape(page,535,340);
   await lockState(page,true);
   let x = 535;
   async function spin(){
@@ -380,6 +434,13 @@ test('flight and orbit keep full turns and a visible aim point across a keyboard
   await page.keyboard.press('Shift+Slash');
   await lockState(page,false);
   assert.equal(await page.locator('.view-bindings [aria-pressed=true]').innerText(),'Fly');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('m');
+  await page.locator('#map-container').waitFor();
+  await page.keyboard.press('m');
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('#map-container').isVisible(),false);
+  assert.match(await page.locator('#fly-button').innerText(),/Pause flight/);
 });
 
 test('chapter focus follows the layout, and Escape clears a walk search before leaving', async t => {

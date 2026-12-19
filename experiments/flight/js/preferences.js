@@ -6,13 +6,19 @@ const KEY = 'cajas-explorer-preferences-v2';
 const TEAL_COUNTS = [2, 8, 16, 32];
 const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 export const DEFAULT_PREFERENCES = Object.freeze({
-  mouseLook: true, lockMouse: true, mouseSensitivity: 100,
+  mouseMode: 'lock', mouseSensitivity: 100,
   encounters: true, compactHud: false, compassStrip: true,
   quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
   walkFirstPerson: true, walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, wildlife: true, sound: true, soundVolume: .8, basicAudio: false, workbenchPlants: false, labels: true, chase: true,
   etapaRoutes: true, osmRoutes: true, trailGuides: false, streamSounds: false, wildlifeCalls: true, tealCount: 8,
 });
+// Older visits stored a drag opt-out and, briefly, a separate lock switch.
+function savedMouseMode(value) {
+  if (['lock', 'follow', 'drag'].includes(value.mouseMode)) return value.mouseMode;
+  if (value.mouseLook === false) return 'drag';
+  return value.lockMouse === false ? 'follow' : 'lock';
+}
 export function sanitizePreferences(input = {}) {
   const value = input && typeof input === 'object' ? input : {};
   const sky=value.sky??{};
@@ -28,8 +34,7 @@ export function sanitizePreferences(input = {}) {
     groundStyle: GROUND_STYLES.includes(value.groundStyle) ? value.groundStyle : 'aerial',
     viewDistance: bound(value.viewDistance, 28000, 8000, 40000),
     forestDistance: bound(value.forestDistance, 2000, 500, 5000),
-    mouseLook: value.mouseLook !== false,
-    lockMouse: value.lockMouse !== false,
+    mouseMode: savedMouseMode(value),
     mouseSensitivity: Math.round(bound(value.mouseSensitivity ?? 100, 100, 25, 200)),
     walkFirstPerson: value.walkFirstPerson !== false,
     walkDistance: bound(value.walkDistance, 7, 3, 18),

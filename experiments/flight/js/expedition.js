@@ -65,16 +65,15 @@ export function createExpedition({
     dirty = false,
     lastSave = 0;
   let activation = 0;
-  let lookOffset = 0;
-  const viewHeading = () => wrapAngle(pilot.heading + lookOffset);
+  const viewHeading = () => following?.viewHeading ?? pilot.heading;
   let lastStage = null,
     lastAction = '',
     aim = null;
   const stage = () => ORDER[progress?.completed.length || 0];
   const isHike = () => ['toreadora', 'unidas'].includes(stage());
   function pose() {
-    const { x, y, z, heading, pitch, mode } = pilot;
-    const result = { x, y, z, heading: following ? viewHeading() : heading, pitch, mode };
+    const { x, y, z, pitch, mode } = pilot;
+    const result = { x, y, z, heading: viewHeading(), pitch, mode };
     if (evening) result.sceneTime = skyState().time;
     return result;
   }
@@ -106,7 +105,6 @@ export function createExpedition({
   function stopFollowing() {
     // A manual step should go where the player was looking.
     if (following) pilot.heading = viewHeading();
-    lookOffset = 0;
     following = null;
   }
   function ground(point, heading = bearing(first, hike.at(12))) {
@@ -163,7 +161,7 @@ export function createExpedition({
     const next = advanceProgress(progress, id, pose(), details);
     if (next === progress) return false;
     if (id === 'toreadora' && following?.direction === -1) {
-      following = { index: hike.nearest(pilot).next, direction: 1, join: null };
+      Object.assign(following, { index: hike.nearest(pilot).next, direction: 1, join: null });
     }
     progress = next;
     write();
@@ -313,6 +311,8 @@ export function createExpedition({
     }
     const backToShore = stage() === 'toreadora' && near.s > HIKE.discovery + 20;
     following = {
+      viewHeading: pilot.heading,
+      freeLook: false,
       index: near.next - (backToShore ? 1 : 0),
       direction: backToShore ? -1 : 1,
       join: near.distance > 0.05 ? near : null,
@@ -378,11 +378,22 @@ export function createExpedition({
     }
     if (performance.now() - lastSave > 4000) flush();
   }
+  // The path has some very short segments. Look eight metres ahead
+  // so the camera turns smoothly through a series of small bends.
+  function trailHeading() {
+    const next = following.join || hike.points[following.index];
+    const ahead = 8 - distance(pilot, next);
+    const target = ahead > 0 ? hike.at(next.s + following.direction * ahead) : next;
+    return distance(pilot, target) > 0.1 ? bearing(pilot, target) : pilot.heading;
+  }
   function guided(dt, running) {
     if (!following) return false;
     if (!followHike(pilot, dt, world, hike, following, running)) {
       stopFollowing();
       if (pilot.walkingBlocked) notice('The trail is obstructed here. Walk around the obstacle and rejoin.');
+    } else if (!following.freeLook) {
+      const delta = wrapAngle(trailHeading() - following.viewHeading);
+      following.viewHeading = wrapAngle(following.viewHeading + delta * (1 - Math.exp(-6 * dt)));
     }
     return true;
   }
@@ -448,7 +459,7 @@ export function createExpedition({
       lastAction = actionLabel;
     }
     if (isHike()) {
-      const instruction = following || id === 'toreadora' ? walkingHint(!!following) : hint;
+      const instruction = following || id === 'toreadora' ? walkingHint(!!following, following?.freeLook) : hint;
       const hintElement = $('journey-hint');
       if (hintElement.textContent !== instruction) hintElement.textContent = instruction;
     }
@@ -574,10 +585,14 @@ export function createExpedition({
       return viewHeading();
     },
     lookAlongTrail(yaw) {
-      if (following) lookOffset = wrapAngle(lookOffset + yaw);
+      if (!following || !yaw) return;
+      following.freeLook = true;
+      following.viewHeading = wrapAngle(following.viewHeading + yaw);
     },
     faceTrail() {
-      lookOffset = 0;
+      if (!following) return;
+      following.freeLook = false;
+      following.viewHeading = trailHeading();
     },
     get inBook() {
       return book.open || confirm.open;
