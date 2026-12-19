@@ -1,7 +1,7 @@
 import {simulations, lessons, descriptions} from './menu-lessons.js';
 import {landscape} from './menu-art.js';
 import {navigatePanel, focusPanelControl} from './panel-navigation.js';
-import {showControlGuide} from './control-guide.js';
+import {showControlGuide,renderBindings} from './control-guide.js';
 
 const $ = id=>document.getElementById(id);
 const pages = {home:'Cajas',simulations:'Simulations',journal:'Field journal',settings:'Settings',
@@ -45,19 +45,34 @@ function focus(control) {
 // The journal remains the owner of its save, restart confirmation and game
 // actions. These pages move its existing buttons, so there is only one
 // entrance to each activity, regardless of the input used.
-export function createGameMenu({mode,device,software,hasLab,openPanel,clear,active,practice}) {
+export function createGameMenu({mode,device,mouseMode,software,hasLab,openPanel,clear,active,practice}) {
   const book=$('journey-book'), body=$('game-body'), home=$('home-panel');
   const trail=[];
-  let current='home',opening=false,view,sim=0,lesson=0,group='movement';
+  let current='home',opening=false,canContinue=false,view,sim=0,lesson=0,group='movement';
   const selected = {simulations:'sim-choices',learn:'learn-choices',settings:'settings-nav'};
   const nav = () => selected[current] ? $(selected[current]) : null;
   const section = () => $(current+'-panel');
   const getDevice=()=>device()||'keyboard';
 
+  function focusChapter() {
+    const list=nav();
+    if(list)focus(list.getClientRects().length ? list.querySelector('[aria-pressed=true]')
+      : section().querySelector('.chapter-picker select'));
+  }
+  // At the phone breakpoint the chapter list and picker trade places. Only
+  // replace lost focus, leaving players editing a visible setting alone.
+  window.addEventListener('resize',()=>{
+    if(!book.open || !nav())return;
+    const active=document.activeElement;
+    if(active===document.body || active===book || (book.contains(active) && !active.getClientRects().length))
+      focusChapter();
+  });
+
   function describe(button) {
     if(!button || !descriptions[button.id])return;
     for(const item of home.querySelectorAll('button'))item.classList.toggle('pointed',button===item);
-    $('game-description').textContent=descriptions[button.id];
+    const next = canContinue && (button.id==='book-continue' || (button.id==='game-resume' && active()));
+    $('game-description').textContent=next ? $('book-description').textContent : descriptions[button.id];
   }
   function renderLesson(index) {
     lesson=index;
@@ -66,14 +81,7 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
     $('learn-title').textContent=entry.title;
     $('learn-description').textContent=entry.text;
     $('learn-scene').innerHTML=landscape(entry.art);
-    const column={keyboard:1,touch:2,controller:3}[getDevice()];
-    $('learn-steps').replaceChildren(...entry.steps.map(row=>{
-      const pair=document.createElement('div');
-      const action=document.createElement('dt'),key=document.createElement('dd');
-      action.textContent=row[0];key.textContent=row[column];
-      pair.append(action,key);
-      return pair;
-    }));
+    renderBindings('learn-steps',entry.steps,getDevice(),mouseMode());
     $('lesson-try').textContent=entry.action;
     $('lesson-next').textContent=index===lessons.length-1?'First lesson ↺':'Next lesson →';
     $('learn-panel').querySelector('.game-feature').scrollTop=0;
@@ -111,7 +119,7 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
   $('game-birds').hidden=software;
   $('lesson-next').addEventListener('click',()=>{
     renderLesson((lesson+1)%lessons.length);
-    focus($('learn-choices').children[lesson]);
+    focusChapter();
   });
   $('lesson-try').addEventListener('click',()=>{
     const target=lessons[lesson].target;
@@ -132,7 +140,7 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
   function bindings(next=view,method=getDevice()) {
     view=next;
     choose(book.querySelector('.view-bindings'),book.querySelector('[data-view="'+view+'"]'));
-    showControlGuide(view,method);
+    showControlGuide(view,method,mouseMode());
   }
   for(const button of book.querySelectorAll('[data-view]'))
     button.addEventListener('click',()=>bindings(button.dataset.view));
@@ -146,10 +154,12 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
     $('game-heading').textContent=root&&!opening?'Paused':pages[page];
     $('game-subtitle').textContent=opening?'Expedition':'Cajas Expedition';
     $('game-back').hidden=root;
-    $('game-back').querySelector('span').textContent=trail.length || opening ? 'Back' : 'Menu';
-    $('game-back').setAttribute('aria-label',trail.length || opening ? 'Back' : 'Game menu');
+    const backToMenu=!trail.length && !opening && mode()!=='camera';
+    $('game-back').querySelector('span').textContent=backToMenu ? 'Menu' : 'Back';
+    $('game-back').setAttribute('aria-label',backToMenu ? 'Game menu' : 'Back');
     $('game-cancel-key').textContent=root ? (opening?'Explore':'Resume') : 'Back';
-    $('game-exit').hidden=opening;
+    $('game-exit').hidden=opening || mode()==='camera';
+    $('guide-movement').hidden=page!=='controls' || mode()==='camera';
     $('game-resume').hidden=opening;
     $('game-bindings').hidden=page==='controls';
     $('game-bindings').textContent=page==='learn'?'All controls':'Controls';
@@ -157,8 +167,9 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
       $(root?'play-slot':'journal-slot').append($('play-choices'));
       const running=active();
       $('book-free').hidden=root&&!opening&&!running&&!practice();
-      $('book-start').hidden=root && (!$('book-continue').hidden || running);
-      $('book-continue').classList.toggle('redundant',root && running);
+      $('book-start').hidden=root && (canContinue || running);
+      $('book-continue').hidden=!canContinue || (root && running);
+      $('book-recover').hidden=root || !running || !canContinue;
     }
     for(const panel of body.querySelectorAll(':scope > .menu-page'))panel.hidden=panel!==section();
     if(page==='simulations')renderSimulation(sim);
@@ -168,15 +179,14 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
     if(page==='controls')bindings(previous ? view : mode());
     body.scrollTop=section().scrollTop=0;
     const initial=previous||nav()?.querySelector('[aria-pressed="true"]')||
-      (root?$(opening?'book-free':'game-resume'):null);
+      (page==='field-walks' && getDevice()==='keyboard' && $('walk-search'))||
+      (page==='controls' && book.querySelector('.view-bindings [aria-pressed=true]'))||
+      (root ? home.querySelector('button:not([hidden])') : null);
     if(root)describe(initial);
     if(!book.open)book.showModal();
     const preferred=initial?.getClientRects().length ? initial : Array.from(
       section().querySelectorAll('.chapter-picker select,button:not(.chapter-picker button),input:checked,input:not([type=radio],[type=search]),select,a[href]')).find(el=>el.getClientRects().length);
     focus(preferred);
-    // On a small screen keep the chapter title and artwork in view, even
-    // when the focused action is farther down the page.
-    body.scrollTop=section().scrollTop=0;
   }
   function go(page,from=document.activeElement) {
     if(page===current)return;
@@ -191,7 +201,7 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
     else book.close();
   }
   $('game-back').addEventListener('click',()=>{
-    if(!trail.length && !opening)draw('home');
+    if(!trail.length && !opening && mode()!=='camera')draw('home');
     else back();
   });
   for(const id of ['game-resume','game-exit'])$(id).addEventListener('click',()=>book.close());
@@ -208,6 +218,12 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
   });
   home.addEventListener('pointerleave',()=>describe(document.activeElement));
   $('book-walks').addEventListener('click',()=>go('field-walks'));
+  $('guide-movement').addEventListener('click',()=>{
+    group='movement';
+    if(trail.at(-1)?.page==='settings')back();
+    else go('settings',$('guide-movement'));
+    focus($('mouse-look').getClientRects().length ? $('mouse-look') : $('walk-pace-slider'));
+  });
   $('game-weather').addEventListener('click',()=>{group='weather';go('settings');});
   for(const [id,panel] of [['game-lab','lab-panel'],['game-birds','birds-panel'],['game-night','sky-panel'],['settings-sky','sky-panel']])
     $(id).addEventListener('click',()=>{book.close();openPanel(panel);});
@@ -246,6 +262,11 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
       !target.matches('select,input[type="range"]')){
       focus(list.querySelector('[aria-pressed=true]'));return;
     }
+    if(current==='controls' && target.closest('.view-bindings') && (pressed.left || pressed.right)){
+      const views=Array.from(target.parentElement.children);
+      const item=views[(views.indexOf(target)+(pressed.right?1:-1)+views.length)%views.length];
+      item.click();focus(item);return;
+    }
     if(current==='controls' && pressed.down && target.closest('.view-bindings,.source-details') &&
       section().scrollTop+section().clientHeight < section().scrollHeight-2){
       section().scrollBy(0,section().clientHeight*.65);
@@ -254,6 +275,25 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
     if(current==='controls' && pressed.up && section().scrollTop>0 && target.closest('.view-bindings')){
       section().scrollBy(0,-section().clientHeight*.65);
       return;
+    }
+    if(current==='controls' && pressed.up && target.closest('.view-bindings')){
+      focusPanelControl(book,book.querySelector('.input-method input:checked'));
+      return;
+    }
+    if(current==='controls' && pressed.down && target.closest('.input-method')){
+      focusPanelControl(book,book.querySelector('.view-bindings [aria-pressed=true]'));
+      return;
+    }
+    if(current==='journal' && !$('book-entries').hidden) {
+      const journal=section();
+      if(pressed.down && target===$('book-tools') && journal.scrollTop+journal.clientHeight<journal.scrollHeight-2){
+        journal.scrollBy(0,journal.clientHeight*.65);
+        return;
+      }
+      if(pressed.up && journal.scrollTop>0 && target===$('book-tools')){
+        journal.scrollBy(0,-journal.clientHeight*.65);
+        return;
+      }
     }
     if(current==='home' && (pressed.up||pressed.down)){
       const buttons=Array.from(book.querySelectorAll('#home-panel button,#game-bindings')).filter(b=>b.getClientRects().length);
@@ -267,7 +307,7 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
     if(event.metaKey||event.altKey||event.ctrlKey)return;
     // A repeated native cancel can become non-cancelable after the first
     // close request. Consume one Escape per page before it hits the dialog.
-    if(event.key==='Escape'){
+    if(event.key==='Escape' || (current==='journal' && event.code==='KeyJ')){
       event.preventDefault();
       event.stopPropagation();
       if(event.target.id==='walk-search' && event.target.value){
@@ -293,6 +333,7 @@ export function createGameMenu({mode,device,software,hasLab,openPanel,clear,acti
   return {
     present(page,atStart){
       opening=atStart;
+      canContinue=!$('book-continue').hidden;
       trail.length=0;
       clear();
       draw(page);

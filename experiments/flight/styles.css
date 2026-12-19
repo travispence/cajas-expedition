@@ -767,7 +767,7 @@ body[data-handoff] .flight-readout { display: none; }
   font-size: .78rem;
   font-weight: 650;
 }
-.field-tools-grid + .tools-heading {
+.tools-section + .tools-section .tools-heading {
   margin-top: 7px;
   padding-top: 13px;
   border-top: 1px solid var(--line);
@@ -891,10 +891,32 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
   }
   .controls-panel { width: auto; }
 }
-@media (pointer: coarse) and (orientation: landscape) and (min-width: 650px) {
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) {
   .view-strip button { min-width: 52px; }
   #touch-controls, body[data-mode="flight"] #touch-controls { bottom: var(--hud-bottom); }
-  body[data-mode="flight"] #toast { bottom: 135px; }
+  body[data-mode="flight"] #toast { bottom: calc(var(--hud-bottom) + 119px); }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 609px) {
+  .view-strip button { min-width: 44px; padding-inline: 2px; }
+}
+/* Keep the condor in view between the readings and the thumb pads. */
+@media (pointer: coarse) and (min-width: 560px) and (max-height: 535px) {
+  body:not(.mouse-locked) #hud .flight-command {
+    top: var(--hud-top); bottom: auto; left: calc(var(--hud-x) + 112px);
+    transform: none; padding: 0; border: none;
+  }
+  body[data-mode="flight"]:not([data-journey="active"]) #toast {
+    top: calc(var(--hud-top) + 135px); bottom: auto;
+    text-align: center; padding: 6px 10px;
+  }
+  @media (max-width: 700px) {
+    body:not(.mouse-locked) #hud .flight-command { left: calc(var(--hud-x) + 72px); }
+    #hud .flight-command button { padding-inline: 8px; }
+    body:is([data-mode="flight"],[data-handoff]) #pause-toggle .brand-mark { display: none; }
+  }
+  @media (max-width: 609px) {
+    body[data-mode="flight"] #hud #journal-open span { display: none; }
+  }
 }
 
 /* The gallery shares the field journal's dark paper and serif headings. */

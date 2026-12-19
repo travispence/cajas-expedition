@@ -1,3 +1,5 @@
+import {lookAround} from './control-guide.js';
+
 // The illustrated pages link to the game's own entry points. Keyboard,
 // touch and controller prompts use the same order as the control reference.
 export const simulations = [
@@ -22,7 +24,7 @@ export const lessons = [
     text:'Look along the shore and pick a landmark. You can leave the trail at any time in Free Explore.',
     steps:[
       ['Move','W A S D','Direction pad','Left stick'],
-      ['Look around','Mouse or arrow keys','Drag the view','Right stick'],
+      lookAround,
       ['Run','Hold Shift','Hold Run','Hold right trigger'],
       ['Open the map','M','Map','Select / −'],
     ],action:'Free Explore',target:'book-free'},
@@ -45,7 +47,7 @@ export const lessons = [
     text:'Move the viewfinder until the bird is clear. A recognisable subject earns a page in your field notebook.',
     steps:[
       ['Open the camera','P','Camera','Right face button'],
-      ['Aim','Move mouse','Drag the view','Right stick'],
+      ['Aim','Drag or click to center','Drag or tap to center','Right stick'],
       ['Zoom','+ / −','Zoom buttons','Shoulders'],
       ['Photograph','C','Shutter','Bottom button'],
     ],action:'Photograph teals',target:'?watch=teals'},

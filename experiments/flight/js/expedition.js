@@ -9,10 +9,11 @@ import {
 } from './expedition-progress.js';
 import { AIR, bearing, distance, EVENING, followHike, HIKE, makeHike, STOPS } from './expedition-route.js';
 import { parseSkyDate, skyTimeLabel } from './night-sky.js';
+import { wrapAngle } from './motion.js';
 
 const ORDER = ['toreadora', 'unidas', 'photo', 'ridge', 'lookout', 'sky'];
 const COPY = {
-  toreadora: ['Reach Toreadora shore', 'Choose Follow trail to walk automatically.'],
+  toreadora: ['Reach Toreadora shore', 'Follow the trail down to the lake.'],
   unidas: ['Walk to Unidas', 'Follow the bends of Ruta 1 to the overlook.'],
   photo: ['Photograph Unidas', 'Frame the open water from the overlook.'],
   ridge: ['Cross Condor ridge', 'Take flight and cross the marked saddle.'],
@@ -45,6 +46,7 @@ export function createExpedition({
   canResumeFreeExplore = () => false,
   enterFreeExplore = () => {},
   presentMenu,
+  walkingHint,
 }) {
   const hike = makeHike(rawRoutes),
     first = hike.points[0],
@@ -63,6 +65,8 @@ export function createExpedition({
     dirty = false,
     lastSave = 0;
   let activation = 0;
+  let lookOffset = 0;
+  const viewHeading = () => wrapAngle(pilot.heading + lookOffset);
   let lastStage = null,
     lastAction = '',
     aim = null;
@@ -70,7 +74,7 @@ export function createExpedition({
   const isHike = () => ['toreadora', 'unidas'].includes(stage());
   function pose() {
     const { x, y, z, heading, pitch, mode } = pilot;
-    const result = { x, y, z, heading, pitch, mode };
+    const result = { x, y, z, heading: following ? viewHeading() : heading, pitch, mode };
     if (evening) result.sceneTime = skyState().time;
     return result;
   }
@@ -100,6 +104,9 @@ export function createExpedition({
     write();
   }
   function stopFollowing() {
+    // A manual step should go where the player was looking.
+    if (following) pilot.heading = viewHeading();
+    lookOffset = 0;
     following = null;
   }
   function ground(point, heading = bearing(first, hike.at(12))) {
@@ -233,13 +240,20 @@ export function createExpedition({
       list.append(li);
     }
     list.hidden = !list.children.length;
-    $('book-start').textContent = progress ? 'Start again' : 'Guided expedition';
-    $('book-start').classList.toggle('book-primary', !mid);
+    const resumeFree = canResumeFreeExplore();
+    const start = $('book-start'), explore = $('book-free');
+    start.textContent = progress ? 'Start again' : 'Start guided expedition';
+    // Continue a saved trip first. Keep restart last and behind confirmation.
+    const preferFree = resumeFree || !!progress;
+    if (preferFree) $('play-choices').append(start);
+    else explore.before(start);
+    start.classList.toggle('book-primary', !mid && !preferFree);
+    explore.classList.toggle('book-primary', !mid && preferFree);
     $('book-continue').hidden = !mid;
     $('book-continue').textContent = active ? 'Back to expedition' : 'Continue expedition';
     $('book-recover').hidden = !active || done;
-    const freeExploreLabel = canResumeFreeExplore() ? 'Resume Free Explore' : 'Free Explore';
-    $('book-free').textContent = active ? 'Leave for Free Explore' : freeExploreLabel;
+    const freeExploreLabel = resumeFree ? 'Resume Free Explore' : 'Free Explore';
+    explore.textContent = active ? 'Leave for Free Explore' : freeExploreLabel;
     const status = $('book-status');
     const messages = {
       invalid: 'The stored run could not be read. You can start again or explore.',
@@ -289,7 +303,6 @@ export function createExpedition({
   }
   function toggleFollow() {
     if (following) {
-      pause();
       stopFollowing();
       return;
     }
@@ -368,7 +381,7 @@ export function createExpedition({
   function guided(dt, running) {
     if (!following) return false;
     if (!followHike(pilot, dt, world, hike, following, running)) {
-      following = null;
+      stopFollowing();
       if (pilot.walkingBlocked) notice('The trail is obstructed here. Walk around the obstacle and rejoin.');
     }
     return true;
@@ -434,10 +447,10 @@ export function createExpedition({
       objectiveAction.textContent = actionLabel;
       lastAction = actionLabel;
     }
-    if (id === 'toreadora') {
-      const walkingHint = following ? 'Choose Stop walking to take over.' : hint;
+    if (isHike()) {
+      const instruction = following || id === 'toreadora' ? walkingHint(!!following) : hint;
       const hintElement = $('journey-hint');
-      if (hintElement.textContent !== walkingHint) hintElement.textContent = walkingHint;
+      if (hintElement.textContent !== instruction) hintElement.textContent = instruction;
     }
     if (id === 'sky')
       $('journey-hint').textContent = evening
@@ -556,6 +569,15 @@ export function createExpedition({
     },
     get following() {
       return !!following;
+    },
+    get viewHeading() {
+      return viewHeading();
+    },
+    lookAlongTrail(yaw) {
+      if (following) lookOffset = wrapAngle(lookOffset + yaw);
+    },
+    faceTrail() {
+      lookOffset = 0;
     },
     get inBook() {
       return book.open || confirm.open;

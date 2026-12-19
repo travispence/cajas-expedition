@@ -14,7 +14,8 @@ test('each guide can teach all three input methods and launch its activity', () 
     assert.ok(lesson.steps.length,lesson.id);
     for(const step of lesson.steps){
       assert.equal(step.length,4);
-      assert.ok(step.every(key=>key.trim()),lesson.id);
+      for(const mode of ['lock','follow','drag'])
+        assert.ok(step.every(key=>(typeof key==='function' ? key(mode) : key).trim()),lesson.id);
     }
     if(lesson.target.startsWith('?')){
       const params = new URLSearchParams(lesson.target);

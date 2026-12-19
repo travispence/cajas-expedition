@@ -1,76 +1,103 @@
-// Columns follow the three input choices in the controls panel.
+// A missing entry means that device uses another gesture or has no shortcut.
 const devices = ['keyboard', 'touch', 'controller'];
+function lookBinding(mouse) {
+  if (mouse === 'follow') return 'Move mouse · Alt to hold';
+  if (mouse === 'drag') return 'Drag the landscape';
+  return 'Click to lock · Esc to release';
+}
+const aim = mouse => mouse === 'follow' ? 'Move mouse or use arrows' : 'Drag or use arrows';
+export const lookAround = ['Look around', lookBinding, 'Drag the landscape', 'Right stick'];
 const modes = {
   walk: {
     title: 'On foot',
     rows: [
-      ['Take flight', 'T or 1', 'Fly', 'Left trigger in Free Explore'],
-      ['Offer hand to butterflies in Free Explore', 'F while still', 'Offer hand', 'Bottom button while still'],
-      ['Skip stones from a lakeshore', 'Hold K and release in gold', 'Tap water or hold Skip stone', 'Hold right shoulder and release in gold'],
-      ['Walk / step sideways', 'W / S forward and back · A / D sideways', 'Direction pad', 'Left stick'],
-      ['Look around', 'Move mouse or use arrows · Alt holds view', 'Drag the landscape', 'Right stick'],
+      ['Walk and sidestep', 'W A S D', 'Direction pad', 'Left stick'],
+      lookAround,
+      ['Look with keys', '← ↑ ↓ →'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
-      ['Adjust pace', '− / +', 'Hiker pace in Settings', 'D-pad up / down'],
-      ['Eye level / follow hiker', 'G', 'First-person walking in Settings', 'Left face button'],
-      ['Follow camera distance', 'Scroll', 'Follow camera distance in Settings', 'Follow camera distance in Settings'],
+      ['Change pace', '− / +', 'Settings → Hiker pace', 'D-pad up / down'],
+      ['Eye level / follow hiker', 'G', 'Settings → First-person walking', 'Left face button'],
+      ['Follow distance', 'Scroll', 'Settings → Follow camera distance', 'Settings → Follow camera distance'],
+      ['Take flight', 'T or 1', 'Fly', 'Left trigger in Free Explore'],
+      ['Offer hand to butterflies', 'F while still', 'Offer hand', 'Bottom button while still'],
+      ['Skip a stone', 'Hold K · Release in gold', 'Tap water or hold Skip stone', 'Hold right shoulder · Release in gold'],
     ],
   },
   flight: {
     title: 'Condor flight',
     rows: [
-      ['Land / walk from perch', 'T or 2', 'Land / Walk', 'Left trigger in Free Explore'],
-      ['Cancel approach', 'Escape', 'Cancel', 'Right face button'],
-      ['Start or pause', 'Space', 'Flight button', 'Start / +'],
+      ['Start / pause flight', 'Space', 'Flight button', 'Start / +'],
       ['Pitch and turn', 'W / S and A / D', 'Direction pad', 'Left stick'],
+      lookAround,
+      ['Face forward', 'Double-click', null, 'Click right stick'],
       ['Climb / descend', 'E / Q', 'Climb / Descend', 'Right / left shoulder'],
-      ['Circle in rising wisps', 'Hold A or D', 'Hold left or right', 'Hold left stick sideways'],
-      ['Dive and pull out', 'S then W', 'Down then up', 'Left stick down then up'],
       ['Flap', 'Hold F', 'Hold Flap', 'Hold bottom button'],
-      ['Gather a flock in Free Explore', 'Fly through the birds, then tap F', 'Fly through the birds, then tap Flap', 'Fly through the birds, then tap the bottom button'],
       ['Boost', 'Hold Shift', 'Hold Boost', 'Hold right trigger'],
-      ['Look around', 'Move mouse · Double-click to recenter', 'Drag the landscape', 'Right stick · Click to recenter'],
-      ['First-person view', 'G', 'First person', 'Left face button'],
+      ['First person / chase', 'G', 'First person / Chase', 'Left face button'],
+      ['Land / walk from perch', 'T or 2', 'Land / Walk', 'Left trigger in Free Explore'],
+      ['Cancel approach', 'Esc', 'Cancel', 'Right face button'],
+      ['Circle in rising air', 'Hold A or D', 'Hold left or right', 'Hold left stick sideways'],
+      ['Dive and pull out', 'S then W', 'Down then up', 'Left stick down then up'],
+      ['Call a passing flock', 'Fly through and tap F', 'Fly through and tap Flap', 'Fly through and tap the bottom button'],
     ],
   },
   orbit: {
     title: 'Terrain orbit',
     rows: [
-      ['Circle the terrain', 'Move mouse or use arrows', 'Drag the landscape', 'Right stick'],
+      ['Circle the terrain', lookBinding, 'Drag the landscape', 'Right stick'],
+      ['Orbit with keys', '← ↑ ↓ →'],
       ['Zoom in / out', '+ / − or scroll', 'Zoom + / −', 'Right / left shoulder'],
-      ['Return to your position', '2 on foot · 1 in flight', 'Walk or Fly in the view bar', 'D-pad left / right'],
+      ['Return to your position', '2 on foot · 1 in flight', 'Walk or Fly', 'D-pad left / right'],
+    ],
+  },
+  camera: {
+    title: 'Field camera',
+    rows: [
+      ['Aim', aim, 'Drag the view', 'Right stick'],
+      ['Center a subject', 'Click the subject', 'Tap the subject'],
+      ['Zoom', 'Scroll or + / −', 'Pinch or tap + / −', 'Shoulders'],
+      ['Take photo', 'C', 'Take photo', 'Bottom button on shutter'],
+      ['Reset framing', 'R', 'Reset framing', 'Click right stick'],
+      ['Review photos', 'Gallery', 'Gallery', 'Click left stick'],
+      ['Close camera', 'P or Esc', 'Back', 'Right face button'],
     ],
   },
 };
 const shared = [
+  ['Guided action', 'Enter', 'Tap the objective button', 'Left trigger'],
   ['Game menu', 'Esc', 'Menu', 'Start / + on foot · In flight, click left stick then Start'],
-  ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
-  ['Field camera', 'P', 'Camera', 'Right face button'],
-  ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
   ['Overview map', 'M', 'Map', 'Select / −'],
-  ['Free Explore field atlas', 'I · choose 1–9 inside', 'Compass or Map → Field atlas', 'Map → Field atlas'],
-  ['Journal', 'J', 'Journal', 'Click left stick'],
+  ['Field journal', 'J', 'Journal', 'Click left stick'],
+  ['Field camera', 'P', 'Camera', 'Right face button'],
+  ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
+  ['Field atlas in Free Explore', 'I · Pick a clue with 1–9', 'Map → Field atlas', 'Map → Field atlas'],
+  ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
+  ['Watch birds', 'B', 'Tools → Birds', 'Journal → Field tools → Birds'],
+  ['Clean view', 'H', 'Tools → Clean view', 'Journal → Field tools → Clean view'],
+  ['Controls', '?', 'Controls', 'Menu → Controls'],
 ];
 
-function bindings(id, rows, device) {
+export function renderBindings(id, rows, device, mouse) {
   const column = devices.indexOf(device) + 1;
-  document.getElementById(id).replaceChildren(...rows.map(row => {
+  document.getElementById(id).replaceChildren(...rows.filter(row => row[column]).map(row => {
     const pair = document.createElement('div');
     const action = document.createElement('dt');
     const input = document.createElement('dd');
+    const binding = row[column];
     action.textContent = row[0];
-    input.textContent = row[column];
+    input.textContent = typeof binding === 'function' ? binding(mouse) : binding;
     pair.append(action, input);
     return pair;
   }));
 }
 
-export function showControlGuide(mode, device) {
+export function showControlGuide(mode, device, mouse) {
   const panel = document.getElementById('controls-panel');
-  const radio = device ? panel.querySelector('input[value="' + device + '"]') : panel.querySelector('input:checked');
+  const radio = panel.querySelector('input[value="' + device + '"]');
   radio.checked = true;
   const guide = modes[mode];
   document.getElementById('guide-mode').textContent = guide.title;
-  bindings('mode-bindings', guide.rows, radio.value);
-  bindings('shared-bindings', shared, radio.value);
-  document.getElementById('controller-guide').hidden = radio.value !== 'controller';
+  renderBindings('mode-bindings', guide.rows, device, mouse);
+  renderBindings('shared-bindings', shared, device, mouse);
+  document.getElementById('controller-guide').hidden = device !== 'controller';
 }

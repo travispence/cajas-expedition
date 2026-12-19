@@ -36,6 +36,18 @@
   gap:8px;color:var(--muted);padding:0 12px;
 }
 #journey-book #game-exit {font-size:1.65rem;font-weight:400;width:44px;}
+#journey-book #guide-movement {
+  display:inline-flex;align-items:center;gap:8px;padding:0 9px;color:var(--gold);font-size:.9rem;
+}
+#journey-book #guide-movement:hover {background:#ffffff0d;}
+@media(max-width:570px) {
+  #journey-book #guide-movement {padding:0;font-size:.84rem;gap:4px;}
+  #guide-movement span span {display:none;}
+}
+@media(max-width:380px) {
+  #journey-book #guide-movement {width:44px;justify-content:center;}
+  #guide-movement span {display:none;}
+}
 #journey-book #game-back {margin-left:-12px;}
 #journey-book #game-back:hover,#journey-book #game-exit:hover {background:#ffffff0d;color:var(--paper);}
 .game-foot {border-top:1px solid var(--line);color:var(--muted);padding:8px var(--unit);font-size:.84rem;}
@@ -46,6 +58,8 @@
 #game-bindings::after {content:'?';border:1px solid;border-radius:50%;font-size:.74rem;width:17px;height:17px;line-height:16px;}
 #journey-book .game-foot #game-bindings:hover {background:#ffffff12;}
 #game-keys:has(+ #book-pad-hint:not([hidden])) {display:none;}
+#journey-book[data-page="controls"] .menu-keys,
+#journey-book:not([data-page="controls"]) .guide-keys {display:none;}
 #journey-book #book-pad-hint {margin:0;line-height:1.45;color:var(--muted);font-size:.87rem;}
 #game-keys kbd,.input-hint,#pause-toggle kbd {
   display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:22px;
@@ -60,7 +74,6 @@
 }
 #journey-book .menu-page {min-width:0;width:100%;height:100%;max-height:none;margin:0;}
 #play-slot,#play-choices,.journal-list,#journal-slot {display:contents;}
-#journey-book .redundant,#home-panel #book-recover {display:none;}
 #journey-book .game-list {
   display:flex;flex-direction:column;min-height:0;gap:3px;
   padding:6px;overflow:auto;
@@ -135,8 +148,11 @@
 #journey-book[data-page="home"] .game-foot {
   padding:0;border:none;flex-direction:row-reverse;justify-content:space-between;gap:8px;
 }
-#journey-book[data-page="home"] #game-bindings {margin:0 0 0 -10px;}
-#journey-book[data-page="home"] #game-keys {white-space:nowrap;font-size:.8rem;}
+#journey-book[data-page="home"] #game-bindings {margin:0;padding-inline:5px;flex:none;}
+#journey-book[data-page="home"] #game-keys {white-space:nowrap;font-size:.78rem;}
+#journey-book[data-page="home"] #game-keys kbd {margin-inline:0;min-width:19px;padding-inline:4px;}
+#journey-book[data-page="home"] #game-keys kbd:nth-child(n+3) {margin-left:7px;}
+#journey-book[data-page="home"] .choose-label {display:none;}
 #journey-book[data-page="home"][data-opening="true"] .game-location {
   display:grid;gap:6px;text-align:right;position:absolute;right:5%;bottom:max(5.8%,env(safe-area-inset-bottom));
   color:var(--paper);text-shadow:0 1px 7px #061616;pointer-events:none;
@@ -178,22 +194,32 @@
   padding:10px 18px;font-size:.95rem;border-radius:6px;font-weight:600;
 }
 #journey-book #game-body :is(.sim-actions,.lesson-actions) :is(button,a):nth-child(1 of :not([hidden])),
-#journey-book #journal-slot :is(#book-continue,#book-start.book-primary),#journey-book #settings-sky {
+#journey-book #journal-slot :is(#book-continue,.book-primary),#journey-book #settings-sky {
   background:var(--gold);color:#14302b;
 }
 #journey-book :is(.sim-actions,.lesson-actions,#journal-slot,.journal-list) :is(button,a):is(:hover,:focus-visible),
 #journey-book #settings-sky:hover {border-color:var(--gold);filter:brightness(1.15);}
 #journey-book :is(.sim-actions,.lesson-actions,#journal-slot,.journal-list) :is(button,a):focus-visible {outline-color:var(--ink);outline-offset:3px;}
 #journey-book #journal-panel {
-  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr); gap:var(--unit);
+  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr);gap:20px var(--unit);
   align-content:start;overflow:auto;padding:var(--unit);
 }
+#journal-slot {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;}
 #journal-panel .journal-list {display:flex;flex-direction:column;gap:9px;}
 #journey-book .journal-list button {justify-content:flex-start;font-size:1rem;min-height:54px;}
-#book-entries li {padding:14px 0;color:var(--paper);font-size:1rem;}
+#journal-panel #book-entries {
+  grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  column-gap:var(--unit);margin:0;overflow:visible;max-height:none;
+}
+#book-entries li {padding:10px 0;color:var(--paper);font-size:1rem;}
 #book-entries small {font-size:.88rem;line-height:1.45;color:var(--muted);}
 #book-itinerary {font-size:.88rem;line-height:1.5;}
 #journey-book[data-page="journal"] .game-surface {height:min(635px,90dvh);}
+#journey-book[data-page="journal"]:where(:has(#book-entries:not([hidden]))) .game-surface {height:min(774px,94dvh);}
+@media(max-height:620px) {
+  #journey-book #journal-panel {padding-block:14px;}
+  #journal-slot,#book-itinerary {margin-top:12px;}
+}
 
 /* Input and display options. All settings still use the original inputs,
    labels and preference store, including the live sky clock. */
@@ -209,6 +235,10 @@
 #journey-book .setting-row output {color:var(--gold);font-variant-numeric:tabular-nums;}
 #journey-book .setting-row input[type=range] {grid-column:1/-1;accent-color:var(--gold);height:28px;min-width:0;width:100%;margin:0;}
 #journey-book .setting-row select {max-width:100%;min-width:0;background-color:#09221f;color:var(--paper);font-size:.94rem;min-height:44px;}
+#mouse-look-help {grid-column:1/-1;}
+@media not all and (any-pointer:fine) {
+  #journey-book .settings-group .mouse-setting {display:none;}
+}
 #journey-book .settings-group :is(.setting-help,small) {font:.88rem/1.45 var(--font);color:var(--muted);margin:4px 0 0;}
 #journey-book .settings-group .toggle-row {cursor:pointer;}
 #journey-book .settings-group button:not(#settings-sky) {padding:9px 12px;border:1px solid var(--line);width:fit-content;}
@@ -218,13 +248,26 @@
 #journey-book .settings-group .setting-row #audio-mode-toggle {margin:0;}
 #journey-book .settings-group .toggle-row:focus-within {color:var(--gold);}
 #journey-book .settings-group :where(input,select):focus-visible {outline:2px solid var(--gold);outline-offset:2px;}
-#journey-book #controls-panel {padding:24px var(--unit);overflow-y:auto;}
+#journey-book #controls-panel {padding:clamp(10px,2.5vh,24px) var(--unit) 24px;overflow-y:auto;}
+.guide-choices,.guide-lists {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(24px,4vw,56px);
+}
+.guide-choices {align-items:center;row-gap:6px;}
 #journey-book .input-method {min-width:0;}
-.view-bindings {display:flex;align-items:center;margin:12px 0 0;border-bottom:1px solid var(--line);}
-#journey-book .view-bindings button {min-width:84px;color:var(--muted);padding:0 16px;border-bottom:3px solid transparent;border-radius:0;}
+.view-bindings {display:flex;align-items:center;border-bottom:1px solid var(--line);}
+#journey-book .view-bindings button {flex:1;min-width:0;color:var(--muted);padding:0 2px;border-bottom:3px solid transparent;border-radius:0;}
 #journey-book .view-bindings button[aria-pressed=true] {color:var(--gold);border-bottom-color:var(--gold);}
-#journey-book .bindings > div {font-size:.95rem;padding:10px 2px;}
+#journey-book .guide-lists h3 {margin:20px 0 5px;color:var(--paper);font:1.45rem/1.2 Georgia,serif;}
+#journey-book .bindings > div {font-size:.93rem;padding:8px 0;align-items:center;}
 #journey-book .bindings dd {color:#f5dfa7;}
+@media(max-width:760px) {
+  .guide-choices,.guide-lists {grid-template-columns:minmax(0,1fr);}
+  #journey-book .guide-lists h3 {margin-top:16px;font-size:1.28rem;}
+}
+@media(max-width:360px) {
+  #journey-book .view-bindings button {font-size:.86rem;}
+  #journey-book .input-method span {font-size:.79rem;}
+}
 #journey-book #field-walks-panel {padding:16px var(--unit) 24px;}
 #journey-book #field-walk-categories {margin-bottom:8px;}
 #journey-book #field-walk-categories a {font-size:.95rem;min-height:44px;text-underline-offset:6px;}
@@ -242,10 +285,22 @@
   border-radius:8px;font-size:.9rem;font-weight:570;min-height:44px;text-shadow:none;
 }
 #hud #pause-toggle .brand-mark {width:32px;height:25px;color:var(--accent);}
+body.mouse-locked #hud .crosshair:not([hidden]) {display:block;opacity:.9;}
+body.mouse-locked #hud .crosshair span {width:5px;height:5px;inset:12px auto auto 12px;box-shadow:0 0 2px 1px #102c28;}
+body.mouse-locked #hud #pause-toggle kbd {display:inline-flex;}
+@media(max-width:530px) {
+  body.mouse-locked #hud #pause-toggle span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+}
 #hud #pause-toggle:hover {background:var(--raised,#234237);color:var(--accent);}
 #hud .input-hint,#hud #pause-toggle kbd {opacity:.81;font-size:.73rem;min-width:20px;height:21px;font-weight:500;}
 #hud .top-actions .tool-button {font-size:.9rem;font-weight:560;}
-#hud .view-strip button[aria-pressed=true] .input-hint {opacity:.9;}
+#hud .view-strip button[aria-pressed=true] .input-hint {color:inherit;opacity:.9;}
+@media(min-width:1041px) and (pointer:fine) {
+  body:not(.compact-hud):has(#book-pad-hint[hidden]) #journey-action::after {
+    content:'Enter';margin-left:7px;border:1px solid currentColor;border-radius:4px;
+    padding:2px 4px;font-size:.72rem;font-weight:500;opacity:.85;
+  }
+}
 #tools-popover {width:min(372px,calc(100% - 26px));padding:12px;}
 #tools-popover .field-tool {font-size:.93rem;line-height:1.2;padding-inline:10px;min-height:45px;}
 #tools-popover .field-tool[data-game-page] {color:var(--accent);font-weight:650;}
@@ -254,13 +309,67 @@
 #tools-popover #vision-toggle i {flex:none;width:25px;height:14px;padding:2px;}
 #tools-popover #vision-toggle i::before {width:10px;height:10px;}
 #tools-popover .tools-heading {font-size:.78rem;text-transform:uppercase;letter-spacing:.075em;padding-bottom:4px;}
+#tools-popover .field-tool svg {flex:none;}
+#tools-popover #field-readings[open] {grid-column:1/-1;}
+#tools-popover #field-readings summary {padding:8px 6px;line-height:1.25;}
+@media(max-width:579px) and (max-height:650px) {
+  #tools-popover {padding:5px;}
+  #tools-popover .tools-section .tools-heading {
+    padding:4px 6px;margin:0;line-height:1.1;font-size:.72rem;
+  }
+  #tools-popover .field-tools-grid {gap:1px;grid-template-columns:repeat(2,minmax(0,1fr));}
+  #tools-popover .field-tool {min-height:44px;padding:4px 5px;gap:6px;font-size:.85rem;}
+  #tools-popover #field-readings:not([open]) summary {padding-block:12px;text-transform:capitalize;}
+  #tools-popover #field-readings:not([open]) summary span {display:none;}
+}
+#map-container .map-footer {padding:2px 8px;}
+#map-container .map-attribution,#map-container #map-toggle {
+  display:inline-flex;align-items:center;min-height:44px;padding:0 5px;
+}
+#map-container #map-toggle {color:var(--accent);font-size:.86rem;}
+#map-container #map-atlas {min-height:44px;}
+#map-container .route-switch:has(input:focus-visible) input {outline:none;}
+@media(max-height:690px),(max-width:700px) {
+  #hud:has(#tools-toggle[aria-expanded=true],#map-container:not([hidden])) :is(.play-dock,.flight-command,.orbit-command,#journey-strip){
+    visibility:hidden;
+  }
+}
+/* Short screens have room alongside the map for its layers and exits. */
+@media(max-height:565px) and (min-width:490px) {
+  #hud #map-container:not([hidden]) {
+    --map-side:clamp(148px,calc(100dvh - 112px),316px);
+    display:grid;grid-template-columns:var(--map-side) minmax(0,1fr);
+    width:min(calc(100vw - var(--hud-x) - var(--hud-right)),calc(var(--map-side) + 236px));
+    padding:8px;column-gap:8px;align-items:center;
+  }
+  #map-container > * {grid-column:2;}
+  #map-container .map-view {margin:0;grid-area:1 / 1 / span 5 / 2;width:100%;}
+  #map-container:has(#map-atlas[hidden]):has(#map-objective[hidden]) .map-view {grid-row:1 / span 4;}
+  #map-container .map-title {padding:5px 8px;}
+  #map-container .field-map-key {margin-inline:6px;}
+  #map-container .map-footer {padding:0 4px;}
+}
+@media(max-height:690px) and (min-width:580px) {
+  #tools-popover:is(:popover-open,:not([popover],[hidden])) {
+    display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));
+    gap:6px;width:min(824px,calc(100vw - var(--hud-x) - var(--hud-right)));padding:8px;
+  }
+  #tools-popover > .field-tools-grid {grid-column:1/-1;}
+  #tools-popover .tools-section + .tools-section {border-left:1px solid var(--line);padding-left:6px;}
+  #tools-popover .tools-section .tools-heading {padding:4px 6px;margin:0;border:none;font-size:.72rem;}
+  #tools-popover .tools-section + .tools-section .field-tools-grid {grid-template-columns:minmax(0,1fr);}
+  #tools-popover .field-tools-grid {gap:1px;}
+  #tools-popover .field-tool {min-height:44px;padding:4px 6px;gap:6px;font-size:.88rem;}
+  #tools-popover #field-readings summary {padding-inline:6px;}
+  #field-readings :is(.position-meta,.location-heading,.instruments) {flex-wrap:wrap;}
+}
 #hud .view-strip button,#hud .top-actions button {transition:background-color .13s ease,color .13s ease;}
 #hud .view-strip button:focus-visible,#hud .topbar button:focus-visible {outline-offset:2px;}
 @media (max-width:1040px),(pointer:coarse) {
   #hud .input-hint,#hud #pause-toggle kbd {display:none;}
 }
 @media(pointer:coarse) {
-  #game-keys {display:none;}
+  #game-keys,#map-toggle kbd {display:none;}
   #game-bindings::after {display:none;}
 }
 body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle kbd) {display:none;}
@@ -323,7 +432,6 @@ body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle k
   #journey-book :is(.sim-actions,.lesson-actions) :is(button,a) {padding-inline:12px;}
   #journey-book .settings-group {padding-right:6px;}
   #journey-book #game-keys {display:none;}
-  #journey-book .view-bindings button {flex:1;min-width:0;}
   #journey-book .bindings > div {font-size:.89rem;}
 }
 @media(max-width:760px) and (orientation:portrait),(max-width:510px) {
@@ -370,7 +478,7 @@ body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle k
   #journey-book .settings-group .setting-row:not(.range-setting) {grid-template-columns:1fr;}
   #journey-book .settings-group .setting-row select {font-size:1rem;width:100%;}
   #journey-book #journal-panel {display:flex;flex-direction:column;}
-  #journey-book :is(#journal-slot,.journal-list) {display:grid;grid-template-columns:1fr;}
+  #journey-book :is(#journal-slot,.journal-list,#book-entries) {display:grid;grid-template-columns:minmax(0,1fr);}
   #journey-book #journal-panel button {justify-content:center;min-height:46px;}
   #journey-book #controls-panel {padding-block:12px;}
   #journey-book #field-walk-categories {gap:0 12px;}
@@ -399,6 +507,11 @@ body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle k
   #journey-book[data-page="home"] .game-surface {gap:5px;}
   #journey-book #home-panel button {min-height:44px;}
   #journey-book .lesson-scene {max-height:120px;}
+  #journey-book #journal-panel {gap:12px;padding-block:10px;}
+  #journey-book #journal-slot {margin-top:10px;gap:5px;}
+  #journey-book #journal-panel button {min-height:44px;padding-inline:6px;}
+  #journey-book #journal-panel .journal-list {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
+  #journal-panel :is(#book-challenge,#book-tools) {grid-column:1/-1;}
 }
 @media(max-height:620px) and (orientation:landscape) {
   #journey-book[data-page="home"] {

@@ -6,11 +6,11 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 Choose **Free Explore** to roam, **[Simulations](experiments/flight/?simulations)** to try an activity, or **[How to play](experiments/flight/?learn)** for illustrated lessons. **Menu** or **Esc** pauses a walk or flight. **Settings → HUD & map** changes the view bar and compass.
 
-Move the mouse over the landscape to look around. Hold **Alt** (Option on Mac) to move the cursor without turning. On foot, double-click the landscape for continuous turning across the screen edge. Escape releases the pointer. **Settings → Movement** adjusts sensitivity or switches to drag only.
+**Click once on the landscape** to turn freely with the mouse, even past the edge of the screen. **Esc** or **Alt** (Option on Mac) releases the mouse. With the cursor free, **Esc** opens the menu. You can also drag to look around. Press **?** for your current controls and choose **Movement settings** to change sensitivity or switch to **Follow cursor** or **Drag only**.
 
 Under **Simulations → Close encounters**, photograph a hover and a flower visit in [Hummingbird watch](experiments/flight/?watch=puya), time an interception in [Reed patrol](experiments/flight/?watch=dragonfly), or match six recordings in [Frog chorus](experiments/flight/?watch=frogs). Start with the regular camera at the [Puya](experiments/flight/?watch=puya-field) or [reed bed](experiments/flight/?watch=reed-bed) to find these subjects while exploring.
 
-Choose **Guided expedition** to follow the route. Use WASD to hike or choose **Follow trail**. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
+Choose **Start guided expedition** to follow the route. Press **Enter** for the action on the objective, including **Follow trail**. You can look around as you walk. Use WASD to take over. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
 For a changing sky select **Settings → Weather → Living sky**. A simulated day lasts just under 13 minutes. Watch the storm pass or pick a weather condition. Scrub the clock to pause, then uncheck **Pause cycle** to resume. Try **After rain** at 17:00 and look east for a rainbow in WebGL. The separate **Andean night sky** guide uses dated observations. Reduced motion starts the cycle paused and hides falling rain and hail.
 
@@ -41,6 +41,8 @@ If the game is quiet, open **Settings → Sound** and tap **Enable sound** when 
 ## Run locally
 
 With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). For a first-person walk through the Polylepis grove, open the [local woodland trail](http://127.0.0.1:8794/experiments/flight/?watch=woodland). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.
+
+To check the controls in an isolated Chrome profile, keep the local player running. With Chrome installed and the Playwright package available to Node, run `node --test experiments/flight/tests/controls.browser.mjs`. This optional suite exercises the canvas and visible menus with keyboard, mouse and emulated touch input.
 
 The [gameplay lab](experiments/flight/gameplay-lab/index.html) opens twelve repeatable starts in the ordinary player, including a windward ridge, a dry launch on Ruta 1, a stream bank and the eastern lookout. Two field observation links take you to the Toreadora teals and a staged bear feeding on puya. [Development handoff](docs/gameplay/STATE.md)
 

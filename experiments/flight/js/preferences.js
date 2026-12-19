@@ -6,7 +6,7 @@ const KEY = 'cajas-explorer-preferences-v2';
 const TEAL_COUNTS = [2, 8, 16, 32];
 const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 export const DEFAULT_PREFERENCES = Object.freeze({
-  mouseLook: true, mouseSensitivity: 100,
+  mouseLook: true, lockMouse: true, mouseSensitivity: 100,
   encounters: true, compactHud: false, compassStrip: true,
   quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
@@ -29,6 +29,7 @@ export function sanitizePreferences(input = {}) {
     viewDistance: bound(value.viewDistance, 28000, 8000, 40000),
     forestDistance: bound(value.forestDistance, 2000, 500, 5000),
     mouseLook: value.mouseLook !== false,
+    lockMouse: value.lockMouse !== false,
     mouseSensitivity: Math.round(bound(value.mouseSensitivity ?? 100, 100, 25, 200)),
     walkFirstPerson: value.walkFirstPerson !== false,
     walkDistance: bound(value.walkDistance, 7, 3, 18),

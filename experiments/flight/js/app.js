@@ -19,7 +19,7 @@ import { createFieldAtlas } from './field-atlas.js';
 import { fieldEncounters } from './close-up/field.js';
 import { createCloseUps, closeUpNames } from './close-up/encounters.js';
 import { createGameMenu } from './game-menu.js';
-import { createMouseLook } from './mouse-look.js';
+import { createMouseLook, createMouseLock } from './mouse-look.js';
 import { makeFieldCamera } from './field-camera.js';
 import { fieldLessons, setLessonLink } from './field-lessons.js';
 import { createCompass } from './hud-compass.js';
@@ -84,6 +84,7 @@ const gamepad = new GamepadInput({ getGamepads: bindControllerSource($('switch-u
 let soaring, slalom, travel, encounters, fieldAtlas, flightTarget = null;
 const perspectiveBlend = createPerspectiveBlend();
 const mouse = createMouseLook();
+let mouseLock;
 const padLook = {yaw:0, pitch:0};
 let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
 const scene = new THREE.Scene();
@@ -154,15 +155,32 @@ function toast(message, duration = 3200) {
 function isFormTarget(target, code) {
   if (!(target instanceof Element)) return false;
   return Boolean(target.closest('input, textarea, select, [contenteditable="true"]') ||
-    (['Space','Enter'].includes(code) && target.closest('button,a')));
+    (['Space','Enter','NumpadEnter'].includes(code) && target.closest('button,a,summary')));
 }
 function angleHeading() { return (pilot.heading * 180 / Math.PI + 360) % 360; }
+function mouseMode() {
+  if(!preferences.mouseLook)return 'drag';
+  return preferences.lockMouse ? 'lock' : 'follow';
+}
+function syncMouseSettings() {
+  const mode=mouseMode();
+  $('mouse-look').value=mode;
+  const hint={
+    lock:'Click the landscape to turn freely. Esc or Alt releases the mouse.',
+    follow:'Move over the landscape to look around. Hold Alt to keep the view still.',
+    drag:'Hold the mouse button and drag to look around.',
+  }[mode];
+  text('mouse-look-help',hint);
+  renderer.domElement.setAttribute('aria-label','Cajas landscape. '+(touchPointer.matches?'Drag to look around.':hint));
+  $('mouse-sensitivity').value=preferences.mouseSensitivity;
+  text('mouse-speed',preferences.mouseSensitivity+'%');
+}
 function clearInputs() {
   resetWalkMotion(pilot);
   keys.clear(); touchKeys.clear(); remoteKeys.clear();
   mouse.reset();
   drag=null;flapTap=false;
-  if(renderer)renderer.domElement.style.cursor=preferences.mouseLook?'crosshair':'grab';
+  if(renderer)renderer.domElement.style.cursor=mouseMode()==='drag'?'grab':'crosshair';
   gamepad.rearm();
   hiker?.cancelCameraLowering();
   encounters?.skipping.cancel();
@@ -607,12 +625,15 @@ function updateModeUI() {
     button.textContent=label;button.setAttribute('aria-label',label);
   }
 }
-function stopFlight(message) {
+function stopMovement() {
   expedition?.stopFollowing();
   pilot.cruising = false;
   pilot.actualSpeed = 0;
   clearInputs();
-  if (document.pointerLockElement) document.exitPointerLock?.();
+}
+function stopFlight(message) {
+  stopMovement();
+  mouseLock?.release();
   updateModeUI();
   if (message) toast(message);
 }
@@ -644,7 +665,7 @@ function setMode(mode, placing=false) {
     if (forcedChase()) { toast('Finish or cancel the handoff to open the terrain overview.'); return; }
     if (leavingExpedition) expedition.leave();
     orbitOrigin = pilot.mode;
-    stopFlight();
+    stopMovement();
     orbit.target.set(pilot.x, world.sampleHeight(pilot.x,pilot.z), pilot.z);
     orbit.angle = pilot.heading + Math.PI;
     orbit.radius = 6800; orbit.tilt = .82;
@@ -849,12 +870,22 @@ function openMenu(page='home') {
   if(mapOn)toggleMap();
   closePanels();closeTools();
   if(document.body.classList.contains('cinematic'))cleanView(false);
-  if(document.pointerLockElement)document.exitPointerLock?.();
+  mouseLock?.release();
   expedition.openBook(page);
 }
 function preferredGuideDevice() {
   if (lastPad?.status === 'ready') return 'controller';
-  return matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+  return touchPointer.matches ? 'touch' : 'keyboard';
+}
+function walkingHint(following) {
+  if(lastPad?.status==='ready')return following ? 'Look with the right stick. Move the left stick to take over.' :
+    'Left stick to walk · Left trigger to follow the trail';
+  if(touchPointer.matches)return following ? 'Drag to look around. Use the arrows to take over.' :
+    'Hold an arrow to walk or tap Follow trail. Drag to look.';
+  if(following)return 'Look around freely · WASD to take over';
+  if(mouseLock?.active)return 'WASD to walk · Move the mouse to look around';
+  const look = {lock:'Click the landscape to look around',follow:'Move the mouse to look around',drag:'Drag to look around'};
+  return 'WASD to walk · '+look[mouseMode()];
 }
 function togglePanel(id) {
   const panel = $(id);
@@ -1019,11 +1050,9 @@ function syncPreferencesUI() {
   document.body.classList.toggle('compact-hud',preferences.compactHud);
   $('hud-layout').value=preferences.compactHud?'compact':'standard';
   $('course-toggle').checked=preferences.compassStrip;
-  $('mouse-look').checked=preferences.mouseLook;
-  $('mouse-sensitivity').value=preferences.mouseSensitivity;
-  text('mouse-speed',preferences.mouseSensitivity+'%');
+  syncMouseSettings();
   $('walk-first-person').checked=preferences.walkFirstPerson;
-  $('camera-distance-slider').disabled=preferences.walkFirstPerson;
+  $('camera-distance-row').hidden=preferences.walkFirstPerson;
   text('camera-distance-setting',`${preferences.walkDistance.toFixed(1)} m`);
   if($('vegetation-toggle'))$('vegetation-toggle').checked=preferences.vegetation;
   const groundStyle = $('ground-style');
@@ -1389,6 +1418,10 @@ function nearbyLakeLabel(point) {
   return closest ? 'Near ' + closest.name : 'Cajas massif';
 }
 
+function syncAimPoint(){
+  const aiming=mouseLock?.active && !watch && !skyLook;
+  $('crosshair').hidden=!aiming && (pilot.mode!=='flight' || chase);
+}
 function updateHud(){
   const position=pilot.mode==='orbit'?camera.position:pilot;
   const altitude=position.y+world.baseElevation;
@@ -1396,7 +1429,7 @@ function updateHud(){
   text('altitude-value',Math.round(altitude).toLocaleString());
   text('clearance-value',Math.max(0,Math.round(altitude-ground)).toLocaleString());
   text('speed-value',Math.round(pilot.actualSpeed*3.6).toLocaleString());
-  const viewDirection = pilot.mode==='orbit' || skyLook ? camera.getWorldDirection(new THREE.Vector3()) : null;
+  const viewDirection = pilot.mode==='orbit' || skyLook || expedition?.following ? camera.getWorldDirection(new THREE.Vector3()) : null;
   const heading=Math.round(viewDirection ? (Math.atan2(viewDirection.x,-viewDirection.z)*180/Math.PI+360)%360 : angleHeading())%360;
   text('heading-value',`${String(heading).padStart(3,'0')}°${skyLook?' '+['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(heading/22.5)%16]:''}`);
   if($('compass-needle'))$('compass-needle').style.transform=`rotate(${-heading}deg)`;
@@ -1454,7 +1487,7 @@ function updateHud(){
   if(!selectedLake&&!selectedRoute){
     text('location-label', nearbyLakeLabel(pilot));
   }
-  if($('crosshair'))$('crosshair').hidden=pilot.mode!=='flight'||chase;
+  syncAimPoint();
   document.body.dataset.ready='true';
   document.body.dataset.cruising=String(pilot.cruising);
   if(!skyLook){drawMap();updateLabels();}
@@ -1647,6 +1680,7 @@ function pollController(dt, overlay) {
   }
   if (pressed.resetCamera) {
     padLook.yaw = padLook.pitch = 0;
+    expedition.faceTrail();
     if (pilot.mode === 'walk' && !skyLook) pilot.pitch = -.03;
     firstFrame = true;
   }
@@ -1663,7 +1697,7 @@ function pollController(dt, overlay) {
     padLook.yaw = wrapAngle(padLook.yaw + delta.yaw);
     padLook.pitch = clamp(padLook.pitch + delta.pitch,-.9,.9);
   } else {
-    if (pad.move.x || pad.move.y || pad.look.x) expedition.stopFollowing();
+    if (pad.move.x || pad.move.y) expedition.stopFollowing();
     if (pressed.up || pressed.down) changeWalkPace(pilot.walkPace + (pressed.up ? 1 : -1));
     if (pressed.ascend) encounters.skipping.begin(pilot,'pad');
     if (!pad.actions.ascend) encounters.skipping.release('pad');
@@ -1709,11 +1743,12 @@ function updateCamera(dt){
     camera.position.copy(desiredCamera);camera.up.set(0,1,0);camera.lookAt(orbit.target);camera.fov=60;
   }else if(!birdView() && pilot.mode==='walk' && preferences.walkFirstPerson){
     camera.position.set(pilot.x,world.sampleHeight(pilot.x,pilot.z)+1.63,pilot.z);
-    camera.rotation.set(pilot.pitch,-pilot.heading,0,'YXZ');
+    camera.rotation.set(pilot.pitch,-expedition.viewHeading,0,'YXZ');
     camera.fov=65;
   }else if(pilot.mode==='walk'||chase||forcedChase()){
     // During unfold, the simulation still owns a hiker pose while the shot follows the grounded condor.
-    const subject = forcedChase() ? { ...pilot, mode:'flight', y:condor.group.position.y } : pilot;
+    const subject = forcedChase() ? { ...pilot, mode:'flight', y:condor.group.position.y } :
+      expedition.following ? {...pilot,heading:expedition.viewHeading} : pilot;
     const pose=followCamera(subject,world,dt,{
       snap:firstFrame||motionPref,walkDistance:preferences.walkDistance,walkSpeed:walkingSpeed,aspect:camera.aspect,
     });
@@ -1838,7 +1873,7 @@ function setupControls(){
   });
   on($('orbit-in'), 'click', () => zoomOrbit(.8));
   on($('orbit-out'), 'click', () => zoomOrbit(1.25));
-  on($('pause-toggle'), 'click', () => openMenu());
+  on($('pause-toggle'), 'click', () => mouseLock.active ? mouseLock.release() : openMenu());
   on($('controls-toggle'), 'click', () => togglePanel('controls-panel'));
   on($('controls-panel'), 'change', event => {
     if (event.target.name !== 'guide-input') return;
@@ -1865,7 +1900,7 @@ function setupControls(){
   on($('cinematic-button'),'click',()=>cleanView());
   on($('exit-clean-view'),'click',()=>cleanView(false));
   setupFieldTools();
-  on($('map-toggle'),'click',()=>{ toggleMap(); $('map-show-button').focus({preventScroll:true}); });
+  on($('map-toggle'),'click',toggleMap);
   on($('map-show-button'),'click',()=>toggleMap());
   for (const source of ['etapa', 'osm']) {
     const input = $(`${source}-routes`), visible = preferences[routePreference[source]];
@@ -1894,7 +1929,9 @@ function setupControls(){
   on($('view-distance-slider'),'input',event=>{preferences.viewDistance=clamp(Number(event.target.value),8000,40000);applyDistances();savePreferences(preferences);});
   on($('forest-distance-slider'),'input',event=>{preferences.forestDistance=clamp(Number(event.target.value),500,5000);applyDistances();savePreferences(preferences);});
   on($('mouse-look'),'change',event=>{
-    preferences.mouseLook=event.target.checked;
+    preferences.mouseLook=event.target.value!=='drag';
+    preferences.lockMouse=event.target.value==='lock';
+    syncMouseSettings();
     clearInputs();
     savePreferences(preferences);
   });
@@ -1996,15 +2033,33 @@ function setupControls(){
   on(window, 'pointerdown', unlockWildlifeCalls, { passive: true });
   on(window, 'keydown', unlockWildlifeCalls);
   on(window,'keydown',event=>{
+    if(mouseLock.active || mouseLock.pending){
+      if(event.key==='Escape'){
+        event.preventDefault();
+        mouseLock.release();
+        return;
+      }
+      if(event.key==='Alt' || event.key==='Tab')mouseLock.release();
+    }
+    if(event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)return;
     if(slalom?.active){slalom.key(event,keys);return;}
-    if(!ready || closeUps?.active || expedition?.inBook || $('field-atlas').open || $('field-print').open || $('photo-gallery').open || $('wildlife-notebook').open)return;
+    if(!ready || closeUps?.active || document.querySelector('dialog[open]'))return;
     if (fieldToolsOpen) {
       if (event.code === 'Escape') { event.preventDefault(); closeTools(); $('tools-toggle').focus({preventScroll:true}); }
       return;
     }
     if(fieldCamera?.active){
-      if(event.code==='Escape'){event.preventDefault();fieldCamera.close();return;}
-      if (!event.ctrlKey && !event.metaKey && !event.altKey && ['KeyR', 'KeyC'].includes(event.code)) {
+      if(event.key==='?' && !fieldCamera.capturing){
+        event.preventDefault();
+        if(!event.repeat)openMenu('controls');
+        return;
+      }
+      if(event.code==='Escape'||event.code==='KeyP'){
+        event.preventDefault();
+        if(!event.repeat)fieldCamera.close();
+        return;
+      }
+      if (['KeyR', 'KeyC'].includes(event.code)) {
         event.preventDefault();
         if (!event.repeat) {
           if (event.code === 'KeyR') fieldCamera.resetFraming();
@@ -2012,7 +2067,7 @@ function setupControls(){
         }
         return;
       }
-      if(!event.ctrlKey && !event.metaKey && !event.altKey && ['+', '=', '-'].includes(event.key)){
+      if(['+', '=', '-'].includes(event.key)){
         event.preventDefault();
         fieldCamera.stepZoom(event.key==='-' ? -1 : 1);
         return;
@@ -2021,19 +2076,29 @@ function setupControls(){
       if(turns[event.code] && event.target!==$('photo-zoom')){event.preventDefault();fieldCamera.turn(...turns[event.code]);}
       return;
     }
-    if (event.key === '?' && !watch && !skyLook && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !isFormTarget(event.target, event.code)) {
+    if(mapOn){
+      if(event.code==='KeyM' || event.code==='Escape'){
+        event.preventDefault();
+        if(!event.repeat)toggleMap();
+      }else if(event.code==='KeyI' && !event.repeat)fieldAtlas.open(false);
+      return;
+    }
+    const panel=document.querySelector('.panel:not([hidden])');
+    if(panel){
+      const ownKey=panel.id==='birds-panel'?'KeyB':panel.id==='lab-panel'?'KeyL':null;
+      if(event.code==='Escape' || (event.code===ownKey && !isFormTarget(event.target,event.code))){
+        event.preventDefault();
+        if(!event.repeat)closePanels();
+      }
+      return;
+    }
+    if (event.key === '?' && !watch && !skyLook && !event.repeat && !isFormTarget(event.target, event.code)) {
       event.preventDefault();
       if (document.body.classList.contains('cinematic')) cleanView(false);
       togglePanel('controls-panel');
       return;
     }
-    if (event.code === 'Escape' && document.querySelector('.panel:not([hidden])')) {
-      event.preventDefault();
-      closePanels();
-      return;
-    }
-    if (event.code === 'KeyX' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
-        !mapOn && !skyLook && !isFormTarget(event.target, event.code) && !document.querySelector('dialog[open], .panel:not([hidden])')) {
+    if (event.code === 'KeyX' && !event.repeat && !skyLook && !isFormTarget(event.target, event.code)) {
       event.preventDefault();
       toggleVision();
       return;
@@ -2043,7 +2108,7 @@ function setupControls(){
       openFieldCamera();
       return;
     }
-    if(watch&&!document.querySelector('.panel:not([hidden])')&&!isFormTarget(event.target,event.code)){
+    if(watch&&!isFormTarget(event.target,event.code)){
       if(event.code==='Escape'){event.preventDefault();stopWatch();return;}
       if(event.repeat)return;
       if(event.code==='KeyN'){nextBird();return;}
@@ -2060,46 +2125,44 @@ function setupControls(){
       // A dialog opened by this keydown must not consume the same Escape
       // again as the browser's default close request.
       event.preventDefault();
-      if(mapOn){toggleMap();$('map-show-button').focus({preventScroll:true});return;}
       if(skyLook){setSkyLook(null);cleanView(false);return;}
       if (travel?.cancel()) { cleanView(false); return; }
       if(document.body.classList.contains('cinematic')){cleanView(false);return;}
       if(!event.repeat)openMenu();
       return;
     }
-    if (document.querySelector('.panel:not([hidden])')) return;
-    if(event.code==='KeyI' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
-        !isFormTarget(event.target,event.code) && !document.querySelector('dialog[open]')) {
-      fieldAtlas.open(!mapOn);
+    if(event.code==='KeyI' && !event.repeat && !isFormTarget(event.target,event.code)) {
+      fieldAtlas.open(true);
       return;
     }
-    if (mapOn && !['KeyM','Escape'].includes(event.code)) return;
-    if (event.code==='KeyM' && mapOn && $('map-container').contains(event.target)) {
-      if (!event.repeat) { toggleMap(); $('map-show-button').focus({preventScroll:true}); }
+    if(event.key==='Enter' && expedition.active && !$('journey-strip').hidden && !watch &&
+        (event.target===$('journey-action') || !isFormTarget(event.target,event.code))) {
+      event.preventDefault();
+      if(!event.repeat)expedition.action();
       return;
     }
     if(event.target===$('river-minute') && ['KeyW','KeyA','KeyS','KeyD'].includes(event.code))
       renderer.domElement.focus({preventScroll:true});
     else if(isFormTarget(event.target,event.code))return;
-    if (event.code === 'KeyT' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); contextualTravel(); return; }
-    if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (event.code === 'KeyT' && !event.repeat) { event.preventDefault(); contextualTravel(); return; }
+    if (!event.repeat) {
       if (event.code==='KeyF' && offerHand()) { event.preventDefault(); return; }
       // A quick tap can begin and end between animation frames.
       if (event.code==='KeyF' && freeFlight()) flapTap=true;
       if (event.code==='KeyK' && encounters.skipping.begin(pilot,'key')) { event.preventDefault(); return; }
     }
-    if (event.code === 'KeyN' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && watchAttendedBird()) { event.preventDefault(); return; }
+    if (event.code === 'KeyN' && !event.repeat && watchAttendedBird()) { event.preventDefault(); return; }
     if (event.code === 'KeyV' && !event.repeat && fieldPhotos.view()) { event.preventDefault(); return; }
-    if (['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight'].includes(event.code)) expedition?.stopFollowing();
+    if (['KeyW','KeyA','KeyS','KeyD'].includes(event.code)) expedition.stopFollowing();
     if(skyLook && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(event.code)){
       event.preventDefault();keys.add(event.code);return;
     }
-    if (pilot.mode === 'orbit' && !event.ctrlKey && !event.metaKey && !event.altKey && ['+', '=', '-'].includes(event.key)) {
+    if (pilot.mode === 'orbit' && ['+', '=', '-'].includes(event.key)) {
       event.preventDefault();
       zoomOrbit(event.key === '-' ? 1.25 : .8);
       return;
     }
-    if(pilot.mode==='walk' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if(pilot.mode==='walk') {
       const step=({'-':-1,'_':-1,'=':1,'+':1})[event.key];
       if(step){event.preventDefault();changeWalkPace(pilot.walkPace+step);return;}
     }
@@ -2144,27 +2207,59 @@ function setupControls(){
   const canvas=renderer.domElement;
   const cameraTouches = new Map();
   let aimTap = null;
+  function canLock() {
+    if(!ready || mouseMode()!=='lock' || suspended || slalom.active)return false;
+    const overlay=controllerOverlay();
+    return !overlay || overlay===$('watch-bar');
+  }
+  mouseLock=createMouseLock(canvas,{
+    allowed:canLock,
+    changed(locked){
+      aimTap=drag=null;
+      mouse.reset();
+      document.body.classList.toggle('mouse-locked',locked);
+      syncAimPoint();
+      setButtonLabel('pause-toggle',locked?'Unlock mouse':'Menu');
+      $('pause-toggle').title=locked?'Release mouse · Esc':'Game menu · Esc';
+      if(locked)canvas.focus({preventScroll:true});
+      else clearInputs();
+    },
+    unavailable:()=>toast('Mouse lock unavailable. Drag to look around or try clicking again.'),
+  });
   function pinchDistance() {
     const [first, second] = cameraTouches.values();
     return second ? Math.hypot(second.x - first.x, second.y - first.y) : 0;
   }
-  on(canvas,'pointerleave',()=>{if(!drag && !document.pointerLockElement)mouse.reset();});
+  on(canvas,'pointerleave',()=>{if(!drag && !mouseLock.active)mouse.reset();});
   on(window,'keydown',event=>{if(event.key==='Alt')mouse.reset();});
   on(canvas,'contextmenu',event=>event.preventDefault());
   on(canvas,'pointerdown',event=>{
-    if(!ready || mapOn || fieldToolsOpen || expedition?.inBook || closeUps?.active || slalom?.active)return;
+    if(!ready || fieldToolsOpen || expedition?.inBook || closeUps?.active || slalom?.active)return;
+    if(mapOn){toggleMap();return;}
+    if(mouseLock.active){
+      // Client coordinates stay at the old click while locked.
+      if(event.button===0 && event.pointerType==='mouse')interactAt(innerWidth/2,innerHeight/2);
+      return;
+    }
     mouse.reset();
     if(pilot.mode==='walk' && !fieldCamera?.active && (event.button!==0 || drag))return;
+    const lock=event.pointerType==='mouse' && !event.altKey && !event.metaKey && !event.ctrlKey && canLock();
     closePanels();document.activeElement?.blur();
     const point = {x:event.clientX,y:event.clientY,id:event.pointerId};
     if (fieldCamera?.active && event.pointerType === 'touch') cameraTouches.set(event.pointerId, point);
-    aimTap = (fieldCamera?.active || pilot.mode!=='orbit') && event.button === 0 && event.isPrimary && cameraTouches.size < 2 ?
-      { ...point,photo:fieldCamera?.active } : null;
-    if(event.pointerType==='mouse' && !document.pointerLockElement)mouse.move(mouseView(),event);
+    aimTap = event.button === 0 && event.isPrimary && cameraTouches.size < 2 ?
+      { ...point, lock, photo:fieldCamera?.active } : null;
+    if(event.pointerType==='mouse')mouse.move(mouseView(),event);
     drag=point;canvas.setPointerCapture?.(event.pointerId);canvas.style.cursor='grabbing';
   });
+  // Only consume one event stream. Under pointer lock clientX and clientY
+  // stop changing, but mousemove still supplies relative movement.
+  on(document,'mousemove',event=>{
+    if(mouseLock.active && !event.altKey && !event.metaKey && !event.ctrlKey)
+      mouse.move(mouseView(),event,true);
+  });
   on(canvas,'pointermove',event=>{
-    if(!ready)return;
+    if(!ready || mouseLock.active)return;
     if (aimTap && Math.hypot(event.clientX - aimTap.x, event.clientY - aimTap.y) > 6) aimTap = null;
     if (cameraTouches.size > 1 && cameraTouches.has(event.pointerId)) {
       const previous = pinchDistance();
@@ -2175,15 +2270,13 @@ function setupControls(){
       if (fieldCamera?.active && previous > 0 && distance > 0) fieldCamera.zoomBy(distance / previous);
       return;
     }
-    const locked=document.pointerLockElement===canvas;
     if(event.pointerType==='mouse'){
       const held=drag?.id===event.pointerId;
-      if(event.altKey || event.metaKey || event.ctrlKey || (!locked && !held &&
-        (!preferences.mouseLook || event.buttons || (expedition.following && !fieldCamera.active)))) {
+      if(event.altKey || event.metaKey || event.ctrlKey || (!held && (mouseMode()!=='follow' || event.buttons))) {
         mouse.reset();
         return;
       }
-      mouse.move(mouseView(),event,locked);
+      mouse.move(mouseView(),event);
       if(held){drag.x=event.clientX;drag.y=event.clientY;}
       return;
     }
@@ -2192,12 +2285,16 @@ function setupControls(){
     drag.x=event.clientX;drag.y=event.clientY;
     turnView(dx,dy,false);
   });
+  function interactAt(x,y){
+    if(pilot.mode==='orbit' || controllerOverlay())return false;
+    return fieldAtlas.tap(x,y) || (pilot.mode==='walk' && encounters.skipping.tap(pilot,x,y));
+  }
   function endDrag(event) {
     if (event.pointerId === aimTap?.id) {
-      if (event.type === 'pointerup'){
+      if (event.type === 'pointerup' && Math.hypot(event.clientX-aimTap.x,event.clientY-aimTap.y)<=6){
         if(aimTap.photo && fieldCamera?.active)fieldCamera.aimAt(event.clientX, event.clientY);
-        else if(!aimTap.photo && !controllerOverlay() && !fieldAtlas.tap(event.clientX,event.clientY) && pilot.mode==='walk')
-          encounters.skipping.tap(pilot,event.clientX,event.clientY);
+        else if(!aimTap.photo && !interactAt(event.clientX,event.clientY) && aimTap.lock &&
+            !event.altKey && !event.metaKey && !event.ctrlKey)mouseLock.request();
       }
       aimTap = null;
     }
@@ -2209,9 +2306,15 @@ function setupControls(){
   on(canvas,'lostpointercapture',endDrag);
   on(canvas,'pointerup',endDrag);
   on(canvas,'pointercancel',endDrag);
-  on(canvas,'dblclick',async()=>{if(pilot.mode==='orbit'||fieldCamera?.active||encounters?.skipping.busy)return;if(birdView()){mouse.reset();padLook.yaw=padLook.pitch=0;return;}try{await canvas.requestPointerLock?.();}catch{toast('Drag to look around.');}});
-  on(document,'pointerlockchange',()=>{mouse.reset();if(!document.pointerLockElement){clearInputs();pilot.cruising=false;updateModeUI();}});
+  on(canvas,'dblclick',()=>{
+    if((birdView() || expedition.following) && !fieldCamera.active && !watch && !skyLook && !slalom.active){
+      mouse.reset();padLook.yaw=padLook.pitch=0;
+      if(expedition.following){expedition.faceTrail();pilot.pitch=-.03;}
+    }
+  });
   on(canvas,'wheel',event=>{
+    const overlay=controllerOverlay();
+    if(event.ctrlKey || event.metaKey || (overlay && overlay!==$('field-camera') && overlay!==$('watch-bar')))return;
     event.preventDefault();
     if(fieldCamera?.active){
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
@@ -2367,7 +2470,7 @@ function setupExpedition(rawRoutes) {
     chime:(n,accent)=>soundscape.chime(n,accent),
     prepare:()=>{
       if(mapOn)toggleMap();
-      if(document.pointerLockElement)document.exitPointerLock?.();
+      mouseLock?.release();
       clearInputs();
     },
     travel:(pose,site)=>{
@@ -2473,7 +2576,7 @@ function setupExpedition(rawRoutes) {
     clearInputs();
     gallery.open();
   });
-  fieldCamera=makeFieldCamera({camera,renderer,world,mouseLook:()=>preferences.mouseLook,
+  fieldCamera=makeFieldCamera({camera,renderer,world,mouseLook:()=>mouseMode()==='follow',
     controllerReady:()=>lastPad?.status==='ready',
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
     resume:cruising=>{
@@ -2491,7 +2594,7 @@ function setupExpedition(rawRoutes) {
     }),
     sunsetLake:frame=>(sceneAtmosphere==='golden' || weather.frame?.sunset) && lakeInFrame(camera,frame,world),
     captured:(name,subject,proof)=>{expedition.photographed(name,subject);challenge.record({...proof,field:true});}});
-  expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,
+  expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,walkingHint,
     presentMenu:page=>gameMenu.present(page,openingJournal),
     canResumeFreeExplore:()=>{
       freeRoamEntryFromOpeningBook = openingJournal;
@@ -2504,6 +2607,8 @@ function setupExpedition(rawRoutes) {
       thermalPractice=false;
       if (returning && freeRoamSave?.lastPose) placePilot(freeRoamSave.lastPose);
       else if (firstEntry && freeRoamSave?.initialPose) placePilot(freeRoamSave.initialPose);
+      else if (firstEntry && preferredGuideDevice()==='keyboard' && mouseMode()==='lock')
+        toast('Click the landscape to lock the mouse · Esc to release',4500);
       flushFreeRoam(firstEntry || leavingGuided || returning);
     },
     showCamera:subject=>fieldCamera.open(new THREE.Vector3(pilot.x,pilot.y,pilot.z),subject,{requireSubject:true}),
@@ -2523,7 +2628,7 @@ function setupExpedition(rawRoutes) {
     canObserve:()=>skyControls.observingYacana(camera,world),
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
   gameMenu=createGameMenu({
-    mode:()=>pilot.mode,device:()=>guideDevice??preferredGuideDevice(),
+    mode:()=>fieldCamera.active?'camera':pilot.mode,device:()=>guideDevice??preferredGuideDevice(),mouseMode,
     software:renderer.isSoftwareRenderer,hasLab:!!lab,
     active:()=>expedition.active,practice:()=>thermalPractice,
     clear:clearInputs,
@@ -2590,11 +2695,19 @@ function setupFieldTools() {
   on(menu,'click',event=>{ if (event.target.closest('button')) closeTools(); });
 }
 function toggleMap() {
+  const panel=$('map-container'),trigger=$('map-show-button');
+  const restore=panel.contains(document.activeElement);
   mapOn = !mapOn;
-  $('map-container').hidden = !mapOn;
-  $('map-show-button').setAttribute('aria-expanded',String(mapOn));
+  panel.hidden = !mapOn;
+  trigger.setAttribute('aria-expanded',String(mapOn));
   clearInputs();
-  if (mapOn) { closePanels(); closeTools(); ensureMap(); drawMap(); }
+  if (mapOn) {
+    mouseLock.release();
+    if(document.body.classList.contains('cinematic'))cleanView(false);
+    closePanels();closeTools();ensureMap();drawMap();
+    panel.scrollTop=0;
+    $('etapa-routes').focus({preventScroll:true});
+  } else if(restore)trigger.focus({preventScroll:true});
 }
 function controllerOverlay() {
   if ($('field-atlas').open) return $('field-atlas');
@@ -2700,15 +2813,18 @@ function turnView(dx,dy,isMouse) {
     padLook.yaw=wrapAngle(padLook.yaw+yaw);
     padLook.pitch=clamp(padLook.pitch+pitch,-.9,.9);
   }else{
-    if(dx||dy)expedition.stopFollowing();
     const first=preferences.walkFirstPerson;
-    pilot.heading=wrapAngle(pilot.heading+(first&&!isMouse ? dx*.006 : yaw));
+    const turn=first&&!isMouse ? dx*.006 : yaw;
+    if(expedition.following)expedition.lookAlongTrail(turn);
+    else pilot.heading=wrapAngle(pilot.heading+turn);
     pilot.pitch=clamp(pilot.pitch+(first&&!isMouse ? -dy*.005 : pitch), first ? -1.12 : -.95, first ? 1.12 : .32);
   }
 }
 function updateMouse(overlay,dt) {
+  if ((mouseLock.active || mouseLock.pending) && (slalom.active || (overlay && overlay!==$('watch-bar'))))
+    mouseLock.release();
   if(slalom.active || (overlay && overlay!==$('watch-bar') && overlay!==$('field-camera')) ||
-    (fieldCamera.active && fieldCamera.capturing) || (expedition.following && !drag && !fieldCamera.active)){
+    (fieldCamera.active && fieldCamera.capturing)){
     mouse.reset();
     return;
   }
@@ -2755,6 +2871,10 @@ function animate(time){
     return;
   }
   activeInput = mergeGamepadInput(pilot.mode, inputState(), pad);
+  if(expedition.following && !overlay){
+    expedition.lookAlongTrail(activeInput.turn*dt*1.55);
+    pilot.pitch=clamp(pilot.pitch+activeInput.pitch*dt,-1.12,1.12);
+  }
   // Keep the selected hiking pace through slow frames. Substeps protect the
   // hiker at obstacles, and the cap avoids a leap after a long interruption.
   const movementDt=Math.min(rawDt, pilot.mode==='walk' ? .5 : .25);
@@ -2906,7 +3026,7 @@ async function init(){
     }
     renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
     resizeRenderer();
-    renderer.domElement.id='world-canvas';renderer.domElement.setAttribute('aria-label','Three-dimensional Cajas terrain. Drag to look, use the flight controls, or select a lake or route.');
+    renderer.domElement.id='world-canvas';
     renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor=preferences.mouseLook?'crosshair':'grab';
     $('scene').append(renderer.domElement);
     on(renderer.domElement,'webglcontextlost',event=>{event.preventDefault();suspended=true;stopFlight();toast('Graphics paused. Waiting for the browser to restore the scene…',20000);});

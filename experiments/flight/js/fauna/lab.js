@@ -40,7 +40,7 @@ export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, to
 
   // Toolbar button and panel.
   const toggle = el('button', { id: 'lab-toggle', class: 'field-tool', type: 'button', 'aria-controls': 'lab-panel', 'aria-expanded': 'false', title: 'Wildlife Lab · L', onclick: () => togglePanel('lab-panel') });
-  toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 13.5c-2 1.5-3 3.2-2.5 4.7.6 1.8 3 1.6 4.4.9 1-.5 1.6-.5 2.6 0 1.4.7 3.8.9 4.4-.9.5-1.5-.5-3.2-2.5-4.7-1.4-1-3-1-4.4 0Z"/><circle cx="6" cy="9" r="1.7"/><circle cx="10" cy="5.8" r="1.7"/><circle cx="14" cy="5.8" r="1.7"/><circle cx="18" cy="9" r="1.7"/></svg><span>Lab</span>';
+  toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 13.5c-2 1.5-3 3.2-2.5 4.7.6 1.8 3 1.6 4.4.9 1-.5 1.6-.5 2.6 0 1.4.7 3.8.9 4.4-.9.5-1.5-.5-3.2-2.5-4.7-1.4-1-3-1-4.4 0Z"/><circle cx="6" cy="9" r="1.7"/><circle cx="10" cy="5.8" r="1.7"/><circle cx="14" cy="5.8" r="1.7"/><circle cx="18" cy="9" r="1.7"/></svg><span>Wildlife lab</span>';
   toolbar.insertBefore(toggle, toolbar.firstChild);
   const close = el('button', { class: 'close-button', 'data-close': 'lab-panel', type: 'button', 'aria-label': 'Close Wildlife Lab' });
   close.innerHTML = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>';

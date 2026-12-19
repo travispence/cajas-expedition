@@ -169,8 +169,18 @@
   #atlas-cue { gap:7px; padding:6px 8px; }
   #atlas-cue strong { font-size:.81rem; }
 }
+/* The live readout and the steering pad both need the space beside
+   the compass on a short screen. Keep its accessible name intact. */
+@media(max-width:810px) and (orientation:landscape) {
+  body[data-mode="flight"] #hud:has(#flight-readout:not([hidden])) #atlas-cue {
+    top:calc(var(--hud-top) + 56px); padding:7px; border-radius:50%;
+  }
+  body[data-mode="flight"] #hud:has(#flight-readout:not([hidden])) #atlas-cue :is(span,kbd) {
+    position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden;
+  }
+}
 @media(max-height:535px) and (orientation:landscape) {
-  body[data-mode="flight"] #hud:has(#flock-guide) #atlas-cue { top:calc(var(--hud-top) + 56px); }
+  body[data-mode="flight"] #hud #atlas-cue { top:calc(var(--hud-top) + 56px); }
   #atlas-cue strong { font-size:.78rem; }
   #atlas-cue small { font-size:.72rem; }
   #map-atlas span { display:none; }

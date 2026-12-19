@@ -57,9 +57,9 @@ A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bi
 | Intention | Keyboard and mouse | Touch | Standard gamepad |
 | --- | --- | --- | --- |
 | Walk, steer, accelerate | WASD, Shift | Direction pad, Run or Boost | Left stick, right trigger |
-| Look around | Drag or arrow keys on foot, drag in flight | Drag landscape | Right stick |
+| Look around | Click the landscape to lock, Esc or Alt to release. Drag also works. | Drag landscape | Right stick |
 | Take flight, land, dismount | T in the world, or 1 and 2 | Fly, Land, Walk | Left trigger in Free Explore |
-| Follow the guided objective | Objective button | Objective button | Left trigger in the expedition |
+| Follow the guided objective | Enter or the objective button | Objective button | Left trigger in the expedition |
 | Flap, climb, descend | F, E, Q | Flap, Climb, Descend | Bottom face, right shoulder, left shoulder |
 | Pause a handoff, cancel it | Space, Escape | Flight action, Cancel | Start, right face |
 | Switch eye level and follow view | G | Settings on foot, First person in flight | Left face |
