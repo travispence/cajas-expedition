@@ -367,7 +367,7 @@ function plantCards(tree, distant = false) {
   return geometry.finish();
 }
 
-function closeTree(form) {
+function closeTree(form, textured) {
   const g = geometryBuilder(),
     up = vec(0, 1, 0);
   for (const [a, b, ra, rb] of form.stems) {
@@ -418,19 +418,33 @@ function closeTree(form) {
       const v = vec(-Math.sin(a) * tilt, rise, Math.cos(a) * tilt),
         h = vec(dx, 0, dz);
       g.card(
-        [
+        textured ? [
           center.clone().sub(h).sub(v),
           center.clone().add(h).sub(v),
           center.clone().add(h).add(v),
           center.clone().sub(h).add(v),
-        ],
+        ] : [center.clone().sub(v),center.clone().add(h),center.clone().add(v),center.clone().sub(h)],
         0,
         3,
         0.9 + i * 0.05,
       );
     }
   }
-  return g.finish();
+  const geometry=g.finish();
+  if(!textured){
+    // Colour the wood and leaf clusters directly for the Canvas depth buffer.
+    const {color,uv}=geometry.attributes;
+    const bark=['#674435','#906344','#b78354','#795137','#926340'];
+    const leaves=['#556c36','#7a8d49','#416046'];
+    const ink=new THREE.Color();
+    for(let i=0;i<color.count;i++){
+      const u=uv.getX(i);
+      ink.set(u<1/COLS ? leaves[Math.floor(i/4)%3] : bark[Math.floor((u*COLS-1)*5)]);
+      ink.multiplyScalar(color.getX(i));
+      color.setXYZ(i,ink.r,ink.g,ink.b);
+    }
+  }
+  return geometry;
 }
 
 // At walking distance the overlapping, keeled leaves need real depth. A
@@ -582,7 +596,7 @@ export function createLandscapePlants(withTextures) {
     ground: (distant) => plantCards(false, distant),
     woodland: plantCards(true),
     distant: plantCards(true, true),
-    trees: forms.map(closeTree),
+    trees: forms.map(form=>closeTree(form,withTextures)),
     puyas: [puyaRosette(false), puyaRosette(true)],
   };
 }

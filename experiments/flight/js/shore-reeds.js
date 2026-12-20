@@ -181,9 +181,10 @@ function reedMaterial(uniforms, near) {
 /** Resident distant tiles and a single capped detailed mesh around the camera. */
 export function createShoreReeds(parent, habitat, sitesFor, wind) {
   const uniforms = { uReedTime: wind, uReedNear: { value: 52 }, uReedFar: { value: 1450 } };
-  const clumps = new Map();
+  const clumps = new Map(), tilesByKey = new Map();
+  const tileKey = patch => Math.floor(patch.x / tileSize) + '/' + Math.floor(patch.z / tileSize);
   for (const patch of habitat.patches) {
-    const key = Math.floor(patch.x / tileSize) + '/' + Math.floor(patch.z / tileSize);
+    const key = tileKey(patch);
     if (!clumps.has(key)) clumps.set(key, []);
     for (const site of sitesFor(patch)) clumps.get(key).push(site);
   }
@@ -203,7 +204,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind) {
     mesh.setColorAt(i, colour);
   }
   const farShape = farGeometry(), farMaterial = reedMaterial(uniforms, false), farTiles = [];
-  for (const sites of clumps.values()) {
+  for (const [key,sites] of clumps) {
     if (!sites.length) continue;
     const mesh = new THREE.InstancedMesh(farShape, farMaterial, sites.length);
     mesh.name = 'Distant shoreline reed clumps';
@@ -212,6 +213,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind) {
     mesh.computeBoundingSphere();
     parent.add(mesh);
     farTiles.push(mesh);
+    tilesByKey.set(key,mesh);
   }
   const nearMesh = new THREE.InstancedMesh(nearGeometry(), reedMaterial(uniforms, true), maxNearClumps);
   nearMesh.name = 'Rooted shoreline reed stems';
@@ -256,9 +258,11 @@ export function createShoreReeds(parent, habitat, sitesFor, wind) {
     uniforms.uReedNear.value = Math.max(1, Math.min(near, (candidates[maxNearClumps]?.distance ?? Infinity) - 16));
     for (let i = 0; i < nearMesh.count; i++) place(nearMesh, i, candidates[i].site, true);
     if (nearMesh.count) {
+      nearMesh.instanceMatrix.clearUpdateRanges();
+      nearMesh.instanceMatrix.addUpdateRange(0,nearMesh.count*16);
       nearMesh.instanceMatrix.needsUpdate = true;
       nearMesh.instanceColor.needsUpdate = true;
     }
   }
-  return { update, stats: () => ({ nearClumps: nearMesh.count, farClumps: farCount, farTiles: farTiles.length, visibleTiles }) };
+  return { update, nearMesh, tileFor:patch=>tilesByKey.get(tileKey(patch)), stats: () => ({ nearClumps: nearMesh.count, farClumps: farCount, farTiles: farTiles.length, visibleTiles }) };
 }

@@ -162,6 +162,7 @@ export function createWildlife(scene, world, options = {}) {
   // crown tips and flowering Puya spikes. Each point is a slot that one bird
   // claims while flying to it and releases when it leaves.
   const slots = new Map(), perchCache = new Map();
+  let perchRevision=0;
   function perchSlots(near, range, kinds) {
     if (!world.perchesNear) return [];
     const key = `${Math.round(near.x / 25)},${Math.round(near.z / 25)},${Math.round(range)}`;
@@ -172,7 +173,7 @@ export function createWildlife(scene, world, options = {}) {
         const points = p.kind === 'tree' ? p.points.map((pt, k) => ({ ...pt, id: `${p.id}#${k}` })) : [{ ...(p.top ?? p), id: p.id }];
         for (const pt of points) {
           let slot = slots.get(pt.id);
-          if (!slot) { slot = { id: pt.id, x: pt.x, y: pt.y, z: pt.z, kind: p.kind, parent: p.id, height: p.height ?? 1, taken: null }; slots.set(pt.id, slot); }
+          if (!slot) { slot = { id: pt.id, x: pt.x, y: pt.y, z: pt.z, kind: p.kind, parent: p.id, rootX:p.x, rootZ:p.z, height: p.height ?? 1, taken: null }; slots.set(pt.id, slot); }
           list.push(slot);
         }
       }
@@ -689,6 +690,32 @@ export function createWildlife(scene, world, options = {}) {
   }
 
   /* ------------------------------------------------------------ hummingbird */
+  function visitShrubs(visit) {
+    for(const bird of birds)if(bird.brain==='hummer'){
+      for(const shrub of bird.home.shrubs)if(shrub.mesh)visit(shrub.mesh.position);
+    }
+  }
+  const flowering = home => home.shrubs.filter(s=>!s.cut);
+  function updatePerches(b) {
+    if((b.slot?.kind==='rock' && world.rockSmash?.missingAt(b.slot.rootX,b.slot.rootZ)) ||
+       (b.slot?.kind==='tree' && world.plantCuts?.at(b.slot.rootX,b.slot.rootZ)?.felled)){
+      flee(b);
+    }
+    if(b.brain!=='hummer' || !world.plantCuts)return;
+    for(const shrub of b.home.shrubs){
+      if(!shrub.mesh)continue;
+      const cut=world.plantCuts.cutAt(shrub);
+      if(!cut && !shrub.cut)continue;
+      shrub.cut=!!cut;
+      const width=shrub.size*(cut?.width??1);
+      shrub.mesh.scale.set(width,shrub.size*(cut?.scale??1),width);
+      if(cut && (b.perch===shrub.perch || b.target?.shrub===shrub)){
+        b.perch=null;
+        b.target=null;
+        hummerFlee(b);
+      }
+    }
+  }
   function shrubFlowerTarget(shrub, exclude) {
     const options = shrub.flowers.filter(f => f !== exclude);
     const flower = pick(options);
@@ -732,7 +759,8 @@ export function createWildlife(scene, world, options = {}) {
     if (done) chooseHummer(b);
   }
   function chooseHummer(b) {
-    const home = b.home, shrubs = home.shrubs;
+    const shrubs=flowering(b.home);
+    if(!shrubs.length)return hummerFlee(b);
     const roll = Math.random();
     if (b.mode === 'perch' && (b.act === 'settle' || b.act === 'watch')) { setAct(b, 'perch', rand(3, 9)); return; }
     if (b.mode === 'hover' && b.target?.flower && roll < .55) {
@@ -757,6 +785,7 @@ export function createWildlife(scene, world, options = {}) {
     flyTo(b, t.x, t.y, t.z, 'air', { level: true, act: 'sally', then: bird => flyTo(bird, perch.x, perch.y, perch.z, 'perch', { cruise: .3 }) });
   }
   function hummerToFlower(b, shrub) {
+    if(!shrub || shrub.cut)return hummerFlee(b);
     const t = shrubFlowerTarget(shrub, b.target?.flower); t.shrub = shrub;
     b.target = t;
     flyTo(b, t.x, t.y, t.z, 'hover', { cruise: b.mode === 'hover' ? .25 : .4 });
@@ -765,13 +794,14 @@ export function createWildlife(scene, world, options = {}) {
     // Back to a lookout: usually its own twig, sometimes a Polylepis crown.
     const lookout = Math.random() < .3 ? pickSlot(b, b.home, b.home.r + 20, { awayFromObserver: false, kinds: ['tree'] }) : null;
     if (lookout) { b.perch = lookout; flyToPerch(b, lookout, { cruise: .8 }); return; }
-    const shrubs = b.home.shrubs, shrub = shrubs.find(s => s.perch === b.perch) ?? pick(shrubs);
+    const shrubs = flowering(b.home), shrub = shrubs.find(s => s.perch === b.perch) ?? pick(shrubs);
+    if(!shrub)return hummerFlee(b);
     b.perch = shrub.perch;
     flyTo(b, shrub.perch.x, shrub.perch.y, shrub.perch.z, 'perch', { cruise: .5 });
   }
   function hummerFlee(b) {
     // Zip to the shrub farthest from the intruder, or hang high and wait.
-    const shrubs = b.home.shrubs;
+    const shrubs = flowering(b.home);
     const far = shrubs.map(s => ({ s, d: Math.hypot(s.x - observer.x, s.z - observer.z) })).sort((a, c) => c.d - a.d)[0];
     if (far && far.d > b.sp.flush * 2) {
       b.perch = far.s.perch;
@@ -865,7 +895,7 @@ export function createWildlife(scene, world, options = {}) {
       group.add(shrub.mesh);
       shrub.mesh.updateMatrixWorld(true);
       const toWorld = v => v.clone().applyMatrix4(shrub.mesh.matrixWorld);
-      home.shrubs.push({ x, z, mesh: shrub.mesh, perch: toWorld(shrub.perch), flowers: shrub.flowers.map(toWorld) });
+      home.shrubs.push({ x, z, mesh: shrub.mesh, size:shrub.mesh.scale.y, perch: toWorld(shrub.perch), flowers: shrub.flowers.map(toWorld) });
       cell?.props.push(shrub.mesh);
     }
     // Flowering Puya nearby become feeding sources; Polylepis crowns, lookouts.
@@ -1067,7 +1097,13 @@ export function createWildlife(scene, world, options = {}) {
     thermals=ctx.thermals??[];
     if (withCondors && soarers.length < 2 && world.width > 3000) addSoarer();
     const cam = ctx.camera?.position ?? observer;
+    const revision=(world.plantCuts?.revision??0)+(world.rockSmash?.revision??0);
+    if(perchRevision!==revision){
+      perchRevision=revision;
+      perchCache.clear();
+    }
     for (const b of birds) {
+      updatePerches(b);
       stepBird(b, dt);
       const d = Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z);
       b.visible = b.mode !== 'under' && d < b.sp.visible;
@@ -1265,7 +1301,7 @@ export function createWildlife(scene, world, options = {}) {
         const p = pointNear(b.home.x, b.home.z, b.home.r, (x, z) => isOpenWater(x, z, 4), 20);
         if (!p) return false; b.wy = waterY(p.x, p.z); flyTo(b, p.x, floatY(b, b.wy), p.z, 'water', { startSpeed: 1, cruise: 3 }); break;
       }
-      case 'hover': hummerToFlower(b, b.mode === 'hover' && b.target?.shrub && Math.random() < .5 ? b.target.shrub : pick(b.home.shrubs)); break;
+      case 'hover': hummerToFlower(b, b.mode === 'hover' && b.target?.shrub && Math.random() < .5 ? b.target.shrub : pick(flowering(b.home))); break;
       case 'sally': hummerSally(b); break;
       case 'perch': hummerToPerch(b); break;
       default: return false;
@@ -1275,6 +1311,6 @@ export function createWildlife(scene, world, options = {}) {
   function setCalm(value) { calm = !!value; if (calm) for (const b of birds) b.pending = null; }
   function setTimeScale(value) { timeScale = clamp(Number(value) || 1, .05, 2); }
   function pin(t) { pinned = t && !t.isSoarer && alive(t) ? t : null; }
-  return { group, update, prewarm, setEnabled, spawnGroup, find, describe, viewing, targets, visibleBirds, behaviours, trigger, alive, pin, setCalm, setTimeScale,
+  return { group, update, prewarm, setEnabled, visitShrubs, spawnGroup, find, describe, viewing, targets, visibleBirds, behaviours, trigger, alive, pin, setCalm, setTimeScale,
     get calm() { return calm; }, get timeScale() { return timeScale; }, condorCard: CONDOR_CARD, nearest, diagnostics, dispose, activityLabel, get birds() { return birds; }, get enabled() { return enabled; } };
 }

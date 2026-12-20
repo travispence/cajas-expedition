@@ -68,6 +68,14 @@ The butterfly patterns, fork-tailed birds and trail glove are original procedura
 
 Skipping stones use the fitted lake level, shoreline, islands and rock surfaces. The bounce model, ripple effects, synthesised water drops and suggested starting spot are for play. They make no claim about conditions or permitted activities at a real shore.
 
+### Catch and release
+
+The [Amaru and ETAPA guide to amphibians, reptiles and fish of Parque Nacional Cajas](https://www.amarufundacion.com/publicaciones/Guia-de-Anfibios-Reptiles-Peces-del-Parque-Nacional-Cajas.pdf#page=123) describes introduced rainbow trout (*Oncorhynchus mykiss*) and brown trout (*Salmo trutta*), as well as the native preñadilla (*Astroblepus* sp.). The game gives the catfish a photography encounter among the rocks.
+
+Shore access and the two casting targets use the Explorer’s fitted terrain and water levels. Fish placement, lengths, behaviour, timing and scores are fictional. They provide no evidence of a species at a particular lake or of permission to fish there. The fish, rod, float and ripples are original procedural illustrations. The underwater backdrop in `js/fishing/inlet.webp` is AI-generated scenery. Pictures saved from this view are labelled “Fishing illustration” in the field notebook.
+
+Condor fishing is a fantasy game. Its two flight paths follow open water on the fitted surfaces of Toreadora and Luspa. The swoops, catches and releases are invented for play. The game keeps these scores separate from field observations.
+
 ## Field atlas in Free Explore
 
 The relief, stream lines and lake silhouettes reuse the terrain and water sources above. Six outlines have centres beyond the edge of the playable area. A shoreline point inside the crop lets the player chart each of them. The discovery radii, nine wind roses and all the block prints are original illustrations for the game. The sites represent broad landscape stories. They do not locate archaeological remains, sensitive species or real visitor facilities.

@@ -4,7 +4,7 @@ import {lookAround} from './control-guide.js';
 // touch and controller prompts use the same order as the control reference.
 export const simulations = [
   {id:'flight', name:'Condor flight', title:'Catch the rising air', art:'condor',
-    text:'Follow a ribbon of gates against the clock, or practise circling in the rising air above Luspa.'},
+    text:'Fly through gates, circle in a thermal or swoop for trout in a fantasy flight over Toreadora and Luspa.'},
   {id:'river', name:'Rivers & storms', title:'After the rain', art:'river',
     text:'Release a leaf at Toreadora and watch the ford change. At Osohuaycu, replay the storm to see why two branches rise at different times.'},
   {id:'fauna', name:'Wildlife', title:'Life in the páramo', art:'wildlife',
@@ -16,7 +16,7 @@ export const simulations = [
   {id:'walks', name:'Field walks', title:'Follow the water', art:'hike',
     text:'Choose a starting point along a cascade, a mossy bank or a wetland. The botanical and Llaviucu walks open separate field studies.'},
   {id:'explore', name:'Lake discoveries', title:'Along the shore', art:'atlas',
-    text:'Start at a wind rose, head to a bank for skipping stones or meet the butterflies among the rocks. Each trip opens at its own starting point.'},
+    text:'Fish for trout at Toreadora, skip a stone, follow the wind roses or find butterflies among the rocks. Each trip starts in Free Explore.'},
 ];
 
 export const lessons = [

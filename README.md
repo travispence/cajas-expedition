@@ -8,13 +8,36 @@ Choose **Free Explore** to roam, **[Simulations](experiments/flight/?simulations
 
 **Click once on the landscape** to turn freely with the mouse, even past the edge of the screen. **Esc** or **Alt** (Option on Mac) releases the mouse. With the cursor free, **Esc** opens the menu. You can also drag to look around. Press **?** for your current controls and choose **Movement settings** to change sensitivity or switch to **Follow cursor** or **Drag only**.
 
+**Use tools on foot** with **C**, the right mouse button or the bottom face button on a controller. Walk and hold to cut a strip of grass. Face a trunk to use the axe or stand close to a loose rock to use the hammer. Hold through the last hit. On touch, **Cut** changes to **Smash** when a rock is in reach. Press **G** to switch between eye level and following the hiker.
+
+**[Dig for buried treasure](experiments/flight/?watch=dig)** with **Q**, the **Dig** button or the left shoulder on land. Your first dig uncovers a treasure chest. Take a few steps to try another patch. Some holes turn up only soil.
+
+| Target | Swings | Returns after | Possible finds |
+| --- | --- | --- | --- |
+| Grass | 1 | 50 seconds | Sun coin, Lake crystal, Ember feather, Midnight star |
+| [Bushes](experiments/flight/?watch=cut-bushes) | 1 | 60 seconds | Ruby berry, Golden bloom |
+| [Lakeside reeds](experiments/flight/?watch=cut-reeds) | 1 | 40 seconds | Moon pearl, Dragonfly pin |
+| [Polylepis trees](experiments/flight/?watch=chop-tree) | 2–4 | 90 seconds | Forest amber, Carved owl |
+| [Rocks near Toreadora](experiments/flight/?watch=smash-rock) | 1–3 | 75 seconds | Emerald, Amethyst, Gold nugget, Spiral fossil |
+| [Dry ground](experiments/flight/?watch=dig) | 1 | 50 seconds | Treasure chest, Brass compass, Painted pot, Jeweled ring |
+
+Finds collect automatically. Open **Tools → Field guide → Free Explore · Discoveries & records** to see your collection. Counts stay in this browser. The 18 keepsakes are fictional game rewards.
+
+The last chop leaves a stump. Broken rocks clear the path and wait to reappear until you step away. Cliffs, bedrock shelves and crossing stones stay in place. Timers use playing time. Reloading restores the plants, rocks and soil.
+
+A swing stops **Follow trail**. Press **Enter** to resume. In the field camera, **C** still takes a photo.
+
 Under **Simulations → Close encounters**, photograph a hover and a flower visit in [Hummingbird watch](experiments/flight/?watch=puya), time an interception in [Reed patrol](experiments/flight/?watch=dragonfly), or match six recordings in [Frog chorus](experiments/flight/?watch=frogs). Start with the regular camera at the [Puya](experiments/flight/?watch=puya-field) or [reed bed](experiments/flight/?watch=reed-bed) to find these subjects while exploring.
+
+**[Go fishing at Toreadora](experiments/flight/?watch=fishing)** or face the water from a low bank on foot and press **E**. Cast into a ripple, hook when the float dives, then hold and release to keep the line in the green. Try for both trout in five casts. Watch for the preñadilla when you release your first fish.
+
+**[Fish as the condor](experiments/flight/?watch=condor-fishing)** in a fantasy flight over Toreadora or Luspa. Steer with the mouse or **A / D** and click or press **Space** when the ripple turns gold. Catch five trout in a row to build a streak. You can also press **K** while flying low over either lake in Free Explore.
 
 Choose **Start guided expedition** to follow the route. Press **Enter** for the action on the objective, including **Follow trail**. You can look around as you walk. Use WASD to take over. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
 For a changing sky select **Settings → Weather → Living sky**. A simulated day lasts just under 13 minutes. Watch the storm pass or pick a weather condition. Scrub the clock to pause, then uncheck **Pause cycle** to resume. Try **After rain** at 17:00 and look east for a rainbow in WebGL. The separate **Andean night sky** guide uses dated observations. Reduced motion starts the cycle paused and hides falling rain and hail.
 
-Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select any of twelve badges for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
+Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select a badge for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
 
 Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.
 

@@ -1,3 +1,6 @@
+import { createPlantCuts, reach } from './plant-cuts.js';
+import { createRockSmash } from './rock-smash.js';
+import { createDigging } from './digging.js';
 import { expeditionTerrain, makeGround } from './terrain/ground.js';
 import { prepareTerrain } from './terrain/detail.js';
 import { mountainLight, alpineGLSL } from './alpine-light.js';
@@ -993,13 +996,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         ${infillFade}
         ${closeTrees}
         ${fieldTransition ? `float simpleTree = smoothstep(32., ${fieldTreeEnd.toFixed(1)}, vRootDistance);
-          if (vegetationDither ${fieldLayer ? '<' : '>='} simpleTree) discard;` : ''}
+          // Painted infill shares this material but has no close-up replacement.
+          if (uNativeTrees > 0. && vegetationDither ${fieldLayer ? '<' : '>='} simpleTree) discard;` : ''}
         ${foregroundFade}
         float worldVisibility = 1.0 - smoothstep(uVegetationView * .88, uVegetationView, vVegetationDistance);
         if (vegetationDither >= worldVisibility) discard;
       `);
     };
-    material.customProgramCacheKey = () => `cajas-vegetation-distance-v5-${layer}-${Boolean(fieldTrees)}`;
+    material.customProgramCacheKey = () => `cajas-vegetation-distance-v6-${layer}-${Boolean(fieldTrees)}`;
     return material;
   }
   const plants = createLandscapePlants(withPlantTextures),
@@ -1348,7 +1352,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     mesh.name = 'Boulders: ' + form;
     if (fieldRockForms.includes(form)) mesh.userData.fieldForm = form;
     mesh.userData.talus = sites[0].form === 'block';
-    sites.forEach(({ matrix, seed, wetTint }, j) => {
+    sites.forEach((stone, j) => {
+      const {matrix,seed,wetTint}=stone;
+      stone.mesh=mesh;
+      stone.slot=j;
       mesh.setMatrixAt(j, matrix);
       mesh.setColorAt(j, color.setRGB(0.82 + seed * 0.25, 0.85 + seed * 0.2, 0.87 + seed * 0.18).multiplyScalar(wetTint));
     });
@@ -1432,6 +1439,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   const grassMesh = groundBatch(28000, 'grass');
   const localRocks = bufferedMesh(shapes.block, rockMaterial('detail-rock'), 3600, 'Loose scree');
+  const rockSmash=createRockSmash({surface:rockSurface,ground:sampleBase,loose:localRocks,parent:terrainGroup});
   const detailGroup = new THREE.Group();
   detailGroup.name = 'Buffered grass detail';
   detailGroup.add(grassMesh);
@@ -1476,7 +1484,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     return rockColonies.get(stone);
   }
-  let lastColonyVersion=-1;
+  let lastColonyVersion=-1, lastRockRevision=-1;
   const lastRockEye = new THREE.Vector3(Infinity,Infinity,Infinity);
   const rockCentre = new THREE.Vector3();
   const detailForward = new THREE.Vector3();
@@ -1499,7 +1507,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       if (Math.hypot(cx - tile.sphere.center.x, cz - tile.sphere.center.z) > range + tile.sphere.radius) continue;
       for (let i = 0; i < tile.activeCount; i++) {
         const tree = tile.trees[i];
-        if (Math.hypot(tree.x - cx, tree.z - cz) <= range) visit(tree);
+        if (Math.hypot(tree.x - cx, tree.z - cz) <= range) visit(tree,tile);
       }
     }
   }
@@ -1610,14 +1618,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
+  let lastCutRevision=-1;
   function updateFieldTrees(eye) {
-    if (eye.distanceToSquared(lastFieldEye) < 9) return;
+    if (eye.distanceToSquared(lastFieldEye) < 9 && lastCutRevision===plantCuts.revision) return;
+    lastCutRevision=plantCuts.revision;
     lastFieldEye.copy(eye);
     for (const batch of barkFungi) batch.count=0;
     for (const mesh of fieldGroup.children) mesh.count = 0;
     for (const tree of fieldCandidates) {
       if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) > fieldTreeEnd + 3) continue;
-      if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) < 16 && tree.fungus >= 0) {
+      if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) < 16 && tree.fungus >= 0 && !plantCuts.cutAt(tree)?.felled) {
         const batch=barkFungi[tree.fungus];
         for (const mount of colonyMatrices(fieldTrees.forms[tree.habit][0],tree.matrix,true)) {
           batch.setMatrixAt(batch.count++,mount);
@@ -1639,6 +1649,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
+  const detailSpacing=()=>quality==='low'?17:quality==='medium'?13:11.5;
   function rebuildDetail(cx,cz) {
     let ng=0,nr=0;
     const snap=80,centerX=Math.round(cx/snap)*snap,centerZ=Math.round(cz/snap)*snap;
@@ -1646,7 +1657,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const artEnabled = vegetationEnabled && distanceUniforms.uPlantArtwork.value > 0;
     if (artEnabled) artwork.clear();
     const radius=GRASS_BUFFER_RADIUS, radiusSq=radius*radius;
-    const spacing=quality==='low'?17:quality==='medium'?13:11.5;
+    const spacing=detailSpacing();
     const maxGrass=grassMesh.instanceMatrix.count, maxRocks=localRocks.instanceMatrix.count;
     const artLimitSq=(GROUND_ART_RANGE+ART_BUFFER)**2;
     const izMin=Math.floor((centerZ-radius)/spacing), izMax=Math.floor((centerZ+radius)/spacing);
@@ -1661,7 +1672,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const land = coverClasses?.[i];
         if ((land === COVER.water && banks.peat[i]<.13) || land === COVER.built || onTrail(x,z) || wetBed(x,z)) continue;
         const y=sampleBase(x,z);
-        if(rockSurface.heightAt(x,z,y)>y+.14 || !supportsTurf(x,z,y))continue;
+        // Keep each stone's footprint clear while it is waiting to return.
+        if(rockSurface.heightAt(x,z,y,true)>y+.14 || !supportsTurf(x,z,y))continue;
         const r=hash(ix,iz), slope=slopes[i], forest=forests[i], zone=zones[i];
         if (vegetationEnabled && bankPlantable(i,land,x,z) && slope < 41 && r > (land === COVER.agriculture ? .58 : .15) && ng < maxGrass) {
           const shortGrass = (land === COVER.pasture && banks.meadow[i]<.35) || land === COVER.agriculture;
@@ -1685,6 +1697,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       }
     }
     grassMesh.count=ng;localRocks.count=nr;
+    rockSmash.refill();
+    grassMesh.instanceMatrix.clearUpdateRanges();
+    grassMesh.instanceMatrix.addUpdateRange(0,ng*16);
     grassMesh.instanceMatrix.needsUpdate=true;localRocks.instanceMatrix.needsUpdate=true;
     grassMesh.geometry.attributes.plantKind.needsUpdate=true;
     if(localRocks.instanceColor)localRocks.instanceColor.needsUpdate=true;
@@ -1709,7 +1724,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const i = Math.round((depth / 2 - z) / cell) * nx + Math.round((x + width / 2) / cell);
         if (onTrail(x,z) || wetBed(x,z)) continue;
         const y=sampleBase(x,z);
-        if(rockSurface.heightAt(x,z,y)<=y+.14 && supportsTurf(x,z,y))place(x,z,i,hash(ix+59,iz+277),y);
+        if(rockSurface.heightAt(x,z,y,true)<=y+.14 && supportsTurf(x,z,y))place(x,z,i,hash(ix+59,iz+277),y);
       }
     }
   }
@@ -1737,6 +1752,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if (nonVegetated(coverClasses?.[i]) || forests[i] <= 1.04 || slopes[i] >= 45 || variation > cover) return null;
     const size = (.50 + hash(x + 709, z + 761) * .45) * (1+.28*smoothstep(1.16,1.85,forests[i]));
     return { size, turn: variation * Math.PI * 2 };
+  }
+
+  // Share tree positions between interaction, the lightweight renderer and birds.
+  function visitTreesNear(cx,cz,range,visit) {
+    visitResidentTrees(cx,cz,range,visit);
+    scatterInfill(cx,cz,range,INFILL_TREE_SPACING,(x,z,i,variation,y)=>{
+      const tree=infillTree(i,x,z,variation);
+      if(tree)visit({x,y,z,turn:tree.turn,h:5.8*tree.size});
+    },0);
   }
 
   // Wildlife perches: boulder tops, Polylepis crown tips and flowering Puya
@@ -1767,6 +1791,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       return { x: x + perchVector.x, y: y + perchVector.y, z: z + perchVector.z };
     };
     for (const item of rockSurface.itemsNear(cx, cz, range)) {
+      if(item.boulder?.broken)continue;
       const x = (item.box.min.x + item.box.max.x) / 2, z = (item.box.min.z + item.box.max.z) / 2;
       if (!inRange(x, z)) continue;
       const base = sampleBase(x, z), top = rockSurface.heightAt(x, z, base);
@@ -1775,7 +1800,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       out.push({ id: `rock:${x.toFixed(1)},${z.toFixed(1)}`, kind: 'rock', x, y: top, z, height: top - base });
     }
     // Loose scree drawn near the camera, from the same seeded grid as rebuildDetail.
-    const spacing = quality === 'low' ? 14 : quality === 'medium' ? 11 : 9;
+    const spacing = detailSpacing();
     shapes.block.boundingBox ?? shapes.block.computeBoundingBox();
     const blockTop = shapes.block.boundingBox.max.y;
     for (let iz = Math.floor((cz - range) / spacing); iz <= Math.floor((cz + range) / spacing); iz++) {
@@ -1785,7 +1810,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const i = Math.round((depth / 2 - z) / cell) * nx + Math.round((x + width / 2) / cell), land = coverClasses?.[i];
         if (land === COVER.water || land === COVER.built || onTrail(x, z) || sampleWater(x, z)) continue;
         const y = sampleBase(x, z);
-        if (rockSurface.heightAt(x, z, y) > y + .14 || !supportsTurf(x,z,y)) continue;
+        if (rockSurface.heightAt(x,z,y,true)>y+.14 || !supportsTurf(x,z,y) || rockSmash.missingAt(x,z)) continue;
         const exposure = habitat[i * 4] / 255, seed = hash(ix + 15, iz + 91);
         if (seed >= .026 + exposure * .34 + (zones[i] === 1 ? .038 : 0)) continue;
         const size = .16 + hash(ix + 61, iz + 18) ** 2 * (.40 + .47 * exposure);
@@ -1800,11 +1825,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const points = (nearField ? fieldPerches : treePerchPoints)[treeHabit(x, z)].map(p => place(p, x, y, z, turn, h));
       out.push({ id, kind: 'tree', x, y: y + h, z, height: h, points });
     };
-    visitResidentTrees(cx, cz, range, t => addTree(`tree:${t.x.toFixed(1)},${t.z.toFixed(1)}`, t.x, t.y, t.z, t.turn, t.h));
-    scatterInfill(cx, cz, range, INFILL_TREE_SPACING, (x, z, i, variation, y) => {
-      if (!inRange(x, z)) return;
-      const tree = infillTree(i, x, z, variation);
-      if (tree) addTree(`itree:${x.toFixed(1)},${z.toFixed(1)}`, x, y, z, tree.turn, 5.8 * tree.size);
+    visitTreesNear(cx,cz,range,({x,y,z,turn,h},tile)=>{
+      if(!plantCuts.at(x,z)?.felled)addTree(`${tile?'tree':'itree'}:${x.toFixed(1)},${z.toFixed(1)}`,x,y,z,turn,h);
     });
     scatterInfill(cx, cz, Math.min(range, 70), TUSSOCK_SPACING, (x, z, i, variation, y) => {
       if (!inRange(x, z)) return;
@@ -1907,6 +1929,58 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     return layer;
   }
   const meadow=grassLayer(false,14500,'Windblown grass');
+  const nativeGround = meadow ? [[meadow,'grass'],[grassMesh],[infillTussocks]] : [];
+  const nativeTrees = [...modeledTrees,...fieldGroup.children];
+  let artworkGround, artworkTrees;
+  const plantCuts=createPlantCuts({
+    tiles:trailPlantTiles, parent:vegetationGroup, ground:sampleHeight,
+    groundLayers(){
+      if(!artwork?.group.visible)return nativeGround;
+      return artworkGround??=[[meadow,'grass'], ...[artwork,artwork.infill].flatMap(pool=>[
+        [pool.group.getObjectByName('paramo-tussock'),'grass'],
+        [pool.group.getObjectByName('gynoxys-shrub'),'bush'],
+      ]),[artwork.group.getObjectByName('chuquiraga-sprig'),'bush']];
+    },
+    otherLayers(active){
+      const layers=[];
+      if(active.tree){
+        if(artwork?.group.visible){
+          artworkTrees??=[artwork,artwork.infill].flatMap(pool=>
+            pool.group.children.filter(mesh=>mesh.name.startsWith('polylepis-')));
+          layers.push(...artworkTrees);
+        }else if(withPlantTextures)layers.push(...nativeTrees);
+      }
+      if(active.reed && shoreReeds)layers.push(shoreReeds.nearMesh);
+      if((active.tree || active.bush) && wildFlora)layers.push(...wildFlora.meshes);
+      return layers;
+    },
+    visitNearby({x,z},visit){
+      if(withPlantTextures)visitTreesNear(x,z,reach,(tree,tile)=>{
+        visit({...tree,height:tree.h},'tree',tile && [tile.nearCrowns,tile.farCrowns]);
+      });
+      for(const patch of shoreHabitat.patchesNear(x,z,reach)){
+        const tile=shoreReeds?.tileFor(patch);
+        for(const site of shoreReedSites(patch))visit(site,'reed',tile && [tile]);
+      }
+      wildFlora?.visitPlants(x,z,reach,visit);
+    },
+  });
+  const digging=createDigging({
+    ground:sampleBase,parent:terrainGroup,clearGrass:plantCuts.clearGrass,
+    obstacle(x,z,y,center){
+      if(wetBed(x,z))return 'water';
+      // A broken boulder still owns its seat until it returns.
+      if(rockSurface.heightAt(x,z,y,true)>y+.045 || sampleHeight(x,z)>y+.045)return 'rock';
+      if(!center)return;
+      if(sampleLandCover(x,z)===COVER_NAMES[COVER.built])return 'hard';
+      if(rockSmash.looseAt(x,z))return 'rock';
+      if(!vegetationEnabled)return;
+      let trunk=false;
+      visitTreesNear(x,z,.68,()=>{trunk=true;});
+      wildFlora?.visitPlants(x,z,.68,(_,kind)=>{if(kind==='tree')trunk=true;});
+      if(trunk)return 'tree';
+    },
+  });
   const meadowCenter=new THREE.Vector3(Infinity,0,Infinity);
   // Short blades below the tussocks restore scale at rabbit eye level.
   // Anchor samples in world space so orbiting never reshuffles the ground.
@@ -1966,6 +2040,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
 
   const wildFlora = withWildFlora ? createWildFlora({
     parent:vegetationGroup, software:!withPlantTextures, scatter:scatterInfill, ground:sampleBase, hash,
+    cuts:plantCuts, canvasTrees:plants.trees,
+    // Canvas has no instanced woodland. Draw the same nearby trees and
+    // shrubs with its existing botanical atlas, at the actual game roots.
+    canvasSites(cx,cz,add){
+      visitTreesNear(cx,cz,84,({x,y,z,h,turn})=>add('polylepis-3d',x,y,z,h,turn));
+      scatterInfill(cx,cz,46,TUSSOCK_SPACING,(x,z,i,roll,y)=>{
+        const plant=infillPlant(x,z,i,roll);
+        if(plant?.kind===PLANT.shrub)add('gynoxys-corymbs',x,y,z,plant.size,plant.turn);
+      },0);
+    },
     habitatAt(i,x,z) {
       const land=coverClasses?.[i];
       if(!bankPlantable(i,land,x,z) || land===COVER.agriculture || slopes[i]>36 || heights[i]>4450) return null;
@@ -2182,7 +2266,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const lowEnough=camera.position.y-sampleBase(camera.position.x,camera.position.z)<120;
       wildFlora.update(camera,vegetationEnabled && lowEnough,quality);
     }
-    if(!withPlantTextures)return;
+    if(!withPlantTextures) {
+      plantCuts.update(dt);
+      return;
+    }
     if (vegetationEnabled) shoreReeds?.update(camera.position, quality, viewDistance);
     const grassRange=distanceUniforms.uShoreGrassEnd.value;
     for (const tile of trailPlantTiles) {
@@ -2210,7 +2297,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         rebuildDetail(targetX,targetZ);lastDetailAt=elapsed;
       }
     }
-    if(!vegetationEnabled)return;
+    if(!vegetationEnabled){plantCuts.update(dt);return;}
     updateTurf(camera.position);
     updateMeadow(camera.position,ground);
     activeNearTiles=0;activeFarTiles=0;
@@ -2240,8 +2327,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     for (const batch of barkFungi) batch.visible=fieldGroup.visible;
     if (fieldGroup.visible) updateFieldTrees(camera.position);
+    plantCuts.update(dt);
     for (const batch of rockFungi) batch.visible=groundDetail;
-    if (groundDetail && (camera.position.distanceToSquared(lastRockEye)>4 || lastColonyVersion!==streamBoulders?.colonyVersion)) {
+    if (groundDetail && (camera.position.distanceToSquared(lastRockEye)>4 || lastColonyVersion!==streamBoulders?.colonyVersion || lastRockRevision!==rockSmash.revision)) {
+      lastRockRevision=rockSmash.revision;
       lastColonyVersion=streamBoulders?.colonyVersion;
       lastRockEye.copy(camera.position);
       for (const batch of rockFungi) batch.count=0;
@@ -2259,6 +2348,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
 
   function dispose() {
     if(disposed)return;disposed=true;
+    rockSmash.dispose();
+    digging.dispose();
     terrainSurface?.maps?.dispose();
     for (const texture of fieldTrees?.textures ?? []) texture.dispose();
     llaviucuBoulders?.dispose();
@@ -2270,6 +2361,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     togllacocha?.patches[0].mat.material.map.dispose();
     artwork?.dispose();
     wildFlora?.dispose();
+    plantCuts.dispose();
     groundTexture.value?.dispose();
     alpine.uMassif.value.dispose();
     waterMaterial.uniforms.uBanks.value.dispose();
@@ -2288,7 +2380,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   const world = {
     field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
-    shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
+    plantCuts,rockSmash,digging,shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,

@@ -434,6 +434,13 @@ body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle k
   #journey-book #game-keys {display:none;}
   #journey-book .bindings > div {font-size:.89rem;}
 }
+@media(min-width:511px) and (max-width:750px) and (max-height:420px) {
+  #journey-book #sim-flight:not([hidden]) {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px;
+  }
+  #journey-book #sim-flight :is(button,a) {padding:5px 4px;font-size:.85rem;text-align:center;line-height:1.2;}
+  #sim-flight #book-slalom svg {display:none;}
+}
 @media(max-width:760px) and (orientation:portrait),(max-width:510px) {
   #journey-book[data-page="home"] {
     background:linear-gradient(0deg,#071d1df7 0%,#0a2524f2 40%,#0b2422ab 66%,transparent 85%);

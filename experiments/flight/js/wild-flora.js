@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { plantSubject } from '../botanical/plants.js';
 import { loadPlantGeometry } from './plant-geometry.js';
+import { treeHabit } from './plant-art.js';
 
 // Illustrative associations within the simulator's existing terrain classifications.
 const associations = {
@@ -15,7 +16,10 @@ const data = new URL('../data/flora/',import.meta.url);
 const MAX_SITES=1500;
 const rootUp=new THREE.Vector3(0,1,0);
 
-export function createWildFlora({parent, software, scatter, habitatAt, ground, hash}) {
+const shrubs = new Set(['chuquiraga-shrub','lupine-shrub','berberis-shrub','gynoxys-corymbs',
+  'brachyotum-bells','oreocallis-racemes','gaultheria-shoots','valeriana-microphylla']);
+
+export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees}) {
   const group=new THREE.Group();
   group.name='Wild páramo flora';
   parent.add(group);
@@ -23,6 +27,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
   const cardMaterial=new THREE.MeshBasicMaterial({alphaTest:.27,side:THREE.DoubleSide});
   const materials=[leafMaterial,cardMaterial], models=new Map(), formsById=new Map();
   const transform=new THREE.Object3D(), normal=new THREE.Vector3();
+  const closeTrees=software && canvasTrees?.map(geometry=>new THREE.Mesh(geometry,leafMaterial));
   let atlas, stamps, cards, tiles, pending=false, retryAt=0, disposed=false, revision=0, renderedRevision=-1;
   let sites=[], visible=[], originX=Infinity, originZ=Infinity, previous=new THREE.Vector3(Infinity,Infinity,Infinity);
   let visibleForms=[];
@@ -40,6 +45,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>', `
         vec4 mvPosition=modelViewMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
         mvPosition.xy += position.xy * vec2(instanceMatrix[0][0],instanceMatrix[1][1]);
+        mvPosition.xyz += mat3(modelViewMatrix)*vec3(instanceMatrix[1].x,0.,instanceMatrix[1].z)*position.y;
         gl_Position=projectionMatrix*mvPosition;`);
     };
     const quad=new THREE.PlaneGeometry(1,1).translate(0,.375,0);
@@ -103,6 +109,19 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       sites.push({x:px,y,z:pz,form,turn:hash(px+27,pz-62)*Math.PI*2,
         scale:.78+hash(px-421,pz+167)*.45,flip:hash(px+18,pz+48)>.5?-1:1});
     });
+    if(software)canvasSites?.(originX,originZ,(id,x,y,z,height,turn)=>{
+      const form=formsById.get(id)[Number(hash(x+81,z+37)>.5)];
+      sites.push({x,y,z,form,turn,scale:height/(form.side*.8),flip:turn>Math.PI?-1:1,landscape:true});
+    });
+  }
+  function visitPlants(x,z,range,visit){
+    if(!group.visible)return;
+    for(const site of sites){
+      if((site.x-x)**2+(site.z-z)**2>range*range)continue;
+      const id=site.form.id;
+      if(id==='polylepis-3d')visit({...site,height:site.form.side*site.scale*.8},'tree');
+      else if(shrubs.has(id))visit(site,'bush');
+    }
   }
   function update(camera, enabled, quality) {
     group.visible=enabled;
@@ -159,8 +178,15 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       s.mesh=cards; s.instance=cards.count;
       cards.setMatrixAt(cards.count++,transform.matrix);
     }
-    for(const mesh of models.values())if(mesh?.count)mesh.instanceMatrix.needsUpdate=true;
-    cards.instanceMatrix.needsUpdate=true;tiles.needsUpdate=true;
+    // A turn can reorder the entire pool. Keep that upload when a cut also
+    // changes a single instance before the next draw.
+    for(const mesh of group.children){
+      if(!mesh.count)continue;
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+    tiles.needsUpdate=true;
   }
   // A single instanced mesh can draw several different plants. Remove only the
   // chosen instance for the shutter's visibility check, then put it back.
@@ -172,16 +198,21 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     const { mesh, instance } = site, original = new THREE.Matrix4();
     mesh.getMatrixAt(instance, original);
     mesh.setMatrixAt(instance, new THREE.Matrix4().makeScale(0, 0, 0));
+    mesh.instanceMatrix.clearUpdateRanges();
     mesh.instanceMatrix.needsUpdate = true;
     return () => {
       mesh.setMatrixAt(instance, original);
       mesh.instanceMatrix.needsUpdate = true;
+      // The temporary write changed the buffer version. Restore the upright
+      // transforms before the cut system rebinds any neighbouring plants.
+      revision++;
     };
   }
   function* photoTargets(camera) {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
     const matrix = new THREE.Matrix4();
     for (const site of visible) {
+      if(site.landscape || cuts?.cutAt(site))continue;
       const species = plantSubject(site.form.id);
       if (!species) continue;
       const side = site.form.side * site.scale;
@@ -199,7 +230,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     }
   }
   return {
-    materials,update,photoTargets,
+    materials,update,photoTargets,visitPlants,meshes:group.children,closeTrees,
     get visible(){return visible;},get stamps(){return stamps;},get cell(){return atlas?.cell;},
     stats(){return {sites:visible.length,forms:visibleForms.slice(),
       meshTriangles:group.visible?meshTriangles:0, sprites:software?visible.length:group.visible?cards?.count||0:0};},
@@ -209,26 +240,46 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
 }
 
 // Canvas uses the same atlas, ground anchors and depth buffer as the landscape.
-export function drawWildFlora(target,camera,m,sx,sy,shade) {
+export function drawWildFlora(target,camera,m,sx,sy,shade,paintActors) {
   const flora=target.world.wildFlora;
   if(!flora?.stamps || !flora.visible.length)return;
   const colors=new Map(), cell=flora.cell;
   for(const s of flora.visible){
     if(s.photoHidden)continue;
+    const cut=target.world.plantCuts.cutAt(s);
+    // A close trunk needs actual depth when the player looks past a fork
+    // or chops it down. Reuse one model per habit for the nearby trees.
+    if(s.landscape && s.form.id==='polylepis-3d' && flora.closeTrees &&
+        Math.hypot(s.x-camera.position.x,s.y-camera.position.y,s.z-camera.position.z)<13){
+      if(cut?.scale===0)continue;
+      const tree=flora.closeTrees[treeHabit(s.x,s.z)];
+      tree.position.set(s.x,s.y,s.z);
+      tree.quaternion.identity();
+      if(cut?.tilt)tree.quaternion.setFromAxisAngle(cut.axis,cut.tilt);
+      tree.rotateY(s.turn);
+      tree.scale.setScalar(s.form.side*s.scale*.8*(cut?.scale??1));
+      paintActors(tree,true);
+      continue;
+    }
     const d=-(m[2]*s.x+m[6]*s.y+m[10]*s.z+m[14]);
     if(d<=.3)continue;
     const inv=1/d, side=s.form.side*s.scale*sy*inv;
-    if(side<1)continue;
-    const left=target.width/2+(m[0]*s.x+m[4]*s.y+m[8]*s.z+m[12])*sx*inv-side*.5;
-    const top=target.height/2-(m[1]*s.x+m[5]*s.y+m[9]*s.z+m[13])*sy*inv-side*.875;
-    const endX=Math.min(target.width,Math.ceil(left+side)),endY=Math.min(target.height,Math.ceil(top+side));
+    const lean=cut?.tilt??0;
+    const w=side*(cut?.width??1);
+    const h=side*(cut?.scale??1)*Math.max(.12,Math.cos(lean));
+    if(h<1 || w<1)continue;
+    const shift=lean ? side*cut.scale*Math.sin(lean)*(m[0]*-cut.axis.z+m[8]*cut.axis.x) : 0;
+    const left=target.width/2+(m[0]*s.x+m[4]*s.y+m[8]*s.z+m[12])*sx*inv-w*.5;
+    const top=target.height/2-(m[1]*s.x+m[5]*s.y+m[9]*s.z+m[13])*sy*inv-h*.875;
+    const endY=Math.min(target.height,Math.ceil(top+h));
     const stamp=flora.stamps[s.form.tile];
     for(let y=Math.max(0,Math.ceil(top));y<endY;y++){
-      const row=Math.min(cell-1,Math.floor((y-top)*cell/side))*cell;
-      for(let x=Math.max(0,Math.ceil(left));x<endX;x++){
+      const v=(y-top)/h, row=Math.min(cell-1,Math.floor(v*cell))*cell;
+      const start=left+shift*(.875-v), endX=Math.min(target.width,Math.ceil(start+w));
+      for(let x=Math.max(0,Math.ceil(start));x<endX;x++){
         const pixel=y*target.width+x;
         if(inv<=target.depth[pixel])continue;
-        const u=Math.min(cell-1,Math.floor((x-left)*cell/side));
+        const u=Math.min(cell-1,Math.floor((x-start)*cell/w));
         const j=(row+(s.flip<0?cell-1-u:u))*4;
         if(stamp[j+3]<72)continue;
         const key=(stamp[j]>>3)<<10|(stamp[j+1]>>3)<<5|stamp[j+2]>>3;

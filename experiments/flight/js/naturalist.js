@@ -5,9 +5,10 @@ import { courses, raceKey } from './race-courses.js';
 import { SKY_FIGURES } from './night-sky.js';
 import { listNotebookPages } from './photo-storage.js';
 import { AIR } from './expedition-route.js';
+import { fish } from './fishing/round.js';
 
 const key='cajas-naturalist-v1';
-const animals=new Set([...SPECIES_ORDER,'red-dragonfly','condor',...Object.keys(FAUNA)]);
+const animals=new Set([...SPECIES_ORDER,'red-dragonfly','condor',...Object.keys(FAUNA),...Object.values(fish).map(f=>f.id)]);
 const skyNames=new Map(SKY_FIGURES.map(f=>[f.id,f.name]));
 const tracks=courses.map(c=>c.id);
 const stamp=(id,name,goal,hint,note,path)=>({id,name,goal,hint,note,path});
@@ -42,6 +43,9 @@ export const missions=[
   stamp('chorus','Six calls','Match six frog calls without a miss.','In Frog chorus, compare the mystery call with the three samples. The gold shapes show the rhythm of the same recordings. Each frog appears twice.',
     'The second round uses a different recording of each frog. The shapes compare relative changes within a call, so a taller wave does not mean a louder animal.',
     'M3 20h4m3-7v14m5-20v26m5-18v10m5-17v24m5-19v14m3-7h4'),
+  stamp('trout','Two trout','Land a rainbow trout and a brown trout in one round.','Walk to a low bank and face the lake. Choose Fish, then try both ripples. Hold to reel and let go when the line gets tight.',
+    'Both trout were introduced to Cajas. The little preñadilla is a native climbing catfish. Look among the rocks when you release your first trout.',
+    'M4 20Q15 6 30 18L37 12L35 20L37 28L30 22Q15 34 4 20ZM14 13L21 8L24 14M13 14Q20 21 13 26M10 19h1M17 21h7'),
   stamp('portrait','Two in the frame','Photograph a metaltail and a woolly Puya together on the trail.','Open Field walks → Hummingbird watch → Field camera. Keep the bird and flower in the same picture with the ordinary field camera. Requires WebGL and wildlife.',
     'The pale spike is a staged planting beside Ruta 1. Its flower shapes come from a Taller study of a plant photographed near Estrellascocha.',
     'M5 14V6h8m14 0h8v8M5 26v8h8m14 0h8v-8M11 30V11m-4 5 4 4 4-4m-4 9 4-4m2-5 6 2q5-4 8-6l-3 8 4 5-8-4-2-3'),
@@ -82,6 +86,9 @@ export function observe(s,event) {
       break;
     case 'dragonfly':
       if(event.courses===3)s.earned.add('patrol');
+      break;
+    case 'fishing':
+      if(event.trout?.includes('rainbow') && event.trout.includes('brown'))s.earned.add('trout');
       break;
     case 'frogs':
       if(event.score===6)s.earned.add('chorus');
@@ -200,6 +207,7 @@ export function naturalist({world,grove,toast}){
       tryIt.textContent='Play '+trigger.textContent;
       tryIt.onclick=()=>{dialog.close();trigger.click();};
     }
+    $('challenge-fish').hidden=chosen.id!=='trout';
     $('challenge-portrait').hidden=chosen.id!=='portrait';
   }
   score();

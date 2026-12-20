@@ -33,6 +33,16 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings. Its field observation section opens the Toreadora teal camera or a staged bear encounter.
 
+### Field tools and buried treasure
+
+On foot, press **C**, right-click or tap **Cut** to sweep through grass, bushes and reeds. Hold the same control facing a tree to chop it down or a rock to smash it. The touch button changes to **Smash** near a loose stone. On a controller, use the bottom face button while walking or facing a trunk or boulder.
+
+To [dig at Toreadora](./?watch=dig), face a patch of dry ground. Press **Q**, choose **Dig** or use the left shoulder on a controller. When the fishing prompt is available, that shoulder starts fishing. Step away from the water to dig again.
+
+The first dig uncovers a chest. After that you might find a brass compass, a painted pot, a jeweled ring, another chest or just soil. Each patch can be dug once until it fills in after 50 seconds of play. Grass and trees grow back, and broken rocks return when the hiker is clear.
+
+Open **Tools → Field guide → Free Explore · Discoveries & records** to see all 18 keepsakes and how many of each you’ve found. These imaginary rewards save in this browser. Reloading restores the landscape.
+
 ### Field atlas
 
 Open [the atlas at Toreadora](./?atlas), or choose **Map → Field atlas** (I) while walking or flying in Free Explore. The atlas pauses the world. Close it with Escape or I to carry on. The ordinary map and travel shortcuts stay available throughout.
@@ -45,11 +55,36 @@ For a shorter trip, choose **Find a lake**. Match the north-up silhouette to the
 
 ### Encounters along the way
 
-These appear as you explore. Keep walking or flying to pass them by. **Tools → Field guide → Free Explore** shows your colours, best skip count and most flocks joined in a single flight. Records stay in this browser. For a quieter walk or flight, turn off **Free Explore encounters** under **Settings → Wildlife**.
+These appear as you explore. Keep walking or flying to pass them by. **Tools → Field guide → Free Explore** shows your colours, fishing records, best skip count and most flocks joined in a single flight. Records stay in this browser. For a quieter walk or flight, turn off **Free Explore encounters** under **Settings → Wildlife**.
 
 - **Butterflies.** Stop and choose **Offer hand** (F). When a butterfly lands, open the field camera (P) to frame a photo, or take a step to let it fly. Try the open grass at the trailhead, a water's edge, the [Llaviucu boulder bank](./?watch=llaviucu-boulders) and high ground above 4,100 m. Look for a mix of all four colours after your fourth discovery.
 - **Skipping stones.** Face open water from a low bank. Tap the water for a quick throw or hold **Skip stone** (K) and release when the marker reaches the gold band. Try changing direction if the stone catches a bank. [Start on the shore at Toreadora](./?watch=toreadora-stones).
 - **Flocks.** Glide through a crossing flock to gain two wingmates. Bank towards the next flock to add another pair, up to ten birds. Tap **Flap** (F) to send a wave through the formation. You can pause, check the map and resume your flight.
+
+### Fishing
+
+Stand still on a low bank facing open water and choose **Fish** or press **E**. You can fish while walking on your own during the guided expedition, too. For a ready spot, open **Simulations → Lake discoveries → [Go fishing](./?watch=fishing)** at Toreadora.
+
+1. Tap or click the rainbow or brown trout ripple. With a keyboard, choose with **← / →** and cast with **Space**. A gold ripple adds 30 points.
+2. A nibble makes the float wobble. When it dives, press the mouse button, the action button or **Space**. Hold to reel. Let go when the line gets tight and hold again as the marker falls. A rainbow trout can jump and a brown trout can dive.
+3. **Save photo** adds an illustration to the local gallery and field notebook. Choose **Release** to let the fish swim away. After the first release, time a photo of the native climbing catfish, the preñadilla. You can try again or skip it without using a cast.
+4. Land both kinds of trout in the same five casts to earn **Two trout**. **P** pauses, **C** uses the secondary action and **Esc** puts the rod away at the same spot.
+
+For one-tap controls, pause and choose **Switch to tap**. Tap once to start reeling and again to stop. The setting stays in this browser.
+
+On a standard controller use the left shoulder to fish, the D-pad to aim and the bottom face button to cast, hook and reel. The left face button saves or skips a picture. Start pauses and the right face button returns to walking.
+
+### Condor fishing
+
+Open **Simulations → Condor flight → [Condor fishing](./?watch=condor-fishing)**. This fantasy game gives you five chances to scoop up a trout and let it swim away. Toreadora has a wide target and gentle turns. Choose **Try Luspa** for faster flight and fish that move farther across your path.
+
+1. Choose **Fly**. Steer with **A / D**, the arrow keys or the mouse. On a touch screen, hold a steering arrow or drag the white marker. Keep it in the coloured band.
+2. When the ripple turns gold, click, tap **Swoop** or press **Space** once. You can keep steering as you dive. The condor lifts the trout, then lets it go as you climb.
+3. A well-timed catch near the middle earns 65 extra points. Each consecutive catch adds another 25. The game keeps separate high scores for the two lakes in this browser.
+
+While fishing on foot, choose **Condor** or press **F** between casts. You can also pause with **P** and switch games without losing your place. **C** selects the other lake before or after a flight. **Esc** leaves fishing.
+
+Flying low over Toreadora or Luspa in Free Explore also brings up **Fish**. Press **K** to play there. Leaving returns you to your original flight, paused. On a controller, use D-pad down over the lake, the left stick to steer and the bottom face button to swoop. The top button switches games from bank fishing and the left button changes lakes.
 
 ### The river remembers
 

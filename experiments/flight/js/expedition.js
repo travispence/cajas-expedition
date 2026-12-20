@@ -103,9 +103,13 @@ export function createExpedition({
     write();
   }
   function stopFollowing() {
+    if (!following) return;
     // A manual step should go where the player was looking.
-    if (following) pilot.heading = viewHeading();
+    pilot.heading = viewHeading();
     following = null;
+    // Manual movement can make shore actions available on the very next
+    // frame. Keep the walking prompt in sync with that handoff.
+    refresh();
   }
   function ground(point, heading = bearing(first, hike.at(12))) {
     return {

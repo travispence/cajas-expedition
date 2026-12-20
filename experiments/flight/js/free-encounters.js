@@ -245,12 +245,12 @@ export function createEncounters(options){
     root.visible=true;
     if(mode==='walk'){
       skipping.frame(p,dt,{...input,visible:input.visible && !visitors.busy});
-      if(input.wildlife)visitors.frame(p,dt,{...input,disturb:skipping.busy});
+      if(input.wildlife)visitors.frame(p,dt,{...input,disturb:skipping.busy || input.cutting});
       else visitors.reset();
     }else if(input.wildlife)flock.frame(p,dt,input);
     else flock.reset();
   }
-  return {frame,reset,skipping,offer(p){
+  return {frame,reset,skipping,get busy(){return skipping.busy || visitors.busy;},offer(p){
     if(mode!=='walk'||p.mode!=='walk'||skipping.busy||!visitors.present)return false;
     visitors.offer(p);
     return true;

@@ -402,5 +402,111 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     tone.connect(envelope).connect(master);
     tone.start(t);tone.stop(t+.2);
   }
-  return { chime, plink, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
+  // Share the soundscape's noise buffer and mute control. The wind rises
+  // through a dive, where the reel and water sounds have a sharp attack.
+  const fishingCues={
+    click:{duration:.028,hz:2300,q:2,level:.075},
+    drag:{duration:.14,hz:1660,q:4,level:.15},
+    splash:{duration:.30,hz:640,q:.8,level:.28},
+    swoop:{duration:.86,hz:310,q:.75,level:.2},
+  };
+  function fishing(cue) {
+    if(!enabled || ctx?.state!=='running')return;
+    const {duration,hz,q,level}=fishingCues[cue];
+    const t=ctx.currentTime;
+    const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
+    source.buffer=noiseBuffer();
+    filter.type='bandpass';
+    filter.frequency.setValueAtTime(hz,t);
+    if(cue==='swoop')filter.frequency.exponentialRampToValueAtTime(1380,t+duration);
+    filter.Q.value=q;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(level,t+(cue==='swoop'?.57:.004));
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    source.connect(filter).connect(gain).connect(master);
+    source.start(t,0,duration);
+  }
+  function useTool(hit) {
+    if(!enabled || ctx?.state!=='running')return;
+    const t=ctx.currentTime;
+    function brush(delay,hz,end,duration,level) {
+      const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
+      source.buffer=noiseBuffer();
+      filter.type='bandpass';
+      filter.frequency.setValueAtTime(hz,t+delay);
+      filter.frequency.exponentialRampToValueAtTime(end,t+delay+duration);
+      gain.gain.setValueAtTime(0,t+delay);
+      gain.gain.linearRampToValueAtTime(level,t+delay+duration*.24);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+delay+duration);
+      source.connect(filter).connect(gain).connect(master);
+      source.start(t+delay,Math.random()*.5,duration);
+    }
+    if(hit?.kind==='soil'){
+      // Steel through turf, a muffled impact, then falling crumbs of earth.
+      const contact=hit.delay;
+      brush(0,285,1320,.31,.18);
+      brush(contact,2430,395,.19,.57);
+      brush(contact,267,79,.22,.74);
+      brush(contact+.095,525,1850,.26,.31);
+      for(let i=0;i<9;i++){
+        const hz=580+Math.random()*1760;
+        brush(contact+.22+i*.043+Math.random()*.032,hz,hz*.27,.11,.29/(1+i*.26));
+      }
+      return;
+    }
+    if(hit?.kind==='rock'){
+      // A short stone knock under two inharmonic resonances of the steel.
+      const impact=hit.delay;
+      brush(0,280,1220,.23,.22);
+      brush(impact,4300,580,.075,.55);
+      brush(impact,330,92,.15,.53);
+      for(const [hz,level,decay] of [[124,.17,.13],[946,.082,.27],[2363,.043,.19]]){
+        const tone=ctx.createOscillator(), gain=ctx.createGain();
+        tone.frequency.value=hz*(1+hit.hits*.024);
+        gain.gain.setValueAtTime(0,t+impact);
+        gain.gain.linearRampToValueAtTime(level,t+impact+.003);
+        gain.gain.exponentialRampToValueAtTime(.0001,t+impact+decay);
+        tone.connect(gain).connect(master);
+        tone.start(t+impact);tone.stop(t+impact+decay+.01);
+      }
+      if(hit.smashed){
+        brush(impact+.014,1190,87,.35,.54);
+        for(let i=0;i<7;i++){
+          const pitch=440+Math.random()*1450;
+          brush(impact+.07+i*.06+Math.random()*.05,pitch,pitch*.34,.086,.37/(1+i*.46));
+        }
+      }
+      return;
+    }
+    if(hit?.kind==='tree'){
+      // The bright crack and short hollow knock coincide with the axe head.
+      const impact=hit.delay;
+      brush(0,320,1290,.19,.19);
+      brush(impact,3700,450,.095,.52);
+      brush(impact,570,230,.15,.38);
+      const tone=ctx.createOscillator(), gain=ctx.createGain();
+      tone.type='triangle';
+      tone.frequency.setValueAtTime(225+hit.chops*23,t+impact);
+      tone.frequency.exponentialRampToValueAtTime(93,t+impact+.105);
+      gain.gain.setValueAtTime(.19,t+impact);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+impact+.125);
+      tone.connect(gain).connect(master);
+      tone.start(t+impact);tone.stop(t+impact+.14);
+      if(hit.felled){
+        const land=impact+(hit.reduced ? .12 : hit.duration);
+        brush(impact+.03,930,215,.45,.31);
+        brush(Math.max(impact,land-.26),3400,565,.57,.26);
+        brush(land,270,73,.39,.73);
+      }
+      return;
+    }
+    brush(0,470,1950,.29,.27);
+    if(hit) {
+      brush(.075,5700,1700,.14,.2);
+      brush(.12,3200,780,.24,.17);
+      if(hit.kind==='bush')brush(.12,1100,390,.29,.35);
+      if(hit.kind==='reed'){brush(.12,1750,460,.32,.22);plink(1);}
+    }
+  }
+  return { chime, plink, fishing, useTool, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
 }

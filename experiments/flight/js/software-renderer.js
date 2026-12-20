@@ -166,14 +166,16 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
   const colors = grassColors.map((ramp) => ramp.map((c) => shade(c, [0, 1, 0], false, 45)));
   for (const tile of target.world.trailPlantTiles) {
     if (Math.abs(pos.x - tile.x) > 139 || Math.abs(pos.z - tile.z) > 139) continue;
-    for (const { x, y, z, kind, size, turn } of tile.sites) {
+    for (const site of tile.sites) {
+      const { x, y, z, kind, size, turn } = site;
       const distance = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
       if (distance < 1 || distance > 90) continue;
       const inv = 1 / distance;
       const cx = width / 2 + (m[0] * x + m[4] * y + m[8] * z + m[12]) * sx * inv;
       const base = height / 2 - (m[1] * x + m[5] * y + m[9] * z + m[13]) * sy * inv;
-      const w = size * 1.45 * sx * inv,
-        h = size * sy * inv;
+      const cut = target.world.plantCuts.cutAt(site);
+      const w = size * 1.45 * sx * inv * (cut?.width ?? 1),
+        h = size * sy * inv * (cut?.scale ?? 1);
       const left = cx - w / 2,
         top = base - h * 0.93;
       const x0 = Math.max(0, Math.ceil(left)),
@@ -236,14 +238,16 @@ function drawShoreReeds(target, camera, frustum, viewPoint, paintFace) {
     const { patch, distance } = chosen[index];
     const sites = world.shoreReedSites(patch);
     const close = distance < (narrow ? 30 : 43);
-    const drawn = Math.min(sites.length, perPatch);
+    const drawn = distance < 12 ? sites.length : Math.min(sites.length, perPatch);
     for (let i = 0; i < drawn; i++) {
       const site = sites[Math.floor((i + .5) * sites.length / drawn)];
       const turn = close ? site.turn + 6.2831853 * site.colour : site.turn;
       const c = Math.cos(turn), s = Math.sin(turn);
       const spread = .75 + .44 * site.colour;
-      const width = close ? .61 * spread : site.width, depth = close ? .47 * spread : site.depth;
-      const extent = site.height + (close ? 0 : .12);
+      const cut=world.plantCuts.cutAt(site);
+      const width = (close ? .61 * spread : site.width) * (cut?.width ?? 1);
+      const depth = (close ? .47 * spread : site.depth) * (cut?.width ?? 1);
+      const extent = (site.height + (close ? 0 : .12)) * (cut?.scale ?? 1);
       const [leaf, tip] = reedPalette[Math.min(3, Math.floor(site.colour * 4))];
       const point = (along, height, across) => viewPoint([
         site.x + c * width * along + s * depth * across,
@@ -930,7 +934,6 @@ export class SoftwareRenderer {
       if (heightAboveGround<90 && this.world.vegetationEnabled) drawTrailGrass(this,camera,m,scaleX,scaleY,shade);
     }
     drawShoreReeds(this,camera,frustum,viewPoint,paintFace);
-    drawWildFlora(this,camera,m,scaleX,scaleY,shade);
     const actorPoint = new THREE.Vector3();
     function paintActors(actors, cacheColours = false) {
       if (!actors) return;
@@ -986,6 +989,10 @@ export class SoftwareRenderer {
         }
       });
     }
+    drawWildFlora(this,camera,m,scaleX,scaleY,shade,paintActors);
+    paintActors(this.world.rockSmash.effects,true);
+    paintActors(this.world.digging.effects,true);
+    paintActors(this.world.plantCuts.stumps,true);
     paintActors(this.world.llaviucuBoulders?.fringe,true);
     paintActors(this.world.streamBoulders?.fringe,true);
     paintActors(scene.getObjectByName('Thermal currents'));

@@ -11,7 +11,7 @@ let browser;
 before(async () => { browser = await chromium.launch({channel:'chrome'}); });
 after(async () => { await browser?.close(); });
 
-async function player(t, path = '', {canvas=false, ...options} = {}) {
+async function player(t, path = '', {canvas=false, init, ...options} = {}) {
   const engine = canvas ? await chromium.launch({channel:'chrome',args:['--disable-webgl']}) : browser;
   const page = await engine.newPage({viewport:{width:1100,height:740}, reducedMotion:'reduce', ...options});
   const errors = [];
@@ -23,6 +23,7 @@ async function player(t, path = '', {canvas=false, ...options} = {}) {
   });
   page.setDefaultTimeout(35000);
   await page.bringToFront();
+  if(init)await page.addInitScript(init);
   await page.goto(url + path, {timeout:120000});
   await page.waitForFunction(() => window.cajasExplorer?.getState().ready, null, {timeout:180000});
   await settle(page);
@@ -176,6 +177,9 @@ test('Controls leads with movement, teaches each device and returns to the activ
   await guide.waitFor();
   assert.match(await guide.locator('dt').first().innerText(),/Walk|Move/);
   assert.match(await guide.innerText(),/Click .*lock/i);
+  assert.match(await guide.innerText(),/Cut grass, bushes or reeds\s+C or right-click/i);
+  assert.match(await guide.innerText(),/Smash a rock\s+Hold C or right-click/i);
+  assert.match(await guide.innerText(),/Dig for treasure\s+Q or click Dig/i);
   assert.match(await page.locator('#shared-bindings').innerText(),/Enter/);
   for(const mode of ['Fly','Orbit','Camera']){
     await key('ArrowRight');
@@ -472,4 +476,541 @@ test('chapter focus follows the layout, and Escape clears a walk search before l
   assert.equal(await search.inputValue(),'');
   await key('Escape');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'book-walks');
+});
+
+const fishing = page => page.evaluate(() => window.cajasExplorer.getFishing());
+const waitForFish = (page, phase) => page.waitForFunction(
+  phase => window.cajasExplorer.getFishing().phase === phase, phase
+);
+
+// Follow the visible Hold and Let go cues. Only the game's real inputs
+// change the line, including on a slow software renderer.
+async function reel(page, hold) {
+  await waitForFish(page,'bite');
+  await hold(true);
+  let held=true;
+  for(let i=0;i<32;i++){
+    const cue=await page.waitForFunction(held=>{
+      const s=window.cajasExplorer.getFishing();
+      if(s.phase!=='fight')return s.phase;
+      return s.ease===held?'switch':false;
+    },held);
+    if(await cue.jsonValue()!=='switch')break;
+    held=!held;
+    await hold(held);
+  }
+  if(held)await hold(false);
+  assert.equal((await fishing(page)).phase,'landed');
+}
+
+test('fishing frees mouse look, saves three notebook pictures, awards Two trout and returns to the walker', async t=>{
+  const page=await player(t,'?watch=toreadora-stones');
+  const key=value=>page.keyboard.press(value);
+  const walker=()=>page.evaluate(()=>{
+    const {mode,x,y,z,heading,walkFirstPerson}=window.cajasExplorer.getState();
+    return {mode,x,y,z,heading,walkFirstPerson};
+  });
+  const start=await walker();
+  await page.locator('#fish-call').waitFor();
+  // A click on the water itself is already the quick stone throw.
+  await clickLandscape(page,460,155);
+  await lockState(page,true);
+  await key('e');
+  await lockState(page,false);
+  await waitForFish(page,'aim');
+  await key('Space');
+  await waitForFish(page,'wait');
+  await key('p');
+  const before=await fishing(page);
+  assert.ok(before.paused);
+  await settle(page);
+  assert.equal((await fishing(page)).time,before.time);
+  await key('Space');
+  await reel(page,down=>down?page.keyboard.down('Space'):page.keyboard.up('Space'));
+  const save=async()=>{
+    await page.locator('#fish-extra').click();
+    await page.locator('#fish-notice').filter({hasText:'Saved to gallery'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'fish-action');
+    await key('Space');
+  };
+  assert.equal((await fishing(page)).kind,'rainbow');
+  await save();
+  await page.locator('#fish-task').filter({hasText:'Snap now!'}).waitFor();
+  await key('Space');
+  await waitForFish(page,'portrait');
+  await save();
+  await page.locator('#fish-lanes button').last().click();
+  await reel(page,down=>down?page.mouse.down():page.mouse.up());
+  assert.equal((await fishing(page)).kind,'brown');
+  await save();
+  await waitForFish(page,'aim');
+  const score=(await fishing(page)).score;
+  for(let cast=3;cast<=5;cast++){
+    await key('Space');
+    await waitForFish(page,'wait');
+    await key('Space');
+    assert.equal((await fishing(page)).reason,'early');
+    await key('Space');
+  }
+  await waitForFish(page,'summary');
+  assert.equal(await page.locator('#fish-log li').count(),5);
+  assert.equal((await fishing(page)).records.best,score);
+  await key('Space');
+  assert.equal((await fishing(page)).casts,0);
+  await key('Escape');
+  await settle(page);
+  assert.deepEqual(await walker(),start);
+  await clickLandscape(page,460,155);
+  await lockState(page,true);
+  await key('j');
+  await page.locator('#book-notebook').click();
+  await page.locator('#notebook-entry').waitFor();
+  for(const [id,name] of [['rainbow-trout','Rainbow trout'],['brown-trout','Brown trout'],['prenadilla','Preñadilla']]){
+    await page.locator('#notebook-species').selectOption(id);
+    assert.equal(await page.locator('#notebook-name').innerText(),name);
+    assert.match(await page.locator('#notebook-caption').innerText(),/Fishing illustration/);
+    await page.locator('#notebook-image').evaluate(img=>img.decode());
+  }
+  await key('Escape');
+  await page.locator('#book-gallery').click();
+  await page.locator('#gallery-grid button').nth(2).waitFor();
+  assert.equal(await page.locator('#gallery-grid button').count(),3);
+  await page.reload({timeout:120000});
+  await page.locator('#fish-call').waitFor({timeout:120000});
+  assert.equal((await fishing(page)).records.best,score);
+  assert.ok(await page.evaluate(()=>window.cajasExplorer.getChallenge().earned.includes('trout')));
+});
+
+test('phone fishing works from Lake discoveries through release and back to Free Explore in software mode',async t=>{
+  const page=await player(t,'?simulations',{canvas:true,viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  const picker=page.locator('#simulations-panel .chapter-picker select');
+  const option=await picker.locator('option').filter({hasText:'Lake discoveries'}).innerText();
+  await picker.selectOption({label:option});
+  await page.locator('#sim-explore a[href="?watch=fishing"]').tap();
+  await page.locator('#fishing[open]').waitFor({timeout:120000});
+  await page.locator('#fish-lanes button').last().tap();
+  const touch=await page.context().newCDPSession(page);
+  await reel(page,async down=>{
+    const rect=await page.locator('#fish-action').boundingBox();
+    await touch.send('Input.dispatchTouchEvent',{
+      type:down?'touchStart':'touchEnd',
+      touchPoints:down?[{x:rect.x+rect.width/2,y:rect.y+20}]:[],
+    });
+  });
+  assert.equal((await fishing(page)).kind,'brown');
+  await page.setViewportSize({width:568,height:320});
+  await page.locator('#fish-action').tap();
+  await waitForFish(page,'spot');
+  await page.locator('#fish-extra').tap();
+  assert.equal((await fishing(page)).phase,'aim');
+  await page.locator('#fish-exit').tap();
+  await page.locator('#fish-call').tap();
+  assert.equal((await fishing(page)).phase,'aim');
+  await lockState(page,false);
+});
+
+test('condor fishing scores a swoop, preserves both games through a switch and stores each lake separately',async t=>{
+  const page=await player(t,'?watch=condor-fishing');
+  const key=value=>page.keyboard.press(value);
+  await waitForFish(page,'ready');
+  assert.equal((await fishing(page)).course,'Toreadora');
+  await key('Space');
+  await page.mouse.move(550,290);
+  await page.locator('#fish-task').filter({hasText:'Swoop now!'}).waitFor();
+  // Moving from an aligned ripple to the on-screen button used to steer
+  // just far enough to miss, even though the timing was right.
+  const button=await page.locator('#fish-action').boundingBox();
+  await page.mouse.move(button.x+button.width/2,button.y+button.height/2,{steps:6});
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().index===1);
+  await key('p');
+  const first=await fishing(page);
+  assert.ok(first.paused);
+  assert.equal(first.last.kind,'rainbow');
+  assert.ok(first.score>0);
+  await key('f');
+  await waitForFish(page,'aim');
+  await key('ArrowRight');
+  await key('Space');
+  await waitForFish(page,'wait');
+  await key('p');
+  const bank=await fishing(page);
+  assert.equal(bank.kind,'brown');
+  await page.locator('#fish-mode').click();
+  assert.deepEqual(await fishing(page),first);
+  await key('Space');
+  await page.keyboard.down('d');
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().lane>2);
+  await page.keyboard.up('d');
+  // Let the other four pass so the results include misses too.
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().phase==='summary',null,{timeout:75000});
+  assert.equal((await fishing(page)).high,first.score);
+  assert.equal(await page.locator('#fish-log li').count(),5);
+  await key('c');
+  assert.equal((await fishing(page)).course,'Luspa');
+  assert.equal((await fishing(page)).high,0);
+  await key('c');
+  assert.equal((await fishing(page)).high,first.score);
+  await key('f');
+  assert.deepEqual(await fishing(page),bank);
+  await key('Escape');
+  assert.equal((await fishing(page)).active,false);
+});
+
+test('low free flight can start condor fishing and return to a paused condor at the same spot',async t=>{
+  const page=await player(t,'?watch=toreadora-stones');
+  const pilot=()=>page.evaluate(()=>{
+    const {mode,cruising,x,y,z,heading}=window.cajasExplorer.getState();
+    return {mode,cruising,x,y,z,heading};
+  });
+  await page.keyboard.press('1');
+  await page.locator('#fish-flight').waitFor();
+  for(const id of ['fish-flight','fly-button','camera-toggle']){
+    assert.ok(await page.locator('#'+id).evaluate(button=>{
+      const r=button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),id+' can be reached');
+  }
+  await page.keyboard.press('k');
+  await waitForFish(page,'ready');
+  const start=await pilot();
+  assert.equal(start.mode,'flight');
+  assert.equal(start.cruising,false);
+  assert.equal(await page.locator('#fish-mode').isVisible(),false);
+  await page.locator('#fish-action').click();
+  await waitForFish(page,'run');
+  await page.locator('#fish-exit').click();
+  await settle(page);
+  assert.deepEqual(await pilot(),start);
+  await page.locator('#fish-flight').click();
+  await waitForFish(page,'ready');
+});
+
+test('cut grass on foot, keep camera and map inputs separate, and clear a strip while moving', async t => {
+  const page = await player(t,'',{init:()=>{
+    const pad={index:0,id:'Test controller',mapping:'standard',connected:true,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+  }});
+  await page.locator('#book-free').click();
+  await settle(page);
+  const cuts = () => page.evaluate(()=>window.cajasExplorer.getGrassCuts());
+  await page.keyboard.press('c');
+  const first = await cuts();
+  assert.equal(first.swings,1);
+  if (await page.evaluate(()=>window.cajasExplorer.getState().renderer==='webgl'))
+    assert.ok(first.lastHit>0,'the edges of the trail are in reach');
+  assert.equal(await page.locator('#toast').innerText(),first.lastHit ? 'Grass cut.' : 'No plants or rocks in reach.');
+  await page.keyboard.press('m');
+  await page.locator('#map-container').waitFor();
+  await page.keyboard.press('c');
+  await page.keyboard.press('m');
+  await page.keyboard.press('p');
+  await page.locator('#field-camera').waitFor();
+  await page.keyboard.press('c');
+  await page.waitForFunction(()=>document.querySelector('#camera-count').textContent.startsWith('1/'));
+  assert.deepEqual(await cuts(),first);
+  await page.keyboard.press('Escape');
+  await page.locator('#field-camera').waitFor({state:'hidden'});
+  await page.keyboard.down('d');
+  await page.keyboard.down('c');
+  await page.waitForFunction(()=>window.cajasExplorer.getGrassCuts().swings>=3);
+  await page.keyboard.up('c');
+  await page.keyboard.up('d');
+  const moving = await cuts();
+  await page.waitForTimeout(700);
+  assert.equal((await cuts()).swings,moving.swings);
+  await page.mouse.click(480,310,{button:'right'});
+  assert.equal((await cuts()).swings,moving.swings+1);
+  await lockState(page,false);
+
+  await page.waitForFunction(()=>window.cajasExplorer.getController().status==='ready');
+  await page.waitForTimeout(550);
+  await page.evaluate(()=>{
+    const pad=navigator.getGamepads()[0];
+    pad.axes[1]=-.8;
+    pad.buttons[0]={value:1,pressed:true};
+  });
+  await page.waitForFunction(n=>window.cajasExplorer.getGrassCuts().swings===n,moving.swings+2);
+});
+
+test('touch Cut works beside Run and stays out of the flight controls', async t => {
+  const page = await player(t,'',{hasTouch:true,isMobile:true,reducedMotion:'no-preference',viewport:{width:390,height:844}});
+  await page.locator('#book-free').tap();
+  const cut = page.getByRole('button',{name:'Cut plants or chop trees',exact:true});
+  await cut.tap();
+  assert.equal(await page.evaluate(()=>window.cajasExplorer.getGrassCuts().swings),1);
+  await page.setViewportSize({width:640,height:360});
+  await settle(page);
+  assert.ok((await cut.boundingBox()).height>=44);
+  const input = await page.context().newCDPSession(page);
+  const point = async (control,id) => {
+    const r = await control.boundingBox();
+    return {id,x:r.x+r.width/2,y:r.y+r.height/2};
+  };
+  const forward = await point(page.locator('[data-touch="forward"]'),1);
+  const sweep = await point(cut,2);
+  await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[forward]});
+  await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[forward,sweep]});
+  await page.waitForFunction(()=>window.cajasExplorer.getGrassCuts().swings>=3,null,{timeout:8000});
+  await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const swings = await page.evaluate(()=>window.cajasExplorer.getGrassCuts().swings);
+  await page.locator('#mode-flight').tap();
+  await page.locator('#flight-readout').waitFor();
+  assert.equal(await cut.isVisible(),false);
+  await page.keyboard.press('c');
+  assert.equal(await page.evaluate(()=>window.cajasExplorer.getGrassCuts().swings),swings);
+});
+
+test('Canvas walkers can cut the trail-side tussocks and cannot cut the same spot twice', async t => {
+  const page = await player(t,'',{canvas:true});
+  await page.locator('#book-free').click();
+  await settle(page);
+  assert.equal(await page.evaluate(()=>window.cajasExplorer.getState().renderer),'software');
+  await page.keyboard.down('d');
+  await page.keyboard.down('c');
+  await page.waitForFunction(()=>window.cajasExplorer.getGrassCuts().shortened>0,null,{timeout:12000});
+  await page.keyboard.up('c');
+  await page.keyboard.up('d');
+  await page.waitForFunction(()=>window.cajasExplorer.getState().groundSpeed<.01);
+  // Settle any remaining steps, cut the final edge, then repeat from rest.
+  await page.waitForTimeout(700);
+  await page.keyboard.press('c');
+  const before = await page.evaluate(()=>window.cajasExplorer.getGrassCuts());
+  await page.waitForTimeout(700);
+  await page.keyboard.press('c');
+  const after = await page.evaluate(()=>window.cajasExplorer.getGrassCuts());
+  assert.equal(after.swings,before.swings+1);
+  assert.equal(after.lastHit,0);
+  assert.equal(after.shortened,before.shortened);
+});
+
+test('a locked right-click takes over from Follow trail and keeps the walking objective', async t => {
+  const page = await player(t);
+  await page.locator('#book-start').click();
+  await page.locator('#journey-strip').waitFor();
+  await clickLandscape(page,480,340);
+  await lockState(page,true);
+  const action = page.locator('#journey-action');
+  await page.keyboard.press('Enter');
+  await settle(page);
+  assert.equal(await action.innerText(),'Stop walking');
+  await page.mouse.click(480,340,{button:'right'});
+  await settle(page);
+  assert.equal(await page.evaluate(()=>window.cajasExplorer.getGrassCuts().swings),1);
+  assert.equal(await action.innerText(),'Follow trail');
+  await lockState(page,true);
+  await page.keyboard.press('Enter');
+  await settle(page);
+  assert.equal(await action.innerText(),'Stop walking');
+});
+
+test('fresh grass reveals a keepsake, updates the guide and restores it after a reload',async t=>{
+  const page=await player(t);
+  const counts=()=>page.evaluate(()=>window.cajasExplorer.getGrassFinds());
+  // This walk can also brush a flowering bush before the first grass drop.
+  const grass=page.locator('#plant-keepsakes [data-plant=grass] .found');
+  assert.deepEqual(await counts(),[0,0,0,0]);
+  await page.locator('#book-free').click();
+  await page.keyboard.down('d');
+  await page.keyboard.down('c');
+  await page.waitForFunction(()=>window.cajasExplorer.getGrassFinds().some(Boolean));
+  await page.keyboard.up('c');
+  await page.keyboard.up('d');
+  const saved=await counts();
+  assert.equal(saved.reduce((a,b)=>a+b),1);
+  const name=await grass.locator('strong').textContent();
+  await page.locator('#toast').filter({hasText:name}).locator('svg').waitFor();
+  await page.locator('#tools-toggle').click();
+  await page.locator('#help-toggle').click();
+  await page.locator('#wing-guide summary').click();
+  const distinct=await page.locator('#plant-keepsakes .found').count();
+  assert.equal(await page.locator('#plant-record').innerText(),'Field finds · '+distinct+' of 18');
+  assert.equal(await grass.locator('span').innerText(),'× 1');
+  await page.reload({timeout:120000});
+  await page.waitForFunction(()=>window.cajasExplorer?.getState().ready,null,{timeout:180000});
+  assert.deepEqual(await counts(),saved);
+  assert.equal(await grass.locator('strong').textContent(),name);
+  assert.equal(await page.locator('#plant-keepsakes .found').count(),distinct);
+});
+
+test('on foot one swing cuts bushes and shore reeds, leaving each patch spent', async t=>{
+  const page=await player(t,'?watch=cut-bushes',{hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  const swing=async kind=>{
+    const cut=page.getByRole('button',{name:'Cut plants or chop trees',exact:true});
+    await cut.tap();
+    const result=await page.evaluate(()=>window.cajasExplorer.getGrassCuts());
+    assert.equal(result.lastPlant,kind);
+    assert.ok(result.active[kind]>0);
+    await page.waitForTimeout(800);
+    await cut.tap();
+    const after=await page.evaluate(()=>window.cajasExplorer.getGrassCuts());
+    assert.equal(after.swings,2);
+    assert.equal(after.lastHit,0);
+    const bag=await page.evaluate(()=>window.cajasExplorer.getPlantFinds());
+    assert.ok(bag[kind].reduce((a,b)=>a+b)<=1);
+    assert.deepEqual(bag.grass,[0,0,0,0]);
+  };
+  await swing('bush');
+  await page.goto(url+'?watch=cut-reeds',{timeout:120000});
+  await page.waitForFunction(()=>window.cajasExplorer?.getState().ready,null,{timeout:180000});
+  await settle(page);
+  await swing('reed');
+});
+
+test('a held chop fells one tree, stops at the stump and only rolls a tree reward',async t=>{
+  const page=await player(t,'?watch=chop-tree',{reducedMotion:'no-preference'});
+  const stats=()=>page.evaluate(()=>window.cajasExplorer.getGrassCuts());
+  const bag=()=>page.evaluate(()=>window.cajasExplorer.getPlantFinds());
+  await page.keyboard.down('c');
+  const first=await stats();
+  assert.equal(first.lastPlant,'tree');
+  assert.equal(first.felled,0);
+  assert.deepEqual((await bag()).tree,[0,0]);
+  await page.waitForFunction(()=>window.cajasExplorer.getGrassCuts().felled===1);
+  const fallen=await stats();
+  assert.ok(fallen.swings>=2 && fallen.swings<=4);
+  await page.waitForTimeout(1800);
+  await page.keyboard.up('c');
+  assert.equal((await stats()).swings,fallen.swings);
+  const {tree,...other}=await bag();
+  assert.ok(tree[0]+tree[1]<=1);
+  assert.equal(Object.values(other).flat().some(Boolean),false);
+});
+
+test('the hammer button and C hit the same boulder without spending a plant reward',async t=>{
+  const page=await player(t,'?watch=smash-rock',{reducedMotion:'no-preference'});
+  const stats=()=>page.evaluate(()=>cajasExplorer.getRockSmash());
+  const smash=page.locator('#smash-call');
+  await smash.click();
+  assert.deepEqual(await stats(),{blows:1,smashed:0,broken:0,finds:[0,0,0,0]});
+  await page.waitForTimeout(800);
+  await page.keyboard.down('c');
+  await page.waitForFunction(()=>cajasExplorer.getRockSmash().broken===1);
+  await page.waitForTimeout(900);
+  await page.keyboard.up('c');
+  const result=await stats();
+  assert.equal(result.blows,2);
+  assert.equal(result.smashed,1);
+  assert.ok(result.finds.reduce((a,b)=>a+b)<=1);
+  assert.ok(await smash.isHidden());
+  assert.equal(await page.evaluate(()=>cajasExplorer.getGrassCuts().swings),0);
+  assert.ok(await page.evaluate(()=>Object.values(cajasExplorer.getPlantFinds()).flat().every(n=>n===0)));
+  await page.locator('#tools-toggle').click();
+  await page.locator('#help-toggle').click();
+  await page.locator('#wing-guide summary').click();
+  const rocks=page.locator('#plant-keepsakes [data-plant=rock]');
+  assert.equal(await rocks.locator('li').count(),4);
+  assert.equal(await rocks.locator('.found').count(),result.finds.reduce((a,b)=>a+b));
+});
+
+test('a touch hold changes from Smash back to Cut as soon as the rock is gone',async t=>{
+  const page=await player(t,'?watch=smash-rock',{hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  const smash=page.getByRole('button',{name:'Smash rock',exact:true});
+  await smash.waitFor();
+  assert.equal(await smash.innerText(),'Smash');
+  const hint=await page.locator('#toast[data-kind=tool]').boundingBox();
+  const offer=await page.locator('#butterfly-call').boundingBox();
+  if(offer && hint)assert.ok(hint.y+hint.height<offer.y,'the tool hint leaves Offer hand visible');
+  const {x,y,width,height}=await smash.boundingBox();
+  assert.ok(height>=44 && width>=44);
+  const input=await page.context().newCDPSession(page);
+  await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+width/2,y:y+height/2}]});
+  await page.waitForFunction(()=>cajasExplorer.getRockSmash().smashed===1);
+  await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await page.getByRole('button',{name:'Cut plants or chop trees',exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>cajasExplorer.getRockSmash().blows),2);
+});
+
+test('the Canvas hammer works with plants disabled and the controller held still',async t=>{
+  const page=await player(t,'?watch=smash-rock',{canvas:true,init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({vegetation:false}));
+    const pad={index:0,id:'Test controller',mapping:'standard',connected:true,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+  }});
+  await page.waitForFunction(()=>cajasExplorer.getController().status==='ready');
+  assert.equal(await page.evaluate(()=>cajasExplorer.getState().renderer),'software');
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[0]={pressed:true,value:1});
+  await page.waitForFunction(()=>cajasExplorer.getRockSmash().smashed===1);
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[0]={pressed:false,value:0});
+  assert.equal(await page.evaluate(()=>cajasExplorer.getRockSmash().blows),2);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getGrassCuts().swings),0);
+});
+
+test('Q and the Dig button open fresh soil once and the guide keeps buried finds across a reload',async t=>{
+  const page=await player(t,'?watch=dig',{reducedMotion:'no-preference'});
+  const stats=()=>page.evaluate(()=>cajasExplorer.getDigging());
+  const dig=page.getByRole('button',{name:'Dig',exact:true});
+  await dig.waitFor();
+  await page.keyboard.down('q');
+  await page.waitForFunction(()=>cajasExplorer.getDigging().digs===1);
+  await page.keyboard.up('q');
+  await page.locator('#toast').filter({hasText:'Treasure chest'}).waitFor();
+  const first=await stats();
+  assert.deepEqual(first,{digs:1,open:1,finds:[1,0,0,0]});
+  await page.waitForTimeout(1000);
+  await dig.click();
+  await page.locator('#toast').filter({hasText:'Already dug'}).waitFor();
+  assert.deepEqual(await stats(),first);
+  const x=await page.evaluate(()=>cajasExplorer.getState().x);
+  await page.keyboard.down('a');
+  await page.waitForFunction(x=>cajasExplorer.getState().x<x-1.4,x);
+  await page.keyboard.up('a');
+  await dig.click();
+  await page.waitForFunction(()=>cajasExplorer.getDigging().digs===2);
+  const saved=await stats();
+  assert.equal(saved.open,2);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getGrassCuts().swings),0);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getRockSmash().blows),0);
+  await page.locator('#tools-toggle').click();
+  await page.locator('#help-toggle').click();
+  await page.locator('#wing-guide summary').click();
+  const buried=page.locator('#plant-keepsakes [data-plant=soil]');
+  assert.equal(await buried.locator('li').count(),4);
+  assert.match(await buried.innerText(),/Treasure chest/);
+  await page.keyboard.press('q');
+  assert.deepEqual(await stats(),saved);
+  await page.reload({timeout:120000});
+  await page.waitForFunction(()=>window.cajasExplorer?.getState().ready,null,{timeout:180000});
+  assert.deepEqual(await stats(),{digs:0,open:0,finds:saved.finds});
+  assert.equal(await buried.locator('li.found').count(),saved.finds.filter(Boolean).length);
+});
+
+test('touch Dig fits above Cut in both orientations and Q still belongs to flight when airborne',async t=>{
+  const page=await player(t,'?watch=dig',{hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  const dig=page.getByRole('button',{name:'Dig',exact:true});
+  const cut=page.locator('#grass-cut');
+  for(const size of [{width:390,height:844},{width:640,height:360}]){
+    await page.setViewportSize(size);
+    await settle(page);
+    const box=await dig.boundingBox(), blade=await cut.boundingBox();
+    assert.ok(box.y>0 && box.width>=44 && box.height>=44 && box.y+box.height<=blade.y);
+  }
+  await dig.tap();
+  await page.waitForFunction(()=>cajasExplorer.getDigging().digs===1);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getGrassCuts().swings),0);
+  await page.locator('#mode-flight').tap();
+  await page.locator('#flight-readout').waitFor();
+  assert.equal(await dig.isVisible(),false);
+  await page.keyboard.press('q');
+  assert.equal(await page.evaluate(()=>cajasExplorer.getDigging().digs),1);
+});
+
+test('the left shoulder digs on land in Canvas without plants or animated camera movement',async t=>{
+  const page=await player(t,'?watch=dig',{canvas:true,init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({vegetation:false}));
+    const pad={index:0,id:'Test controller',mapping:'standard',connected:true,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+  }});
+  await page.waitForFunction(()=>cajasExplorer.getController().status==='ready');
+  const pitch=(await view(page)).pitch;
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[4]={pressed:true,value:1});
+  await page.waitForFunction(()=>cajasExplorer.getDigging().digs===1);
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[4]={pressed:false,value:0});
+  assert.equal((await view(page)).pitch,pitch);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getState().renderer),'software');
+  assert.deepEqual(await page.evaluate(()=>cajasExplorer.getDigging().finds),[1,0,0,0]);
 });

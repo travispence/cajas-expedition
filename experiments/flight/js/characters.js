@@ -354,6 +354,17 @@ export function createCondor() {
         pose.bodyY-=.044*Math.sin(Math.PI*ease(progress,0,.71));
         break;
       case 'recover': mixPose(recoveryStart,GLIDE,ease(progress,0,1)); break;
+      case 'swoop': {
+        // Sweep in on the descent and open the wings again to skim.
+        // Keep both feet down until the fish leaves them on the climb.
+        mixPose(GLIDE,DIVE,progress);
+        const reach=clamp(Number(state.reach)||0,0,1);
+        mixPose(pose,FLARE,reach*.74);
+        pose.feet=reach;
+        pose.tailPitch-=.78*reach;
+        pose.headPitch-=.13*(1-progress);
+        break;
+      }
       case 'dive': mixPose(DIVE); break;
       case 'soar': mixPose(SOAR); break;
       default: mixPose(GLIDE);
@@ -412,6 +423,7 @@ export function createCondor() {
     }
     let motionState=!activeFlight?'Paused':flapBlend>.35?'Flapping':'Soaring';
     if(phase==='dive')motionState='Diving';
+    if(phase==='swoop')motionState=progress>.1?'Swooping':'Soaring';
     if(phase==='approach')motionState='Approaching';
     if(phase==='flare')motionState='Flaring';
     if(phase==='touchdown')motionState='Touchdown';
@@ -527,9 +539,10 @@ export function createHiker() {
   let cameraLowering=-1;
   function lowerFieldCamera() { cameraLowering=0; }
   function cancelCameraLowering() { cameraLowering=-1;fieldCamera.visible=false; }
-  function armToGrip(arm, weight) {
+  function armToGrip(arm, weight, target) {
     // Aim each arm at the same rigid prop with the elbows bent down and out.
-    grip.set(arm.side*.092,-.023,.005).applyQuaternion(fieldCamera.quaternion).add(fieldCamera.position);
+    if(target)grip.copy(target);
+    else grip.set(arm.side*.092,-.023,.005).applyQuaternion(fieldCamera.quaternion).add(fieldCamera.position);
     armReach.subVectors(grip,arm.shoulder.position);
     const length=clamp(armReach.length(),.02,upperArmLength+forearmLength-.001);
     armReach.normalize();
@@ -745,6 +758,37 @@ export function createHiker() {
     elbow.rotation.x+=(1.07-elbow.rotation.x)*amount;
     return hand.getWorldPosition(tip).addScaledVector(Y_AXIS,.065);
   }
+  function cutPose(amount,swing,tip,tool='sickle'){
+    const {shoulder,elbow,hand}=arms[1];
+    if(tool==='hammer'){
+      torso.rotation.y+=amount*(swing-.68)*.62;
+      torso.rotation.x-=amount*(.1+.39*swing);
+      shoulder.rotation.x+=amount*(1.99-.67*swing-shoulder.rotation.x);
+      shoulder.rotation.z+=amount*(.42-.68*swing-shoulder.rotation.z);
+      elbow.rotation.x+=amount*(.86-.74*swing-elbow.rotation.x);
+      arms[0].shoulder.rotation.z-=amount*(.38+.32*swing);
+      return hand.getWorldPosition(tip);
+    }
+    const chop=tool==='axe';
+    torso.rotation.y+=amount*(swing-.45)*1.32;
+    torso.rotation.x-=amount*.17;
+    shoulder.rotation.x+=amount*((chop?1.51-.38*swing:.35+.63*swing)-shoulder.rotation.x);
+    shoulder.rotation.z+=amount*((chop?.72-1.02*swing:1.06-1.7*swing)-shoulder.rotation.z);
+    elbow.rotation.x+=amount*((chop?.88-.71*swing:.26+.42*swing)-elbow.rotation.x);
+    arms[0].shoulder.rotation.z-=amount*.48;
+    return hand.getWorldPosition(tip);
+  }
+  const spadeGrip=new THREE.Vector3();
+  function digPose(weight,press,handle,tip){
+    torso.rotation.x-=weight*(.13+.59*press);
+    torso.rotation.y+=weight*(.16-.26*press);
+    neckRig.rotation.x-=weight*.31;
+    armToGrip(arms[1],weight,spadeGrip.set(.053,.48-.31*press,-.22));
+    arms[1].hand.getWorldPosition(handle);
+    // The other hand slides down the shaft as the hiker levers the sod up.
+    spadeGrip.lerpVectors(handle,tip,.2+.045*press);
+    armToGrip(arms[0],weight,torso.worldToLocal(spadeGrip));
+  }
   function skippingPose(amount,swing,tip){
     const {shoulder,elbow,hand}=arms[1];
     torso.rotation.y+=amount*(swing-.53)*.86;
@@ -755,5 +799,5 @@ export function createHiker() {
     arms[0].shoulder.rotation.x+=amount*(.9-1.52*swing);
     return hand.getWorldPosition(tip).addScaledVector(Y_AXIS,.045);
   }
-  return {group,update,sightline,offerHand,skippingPose,lowerFieldCamera,cancelCameraLowering,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
+  return {group,update,sightline,offerHand,cutPose,digPose,skippingPose,lowerFieldCamera,cancelCameraLowering,dispose:life.dispose,stats:{...life.stats,heightMetres:1.78}};
 }

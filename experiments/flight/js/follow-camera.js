@@ -39,7 +39,7 @@ export function createFollowCamera() {
   let mode, heading = 0, pitch = 0, speed = 0, bank = 0, grade = 0;
   let boomFraction = 1, boomLift = 0;
 
-  return (pilot, world, dt, { snap = false, walkDistance = 7, walkSpeed = 0, aspect = 1.6 } = {}) => {
+  return (pilot, world, dt, { snap = false, walkDistance = 7, walkSpeed = 0, aspect = 1.6, digLean = 0 } = {}) => {
     const walking = pilot.mode === 'walk';
     snap ||= mode !== pilot.mode;
     mode = pilot.mode;
@@ -70,6 +70,11 @@ export function createFollowCamera() {
       shoulder = Math.min(1.22, walkDistance * .15) - turn * .35;
       ahead = 1 + walkDistance * .22 + pace * 1.25;
       focusHeight = .02 + grade * ahead * .55 + pitch * Math.min(1.42, walkDistance * .24);
+      // Look past the hiker's shoulder during a scoop. Apply this before
+      // the terrain sweep so a nearby bank can still shorten the boom.
+      shoulder+=Math.min(1.28,distance*.19)*digLean;
+      rise+=.35*digLean;
+      focusHeight-=.27*digLean;
       focusSide = Math.min(.55, walkDistance * .09) + turn * .45;
       pose.fov = 59 + pace * 3 + narrow;
       clearance = .65;

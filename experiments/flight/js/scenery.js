@@ -334,13 +334,13 @@ export function createRockSurface(meta) {
     shared = new WeakMap();
   const binX = x => Math.max(0, Math.min(nx - 1, Math.floor((x + halfX) / cell)));
   const binZ = z => Math.max(0, Math.min(ny - 1, Math.floor((z + halfZ) / cell)));
-  function add(geometry, matrix, boulder) {
+  function describe(geometry, matrix, boulder) {
     if (!shared.has(geometry)) shared.set(geometry, topFaces(geometry));
     const e = matrix.elements,
       box = geometry.boundingBox.clone().applyMatrix4(matrix);
     // Placements are yaw, translation and per-axis scale. Only XZ is inverted.
     const det = e[0] * e[10] - e[2] * e[8];
-    const item = {
+    return {
       box,
       faces: shared.get(geometry),
       x: e[12],
@@ -353,28 +353,37 @@ export function createRockSurface(meta) {
       bz: e[0] / det,
       boulder,
     };
+  }
+  function add(geometry, matrix, boulder) {
+    const item=describe(geometry,matrix,boulder), {box}=item;
     for (let j = binZ(box.min.z); j <= binZ(box.max.z); j++)
       for (let i = binX(box.min.x); i <= binX(box.max.x); i++) {
         const k = j * nx + i;
         (bins[k] ??= []).push(item);
       }
   }
-  function heightAt(x, z, ground) {
+  // Evaluate one rock's upward-facing triangles. Hammer contact, walking
+  // and the fracture lines all use this same surface, including split stones.
+  function heightOn(p,x,z,ground=-Infinity) {
+    const {min,max}=p.box;
+    if (x < min.x || x > max.x || z < min.z || z > max.z || ground >= max.y) return ground;
+    const dx = x - p.x,
+      dz = z - p.z,
+      lx = dx * p.ax + dz * p.az,
+      lz = dx * p.bx + dz * p.bz;
+    for (const f of p.faces) {
+      const u = (lx - f.x) * f.ax + (lz - f.z) * f.az,
+        v = (lx - f.x) * f.bx + (lz - f.z) * f.bz;
+      if (u >= -1e-7 && v >= -1e-7 && u + v <= 1.0000001)
+        ground = Math.max(ground, p.y + p.height * (f.y + u * f.uy + v * f.vy));
+    }
+    return ground;
+  }
+  function heightAt(x, z, ground, intact=false) {
     const nearby = bins[binZ(z) * nx + binX(x)];
     if (!nearby) return ground;
     for (const p of nearby) {
-      const { min, max } = p.box;
-      if (x < min.x || x > max.x || z < min.z || z > max.z || ground >= max.y) continue;
-      const dx = x - p.x,
-        dz = z - p.z,
-        lx = dx * p.ax + dz * p.az,
-        lz = dx * p.bx + dz * p.bz;
-      for (const f of p.faces) {
-        const u = (lx - f.x) * f.ax + (lz - f.z) * f.az,
-          v = (lx - f.x) * f.bx + (lz - f.z) * f.bz;
-        if (u >= -1e-7 && v >= -1e-7 && u + v <= 1.0000001)
-          ground = Math.max(ground, p.y + p.height * (f.y + u * f.uy + v * f.vy));
-      }
+      if (intact || !p.boulder?.broken) ground=heightOn(p,x,z,ground);
     }
     return ground;
   }
@@ -382,7 +391,7 @@ export function createRockSurface(meta) {
     const result = new Set();
     for (let j = binZ(z - range); j <= binZ(z + range); j++)
       for (let i = binX(x - range); i <= binX(x + range); i++) {
-        for (const item of bins[j * nx + i] ?? []) if (item.boulder) result.add(item.boulder);
+        for (const item of bins[j * nx + i] ?? []) if (item.boulder && !item.boulder.broken) result.add(item.boulder);
       }
     return result;
   }
@@ -396,7 +405,7 @@ export function createRockSurface(meta) {
   }
   // Grid Y increases to the north while the spatial index increases south.
   const hasRock = (gx, gy) => Boolean(bins[(ny - 2 - gy) * nx + gx]?.length);
-  return { add, heightAt, nearbyBoulders, itemsNear, hasRock };
+  return { add, describe, heightAt, heightOn, nearbyBoulders, itemsNear, hasRock };
 }
 
 // Select two-sided crests at two scales. A high point on a uniformly inclined

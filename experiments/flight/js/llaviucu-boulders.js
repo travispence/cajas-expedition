@@ -50,6 +50,7 @@ function fitColony(stone,model,growth,pose,treatment) {
 }
 
 function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,software,host) {
+  const start=fringe.children.length;
   if (host && !software) {
     const tufts=studio.lichens(model,growth,pose.seed);
     if(tufts) {
@@ -79,6 +80,7 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
     }
     fringe.add(blades);
   }
+  return fringe.children.slice(start);
 }
 
 export function createLlaviucuBoulders({ground, dry, trailClearance, surface, material, software}) {
@@ -102,12 +104,12 @@ export function createLlaviucuBoulders({ground, dry, trailClearance, surface, ma
     mesh.updateMatrix();
     rocks.add(mesh);
     const host = pose.id <= 3;
-    const stone = {form:'moraine', geometry, distantGeometry:support, matrix:mesh.matrix,
+    const stone = {form:'moraine', mesh, geometry, distantGeometry:support, matrix:mesh.matrix,
       seed:pose.seed, setting:'llaviucu-bank', bankStone:true, wetTint:1};
     fitColony(stone,model,growth,pose,'field');
     surface.add(support,mesh.matrix,stone);
     specimens.push({pose,mesh,geometry,support});
-    addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,software,host);
+    stone.fringe=addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,software,host);
     if (pose.id === 1) {
       const distance = 4.4;
       view = {target:{x:pose.x,y:pose.y+model.bounds.max[1]*.50,z:pose.z},
@@ -209,7 +211,7 @@ export function createStreamBoulders(candidates,{ground,dry,trailClearance,surfa
       p.mesh=new THREE.Mesh(p.shape.support,material);
       p.mesh.position.set(p.x,p.y,p.z);p.mesh.rotation.y=p.yaw;p.mesh.updateMatrix();
       group.add(p.mesh);
-      p.stone={form:'moraine',setting:bank.kind,bankStone:true,seed:p.seed,wetTint:1,
+      p.stone={form:'moraine',mesh:p.mesh,setting:bank.kind,bankStone:true,seed:p.seed,wetTint:1,
         matrix:p.mesh.matrix,geometry:p.shape.support,distantGeometry:p.shape.support};
       surface.add(p.shape.support,p.mesh.matrix,p.stone);
       // Index the footprints for the existing lake and slope scatter.
@@ -267,7 +269,8 @@ export function createStreamBoulders(candidates,{ground,dry,trailClearance,surfa
       if (bank.kind==='inside-bend' && across<-.12+ripple) return false;
       return dry(x,z) && !neighbours.some(other=>Math.hypot(x-other.x,z-other.z)<other.size*.42);
     };
-    addContactVegetation(studio,bank.detail,p.mesh,model,p,growth,ground,grassy,software,p===bank.poses[0]);
+    p.stone.fringe=addContactVegetation(studio,bank.detail,p.mesh,model,p,growth,ground,grassy,software,p===bank.poses[0]);
+    if(p.stone.broken)for(const part of p.stone.fringe)part.visible=false;
   }
   const colonyMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const floorMaterial=colonyMaterial.clone();
@@ -276,6 +279,7 @@ export function createStreamBoulders(candidates,{ground,dry,trailClearance,surfa
   function hideDetail(bank) {
     for (const p of bank.poses.slice(0,bank.prepared)) {
       p.mesh.geometry.dispose();
+      p.stone.fringe=null;
       p.stone.geometry=p.mesh.geometry=p.shape.support;
     }
     if(bank.colony) {

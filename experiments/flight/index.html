@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./atlas.css">
   <link rel="stylesheet" href="./game-menu.css">
   <link rel="stylesheet" href="./js/close-up/close-up.css">
+  <link rel="stylesheet" href="./js/fishing/fishing.css">
 </head>
 <body>
   <div id="scene" aria-label="Interactive three-dimensional landscape of the Cajas massif"></div>
@@ -148,6 +149,27 @@
       <p id="butterfly-note" role="status" hidden></p>
       <div id="stone-meter" hidden>Release in the gold<i></i></div>
       <p id="stone-score" role="status" hidden></p>
+      <button id="dig-call" type="button" aria-label="Dig" aria-keyshortcuts="Q" title="Dig for buried treasure · Q" hidden>
+        <svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true" fill="none" stroke-linejoin="round" transform="rotate(38)">
+          <path d="M14 6v13" stroke="#db9c55" stroke-width="3"/>
+          <path d="M10 2h8q0 5-4 5t-4-5Z" stroke="#ffe1a1" stroke-width="2"/>
+          <path d="M7 15h14v5q0 3-7 7-7-4-7-7Z" fill="#79a4b3" stroke="#cdf1f4" stroke-width="1.5"/>
+          <path d="M14 15v8" stroke="#364c59" stroke-width="2"/>
+        </svg>
+        <span>Dig</span><kbd id="dig-key">Q</kbd>
+      </button>
+      <button id="smash-call" data-touch="cut" type="button" aria-keyshortcuts="C" title="Hold to smash the rock" hidden>
+        <svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true" fill="none" stroke-linejoin="round" transform="rotate(39)">
+          <path d="M12 9h4v16h-4z" fill="#b47742" stroke="#efbb72"/>
+          <path d="M3 4h22v8H3z" fill="#79929b" stroke="#d8f3f1" stroke-width="1.5"/>
+          <path d="M8 4v8m12-8v8" stroke="#ffd483" stroke-width="2.5"/>
+        </svg>
+        <span>Smash</span><kbd id="smash-key">C</kbd>
+      </button>
+      <button id="fish-call" aria-keyshortcuts="E" aria-haspopup="dialog" type="button" title="Fish from the bank · E" hidden>
+        <svg viewBox="0 0 32 24" width="26" height="21" aria-hidden="true"><g id="trout-symbol" fill="none" stroke="#ffdc93" stroke-width="1.8" stroke-linejoin="round"><path d="M2 12Q11 1 23 11L30 6L28 12L30 18L23 13Q11 23 2 12ZM10 7l7-4 1 5M11 7Q15 12 11 17"/><circle cx="8" cy="11" r="1"/></g></svg>
+        <span>Fish</span><kbd>E</kbd>
+      </button>
       <button id="stone-call" aria-keyshortcuts="K" type="button" title="Hold and release in the gold · K" hidden>
         <svg viewBox="0 0 32 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 20Q10-6 16 20Q21 6 25 20Q28 14 30 20" stroke-dasharray="2 4"/><path d="M3 23h26"/><ellipse cx="9" cy="8" rx="5" ry="2.6" fill="currentColor" transform="rotate(-20 9 8)"/></svg>
         <span>Skip stone</span><kbd>K</kbd>
@@ -175,6 +197,10 @@
     <div class="flight-command">
       <button id="camera-toggle" class="perspective-button" type="button" aria-pressed="false" title="First-person flight · G">First person</button>
       <button id="fly-button" class="primary-button" type="button"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m7 4 9 6-9 6Z"/></svg><span data-button-label>Start flight</span></button>
+      <button id="fish-flight" type="button" aria-keyshortcuts="K" aria-haspopup="dialog" aria-label="Condor fishing" title="Swoop for trout · K" hidden>
+        <svg viewBox="0 0 32 24" width="26" height="21" aria-hidden="true"><use href="#trout-symbol"/></svg>
+        Fish <kbd>K</kbd>
+      </button>
     </div>
 
     <aside id="map-container" class="map-container glass" aria-label="Overview map" hidden>
@@ -354,9 +380,19 @@
       <details class="source-details" id="wing-guide"><summary>Free Explore · Discoveries &amp; records</summary>
         <p>Open <strong>Map → Field atlas</strong> (I). As you walk or fly, the terrain fills with colour. Follow the gold dot on the compass to a wind rose, then rub the paper to uncover a print and a story from Cajas. Choose numbers 1–9 in the atlas to read the clues.</p>
         <p>Choose <strong>Find a lake</strong> for a mystery shoreline. Some lakes have no name in the inventory. Give them a nickname of your own once you chart them. The atlas stays in this browser.</p>
+        <p id="plant-record"></p>
+        <p>On foot, press <strong>C</strong>, right-click or tap <strong>Cut</strong> to clear grass, bushes and reeds. Face a trunk and hold the same control for two to four chops. Each plant grows back.</p>
+        <p>Try the <a href="?watch=cut-bushes">flowering bushes</a>, <a href="?watch=cut-reeds">lakeside reeds</a> or a <a href="?watch=chop-tree">Polylepis tree</a>.</p>
+        <p>Stand close and face a loose rock. Hold <strong>C</strong>, the right mouse button or <strong>Smash</strong> to swing your hammer. Larger rocks take up to three hits. They return after 75 seconds once the spot is clear. <a href="?watch=smash-rock">Try a boulder by Toreadora</a>.</p>
+        <p>Press <strong>Q</strong> or choose <strong>Dig</strong> to search the ground in front of you. Try a new spot each time. Holes fill in after 50 seconds. <a href="?watch=dig">Dig near Toreadora</a>.</p>
+        <div id="plant-keepsakes"></div>
+        <p>You collect finds automatically. <span id="plant-progress"></span></p>
         <p id="wing-count"></p>
         <ul id="wing-samples"></ul>
         <p>Stand still and choose <strong>Offer hand</strong> (F). Open <strong>Camera</strong> (P) for a photo or walk to let your visitor go. Find all four colours to see them fly together.</p>
+        <p id="fish-field-record"></p>
+        <p>Face open water on foot and choose <strong>Fish</strong> (E). Tap a ripple, hook when the float dives and ease off before the line snaps. <a href="?watch=fishing">Try fishing at Toreadora</a>.</p>
+        <p>For a fantasy flight, choose <strong>Condor</strong> between casts or <strong>Fish</strong> (K) low over Toreadora or Luspa. Steer towards a trout and swoop on gold. <a href="?watch=condor-fishing">Try condor fishing</a>.</p>
         <p id="stone-record"></p>
         <p>On a low lakeshore, tap the water or hold <strong>Skip stone</strong> (K) and release in the gold. Try it at <a href="?watch=toreadora-stones">Toreadora</a>.</p>
         <p id="flock-record"></p>
@@ -384,7 +420,14 @@
 
     <div id="touch-controls" class="touch-controls" aria-label="Touch movement controls">
       <div class="touch-pad"><button type="button" data-touch="forward" class="touch-forward" aria-label="Move or steer forward"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 13 5-6 5 6"/></svg></button><button type="button" data-touch="left" class="touch-left" aria-label="Move or steer left"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m13 5-6 5 6 5"/></svg></button><button type="button" data-touch="back" class="touch-back" aria-label="Move or steer backward"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7 5 6 5-6"/></svg></button><button type="button" data-touch="right" class="touch-right" aria-label="Move or steer right"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 5 6 5-6 5"/></svg></button></div>
-      <div class="touch-height"><button type="button" data-touch="flap" class="touch-flap" aria-label="Hold to flap the condor’s wings">Flap</button><button type="button" data-touch="boost" class="touch-run" aria-label="Hold to run">Run</button><button type="button" data-touch="up" aria-label="Climb">Climb</button><button type="button" data-touch="down" aria-label="Descend">Descend</button></div>
+      <div class="touch-height">
+        <button id="dig-touch" type="button" aria-keyshortcuts="Q">Dig</button>
+        <button id="grass-cut" type="button" data-touch="cut" aria-label="Cut plants or chop trees" aria-keyshortcuts="C">Cut</button>
+        <button type="button" data-touch="flap" class="touch-flap" aria-label="Hold to flap the condor’s wings">Flap</button>
+        <button type="button" data-touch="boost" class="touch-run" aria-label="Hold to run">Run</button>
+        <button type="button" data-touch="up" aria-label="Climb">Climb</button>
+        <button type="button" data-touch="down" aria-label="Descend">Descend</button>
+      </div>
     </div>
   </div>
 
@@ -495,6 +538,7 @@
       <p id="challenge-tip"></p>
       <div id="challenge-finds"></div>
       <button type="button" id="challenge-try" hidden></button>
+      <a id="challenge-fish" href="?watch=fishing" hidden>Fish at Toreadora ↗</a>
       <a id="challenge-portrait" href="?watch=puya-field" hidden>Open the trail camera ↗</a>
     </section>
   </dialog>
@@ -564,6 +608,7 @@
               <div class="sim-actions" id="sim-flight">
                 <button type="button" id="book-slalom"><svg viewBox="0 0 36 16" width="32" height="16" aria-hidden="true"><path fill="currentColor" d="M0 1 15 6l3 4 3-4 15-5-7 5-7 2-4 7-4-7-7-2Z"/></svg>Condor slalom</button>
                 <button type="button" id="book-soar">Ride a thermal</button>
+                <a href="?watch=condor-fishing">Condor fishing</a>
               </div>
               <div class="sim-actions" id="sim-river" hidden>
                 <a href="?watch=after-rain&amp;walkView=first">Toreadora ford</a>
@@ -590,6 +635,7 @@
                 <a href="./llaviucu/index.html">Llaviucu walk</a>
               </div>
               <div class="sim-actions" id="sim-explore" hidden>
+                <a href="?watch=fishing">Go fishing</a>
                 <a href="?atlas">Open field atlas</a>
                 <a href="?watch=toreadora-stones">Skip stones</a>
                 <a href="?watch=llaviucu-boulders">Find butterflies</a>
@@ -684,7 +730,7 @@
             <button type="button" id="settings-sky">Open sky viewer</button>
           </section>
           <section id="options-wildlife" aria-label="Wildlife" class="settings-group" hidden>
-            <label class="toggle-row" for="encounters-toggle"><span>Free Explore encounters<small>Wind roses, butterflies, skipping stones and flocks</small></span><input id="encounters-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="encounters-toggle"><span>Free Explore encounters<small>Wind roses, butterflies, fishing, skipping stones and flocks</small></span><input id="encounters-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
             <label class="toggle-row" for="wildlife-toggle"><span>Birds &amp; wildlife<small id="wildlife-note">Páramo, lake and shrub birds react as you approach</small></span><input id="wildlife-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
             <div class="setting-row">
               <label for="teal-count">Teals per lagoon</label>
@@ -744,8 +790,8 @@
               <div><dt>Left stick</dt><dd>Walk or steer the condor</dd></div>
               <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
               <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
-              <div><dt>Face buttons</dt><dd>Bottom selects, takes a photo or flaps. Right goes back or opens the camera or a nearby field photograph. Top switches walk and flight. Left changes the flight view.</dd></div>
-              <div><dt>Shoulders</dt><dd>Right to climb, left to descend. In the camera or orbit view they zoom.</dd></div>
+              <div><dt>Face buttons</dt><dd>Bottom selects, cuts plants on foot, takes a photo or flaps. Hold it facing a tree to chop or a rock to smash. Right goes back or opens the camera or a nearby field photograph. Top switches walk and flight. Left changes the flight view.</dd></div>
+              <div><dt>Shoulders</dt><dd>On foot, left digs on land or fishes at the water. Hold right to skip a stone. In flight, right climbs and left descends. In camera and orbit views they zoom.</dd></div>
               <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes.</dd></div>
               <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open the game menu. In flight, click the left stick for the journal, then press Start for the menu.</dd></div>
               <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal and choose Field tools for birds, places, or settings.</dd></div>
@@ -798,6 +844,49 @@
     <h1 id="restart-title">Start this expedition again?</h1>
     <p id="restart-detail">Your discoveries stay in the field journal.</p>
     <form method="dialog" class="book-actions"><button autofocus value="cancel">Keep current run</button><button value="start" class="book-primary">Start again</button></form>
+  </dialog>
+  <dialog id="fishing" aria-label="Catch and release fishing" aria-describedby="fish-hint">
+    <canvas id="fish-view" aria-hidden="true"></canvas>
+    <header>
+      <button id="fish-exit" type="button" title="Return to the trail" aria-keyshortcuts="Escape">‹ Walk <kbd>Esc</kbd></button>
+      <button id="fish-mode" type="button" aria-keyshortcuts="F" title="Switch fishing mode">
+        <svg width="29" height="18" viewBox="0 0 36 16" aria-hidden="true"><path fill="currentColor" d="M0 1 15 6l3 4 3-4 15-5-7 5-7 2-4 7-4-7-7-2Z"/></svg>
+        <span>Condor</span><kbd>F</kbd>
+      </button>
+      <div id="fish-location"></div>
+      <div id="fish-tally"><span id="fish-count"></span><strong id="fish-score"></strong></div>
+      <button id="fish-pause" type="button" aria-keyshortcuts="P" aria-label="Pause fishing" title="Pause fishing · P">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg>
+      </button>
+    </header>
+    <div id="fish-lanes" hidden>
+      <button type="button" title="Cast for a rainbow trout">Rainbow</button>
+      <button type="button" title="Cast for a brown trout">Brown</button>
+    </div>
+    <section class="fish-panel">
+      <div id="fish-steer" hidden>
+        <button type="button" id="fish-left" aria-label="Steer left" aria-keyshortcuts="ArrowLeft A">←</button>
+        <div id="fish-rail" aria-hidden="true"><i></i></div>
+        <button type="button" id="fish-right" aria-label="Steer right" aria-keyshortcuts="ArrowRight D">→</button>
+      </div>
+      <div id="fish-gauges" hidden>
+        <div><span>Line tension</span><span id="fish-force"></span></div>
+        <div class="fish-track" role="meter" aria-label="Line tension" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <progress value="0" max="1" aria-label="Reeled in"></progress>
+      </div>
+      <div class="fish-copy">
+        <p id="fish-stage" class="eyebrow"></p>
+        <h2 id="fish-task" role="status"></h2>
+        <p id="fish-hint"></p>
+        <p id="fish-notice" role="status"></p>
+      </div>
+      <div id="fish-buttons">
+        <button type="button" id="fish-action" aria-keyshortcuts="Space" autofocus><span>Cast</span><kbd>Space</kbd></button>
+        <button type="button" id="fish-extra" aria-keyshortcuts="C" hidden><span></span><kbd>C</kbd></button>
+      </div>
+      <ol id="fish-log" aria-label="Results by cast" hidden></ol>
+      <div id="fish-record" hidden></div>
+    </section>
   </dialog>
   <dialog id="close-up" aria-labelledby="close-title">
     <div class="close-layout">

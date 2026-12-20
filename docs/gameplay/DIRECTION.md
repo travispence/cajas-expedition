@@ -65,6 +65,11 @@ A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bi
 | Switch eye level and follow view | G | Settings on foot, First person in flight | Left face |
 | Inspect a field print, watch an attended bird | V, N | Context button | Right face for print, bottom face for bird |
 | Offer hand to butterflies in Free Explore | F while still | Offer hand | Bottom face while still, after any bird prompt |
+| Cut grass, bushes or reeds | C or right-click | Cut | Bottom face while moving |
+| Chop trees or smash rocks | Face a trunk or rock and hold C or right-click | Hold Cut or Smash | Hold bottom face |
+| Dig for buried treasure | Q or click Dig | Dig | Left shoulder on land |
+| Fish from a low lakeshore | E, arrows to aim, Space or mouse to cast and reel | Fish, tap a ripple, hold or release | Left shoulder, D-pad to aim, bottom face to cast and reel |
+| Fish as the condor over Toreadora or Luspa | K in low flight, A/D or mouse to steer, Space or click to swoop | Fish, hold the arrows or drag the bar, tap Swoop | D-pad down, left stick to steer, bottom face to swoop |
 | Skip a stone from a low lakeshore | Click water or hold K and release in gold | Tap water or hold Skip stone | Hold right shoulder and release in gold |
 | Send a wave through a joined flock | Tap F | Tap Flap | Tap bottom face |
 | Photograph, map, journal | P, M, J | Camera, Map, Journal | Right face, Select, left-stick click |

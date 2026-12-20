@@ -46,7 +46,7 @@ function dryBank(world,site) {
 }
 
 function anchor(world,patch){
-  const sites=world.shoreReedSites(patch);
+  const sites=world.shoreReedSites(patch).filter(s=>!world.plantCuts?.cutAt(s));
   if(!sites.length)return;
   // The tallest clump supplies a single exposed stem above the stand.
   const site=sites.reduce((a,b)=>a.height>b.height?a:b);
@@ -170,10 +170,12 @@ export function fieldEncounters(scene,world,routes){
     refresh=0;
     return observation;
   }
+  let plantRevision=-1;
   function populate(eye) {
+    plantRevision=world.plantCuts?.revision;
     const stands=world.shoreHabitat.patchesNear(eye.x,eye.z,24);
     const near=[];
-    if(observation && range(observation.top,eye)<24)near.push(observation.top);
+    if(observation && !world.plantCuts?.cutAt(observation.top) && range(observation.top,eye)<24)near.push(observation.top);
     for(const patch of [...stands].sort((a,b)=>range(a,eye)-range(b,eye))){
       if(near.length>=3)break;
       if(Math.abs(patch.y-eye.y)>20 || near.some(top=>top.seed===patch.seed))continue;
@@ -213,7 +215,7 @@ export function fieldEncounters(scene,world,routes){
       }
     }
     refresh-=dt;
-    if(!last || last.distanceToSquared(eye)>25 || (refresh<=0 && last.distanceToSquared(eye)>.25)){
+    if(!last || plantRevision!==world.plantCuts?.revision || last.distanceToSquared(eye)>25 || (refresh<=0 && last.distanceToSquared(eye)>.25)){
       populate(eye);last=eye.clone();refresh=.55;
     }
     for(const rig of roosts) {
