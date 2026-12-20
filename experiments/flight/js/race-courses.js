@@ -8,7 +8,8 @@ function course(id, name, x, z, degrees, spacing, radius, altitude, lanes) {
 const heading=140*Math.PI/180;
 export const courses=[
   course('luspa','Luspa',-1800+220*Math.sin(heading),-60-220*Math.cos(heading),140,113,12,
-    d=>798+72*Math.exp(-d/490),[0,21,-12,-28,7,30,-18,13,-30,-6,31,0]),
+    // Clear the raised bank near the finish without shifting earlier gates.
+    d=>798+72*Math.exp(-d/490)+4*Math.max(0,(d-1080)/250)**2,[0,21,-12,-28,7,30,-18,13,-30,-6,31,0]),
   course('toreadora','Toreadora',3005,-2885,193,91,10,
     d=>952+238*Math.max(0,1-d/590)**1.4+Math.max(0,d-765)*.32,
     [0,-24,15,33,-8,-32,9,32,-12,22,-22,8]),

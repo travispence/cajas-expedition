@@ -42,7 +42,17 @@ globalThis.fetch = async (url) => {
 const routes = JSON.parse(await readFile(file('./data/routes.json')));
 const hike = makeHike(routes);
 const scene = new Scene();
-const world = await createWorld(scene, {trailData:routes,withPlantTextures:false,withFieldSites:true});
+// Keep reproducing the original generator audit exactly. Then exercise the
+// fitted game, including its walking detail and the mapped stream reaches.
+const sourceGround = process.argv.includes('--source-ground');
+const world = await createWorld(scene, {
+  trailData:routes, withPlantTextures:false, withFieldSites:true,
+  ...sourceGround ? {groundFit:null} : {withMappedReaches:true,terrainTextureSize:4096},
+});
+const farGround = sourceGround ? world.sampleBase : world.groundFit.field.ground;
+const charco = world.lakes.find(lake=>lake.sourceId===2844);
+assert.equal(charco.waterLevel,sourceGround ? 4046 : 4016);
+if (!sourceGround) assert.equal(charco.mappedLevel,4046);
 // Every wind rose should have dry footing and a short, flyable lead-in.
 for (const site of sites) {
   const hiker=approach(site,world,true);
@@ -127,7 +137,7 @@ for(const {peak:[x,z],before,after:residual} of carving.ranked) {
   if(residual>=before)continue;
   ray.set(new Vector3(x,3000,z),down);
   const hit=ray.intersectObjects(world.terrainGroup.children.filter(mesh=>mesh.name.startsWith('Terrain ')),false)[0];
-  assert(hit && Math.abs(hit.point.y-world.sampleBase(x,z))<.012,'Terrain mesh disagrees with the carved bed at '+[x,z]);
+  assert(hit && Math.abs(hit.point.y-farGround(x,z))<.012,'Terrain mesh disagrees with the carved bed at '+[x,z]);
 }
 // The meadow trial cuts into the outside slope. Both the walk surface and
 // rendered terrain should meet the river at its foot and the turf at its lip.
@@ -150,11 +160,11 @@ assert(drainage.report.rerouted.includes(erosion.exampleReach));
 const [bendX,bendZ]=erosion.example;
 ray.set(new Vector3(bendX,3000,bendZ),down);
 const groundHit=ray.intersectObjects(world.terrainGroup.children.filter(mesh=>mesh.name.startsWith('Terrain ')),false)[0];
-assert(groundHit && Math.abs(groundHit.point.y-world.sampleBase(bendX,bendZ))<.012);
+assert(groundHit && Math.abs(groundHit.point.y-farGround(bendX,bendZ))<.012);
 let worst=0,uphillMetres=0,overOne=0,underOne=0;
 for (const [i,outlet] of drainage.outlets.entries()) {
   const line=drainage.lines[i], end=line.at(-1);
-  assert(world.sampleBase(...end) <= world.sampleBase(...line[0]) + .02);
+  assert(world.sampleBase(...end) <= world.sampleBase(...line[0]) + .02,'Stream '+i+' ends above its source');
   let low=world.sampleBase(...line[0]),previous=low,rise=0;
   for(let k=1;k<line.length;k++) {
     const [x,z]=line[k-1], dx=line[k][0]-x, dz=line[k][1]-z, steps=Math.ceil(Math.hypot(dx,dz)/2);
@@ -164,7 +174,7 @@ for (const [i,outlet] of drainage.outlets.entries()) {
     }
   }
   if(i===drainage.report.contourAudit.llaviucu.reach){
-    assert(Math.abs(rise-drainage.report.contourAudit.llaviucu.after)<.001);
+    if(sourceGround) assert(Math.abs(rise-drainage.report.contourAudit.llaviucu.after)<.001);
     let minimum=Infinity,climb=0;
     for(let k=1;k<line.length;k++){
       const [x,z]=line[k-1],dx=line[k][0]-x,dz=line[k][1]-z,n=Math.ceil(Math.hypot(dx,dz)/.1);
@@ -179,12 +189,18 @@ for (const [i,outlet] of drainage.outlets.entries()) {
   if(outlet.type==='wetland')assert.equal(world.sampleLandCover(...end),'Herbaceous wetland');
   if(outlet.type==='lake')assert(world.sampleWater(...end));
 }
-assert.equal(Math.round(10*worst)/10,after.worstAdverseM);
-assert.equal(Math.round(10*uphillMetres)/10,after.totalAscentM);
-assert.equal(overOne,after.adverseOver1m);
 const audit=drainage.report.contourAudit;
-assert.equal(underOne,audit.underOne);
-assert.equal(underOne-erosion.underOne,audit.newlyUnderOne);
+if (sourceGround) {
+  assert.equal(Math.round(10*worst)/10,after.worstAdverseM);
+  assert.equal(Math.round(10*uphillMetres)/10,after.totalAscentM);
+  assert.equal(overOne,after.adverseOver1m);
+  assert.equal(underOne,audit.underOne);
+  assert.equal(underOne-erosion.underOne,audit.newlyUnderOne);
+} else {
+  assert(worst<after.worstAdverseM && uphillMetres<after.totalAscentM);
+  assert(overOne<after.adverseOver1m && underOne>audit.underOne);
+}
+console.log(`${sourceGround?'Survey':'Game'} drainage, ${drainage.lines.length} reaches, ${overOne} with a rise over 1 m. Worst rise ${worst.toFixed(1)} m, total ${uphillMetres.toFixed(1)} m.`);
 assert(audit.llaviucu.after<1 && audit.llaviucu.upperRise<1);
 assert.equal(world.field.rivers[audit.llaviucu.reach].name,'Río Llaviucu');
 assert(drainage.contourOffsets.length>0);
@@ -265,13 +281,17 @@ assert.deepEqual(bendColony(),initialColony);
 streamBanks.update(new Vector3(0,10000,0));
 assert(streamBanks.banks.every(b=>!b.detail && !b.group.visible));
 
-const {position: streamPosition,flowing} = world.streamMesh.geometry.attributes;
+const {position: streamPosition,flowing,bedrock,studyCut} = world.streamMesh.geometry.attributes;
 const connections = world.streamMesh.geometry.index.array;
 // Original rows retain three water vertices and two dry-bank vertices.
 let checkedCascadeRows=0;
 for(let i=0;i<world.streams.sections*5;i+=5) {
-  assert.equal(streamPosition.getY(i),streamPosition.getY(i+1));
-  assert.equal(streamPosition.getY(i+2),streamPosition.getY(i+1));
+  // Only mapped oblique stair lips spill first on one side.
+  for (const edge of [i,i+2]) {
+    const delta=Math.abs(streamPosition.getY(edge)-streamPosition.getY(i+1));
+    if (!sourceGround && bedrock.getX(i+1)>1) assert(delta<.6);
+    else assert.equal(delta,0);
+  }
   const x=streamPosition.getX(i+1),z=streamPosition.getZ(i+1);
   if(Math.hypot(x-3978.66,z+5815.38)<25) {
     const clearance=streamPosition.getY(i+1)-world.sampleBase(x,z);
@@ -295,7 +315,9 @@ for(let i=0;i<connections.length;i+=3)for(let k=0;k<3;k++) {
   const a=connections[i+k],b=connections[i+(k+1)%3];
   if(station.getX(a)!==0 || station.getX(b)!==0)continue;
   const [from,to]=station.getY(a)<station.getY(b)?[a,b]:[b,a];
-  if(station.getY(to)>station.getY(from) && streamPosition.getY(to)>streamPosition.getY(from)+.021)
+  const rise=streamPosition.getY(to)-streamPosition.getY(from);
+  const nearRise=studyCut ? rise-studyCut.getX(to)+studyCut.getX(from) : rise;
+  if(station.getY(to)>station.getY(from) && Math.max(rise,nearRise)>.021)
     assert.equal(flowing.getX(from)+flowing.getX(to),0,'Current animates across an uphill seam');
 }
 const flow = world.streamMesh.geometry.attributes.current;
@@ -363,12 +385,45 @@ function checkLakeShores() {
   for (const [lake, x, z, tolerance] of gradedBanks) {
     const ground = world.sampleBase(x, z);
     assert(!world.sampleWater(x, z), 'The graded bank should be dry');
-    assert(Math.abs(world.lakes[lake].worldY - ground) < tolerance, 'The low bank still drops away from the lake');
+    const rise = ground-world.lakes[lake].worldY;
+    if (sourceGround) assert(Math.abs(rise)<tolerance, 'The low bank still drops away from the lake');
+    else assert(rise>=0 && rise<1.5, 'The dry bank should rise gently above the lake');
     ray.set(new Vector3(x, 3000, z), down);
     const hit = ray.intersectObjects(terrain, false)[0];
     assert(hit && Math.abs(hit.point.y - ground) < .015, 'The graded bank mesh disagrees with the walking surface');
   }
   console.log('All 11 mapped islands are dry and raised. Toreadora and Unidas both grade from bank to open water.');
+}
+
+function checkWalkingDetail() {
+  const camera = new PerspectiveCamera();
+  const terrain = () => world.terrainGroup.children.filter(mesh=>mesh.name.startsWith('Terrain '));
+  const {x,z} = hike.at(688);
+  const floor = world.sampleBase(x,z);
+  const original = terrain().map(mesh=>mesh.geometry.index.array.slice());
+  function walk() {
+    camera.position.set(x,floor+1.85,z);
+    world.update(0,10,camera,true);
+    ray.set(new Vector3(x,3000,z),down);
+    const [hit]=ray.intersectObjects(terrain(),false);
+    assert(hit?.object.name.startsWith('Terrain detail '));
+    assert(Math.abs(hit.point.y-floor)<.035,'The worn tread and the walk height disagree');
+    return hit.object.geometry.attributes.studyFit.getY(hit.face.a);
+  }
+  assert(Math.abs(floor-farGround(x,z))>.03,'The trail must be cut into the hill');
+  assert(walk()>1);
+  world.groundFit.field.showTrails({osm:false,etapa:false});
+  assert.equal(walk(),0);
+  world.groundFit.field.showTrails({osm:true,etapa:true});
+  assert(walk()>1);
+  camera.position.y+=250;
+  world.update(0,10,camera,true);
+  assert.equal(terrain().length,original.length);
+  for (const [i,mesh] of terrain().entries()) {
+    // Cell ranges may have been regrouped but every face must be back.
+    const indices=mesh.geometry.index.array;
+    if (mesh.geometry.index.version) assert.deepEqual(indices.slice().sort(),original[i].sort());
+  }
 }
 
 function checkShoreScenery() {
@@ -430,6 +485,7 @@ try {
   assert.equal(hike.end.s,1000);
   const start=hike.points[0], pilot=Object.assign(createPilot(), start, {mode:'walk'});
   checkTrailheadRendering(start, world.lakes[197]);
+  if (!sourceGround) checkWalkingDetail();
   assert(!world.sampleWater(start.x,start.z));
   const cursor={index:1,join:null,direction:1};
   for(let i=0; i<9000; i++) {

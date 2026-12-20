@@ -4,11 +4,11 @@ import { shadeStreamBanks } from './meadow-bank.js';
 const ROCKINESS = { dirt: .29, gravel: .68, rock: .91 };
 const TREAD_LIFT = .025;
 
-function trailMaterial(banks) {
+function trailMaterial(banks, fitted) {
   const material = new THREE.MeshStandardMaterial({ roughness: .97, alphaTest: .24, alphaToCoverage: true,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const bankVaryings=banks ? 'varying vec3 vGroundWorld; varying float vUpright;\n' : '';
-  material.customProgramCacheKey=()=>`cajas-tread-${!!banks}`;
+  material.customProgramCacheKey=()=>`cajas-tread-${!!banks}-${fitted}`;
   material.onBeforeCompile = shader => {
     shader.vertexShader = bankVaryings+`attribute vec3 tread;
       varying vec3 vTread;
@@ -18,7 +18,7 @@ function trailMaterial(banks) {
       vTread = tread;
       vTrailWorld = position.xz;
       ${banks ? `
-        vGroundWorld = position - vec3(0.,${TREAD_LIFT},0.);
+        vGroundWorld = position - vec3(0.,${fitted ? '0.' : TREAD_LIFT},0.);
         vUpright = abs(normal.y);
       ` : ''}
     `);
@@ -34,6 +34,12 @@ function trailMaterial(banks) {
       }\n` + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
+      ${fitted ? `
+        // At walking distance the terrain itself carries the worn tread.
+        float farPath=smoothstep(61.,93.,length(vViewPosition));
+        if(farPath<=0.) discard;
+        diffuseColor.a*=farPath;
+      ` : ''}
       float wornEdge = .58 + .34 * trailNoise(vTrailWorld * 2.2);
       ${banks ? `
         // The draped tread stands above the ground. Feather it out on the
@@ -65,7 +71,10 @@ function trailMaterial(banks) {
       soil = mix(soil, gravel, stone*sharpness + (1.0-sharpness)*rockiness*.29);
       float rut = 1.0 - smoothstep(.02, .22, abs(across-.47));
       soil *= 1.0 - .17 * rut * vTread.z;
-      diffuseColor.rgb *= soil;
+      ${fitted ? `
+        diffuseColor.rgb*=soil*(.63+.41*broad);
+        diffuseColor.a*=1.-.44*smoothstep(.22,.97,across);
+      ` : 'diffuseColor.rgb *= soil;'}
     `);
     if(banks)shadeStreamBanks(shader,banks.uniforms);
   };
@@ -154,7 +163,9 @@ export function makeTrailFootprint(groups, margin = 0) {
 
 export function makeTrailSurface(groups, world) {
   const { nx, ny, cell } = world.meta, positions = [], normals = [], tread = [];
-  const material = trailMaterial(world.streamBanks);
+  const fitted = !!world.groundFit?.trails;
+  const lift = fitted ? 0 : TREAD_LIFT;
+  const material = trailMaterial(world.streamBanks, fitted);
 
   function addFace(quad, a, b, c, rockiness, ruts) {
     const area = cross(a, b, c[0], c[1]);
@@ -168,7 +179,7 @@ export function makeTrailSurface(groups, world) {
       for (const [x, y, across] of [patch[0], patch[i], patch[i+1]]) {
         const u = cross(b,c,x,y) / area, v = cross(c,a,x,y) / area;
         const height = u * a[2] + v * b[2] + (1-u-v) * c[2];
-        positions.push(x * cell - world.width / 2, height - world.baseElevation + TREAD_LIFT, world.depth / 2 - y * cell);
+        positions.push(x * cell - world.width / 2, height - world.baseElevation + lift, world.depth / 2 - y * cell);
         normals.push(normal.x, normal.y, normal.z);
         tread.push(across, rockiness, ruts);
       }

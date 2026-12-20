@@ -1,3 +1,5 @@
+import { expeditionTerrain, makeGround } from './terrain/ground.js';
+import { prepareTerrain } from './terrain/detail.js';
 import { mountainLight, alpineGLSL } from './alpine-light.js';
 import { makeShoreline } from './togllacocha.js';
 import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js';
@@ -211,7 +213,15 @@ async function loadStreamAssets(withTextures) {
   return {bytes,...crossing,...water};
 }
 
-export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData, hillRelief } = {}) {
+export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData, hillRelief,
+  groundFit, terrainTextureSize = 0 } = {}) {
+  const previewTerrain = terrainDetail === 'preview';
+  const walkingDetail = terrainTextureSize && withTerrainMesh && !previewTerrain;
+  // Keep the player's feet on the geometry this renderer can draw. Taller
+  // supplies its own fit and installs the detail after binding its lake editor.
+  if (groundFit === undefined && withFieldSites) {
+    groundFit = makeGround(walkingDetail ? expeditionTerrain : {...expeditionTerrain,trails:false,streams:false});
+  }
   onProgress(8, 'Reading the real terrain');
   // Kick off independent asset fetches in parallel so later stages don't stall on a network waterfall.
   const sceneryPrefetch = prefetchScenery();
@@ -229,11 +239,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     fetch(new URL('../data/terrain.bin', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Terrain data: ${r.status}`); return r.arrayBuffer(); }),
     fetch(new URL('../data/shorelines.bin', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Lake shore data: ${r.status}`); return r.arrayBuffer(); }),
     fetch(new URL('../data/lake-surface.bin', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Lake surface data: ${r.status}`); return r.arrayBuffer(); }),
-    fetch(new URL('../data/shore-bank-grades.bin', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Lake bank grades: ${r.status}`); return r.arrayBuffer(); }),
+    groundFit?.lakes ? null : fetch(new URL('../data/shore-bank-grades.bin', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Lake bank grades: ${r.status}`); return r.arrayBuffer(); }),
     trailData,
   ]);
   const shoreData = decodeShorelines(shoreBuffer);
-  const bankGrades = decodeBankGrades(bankGradesBuffer);
   const { nx, ny, cell } = meta, width = (nx - 1) * cell, depth = (ny - 1) * cell;
   if (buffer.byteLength !== nx * ny * 2) throw new Error('The terrain file does not match its grid metadata.');
   const scenery = await loadSceneryManifest(meta, sceneryPrefetch);
@@ -257,34 +266,42 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   for (let i = 0; i < heights.length; i++) {
     const v = raw.getUint16(i * 2, true); heights[i] = (v & 0x7fff) * .25; water[i] = v >>> 15;
   }
+  groundFit?.waterLevels({meta,heights,shoreData});
   const shore = fitShorelines(shoreData, meta, heights, water);
   // The map, reeds and wildlife use the same rounded exteriors as the lake mesh.
   for (const [lake, outline] of shoreData.roundedEdges ?? []) meta.lakes[lake].outline = outline;
   const banks = makeShoreHabitat(meta, trails, noise);
-  const previewTerrain = terrainDetail === 'preview';
   // Terrain Studio can vary the generated folds. Physics, trails and mesh workers
   // all consume the same fitted samples, including the unchanged shoreline mask.
   const hills = buildHillRelief(meta, heights, water, shore, coverClasses, previewTerrain ? 5 : undefined, hillRelief);
   await yieldFrame();
+  groundFit?.basins({meta, heights, water, shore, shoreData, hills, field:previewTerrain ? null : field});
   const relief=new Map(field?.drainage?.bedCuts);
   for(const [node,offset] of field?.drainage?.contourOffsets ?? [])relief.set(node,(relief.get(node)||0)+offset);
-  const bankDivisions = BED_DIVISIONS * 2;
-  if (bankGrades.spacing !== cell / bankDivisions || bankGrades.grid.join() !== shoreData.grid.join()) {
-    throw new Error('The lake bank grades do not match the Cajas terrain grid.');
-  }
   const hillCell = (x, y) => Boolean(hills.pattern(x, y));
   const beds = streambedSurface(meta, [...relief], originalGrid, hillCell, shore.patchAt);
   const cutPatch = (x, y, side) => beds?.patchAt(x, y, side) ?? shore.patchAt(x, y, side);
-  // The shared relief grid stores positive cuts and negative fills in centimetres.
-  const coarseBankRaises = bankGrades.coarseRaisesPacked ? { ...bankGrades.coarseRaisesPacked, scale: -1 } : bankGrades.coarseRaises?.map(([node, raise]) => [node, -raise]);
-  const hasCoarseRaises = (bankGrades.coarseRaisesPacked?.nodes.length ?? bankGrades.coarseRaises?.length ?? 0) > 0;
-  const fineBankRaises = terrainDetail === 'compact' && hasCoarseRaises
-    ? []
-    : (bankGrades.raisesPacked ? { ...bankGrades.raisesPacked, scale: -1 } : bankGrades.raises.map(([node, raise]) => [node, -raise]));
+  function packedBanks() {
+    const bankGrades = decodeBankGrades(bankGradesBuffer);
+    const bankDivisions = BED_DIVISIONS * 2;
+    if (bankGrades.spacing !== cell / bankDivisions || bankGrades.grid.join() !== shoreData.grid.join()) {
+      throw new Error('The lake bank grades do not match the Cajas terrain grid.');
+    }
+    // The shared relief grid stores positive cuts and negative fills in centimetres.
+    const coarseBankRaises = bankGrades.coarseRaisesPacked ? { ...bankGrades.coarseRaisesPacked, scale: -1 } : bankGrades.coarseRaises?.map(([node, raise]) => [node, -raise]);
+    const hasCoarseRaises = (bankGrades.coarseRaisesPacked?.nodes.length ?? bankGrades.coarseRaises?.length ?? 0) > 0;
+    const fineBankRaises = terrainDetail === 'compact' && hasCoarseRaises
+      ? []
+      : (bankGrades.raisesPacked ? { ...bankGrades.raisesPacked, scale: -1 } : bankGrades.raises.map(([node, raise]) => [node, -raise]));
+    return streambedSurface(meta, fineBankRaises, cutGrid, hillCell, cutPatch, bankDivisions, coarseBankRaises);
+  }
   // The Canvas preview keeps the fitted shore. It expands triangles into JS
   // objects, so duplicating the extra bank mesh would overwhelm a TV WebView.
-  const bankFills = previewTerrain ? null : streambedSurface(meta, fineBankRaises,
-    cutGrid, hillCell, cutPatch, bankDivisions, coarseBankRaises);
+  // The fitted basins replace the older packed shoreline raises. Never stack both.
+  const bankFills = previewTerrain ? null : groundFit?.lakes
+    ? groundFit.divides({ meta, shore, originalGrid, cutGrid, divisions: BED_DIVISIONS,
+        build: nodes => streambedSurface(meta, nodes, cutGrid, hillCell, cutPatch) })
+    : packedBanks();
   const cascadeBed=cutCascadeBed(field?.drainage?.lines,meta,drainageGrid,hillCell);
   const osoBed=osohuaycuBed(field?.profiles,meta,drainageGrid,hillCell);
   let meadowBank=null;
@@ -324,7 +341,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     return ix >= 0 && iy >= 0 && ix < nx && iy < ny && water[iy * nx + ix] === 1;
   }
   const rockSurface = createRockSurface(meta);
-  const sampleBase = (x, z) => sampleGrid((x + width / 2) / cell, (depth / 2 - z) / cell) - BASE;
+  let sampleBase = (x, z) => sampleGrid((x + width / 2) / cell, (depth / 2 - z) / cell) - BASE;
   const lakeLevelAt = (x,z) => shore.waterAt((x+width/2)/cell,(depth/2-z)/cell);
   const bendLevel=lakeLevelAt(30,-109);
   let togllacocha=null, ford=null;
@@ -363,9 +380,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     (x,z)=>{
       const gx=Math.floor((x+width/2)/cell),gy=Math.floor((depth/2-z)/cell);
       return beds?.has(gx,gy) || osoBed?.has(gx,gy) || cascadeBed?.has(gx,gy);
-    }, toreadoraPilot,mappedReaches,streamSurface,sampleLandCover) : null;
+    }, toreadoraPilot,mappedReaches,streamSurface,sampleLandCover,groundFit?.fitWidth) : null;
   if (streams) await yieldFrame();
   meadowBank=cutMeadowBank(streams?.cutbank,meta,bedGrid,BASE,(x,y)=>Boolean(hills.pattern(x,y)),mappedReaches);
+  if (groundFit && !previewTerrain) sampleBase = groundFit.contacts({
+    streams, trails, ground: sampleBase, water: sampleWater, ford, lines:field?.drainage?.lines,
+  });
   togllacocha=Number.isFinite(bendLevel) ? makeShoreline(THREE,bendLevel-BASE,{lowDetail:!withPlantTextures,groundAt:sampleBase,
     clearanceAt:(x,z)=>Math.min(onTrail.clearance(x,z),streams?.contains.clearance(x,z)??Infinity)}) : null;
   for(const patch of togllacocha?.patches??[]){
@@ -778,7 +798,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       }
     }
     let builtInWorkers = false;
-    if (typeof Worker !== 'undefined' && mappedReaches.size === 0) {
+    // Workers reconstruct the packed grades from the original shoreline file.
+    if (!groundFit?.lakes && typeof Worker !== 'undefined' && mappedReaches.size === 0) {
       try {
         await buildChunksInWorkers(chunkSpecs);
         builtInWorkers = true;
@@ -2128,12 +2149,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(!vegetationEnabled)floorVisible.value=0;
   }
   function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0,hikerSightline=null,subject=null) {
+    if(disposed)return;
+    terrainSurface?.update?.(camera);
     if(subject) {
       animalAxis.value.set(Math.sin(subject.heading),-Math.cos(subject.heading));
       wildlifeFocus.value.set(subject.x,subject.y,subject.z,subject.profile.body*(subject.member?.role==='Fawn' ? .26 : .45));
     }
     else wildlifeFocus.value.w=0;
-    if(disposed)return;
     if(togllacocha){
       const low=camera.position.y-sampleBase(camera.position.x,camera.position.z)<55;
       for(const patch of togllacocha.patches)patch.detail.visible=low && patch.near(camera.position.x,camera.position.z,70);
@@ -2237,6 +2259,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
 
   function dispose() {
     if(disposed)return;disposed=true;
+    terrainSurface?.maps?.dispose();
     for (const texture of fieldTrees?.textures ?? []) texture.dispose();
     llaviucuBoulders?.dispose();
     streamBoulders?.dispose();
@@ -2263,15 +2286,22 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     for(const g of [plants.woodland,plants.distant,...plants.trees])geometries.add(g);
     for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
   }
-  onProgress(90, 'The Cajas world is ready');
-  await yieldFrame();
-  return {
+  const world = {
     field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
-    terrainPatch,terrainElevation:hills.elevation,terrainMaterial,
+    terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
     stats:{terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,globalRocks,summitCrags:crags.summits.length},
   };
+  let terrainSurface;
+  if (groundFit && walkingDetail) {
+    onProgress(86,'Fitting paths and banks');
+    await yieldFrame();
+    terrainSurface = prepareTerrain(world, terrainTextureSize);
+  }
+  onProgress(90, 'The Cajas world is ready');
+  await yieldFrame();
+  return world;
 }

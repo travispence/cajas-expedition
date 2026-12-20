@@ -154,7 +154,7 @@ export function fitLakeContacts(line, water) {
   return {points, wet};
 }
 
-export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell, toreadoraPilot=true, mappedReaches=new Map(), surface=null, cover) {
+export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell, toreadoraPilot=true, mappedReaches=new Map(), surface=null, cover, fitWidth) {
   const climate=riverClimate(field,ground,water,cover), responses=[];
   const positions = [], currents = [], wetSides = [], flowing = [], indices = [], ledges = [], gravelBars = [];
   const margin=[], bankIndices=[], widenedRows=new Set();
@@ -298,6 +298,9 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         // banks to zero on a cross-slope and leave holes between mapped stations.
         if(inCourse(station) && side)edge=Math.max(edge,.30);
         if(blend && !cut)edge+=(pilot.width(s)-edge)*blend;
+        if (fitWidth && side && !cut && !toreadora && !blend && !inCourse(station)) {
+          edge = fitWidth(x,z,side,edge,span,crossSlope);
+        }
         const xx=x+nx*edge, zz=z+nz*edge;
         const edgeLevel=blend ? level+blend*(pilot.surface(s,side)-pilot.level(s)) : level;
         positions.push(xx,edgeLevel,zz);

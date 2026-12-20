@@ -6,7 +6,7 @@ const STYLES = {
   etapa: { color: '#ffcb62', width: 3.5, dash: [], meshWidth: 1.26, lift: .85 },
 };
 
-function routeMaterial(style, selected) {
+function routeMaterial(style, selected, lift) {
   const material = new THREE.MeshBasicMaterial({ color: style.color, toneMapped: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const dashed = style.dash.length > 0;
@@ -16,7 +16,13 @@ function routeMaterial(style, selected) {
       varying vec2 vRoute;\n` + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
-      float width = mix(1.15, 9.0, smoothstep(100.0, 4500.0, distance(position, cameraPosition)));
+      // Leave the walkable tread visible at eye level. The wider elevated
+      // guide is useful from a flight or across a valley.
+      float range = distance(position, cameraPosition);
+      float closeGuide = 1. - smoothstep(4., 56., range);
+      float width = mix(1.15, 9.0, smoothstep(100., 4500., range));
+      width = mix(width, .09, closeGuide);
+      transformed.y -= closeGuide * ${lift - .09};
       transformed += routeOffset * width * ${style.meshWidth * (selected ? 1.35 : 1)};
       vRoute = routeCoord;
     `);
@@ -34,6 +40,7 @@ function routeMaterial(style, selected) {
 
 function makeRibbon(lines, world, source, selected = false) {
   const style = STYLES[source];
+  const lift = style.lift + (selected ? .35 : 0);
   const position = [], offset = [], coords = [], indices = [];
   for (const line of lines) {
     const samples = [line[0]];
@@ -41,7 +48,7 @@ function makeRibbon(lines, world, source, selected = false) {
       const [x, z] = line[i - 1], [nx, nz] = line[i];
       const length = Math.hypot(nx - x, nz - z);
       if (length < .01) continue;
-      const steps = Math.ceil(length / 6);
+      const steps = Math.ceil(length / 1.5);
       for (let j = 1; j <= steps; j++) samples.push([x + (nx - x) * j / steps, z + (nz - z) * j / steps]);
     }
     let distance = 0;
@@ -51,7 +58,6 @@ function makeRibbon(lines, world, source, selected = false) {
       const span = Math.hypot(nx - px, nz - pz) || 1;
       const sx = (nz - pz) / span, sz = (px - nx) / span;
       const slope = (world.sampleHeight(x + sx, z + sz) - world.sampleHeight(x - sx, z - sz)) / 2;
-      const lift = style.lift + (selected ? .35 : 0);
       const h = world.sampleHeight(x, z) + lift;
       distance += Math.hypot(x - px, z - pz);
       const a = position.length / 3;
@@ -70,7 +76,7 @@ function makeRibbon(lines, world, source, selected = false) {
   geometry.setIndex(indices);
   geometry.computeBoundingSphere();
   geometry.boundingSphere.radius += 25;
-  const mesh = new THREE.Mesh(geometry, routeMaterial(style, selected));
+  const mesh = new THREE.Mesh(geometry, routeMaterial(style, selected, lift));
   mesh.name = `${source === 'etapa' ? 'ETAPA route matches' : 'OSM trails'}${selected ? ' · selected' : ''}`;
   mesh.renderOrder = (source === 'etapa' ? 4 : 2) + Number(selected);
   return mesh;
@@ -135,6 +141,7 @@ export function createRoutes(world, data, withMeshes) {
     configure(next) {
       settings = next;
       if (!withMeshes) return;
+      world.groundFit?.field?.showTrails(next);
       for (const mesh of meshes.values()) mesh.visible = false;
       function show(key, build) {
         if (!meshes.has(key)) {

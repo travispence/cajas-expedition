@@ -1,0 +1,172 @@
+import * as T from '../../vendor/three.module.js';
+
+// Install after the landscape's lighting, weather and field materials.
+function extend(material, key, apply) {
+  const compile = material.onBeforeCompile;
+  const cacheKey = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => cacheKey + '-terrain-' + key;
+  material.onBeforeCompile = function(shader, renderer) {
+    compile.call(this, shader, renderer);
+    apply(shader);
+  };
+}
+function insert(src, anchor, replacement) {
+  if (!src.includes(anchor)) throw new Error('Cajas shader changed. Missing ' + anchor);
+  return src.replace(anchor, replacement);
+}
+
+// Sample the same distance on both sides of a shoreline. Tile borders hold
+// one extra pixel of the adjacent field for uninterrupted linear filtering.
+export function bankTextures(world, atlas) {
+  const { lookup, values, width, height, size, step, side, pitch } = atlas;
+  const tiles = new T.DataTexture(lookup, width, height, T.RGFormat);
+  const coast = new T.DataTexture(values, size, size, T.RGFormat);
+  coast.minFilter = coast.magFilter = T.LinearFilter;
+  tiles.needsUpdate = coast.needsUpdate = true;
+  const uniforms = {
+    uCoastTiles: { value: tiles }, uCoast: { value: coast },
+    uCoastOrigin: { value: new T.Vector2(world.width/2,world.depth/2) },
+    uCoastTilesSize: { value: new T.Vector2(width,height) },
+    uCoastScale: { value: new T.Vector4(step,side,pitch,size) },
+  };
+  const source = `
+    uniform sampler2D uCoastTiles,uCoast;
+    uniform vec2 uCoastOrigin,uCoastTilesSize;
+    uniform vec4 uCoastScale;
+    vec2 bankDistances(vec2 p) {
+      vec2 pixel=(p*vec2(1.,-1.)+uCoastOrigin)/uCoastScale.x;
+      vec2 tile=floor(pixel/uCoastScale.y);
+      vec2 slot=floor(texture2D(uCoastTiles,(tile+.5)/uCoastTilesSize).rg*255.+.5)-1.;
+      if(slot.x<0.) return vec2(16.);
+      vec2 uv=(slot*uCoastScale.z+mod(pixel,uCoastScale.y)+1.5)/uCoastScale.w;
+      return 16.*(1.-texture2D(uCoast,uv).rg);
+    }
+  `;
+  function add(shader) {
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader = source + shader.fragmentShader;
+  }
+  return { add, dispose() { tiles.dispose(); coast.dispose(); } };
+}
+
+function shoreline(world, maps) {
+  const water = world.waterGroup.getObjectByName('Mapped Cajas lakes');
+  extend(water.material, 'shallows', shader => {
+    maps.add(shader);
+    const anchor = 'col=valleyLight(col,vWorld,uSun,uTime);';
+    shader.fragmentShader = insert(shader.fragmentShader, anchor, `
+      float coast=bankDistances(p).x;
+      if(coast<15.) {
+        float shallows=1.-smoothstep(.35,5.+5.1*gust+2.4*drift,coast);
+        float contact=1.-smoothstep(.1,1.16+1.4*sediment,coast);
+        vec3 bottom=mix(vec3(.068,.158,.142),vec3(.132,.159,.086),sediment);
+        bottom*=sqrt(uSky)*(.62+.24*gust+.28*streak+.13*chop);
+        col=mix(col,bottom,shallows*(.32+.35*smoothstep(24.,210.,d)));
+        col*=1.-contact*(.24+.17*smoothstep(20.,145.,d));
+      }
+      ` + anchor);
+  });
+}
+
+const shoreSoil = `
+  float coast=toBanks.x;
+  if(coast<15.){
+    float damp=1.-smoothstep(.3,3.2+6.4*broad+3.2*hummock,coast+1.9*(tuft-.5));
+    float bare=1.-smoothstep(.24,1.35+2.1*hummock,coast+.86*(tuft-.5));
+    vec3 peat=mix(ground,vec3(.088,.107,.052)*(.45+.76*tuft+.32*hummock),.46);
+    vec3 silt=mix(vec3(.075,.061,.041),vec3(.23,.195,.132),tuft)*(.58+.48*hummock);
+    ground=mix(ground,mix(peat,silt,bare*.76),damp*(.42+.52*smoothstep(25.,88.,groundDistance)));
+    ground*=1.-.24*bare;
+  }
+`;
+
+const streamSoil = `
+  if(toBanks.y<15.) {
+    float bankEdge=toBanks.y+1.22*(tuft-.5)+2.16*(hummock-.5);
+    float lush=1.-smoothstep(.23,3.8+6.*broad+2.8*hummock,bankEdge);
+    float damp=1.-smoothstep(.23,1.86+1.66*hummock,bankEdge);
+    vec3 sedge=mix(ground*vec3(.71,.94,.81),vec3(.063,.104,.052)*(.58+.75*tuft),.38);
+    vec3 stones=mix(vec3(.054,.049,.037),vec3(.126,.129,.099),tuft);
+    ground=mix(ground,mix(sedge,stones,damp*.77),lush*(.27+.55*smoothstep(14.,100.,groundDistance)));
+  }
+`;
+
+const treadAndBanks = `
+  if(vContact>.001 && (vFit.z>.001 || vFit.x>.001)) {
+    vec3 baseGround=ground;
+    float rough=n2(p*8.3)+.47*n2(p*22.6)+.31*n2(p*2.18);
+    vec3 grit=texture2D(uStone,p*.83+.047*tuft).rgb;
+    float smoothBed=smoothstep(.54,1.14,vFit.z+.36*(hummock-.5)+.12*(rough-.85));
+    vec3 peat=mix(vec3(.094,.069,.046),grit*.67,.32+.42*smoothBed);
+    ground=mix(ground,peat*(.47+.56*rough),smoothBed*(.8-.43*smoothstep(17.,72.,groundDistance)));
+    ground*=1.-.13*vFit.z;
+    float wear=vFit.x+(.29*rough+.35*tuft+.36*hummock-.64);
+    float fringe=smoothstep(.52,1.3,wear);
+    float compact=smoothstep(.89,1.65,wear);
+    vec3 dirt=mix(vec3(.162,.095,.046),vec3(.38,.251,.132),.20+.66*hummock);
+    vec3 track=mix(dirt,grit*.88,.065+.25*vFit.y);
+    track*=(.52+.52*rough)*(.72+.43*compact);
+    // Irregular embedded chips with a bright face and a shadowed lip.
+    // Fade small details at distance before their edges start to shimmer.
+    vec2 zone=p*mix(8.2,4.7,vFit.y)+.25*vec2(hummock,tuft);
+    vec2 cell=floor(zone);
+    float scatter=hash21(cell+12.4);
+    vec2 q=fract(zone)-.24-.51*vec2(hash21(cell-5.),hash21(cell+7.6));
+    float chip=max(abs(q.x-.32*q.y),abs(q.y)*1.17+abs(q.x)*.39);
+    float size=.076+.19*hash21(cell-6.2);
+    float fleck=(1.-smoothstep(.76*size,size,chip))*step(.81-.46*vFit.y,scatter);
+    vec3 flint=mix(vec3(.143,.122,.092),vec3(.48,.425,.333),hash21(cell+5.));
+    flint*=.52+.77*smoothstep(-size,size,q.x+.86*q.y);
+    track=mix(track,flint,fleck*(1.-smoothstep(6.,22.,groundDistance)));
+    track*=1.-.145*(1.-smoothstep(.02,.225,abs(vFit.x-1.54)));
+    ground=mix(ground,track,fringe*.94);
+    ground=mix(baseGround,ground,vContact);
+  }
+`;
+
+// Walking detail uses the same near-to-far transition on land and water.
+export function blendGround(world, fit, maps) {
+  const banks = fit.lakes || fit.streams;
+  if (fit.lakes) shoreline(world, maps);
+  const detail = fit.trails || fit.streams;
+  const material = world.terrainMaterial;
+  if (detail) material.defaultAttributeValues.studyFit = [0,0,0,0];
+  if (detail || banks) extend(material, 'grade-' + [fit.trails, fit.streams, fit.lakes].join('-'), shader => {
+    if (banks) maps.add(shader);
+    if (detail) {
+      const fields = 'varying vec3 vFit; varying float vContact;\n';
+      shader.vertexShader = 'attribute vec4 studyFit; ' + fields + insert(shader.vertexShader,
+        'vGroundWorld=(modelMatrix*vec4(position,1.0)).xyz;', `
+          vContact=1.-smoothstep(60.,104.,distance(cameraPosition,position));
+          transformed.y-=studyFit.x*(1.-vContact);
+          vFit=studyFit.yzw;
+          vGroundWorld=(modelMatrix*vec4(transformed,1.0)).xyz;`);
+      const normal = '#include <normal_fragment_begin>';
+      shader.fragmentShader = fields + insert(shader.fragmentShader, normal, normal + `
+        vec3 contactNormal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+        normal=normalize(mix(normal,contactNormal,.72*vContact*clamp(max(vFit.x*.81,vFit.z),0.,1.)));`);
+    }
+    const anchor = 'vec2 skyCell=p*.00155';
+    shader.fragmentShader = insert(shader.fragmentShader, anchor,
+      (banks ? 'vec2 toBanks=bankDistances(p);' : '') + (fit.lakes ? shoreSoil : '') +
+      (fit.streams ? streamSoil : '') + (detail ? treadAndBanks : '') + anchor);
+  });
+  if (fit.streams && world.streamMesh) extend(world.streamMesh.material, 'apron', shader => {
+    shader.vertexShader = 'attribute float studyCut;\n' + insert(shader.vertexShader, 'point=position;', `
+      point=position;
+      float nearby=1.-smoothstep(60.,104.,distance(cameraPosition,position));
+      point.y-=studyCut*nearby+margin*.115*(1.-junction);`);
+    shader.fragmentShader = insert(shader.fragmentShader, 'float detail=1.-smoothstep(35.,100.,dist);',
+      'float detail=1.-smoothstep(45.,158.,dist);');
+    shader.fragmentShader = insert(shader.fragmentShader, 'gl_FragColor=vec4(surface,1.);', `
+      float distanceFade=smoothstep(23.,122.,dist);
+      float mineralEdge=smoothstep(.38,1.,edge+.27*(ragged-.5));
+      vec3 reflection=mix(vec3(.23,.39,.37),vec3(.51,.64,.67),ragged)*light;
+      vec3 stone=mix(vec3(.27,.27,.21),vec3(.54,.48,.31),pattern)*light;
+      vec3 farStream=mix(reflection,stone,mineralEdge);
+      farStream+=light*.22*rapids*smoothstep(.3,.9,pattern);
+      surface=mix(surface,farStream,distanceFade*(.67+.21*mineralEdge));
+      surface*=1.-dry*(.14+.18*bank.y)*(1.-distanceFade);
+      gl_FragColor=vec4(surface,1.);`);
+  });
+}

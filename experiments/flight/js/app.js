@@ -3045,6 +3045,7 @@ async function init(){
     const [loadedWorld, routeData] = await Promise.all([
       createWorld(scene,{trailData,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
         terrainDetail,withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
+        terrainTextureSize:fullScenery ? renderer.capabilities.maxTextureSize : 0,
         toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:terrainDetail!=='preview',withFieldSites:true,withGroundImagery:fullScenery,withPlantTextures:fullScenery,onProgress:(a,b)=>{
         if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
         else if(typeof a==='string')loading(60,a);
