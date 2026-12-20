@@ -665,7 +665,8 @@ const hillEase = t => {
   return t * t * (3 - 2 * t);
 };
 
-export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, tolerance = 1.25) {
+export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, tolerance = 1.25,
+  { broad = 46, fold = 17, shoulder = 6 } = {}) {
   const halfWidth = 2 * nx - 1,
     halfHeight = 2 * ny - 1,
     cellColumns = nx - 1;
@@ -716,10 +717,10 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, 
     if (!weight) return 0;
     const u = 0.9 * x + 0.435 * y,
       v = 0.9 * y - 0.435 * x;
-    const broad = perlin(u / 355 + 12.31, v / 282 - 4.53);
-    const fold = perlin((0.87 * u - 0.49 * v) / 135 + 37.56 + broad * 0.64, (0.49 * u + 0.87 * v) / 99 + 14.28);
-    const shoulder = perlin(u / 71 + 4.63 + fold * 0.28, v / 58 - 23.47);
-    return weight * (broad * 46 + fold * 17 + shoulder * 6);
+    const rolling = perlin(u / 355 + 12.31, v / 282 - 4.53);
+    const ridge = perlin((0.87 * u - 0.49 * v) / 135 + 37.56 + rolling * 0.64, (0.49 * u + 0.87 * v) / 99 + 14.28);
+    const detail = perlin(u / 71 + 4.63 + ridge * 0.28, v / 58 - 23.47);
+    return weight * (rolling * broad + ridge * fold + detail * shoulder);
   }
   for (let hy = 0; hy < halfHeight; hy++)
     for (let hx = 0; hx < halfWidth; hx++) {

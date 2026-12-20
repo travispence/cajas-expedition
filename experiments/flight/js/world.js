@@ -211,7 +211,7 @@ async function loadStreamAssets(withTextures) {
   return {bytes,...crossing,...water};
 }
 
-export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData } = {}) {
+export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData, hillRelief } = {}) {
   onProgress(8, 'Reading the real terrain');
   // Kick off independent asset fetches in parallel so later stages don't stall on a network waterfall.
   const sceneryPrefetch = prefetchScenery();
@@ -262,7 +262,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   for (const [lake, outline] of shoreData.roundedEdges ?? []) meta.lakes[lake].outline = outline;
   const banks = makeShoreHabitat(meta, trails, noise);
   const previewTerrain = terrainDetail === 'preview';
-  const hills = buildHillRelief(meta, heights, water, shore, coverClasses, previewTerrain ? 5 : undefined);
+  // Terrain Studio can vary the generated folds. Physics, trails and mesh workers
+  // all consume the same fitted samples, including the unchanged shoreline mask.
+  const hills = buildHillRelief(meta, heights, water, shore, coverClasses, previewTerrain ? 5 : undefined, hillRelief);
   await yieldFrame();
   const relief=new Map(field?.drainage?.bedCuts);
   for(const [node,offset] of field?.drainage?.contourOffsets ?? [])relief.set(node,(relief.get(node)||0)+offset);
@@ -2267,7 +2269,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},
     llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
-    terrainPatch,terrainElevation:hills.elevation,
+    terrainPatch,terrainElevation:hills.elevation,terrainMaterial,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
     stats:{terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,globalRocks,summitCrags:crags.summits.length},
