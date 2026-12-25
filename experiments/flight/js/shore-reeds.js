@@ -179,7 +179,7 @@ function reedMaterial(uniforms, near) {
 }
 
 /** Resident distant tiles and a single capped detailed mesh around the camera. */
-export function createShoreReeds(parent, habitat, sitesFor, wind) {
+export function createShoreReeds(parent, habitat, sitesFor, wind, light = material => material) {
   const uniforms = { uReedTime: wind, uReedNear: { value: 52 }, uReedFar: { value: 1450 } };
   const clumps = new Map(), tilesByKey = new Map();
   const tileKey = patch => Math.floor(patch.x / tileSize) + '/' + Math.floor(patch.z / tileSize);
@@ -203,7 +203,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind) {
     colour.setRGB(shade * (1.04 - .13 * site.colour), shade, shade * .82);
     mesh.setColorAt(i, colour);
   }
-  const farShape = farGeometry(), farMaterial = reedMaterial(uniforms, false), farTiles = [];
+  const farShape = farGeometry(), farMaterial = light(reedMaterial(uniforms, false)), farTiles = [];
   for (const [key,sites] of clumps) {
     if (!sites.length) continue;
     const mesh = new THREE.InstancedMesh(farShape, farMaterial, sites.length);
@@ -215,7 +215,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind) {
     farTiles.push(mesh);
     tilesByKey.set(key,mesh);
   }
-  const nearMesh = new THREE.InstancedMesh(nearGeometry(), reedMaterial(uniforms, true), maxNearClumps);
+  const nearMesh = new THREE.InstancedMesh(nearGeometry(), light(reedMaterial(uniforms, true)), maxNearClumps);
   nearMesh.name = 'Rooted shoreline reed stems';
   nearMesh.frustumCulled = false;
   nearMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

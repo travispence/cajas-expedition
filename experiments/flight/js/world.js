@@ -3,7 +3,7 @@ import { createRockSmash } from './rock-smash.js';
 import { createDigging } from './digging.js';
 import { expeditionTerrain, makeGround } from './terrain/ground.js';
 import { prepareTerrain } from './terrain/detail.js';
-import { mountainLight, alpineGLSL } from './alpine-light.js';
+import { mountainLight, alpineGLSL, landscapeLight } from './alpine-light.js';
 import { makeShoreline } from './togllacocha.js';
 import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js';
 import {crustFinish} from './taller-boulders/growth.js';
@@ -1004,12 +1004,38 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       `);
     };
     material.customProgramCacheKey = () => `cajas-vegetation-distance-v6-${layer}-${Boolean(fieldTrees)}`;
-    return material;
+    if (plantLayers.has(layer)) return lightPlants(material, leafLight(layer));
+    return rockLayers.has(layer) ? lightRocks(material) : material;
   }
   const plants = createLandscapePlants(withPlantTextures),
     wind = { value: 0 };
+  const grassLayers = new Set(['grass','shore-grass','grass-infill','rosette-infill']);
+  const plantLayers = new Set([...grassLayers,'near','far','tree-infill','field-wood','field-crown','ground-art','tree-art']);
+  const rockLayers = new Set(['plain','pavement','bedrock','detail-rock','field-rock','bank-crust']);
+  // Painted crowns are flat cards, so they pass less light than modeled leaves.
+  const leafLight = layer => ({
+    leaf: layer === 'field-wood' ? 0 : layer === 'field-crown' || grassLayers.has(layer) ? 1 : .55,
+    tips: grassLayers.has(layer), facets: layer === 'field-crown',
+  });
+  // The compact terrain draws without ridge shade or mist, so all on it does too.
+  const sky=makeSky();scene.add(sky.mesh);
+  const reliefLight = previewTerrain ? null
+    : landscapeLight({alpine,noiseGLSL,sun:sky.uniforms.uSun,strength:weatherLight,time:wind});
+  const lightPlants = reliefLight?.light ?? (material => material);
+  const lightRocks = material => lightPlants(material, {stone:true});
+  // Ahead of the frame's first draw, so no half-drawn frame is set aside for it.
+  if (reliefLight) scene.onBeforeRender = (renderer, _, camera) => reliefLight.update(renderer, camera);
+  if (streamBanks) {
+    lightPlants(streamBanks.sedges.material, {tips:true});
+    lightRocks(streamBanks.shingle.material);
+  }
+  if (lakeMargin) lightRocks(lakeMargin.gravel.material);
+  for (const patch of togllacocha?.patches ?? []) {
+    lightPlants(patch.mat.material);
+    lightPlants(patch.detail.material);
+  }
   const shoreReeds = withPlantTextures && shoreHabitat.patches.length
-    ? createShoreReeds(vegetationGroup, shoreHabitat, shoreReedSites, wind) : null;
+    ? createShoreReeds(vegetationGroup, shoreHabitat, shoreReedSites, wind, lightPlants) : null;
   const crownMaterial = distanceMaterial(plants.material('woodland'), 'near');
   const farCrownMaterial = distanceMaterial(plants.material('distant'), 'far');
   function rockMaterial(layer) {
@@ -1126,7 +1152,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     crustFinish(mineralGrain(new THREE.MeshLambertMaterial({vertexColors:true}))), 'bank-crust');
   const bankOptions = {
     ground:sampleBase, dry:(x,z)=>!wetOrBuilt(x,z), trailClearance:nearTrail.clearance,
-    surface:rockSurface, material:bankRockMaterial, software:!withPlantTextures,
+    surface:rockSurface, material:bankRockMaterial, software:!withPlantTextures, light:lightRocks,
   };
   const llaviucuBoulders = field && !previewTerrain ? createLlaviucuBoulders(bankOptions) : null;
   // Keep walkable banks within the movement bounds, away from project edges.
@@ -1465,7 +1491,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     bufferedMesh(g, fieldMaterials[j], fieldCapacity, `Taller Polylepis ${i + 1} ${j ? 'crown' : 'wood'}`))) ?? [];
   const fieldGroup = new THREE.Group();
   for (const batch of fieldBatches.flat()) fieldGroup.add(batch);
-  const fungiMaterial = withPlantTextures ? new THREE.MeshLambertMaterial({vertexColors:true}) : null;
+  const fungiMaterial = withPlantTextures ? lightRocks(new THREE.MeshLambertMaterial({vertexColors:true})) : null;
   function fungiBatches(forms,capacity) {
     return forms.map(form => bufferedMesh(fieldProps[form],fungiMaterial,capacity,form));
   }
@@ -1924,6 +1950,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   function grassLayer(short,capacity,name){
     if(!withPlantTextures)return null;
     const {geometry,material}=createGrassBlades(wind,wildlifeFocus,short);
+    lightPlants(material,{tips:true});
     const layer=bufferedMesh(geometry,material,capacity,name);
     vegetationGroup.add(layer);
     return layer;
@@ -2040,7 +2067,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
 
   const wildFlora = withWildFlora ? createWildFlora({
     parent:vegetationGroup, software:!withPlantTextures, scatter:scatterInfill, ground:sampleBase, hash,
-    cuts:plantCuts, canvasTrees:plants.trees,
+    cuts:plantCuts, canvasTrees:plants.trees, light:lightPlants,
     // Canvas has no instanced woodland. Draw the same nearby trees and
     // shrubs with its existing botanical atlas, at the actual game roots.
     canvasSites(cx,cz,add){
@@ -2065,7 +2092,6 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       return 'open';
     },
   }) : null;
-  const sky=makeSky();scene.add(sky.mesh);
   const paintedPlants=[crownMaterial,farCrownMaterial,grassMesh.material,infillTussocks.material,modelMaterial,rosetteMaterial];
   if(meadow)paintedPlants.push(shortGrass.material,meadow.material);
   paintedPlants.push(...fieldMaterials);
@@ -2364,6 +2390,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     plantCuts.dispose();
     groundTexture.value?.dispose();
     alpine.uMassif.value.dispose();
+    if (reliefLight) { reliefLight.dispose(); scene.onBeforeRender = () => {}; }
     waterMaterial.uniforms.uBanks.value.dispose();
     waterMaterial.uniforms.uRidges.value.dispose();
     shoreTexture.dispose();habitatTexture.dispose();floorTexture.dispose();surfaces.turf?.dispose();surfaces.stone?.dispose();plants.texture?.dispose();

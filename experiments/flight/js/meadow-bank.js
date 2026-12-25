@@ -423,7 +423,7 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
     }
     if(leaves.count)leaves.instanceMatrix.needsUpdate=leaves.instanceColor.needsUpdate=true;
   }
-  return {uniforms,update,channel,sound,walk,drift,
+  return {uniforms,update,channel,sound,walk,drift,sedges:details.grass,shingle:details.stones,
     diagnostics:()=>({leaves:leaves.count,rings:marks.filter(f=>f.ring).length,prints:marks.filter(f=>!f.ring).length}),
     dispose(){map.dispose();reachMap.dispose();leaves.dispose();}};
 
@@ -585,7 +585,7 @@ function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetatio
   }
   return {
     reset(){stones.count=grass.count=0;shoal.array.fill(1);},
-    scatter,shingle,
+    scatter,shingle,grass,stones,
     finish(){
       if(stones.count)shoal.needsUpdate=true;
       if(grass.count)bends.needsUpdate=true;

@@ -49,6 +49,15 @@ function fitColony(stone,model,growth,pose,treatment) {
   stone.fungus=bodies[0]?.recipe.preset;
 }
 
+// Moss, lichen and grass share a few materials. Light each one only once.
+function growthMeshes(light) {
+  const lit=new Set();
+  return {...makeGrowthMeshes(),light(parts) {
+    for(const {material} of parts)if(!lit.has(material)){lit.add(material);light(material);}
+    return parts;
+  }};
+}
+
 function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,software,host) {
   const start=fringe.children.length;
   if (host && !software) {
@@ -80,14 +89,14 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
     }
     fringe.add(blades);
   }
-  return fringe.children.slice(start);
+  return studio.light(fringe.children.slice(start));
 }
 
-export function createLlaviucuBoulders({ground, dry, trailClearance, surface, material, software}) {
+export function createLlaviucuBoulders({ground, dry, trailClearance, surface, material, software, light=material=>material}) {
   const rocks = new THREE.Group(), fringe = new THREE.Group(), specimens = [];
   rocks.name = 'Llaviucu meadow boulders';
   fringe.name = 'Llaviucu boulder contact vegetation';
-  const studio = makeGrowthMeshes();
+  const studio = growthMeshes(light);
   const poses = arrange('meadow',4477).map(p => ({...p,x:p.x+center.x,z:p.z+center.z}))
     .filter(p => dry(p.x,p.z) && trailClearance(p.x,p.z)>p.size/2+.6);
   let view;
@@ -143,10 +152,10 @@ export function createLlaviucuBoulders({ground, dry, trailClearance, surface, ma
 // A small family of Taller specimens is shared across the drainage network.
 // Geometry determines the walking surface at every distance. Each host gets
 // its own ground-contact paint and vegetation when approached.
-export function createStreamBoulders(candidates,{ground,dry,trailClearance,surface,material,software,cover,groundColor,fieldProps}) {
+export function createStreamBoulders(candidates,{ground,dry,trailClearance,surface,material,software,cover,groundColor,fieldProps,light=material=>material}) {
   const rocks=new THREE.Group(), fringe=new THREE.Group(), banks=[], views={};
   rocks.name='Stream bank boulders'; fringe.name='Stream bank contact vegetation';
-  const studio=makeGrowthMeshes(), prototypes=new Map(), tiles=new Map();
+  const studio=growthMeshes(light), prototypes=new Map(), tiles=new Map();
   const sizes=[.29,.43,.57,.78,.96,1.23,1.48,1.83,2.20,2.52];
   const treatments={'low-bank':'field','inside-bend':'seam','steep-bank':'crust'};
   function prototype(index) {
@@ -275,6 +284,7 @@ export function createStreamBoulders(candidates,{ground,dry,trailClearance,surfa
   const colonyMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const floorMaterial=colonyMaterial.clone();
   floorMaterial.transparent=true;floorMaterial.alphaTest=.025;
+  light(colonyMaterial);light(floorMaterial);
   const sharedGrowthResources = new Set();
   function hideDetail(bank) {
     for (const p of bank.poses.slice(0,bank.prepared)) {

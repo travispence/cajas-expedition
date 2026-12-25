@@ -19,12 +19,13 @@ const rootUp=new THREE.Vector3(0,1,0);
 const shrubs = new Set(['chuquiraga-shrub','lupine-shrub','berberis-shrub','gynoxys-corymbs',
   'brachyotum-bells','oreocallis-racemes','gaultheria-shoots','valeriana-microphylla']);
 
-export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees}) {
+export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees, light = material => material}) {
   const group=new THREE.Group();
   group.name='Wild páramo flora';
   parent.add(group);
   const leafMaterial=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,side:THREE.DoubleSide,roughness:1});
   const cardMaterial=new THREE.MeshBasicMaterial({alphaTest:.27,side:THREE.DoubleSide});
+  if(!software)light(leafMaterial,{facets:true});
   const materials=[leafMaterial,cardMaterial], models=new Map(), formsById=new Map();
   const transform=new THREE.Object3D(), normal=new THREE.Vector3();
   const closeTrees=software && canvasTrees?.map(geometry=>new THREE.Mesh(geometry,leafMaterial));
@@ -48,6 +49,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
         mvPosition.xyz += mat3(modelViewMatrix)*vec3(instanceMatrix[1].x,0.,instanceMatrix[1].z)*position.y;
         gl_Position=projectionMatrix*mvPosition;`);
     };
+    light(cardMaterial);
     const quad=new THREE.PlaneGeometry(1,1).translate(0,.375,0);
     tiles=new THREE.InstancedBufferAttribute(new Float32Array(MAX_SITES*2),2);
     quad.setAttribute('atlasCell',tiles);
