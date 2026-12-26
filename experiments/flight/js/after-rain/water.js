@@ -364,9 +364,9 @@ const streamFragment=`
     gl_FragColor=vec4(surface,1.);
     #ifdef USE_AIR_MAP
       {
-        vec3 air=texture2D(uAirMap,w*uMapScale+.5).rgb;
-        float shade=air.z*smoothstep(0.,.5,uSunStrength);
-        float farHaze=(1.-exp(-max(0.,dist-125.)*.00016))*.78*smoothstep(0.,.8,uSunStrength);
+        vec4 air=texture2D(uAirMap,w*uMapScale+.5);
+        float shade=sunlightBlocked(air)*smoothstep(0.,.69,uSunStrength);
+        float farHaze=(1.-exp(-max(0.,dist-220.)*.000095))*.52*smoothstep(0.,.8,uSunStrength);
         if(air.x+air.y+shade+farHaze>.002){
           vec3 sceneCol=sceneLight(gl_FragColor.rgb);
           sceneCol*=mix(vec3(1.),vec3(.45,.62,.85),shade);

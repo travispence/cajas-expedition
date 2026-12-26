@@ -35,6 +35,8 @@ Under **Simulations → Close encounters**, photograph a hover and a flower visi
 
 Choose **Start guided expedition** to follow the route. Press **Enter** for the action on the objective, including **Follow trail**. You can look around as you walk. Use WASD to take over. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
+Open **Settings → Graphics → Scenery detail** in the WebGL player to adjust nearby shadows, lake and stream detail, or plant density separately. Each starts on **Match quality** and follows the main rendering setting, including automatic changes. For a smoother woodland walk, try **Performance** for plant density while leaving nearby shadows on. Canvas adjusts detail automatically. The nearby dirt paths follow the enabled OSM and ETAPA routes. The coloured guide lines in the landscape require WebGL.
+
 For a changing sky select **Settings → Weather → Living sky**. A simulated day lasts just under 13 minutes. Watch the storm pass or pick a weather condition. Scrub the clock to pause, then uncheck **Pause cycle** to resume. Try **After rain** at 17:00 and look east for a rainbow in WebGL. The separate **Andean night sky** guide uses dated observations. Reduced motion starts the cycle paused and hides falling rain and hail.
 
 Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select a badge for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
@@ -66,6 +68,8 @@ If the game is quiet, open **Settings → Sound** and tap **Enable sound** when 
 With Node.js 22 or later, run `npm start` and open [the local player](http://127.0.0.1:8794/experiments/flight/). For a first-person walk through the Polylepis grove, open the [local woodland trail](http://127.0.0.1:8794/experiments/flight/?watch=woodland). All runtime assets are included. Run `npm test` to check progress, sky calculations, the walking route, and terrain rendering.
 
 To check the controls in an isolated Chrome profile, keep the local player running. With Chrome installed and the Playwright package available to Node, run `node --test experiments/flight/tests/controls.browser.mjs`. This optional suite exercises the canvas and visible menus with keyboard, mouse and emulated touch input.
+
+For repeatable landscape comparisons, run `CAJAS_BROWSER_CHANNEL=chrome node tools/replay-landscape.mjs --pan --frames 42` against the local player. Use `--help` for individual viewpoints, the phone layout, reduced motion, and Canvas. The replay writes matched PNGs and a JSON report to a temporary folder. Compare the same viewport, graphics setting, camera poses, and machine. The browser's frame interval includes pacing. GPU times come from WebGL timer queries when available. The landscape clock follows a fixed 30 Hz step and the replay uses an isolated browser profile.
 
 The [gameplay lab](experiments/flight/gameplay-lab/index.html) opens twelve repeatable starts in the ordinary player, including a windward ridge, a dry launch on Ruta 1, a stream bank and the eastern lookout. Two field observation links take you to the Toreadora teals and a staged bear feeding on puya. [Development handoff](docs/gameplay/STATE.md)
 

@@ -140,7 +140,12 @@ export function createRoutes(world, data, withMeshes) {
     osm, etapa, lines, group,
     configure(next) {
       settings = next;
-      if (!withMeshes) return;
+      // The Canvas renderer paints the same dirt paths into its local
+      // ground texture. Keep routes that overlap OSM from widening it.
+      if (!withMeshes) return [
+        ...(settings.osm ? data.network : []),
+        ...(settings.etapa ? (settings.osm ? etapaExtras : etapa) : []),
+      ];
       world.groundFit?.field?.showTrails(next);
       for (const mesh of meshes.values()) mesh.visible = false;
       function show(key, build) {

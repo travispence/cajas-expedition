@@ -236,6 +236,20 @@
 #journey-book .setting-row input[type=range] {grid-column:1/-1;accent-color:var(--gold);height:28px;min-width:0;width:100%;margin:0;}
 #journey-book .setting-row select {max-width:100%;min-width:0;background-color:#09221f;color:var(--paper);font-size:.94rem;min-height:44px;}
 #mouse-look-help {grid-column:1/-1;}
+#journey-book #scenery-options summary {
+  display:flex;align-items:center;gap:10px;min-height:54px;padding:14px 5px;
+  font:inherit;line-height:1.45;cursor:pointer;list-style:none;
+}
+#scenery-options summary::-webkit-details-marker {display:none;}
+#scenery-options summary::after {
+  content:"";margin-left:auto;margin-right:4px;width:8px;height:8px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+}
+#scenery-options[open] summary::after {transform:rotate(225deg);}
+#scenery-options:not([open]) {border-bottom:1px solid var(--line);}
+#scenery-options[open] summary, #scenery-custom {color:var(--gold);}
+#scenery-custom {font-size:.85rem;opacity:.9;}
+#journey-book #scenery-options > p {margin:0 0 6px;}
 @media not all and (any-pointer:fine) {
   #journey-book .settings-group .mouse-setting {display:none;}
 }

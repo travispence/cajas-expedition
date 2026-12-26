@@ -51,6 +51,7 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
   parent?.add(stumps);
   const basis=new THREE.Matrix4(), rotation=new THREE.Matrix4();
   let stump, time=0, swings=0, lastHit=0, lastPlant=null, revision=0;
+  let footprintRevision=0;
   const active={grass:0,bush:0,reed:0,tree:0};
   const at=(x,z)=>roots.get(rootKey(x,z));
 
@@ -128,7 +129,14 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
     return root;
   }
 
+  // Root shade follows the cut and regrowth. Quantize width so a long
+  // regrowth doesn't invalidate the ground texture every animation frame.
   function animate(root){
+    const old=Math.floor(8*root.width);
+    grow(root);
+    if(root.kind!=='reed' && Math.floor(8*root.width)!==old)footprintRevision++;
+  }
+  function grow(root){
     const t=time-root.at;
     if(t<0)return;
     const {rest,growth}=cycles[root.kind];
@@ -292,6 +300,7 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
 
   return {swing,clearGrass,update,at,stumps,cutAt:site=>at(site.x,site.z),treeAhead:pose=>!!targets(pose),
     get revision(){return revision;},
+    get footprintRevision(){return footprintRevision;},
     dispose(){stumps.removeFromParent();stump?.geometry.dispose();stump?.material.dispose();},
     stats:()=>({swings,lastHit,lastPlant,shortened:roots.size,active:{...active},felled:stumps.children.length}),
   };

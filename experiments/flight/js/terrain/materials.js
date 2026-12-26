@@ -108,16 +108,19 @@ const treadAndBanks = `
     track*=(.52+.52*rough)*(.72+.43*compact);
     // Irregular embedded chips with a bright face and a shadowed lip.
     // Fade small details at distance before their edges start to shimmer.
-    vec2 zone=p*mix(8.2,4.7,vFit.y)+.25*vec2(hummock,tuft);
-    vec2 cell=floor(zone);
+    // Keep the stone scale independent of the interpolated tread type.
+    // Wrapping cell IDs keeps the hash precise kilometres from the origin.
+    vec2 zone=mat2(.8,.6,-.6,.8)*p*7.1+vec2(.68*tuft+.21*hummock,.28*rough-.37*tuft);
+    vec2 cell=mod(floor(zone),vec2(163.,181.));
     float scatter=hash21(cell+12.4);
     vec2 q=fract(zone)-.24-.51*vec2(hash21(cell-5.),hash21(cell+7.6));
-    float chip=max(abs(q.x-.32*q.y),abs(q.y)*1.17+abs(q.x)*.39);
-    float size=.076+.19*hash21(cell-6.2);
-    float fleck=(1.-smoothstep(.76*size,size,chip))*step(.81-.46*vFit.y,scatter);
+    float skew=hash21(cell+23.)-.5;
+    float chip=max(abs(q.x-skew*q.y),abs(q.y)*(1.16+.48*skew)+abs(q.x)*.39);
+    float size=(.043+.19*pow(hash21(cell-6.2),1.45))*(.78+.48*vFit.y);
+    float fleck=(1.-smoothstep(.64*size,size,chip))*step(.76-.42*vFit.y+.16*(tuft-.5),scatter);
     vec3 flint=mix(vec3(.143,.122,.092),vec3(.48,.425,.333),hash21(cell+5.));
     flint*=.52+.77*smoothstep(-size,size,q.x+.86*q.y);
-    track=mix(track,flint,fleck*(1.-smoothstep(6.,22.,groundDistance)));
+    track=mix(track,flint,fleck*(1.-smoothstep(.013,.068,footprint)));
     track*=1.-.145*(1.-smoothstep(.02,.225,abs(vFit.x-1.54)));
     ground=mix(ground,track,fringe*.94);
     ground=mix(baseGround,ground,vContact);
@@ -146,7 +149,7 @@ export function blendGround(world, fit, maps) {
         vec3 contactNormal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
         normal=normalize(mix(normal,contactNormal,.72*vContact*clamp(max(vFit.x*.81,vFit.z),0.,1.)));`);
     }
-    const anchor = 'vec2 skyCell=p*.00155';
+    const anchor = 'vec3 slopeN=normalize(vSlopeNormal);';
     shader.fragmentShader = insert(shader.fragmentShader, anchor,
       (banks ? 'vec2 toBanks=groundDistance<2200. ? bankDistances(p) : vec2(16.);' : '') + (fit.lakes ? shoreSoil : '') +
       (fit.streams ? streamSoil : '') + (detail ? treadAndBanks : '') + anchor);

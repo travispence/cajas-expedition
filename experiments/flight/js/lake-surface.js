@@ -1,3 +1,4 @@
+import { windGLSL } from './landscape-weather.js';
 import { alpineGLSL, freezeStatic } from './alpine-light.js';
 import { lakeEdgeGLSL, lakeJoinGLSL } from './lake-margin.js';
 import * as THREE from '../vendor/three.module.js';
@@ -42,10 +43,12 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
     fragmentShader: `
       varying vec3 vLake,vWorld;
       uniform float uTime,uSunStrength,uRidgeOffset;
-      uniform vec3 uDeep,uSky,uSun;
+      uniform vec3 uDeep,uSky,uSun,uCloud,uTop;
+      uniform float uRain;
       uniform sampler2D uBanks,uRidges;
       #include <fog_pars_fragment>
       ${noiseGLSL}
+      ${windGLSL}
       ${alpineGLSL}
       #ifdef LAKE_MARGIN
         uniform sampler2D uLakeStone;
@@ -57,20 +60,41 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       void main(){
         vec2 p=vWorld.xz;
         vec3 eye=cameraPosition-vWorld, V=normalize(eye);
-        float d=length(eye), gust=n2(p*.009+vec2(uTime*.006,0.0));
+        float d=length(eye);
+        float gust=mix(windGust(p,uTime),n2((p-vec2(6.,-3.6)*uTime)*.009),.46+.54*smoothstep(240.,770.,d));
         float bank=clamp((texture2D(uBanks,vLake.xy).r*255.0-32.0)/216.0,0.0,1.0);
         float shelf=smoothstep(.02,.99,bank);
         float footprint=max(length(dFdx(p)),length(dFdy(p)));
         float resolved=1.0-smoothstep(.35,2.8,footprint);
-        float drift=n2(p*.080+vec2(0.0,uTime*.021));
-        vec2 windSpace=vec2(dot(p,vec2(.83,-.55)),dot(p,vec2(.55,.83)));
-        float chop=2.0*n2(windSpace*vec2(.31,1.15)+vec2(drift,drift*1.7-uTime*.82))-1.0;
-        float capillary=2.0*n2(windSpace*vec2(.72,2.35)+vec2(8.0,drift*.92-uTime*1.39))-1.0;
-        float swell=n2(p*vec2(.042,.077)+vec2(uTime*.017,0.0))-.5;
+        vec2 windSpace=windFrame(p);
+        float drift=n2(windSpace*.080-vec2(uTime*.061,0.));
+        // Crests run across the gust, with slower, broader swells below.
+        float chop=2.*n2(windSpace*vec2(1.15,.31)+vec2(drift*1.7-uTime*.82,drift))-1.;
+        float capillary=2.*n2(windSpace*vec2(2.35,.72)+vec2(drift*.92-uTime*1.39,8.))-1.;
+        float swell=n2(windSpace*vec2(.077,.042)-vec2(uTime*.066,0.))-.5;
         float shoreWave=ripple(bank*22.0+drift*6.2+gust*3.6-uTime*1.5)*(1.0-smoothstep(.14,.72,bank));
-        float wind=.40+.75*gust;
-        vec3 N=normalize(vec3((.040*chop*resolved+.026*capillary*resolved+.045*swell)*wind,1.0,
-                              (.051*chop*resolved-.020*capillary*resolved+.035*(drift-.5)+.010*shoreWave*resolved)*wind));
+        float wind=.21+.96*gust+.47*uRain;
+        float smallWaves=0.;
+        if(uDetail>.5 && d<95.){
+          float phase=dot(windSpace,vec2(17.,3.8))+drift*4.1-uTime*5.7;
+          smallWaves=(ripple(phase)*.016+ripple(phase*1.68-windSpace.y*11.-uTime*1.1)*.008)
+            *(1.-smoothstep(28.,95.,d));
+        }
+        vec2 slopeWave=downwind*((.058*chop+.025*capillary+smallWaves)*resolved+.054*swell)
+          +acrossWind*((.023*chop-.027*capillary+.010*shoreWave)*resolved+.033*(drift-.5));
+        vec3 N=normalize(vec3(slopeWave.x*wind,1.,slopeWave.y*wind));
+        // A broken ring from each raindrop. Fade below pixel resolution so
+        // distant water only shows the increased roughness of the shower.
+        if(uRain>0. && footprint<.088 && uDetail>.5){
+          vec2 cell=p*2.8;
+          float seed=hash21(floor(cell));
+          vec2 delta=fract(cell)-.5;
+          float age=fract(uTime*(1.38+seed)+seed*37.);
+          float radius=length(delta);
+          float ring=sin(59.*(radius-age*.43))*exp(-1350.*pow(abs(radius-age*.43),2.));
+          N.xz+=delta/max(.05,radius)*ring*.074*(1.-age)*uRain*(1.-smoothstep(.012,.088,footprint));
+          N=normalize(N);
+        }
         vec3 reflected=reflect(-V,N);
         float azimuth=atan(reflected.x,-reflected.z)/6.2831853+uRidgeOffset;
         float crest=texture2D(uRidges,vec2(azimuth,vLake.z)).r;
@@ -80,18 +104,30 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
           float nearby=horizon(vWorld,reflected);
           crest=mix(max(.015,nearby),crest,smoothstep(950.,2400.,d));
         }
-        float ridge=1.0-smoothstep(crest-.018,crest+.022,reflected.y);
+        float softness=.006+.014*gust+.022*(1.-resolved);
+        float ridge=1.0-smoothstep(crest-softness,crest+softness,reflected.y);
         float streak=n2(windSpace*vec2(.018,.18)+drift*.35+uTime*.026);
         float slope=clamp(reflected.y/max(.04,crest),0.0,1.0);
-        vec3 reflectedLand=mix(uDeep*.42+uSky*vec3(.115,.136,.118),
-                               uSky*vec3(.34,.36,.32),slope);
-        float cloud=n2(reflected.xz/(max(0.,reflected.y)+.085)*2.1+vec2(uTime*.004,-uTime*.002));
-        vec3 reflectedSky=uSky*mix(vec3(1.),vec3(.19,.43,.69),smoothstep(.02,.70,reflected.y));
-        reflectedSky*=.80+.54*smoothstep(.34,.69,cloud);
-        float directSun=uSunStrength*(1.-ridgeShadow(vWorld,uSun));
-        reflectedLand*=vec3(.72,.81,.86)*(.71+.48*streak);
+        vec3 reflectedLand=mix(uDeep*.35+uSky*vec3(.062,.088,.056),uSky*vec3(.21,.25,.245),slope);
+        vec3 reflectedSky=mix(uSky,uTop,1.-exp(-4.75*max(0.,reflected.y)));
+        if(uMist>0. && ridge<.999){
+          vec2 uv=cloudPoint(vWorld,reflected,uTime);
+          float body=uDetail>.5 ? cloudBody(uv) : n2(uv);
+          float shape=smoothstep(cloudEdge()-.095,cloudEdge()+.14,body)*smoothstep(.022,.171,reflected.y);
+          vec3 cloud=mix(uSky*vec3(.39,.46,.58),uCloud,clamp(.69+(cloudEdge()-body)*1.82,0.,1.));
+          reflectedSky=mix(reflectedSky,cloud,shape);
+        }
+        float cover=ridgeShadow(vWorld,uSun);
+        float directSun=uSunStrength*(1.-cover);
+        // The silhouettes stay anchored to the actual lake horizon, while
+        // the ripples stretch the reflected bands below them.
+        float flank=n2(vec2(azimuth*84.,slope*3.)+streak*.11);
+        reflectedLand*=vec3(.81,.91,.91)*(.52+.67*flank+.27*streak);
         reflectedLand+=vec3(.055,.042,.013)*directSun*streak*slope;
+        // Small waves roughen the distant reflected sky without wiping
+        // out the cool mountain silhouette right at the shore.
         vec3 reflection=mix(reflectedSky,reflectedLand,ridge);
+        reflection*=1.-(.26+.13*gust)*smoothstep(35.,720.,d);
         float bedTexture=n2(p*.18)*.22+gust*.20;
         vec3 bed=uSky*vec3(.19,.20,.106)*(.70+bedTexture)+uDeep*.32;
         // Let the shallow bed show at the wet edge. The patchy extent follows
@@ -104,7 +140,8 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         vec3 openWater=(uDeep*vec3(.64,.69,.80)+uSky*vec3(.028,.048,.075))*(.65+.51*gust+.16*streak);
         openWater*=vec3(.65,1.03,1.14);
         openWater+=vec3(.003,.049,.040)*(1.-smoothstep(.42,1.,bank))*(.4+gust)*directSun;
-        float fresnel=(.145+.78*pow(1.0-clamp(dot(N,V),0.0,1.0),2.65))*(1.0-.55*wetEdge);
+        openWater*=mix(vec3(1.),vec3(.49,.60,.76),cover*uSunStrength);
+        float fresnel=(.072+.86*pow(1.0-clamp(dot(N,V),0.0,1.0),2.32))*(1.0-.66*wetEdge);
         vec3 col=mix(mix(bed,openWater,shelf),reflection,fresnel);
         col+=uSky*.023*max(0.0,shoreWave)*wind*(1.0-smoothstep(65.0,480.0,d));
         float sun=pow(max(dot(N,normalize(V+uSun)),0.0),mix(100.0,220.0,resolved));
@@ -120,9 +157,9 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
             // Keep the same grain across the wet edge, then lose sight of
             // the bottom as the reflected sky takes over further offshore.
             float rough=n2(p*1.08)+.53*n2(p*4.9);
-            float edge=shore.x+.33*(rough-.76);
+            float edge=shore.x+.27*(rough-.76)+.069*shoreWave;
             float clear=1.-smoothstep(.08,1.18+.73*rough,edge);
-            vec3 gravel=lakeSediment(p,uLakeStone,d)*vec3(.56,.78,.83)*sqrt(uSky);
+            vec3 gravel=lakeSediment(p,uLakeStone,d)*vec3(.56,.78,.83)*sqrt(uSky)*(1.-.35*cover*uSunStrength);
             gravel+=uSky*vec3(.012,.045,.047)*smoothstep(.0,.88,edge);
             col=mix(col,gravel,clear*shore.w*(.93-.41*fresnel));
             float lap=ripple(edge*11.+rough*2.3+uTime*2.);

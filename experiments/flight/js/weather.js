@@ -22,7 +22,10 @@ export function sampleWeather(hour,seconds,override='auto'){
   const day=smoothstep(height,-.20,.12);
   const gold=(1-smoothstep(Math.abs(height),.04,.46))*day;
   const rainbow=bow*smoothstep(height,0,.08)*(1-smoothstep(height,.47,.66));
-  return {hour,seconds,front:override,cover,rain,hail,rainbow,day,gold,angle,
+  // The clearing part of the weather cycle stays wet even at noon or in
+  // darkness, when its rainbow cannot be seen. Scrubbing is deterministic.
+  const wetness=Math.min(1,rain*1.23+hail*.83+bow*.66);
+  return {hour,seconds,front:override,cover,rain,hail,rainbow,wetness,day,gold,angle,
     sunset:hour>12 && height>0 && height<.35 && cover<.4};
 }
 
@@ -48,7 +51,7 @@ function precipitation(hail){
       uniform float clock;
       varying float fade;
       void main(){
-        vec3 speed=vec3(3.8,${hail?'-14.':'-10.'},1.4);
+        vec3 speed=vec3(3.8,${hail?'-14.':'-10.'},-2.28);
         vec3 p=mod(position+speed*clock-cameraPosition+18.,36.)-18.;
         ${hail?'':'p+=speed*.024*float(gl_VertexID%2);'}
         float d=length(p);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAutoQuality, autoLevels } from '../js/auto-quality.js';
+import {loadPreferences, savePreferences, sanitizePreferences} from '../js/preferences.js';
+import { createAutoQuality, autoLevels, sceneryQuality } from '../js/auto-quality.js';
 
 test('devices capped at 30 fps hold medium quality and full overlays instead of stepping down', () => {
   const auto = createAutoQuality();
@@ -62,4 +63,20 @@ test('acute stalls drop straight to the lowest tier and pause clears partial tim
   for (let i = 0; i < 15; i++) tv.sample(60, 1.2);
   assert.equal(tv.state().level, 2, 'Android TV caps at medium');
   assert.equal(tv.state().simpleOverlays, true);
+});
+
+test('layer choices survive reloads and leave automatic resolution independent',()=>{
+  const old=sanitizePreferences({quality:'high',vegetation:true,shadowDetail:'invalid',waterDetail:true});
+  assert.deepEqual(sceneryQuality('medium',old),{vegetation:'medium',water:'medium',shadows:true});
+  const storage={setItem(k,v){this[k]=v;},getItem(k){return this[k];}};
+  const settings={...old,shadowDetail:'high',waterDetail:'low',vegetationDetail:'auto'};
+  assert.ok(savePreferences(settings,storage));
+  const saved=loadPreferences(storage);
+  const auto=createAutoQuality();
+  const slow=auto.sample(13,1);
+  assert.equal(slow.detail,'low');
+  assert.deepEqual(sceneryQuality(slow.detail,saved),{vegetation:'low',water:'low',shadows:true});
+  assert.deepEqual(sceneryQuality('high',saved),{vegetation:'high',water:'low',shadows:true});
+  assert.deepEqual(sceneryQuality('high',{vegetationDetail:'low',shadowDetail:'low'}),
+    {vegetation:'low',water:'high',shadows:false});
 });

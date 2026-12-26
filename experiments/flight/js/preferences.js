@@ -8,7 +8,8 @@ const bound = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Ma
 export const DEFAULT_PREFERENCES = Object.freeze({
   mouseMode: 'lock', mouseSensitivity: 100,
   encounters: true, compactHud: false, compassStrip: true,
-  quality: 'auto', atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
+  quality: 'auto', shadowDetail: 'auto', waterDetail: 'auto', vegetationDetail: 'auto',
+  atmosphere: 'daylight', groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
   walkFirstPerson: true, walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, wildlife: true, sound: true, soundVolume: .8, basicAudio: false, workbenchPlants: false, labels: true, chase: true,
   etapaRoutes: true, osmRoutes: true, trailGuides: false, streamSounds: false, wildlifeCalls: true, tealCount: 8,
@@ -22,6 +23,7 @@ function savedMouseMode(value) {
 export function sanitizePreferences(input = {}) {
   const value = input && typeof input === 'object' ? input : {};
   const sky=value.sky??{};
+  const detail=v=>['high','low'].includes(v) ? v : 'auto';
   const validInstant=Number.isFinite(sky.instant) && Math.abs(sky.instant)<=8.64e15 && new Date(sky.instant).getUTCFullYear()>=1 && new Date(sky.instant).getUTCFullYear()<=9999;
   return {
     sky: {
@@ -29,7 +31,10 @@ export function sanitizePreferences(input = {}) {
       instant:validInstant?sky.instant:null, rate:SKY_RATES.includes(sky.rate)?sky.rate:null,
       guides:sky.guides!==false, figure:SKY_FIGURES.some(f=>f.id===sky.figure)?sky.figure:'mayu',
     },
-    quality: ['auto','high','low'].includes(value.quality) ? value.quality : 'auto',
+    quality: detail(value.quality),
+    shadowDetail: detail(value.shadowDetail),
+    waterDetail: detail(value.waterDetail),
+    vegetationDetail: detail(value.vegetationDetail),
     atmosphere: ['daylight','golden','mist','sky','living'].includes(value.atmosphere) ? value.atmosphere : 'daylight',
     groundStyle: GROUND_STYLES.includes(value.groundStyle) ? value.groundStyle : 'aerial',
     viewDistance: bound(value.viewDistance, 28000, 8000, 40000),

@@ -1,3 +1,4 @@
+import {windGLSL} from './landscape-weather.js';
 import * as THREE from '../vendor/three.module.js';
 import { flora } from '../../../studio/dem-render.js';
 import { freezeStatic, shareGeometry } from './alpine-light.js';
@@ -556,7 +557,7 @@ export function createLandscapePlants(withTextures) {
       const ground = kind === 'ground';
       if (ground) {
         shader.uniforms.uWindTime = wind;
-        shader.vertexShader = 'attribute float plantKind;\nuniform float uWindTime;\n' + shader.vertexShader;
+        shader.vertexShader = windGLSL + 'attribute float plantKind;\nuniform float uWindTime;\n' + shader.vertexShader;
       }
       const col = ground
         ? 'plantKind'
@@ -572,7 +573,11 @@ export function createLandscapePlants(withTextures) {
         #include <begin_vertex>
         if(uv.y < .5 && plantKind != 2.0) transformed.y *= .24;
         float bend=transformed.y*transformed.y*(plantKind < 2.0 ? .074 : .015);
-        transformed.x += sin(uWindTime*1.6 + instanceMatrix[3].x*.028 + instanceMatrix[3].z*.031)*bend;
+        vec2 footWind = instanceMatrix[3].xz;
+        if(distance(footWind,cameraPosition.xz)<240.){
+          transformed.xz += bendInWind(footWind,uWindTime,windGust(footWind,uWindTime))*bend
+            *(1.-smoothstep(140.,240.,distance(footWind,cameraPosition.xz)));
+        }
       `,
         );
       if (kind === 'distant')
@@ -709,49 +714,109 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
   };
 }
 
+// Reuse the displayed matrices, including cuts and regrowth. Nearby
+// tussocks replace the crossed grass cards. Their interaction slots stay
+// on the original plants, so a cut never counts a second grass reward.
+export function fillTussocks(mesh,sources,eye){
+  const to=mesh.instanceMatrix.array;
+  if(!mesh.instanceColor)mesh.instanceColor=new THREE.InstancedBufferAttribute(
+    new Float32Array(mesh.instanceMatrix.count*3),3).setUsage(THREE.DynamicDrawUsage);
+  const color=mesh.instanceColor.array;
+  mesh.count=0;
+  for(const source of sources){
+    if(!source.visible || source.parent?.visible===false)continue;
+    // Only the fixed shore tiles keep a valid sphere between frames.
+    // Three can cache the first position of a moving instance buffer for sorting.
+    const sphere=source.frustumCulled && source.boundingSphere;
+    if(sphere && sphere.center.distanceToSquared(eye)>(14+sphere.radius)**2)continue;
+    const from=source.instanceMatrix.array,kinds=source.geometry.attributes.plantKind.array;
+    const tint=source.instanceColor?.array;
+    for(let i=0;i<source.count && mesh.count<mesh.instanceMatrix.count;i++){
+      const kind=kinds[i],k=i*16;
+      if(kind!==PLANT.straw && kind!==PLANT.green)continue;
+      if((from[k+12]-eye.x)**2+(from[k+13]-eye.y)**2+(from[k+14]-eye.z)**2>=14**2)continue;
+      const n=mesh.count++;
+      for(let j=0;j<16;j++)to[n*16+j]=from[k+j];
+      const green=kind===PLANT.green;
+      color[n*3]=(tint?.[i*3]??1)*(green ? .56:1.08);
+      color[n*3+1]=(tint?.[i*3+1]??1)*(green ? .86:1.);
+      color[n*3+2]=(tint?.[i*3+2]??1)*(green ? .66:.93);
+    }
+  }
+  mesh.visible=mesh.count>0;
+  if(!mesh.visible)return;
+  for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,mesh.count*attr.itemSize);
+    attr.needsUpdate=true;
+  }
+}
+
 // Close to the boot line individual curved blades break up the silhouettes
 // of the larger painted tussocks. All clumps share one indexed mesh.
-export function createGrassBlades(wind,focus,short=false,sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},sunlight={value:1}) {
+export function createGrassBlades(wind,focus,form='meadow',sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},sunlight={value:1}) {
+  const short=form==='short', tussock=form==='tussock';
   const positions=[], colors=[], indices=[], random=seeded(412);
-  for(let i=0;i<(short?6:16);i++){
+  // Thin, tapered blades with a bent upper section and occasional
+  // drooping tips. A clump shares a root, never a single rigid bend.
+  const blades=tussock?83:short?6:21;
+  for(let i=0;i<blades;i++){
     const angle=i*GOLDEN_ANGLE, x=Math.sin(angle), z=Math.cos(angle);
-    const spread=.17+.38*random(), height=.65-spread*.61+random()*.17;
+    const ring=tussock ? Math.sqrt(random()) : 0;
+    const spread=tussock ? .09+.68*ring**2*(.52+.48*random()) : .137+.37*random();
+    const height=tussock ? .70+random()*.4-ring*.23 : .59-spread*.58+random()*.25;
+    const curl=random()**1.7*.21,twist=(random()-.5)*.16,thickness=.009+random()*.0095;
     const straw=new THREE.Color().lerpColors(new THREE.Color('#8c9444'),new THREE.Color('#efd181'),random());
+    if(tussock && ring>.8)straw.lerp(new THREE.Color('#be8f53'),.46);
     const start=positions.length/3;
-    for(const [t,width,light] of [[0,.024,.12],[.58,.017,.54],[1,0,1.04]]){
-      const reach=spread*(.19+.81*t*t);
+    for(const [t,width,light] of [[0,1,.105],[.38,.94,.36],[.75,.61,.76],[1,0,1.07]]){
+      // Outer leaves bend down and out, while younger shoots remain
+      // upright. A narrow shared base stays buried on tilted shores.
+      const reach=tussock ? .065*ring*(1-t)+spread*t : spread*(.13+.87*t*t);
+      const rise=tussock ? height*(2.46*t*(1-t)+t*t*(1-.90*ring))-.11*(1-t)
+        : height*(1.54*t-.54*t*t)-.064-curl*t*t*t;
       for(const side of width ? [-1,1] : [0]){
-        positions.push(x*reach+z*width*side,height*(1.6*t-.6*t*t)-.075,z*reach-x*width*side);
+        const offset=width*thickness*side+twist*t*t;
+        positions.push(x*reach+z*offset,rise,z*reach-x*offset);
         colors.push(straw.r*light,straw.g*light,straw.b*light);
       }
     }
-    indices.push(start,start+1,start+2,start+2,start+1,start+3,start+2,start+3,start+4);
+    for(let j=start;j<start+4;j+=2)indices.push(j,j+1,j+2,j+2,j+1,j+3);
+    indices.push(start+4,start+5,start+6);
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geometry.setIndex(indices);
-  const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,vertexColors:true,toneMapped:false});
-  material.customProgramCacheKey=()=>short?'short-grass':'wind-grass';
+  geometry.computeVertexNormals();
+  const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,toneMapped:false});
+  material.customProgramCacheKey=()=>form+'-grass';
   material.onBeforeCompile=shader=>{
+    // Reuse the small woodland shadow map while keeping the painted
+    // backlit colour on both faces, including at the hiker's feet.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',
+      '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
+      .replace('#include <opaque_fragment>',`
+        outgoingLight=diffuseColor.rgb*mix(vec3(.44,.55,.70),vec3(1.),getShadowMask());
+        #include <opaque_fragment>
+      `);
     shader.uniforms.uBreeze=wind;
     shader.uniforms.uWildlife=focus;
     shader.uniforms.uGrassSun=sun;
     shader.uniforms.uGrassSunlight=sunlight;
-    shader.vertexShader='uniform float uBreeze, uGrassSunlight; uniform vec3 uGrassSun; uniform vec4 uWildlife;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader=windGLSL+'uniform float uBreeze, uGrassSunlight; uniform vec3 uGrassSun; uniform vec4 uWildlife;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 root=(modelMatrix*instanceMatrix[3]).xyz;
       float rootDist=distance(root,cameraPosition);
       vec4 rootMv=viewMatrix*vec4(root,1.);
-      float grassRad=${short?'.45':'1.45'};
-      bool grassCulled=rootDist>${short?'3.65':'21.15'} || rootMv.z>grassRad ||
+      float grassRad=${tussock?'3.2':short?'.45':'1.45'};
+      bool grassCulled=rootDist>${tussock?'14.':short?'3.65':'21.15'} || rootMv.z>grassRad ||
         abs(rootMv.x)*projectionMatrix[0][0]>-rootMv.z+grassRad*(1.+projectionMatrix[0][0]) ||
         abs(rootMv.y)*projectionMatrix[1][1]>-rootMv.z+grassRad*(1.+projectionMatrix[1][1]);
       if(!grassCulled){
-        float bend=sin(dot(root.xz,vec2(.53,.29))-uBreeze*2.2);
-        float gust=.5+.5*sin(dot(root.xz,vec2(.23,-.12))-uBreeze*1.39);
-        transformed.x+=position.y*position.y*(.13+.34*bend+.38*gust);
-        transformed.z-=position.y*position.y*.27*gust;
+        float gust=windGust(root.xz,uBreeze);
+        float tip=max(0.,position.y);
+        transformed.xz+=tip*tip*bendInWind(root.xz,uBreeze,gust);
         vec3 bladeVec=mat3(instanceMatrix)*vec3(position.x,.36,position.z);
         vec3 bladeDir=bladeVec/max(1e-4,length(bladeVec));
         float bladeSun=clamp(dot(bladeDir,uGrassSun)*.5+.5,0.,1.);
@@ -762,12 +827,13 @@ export function createGrassBlades(wind,focus,short=false,sun={value:new THREE.Ve
           float d=distance(root.xz,cameraPosition.xz+ray*s);
           transformed*=mix(.28,1.,smoothstep(.18,uWildlife.w+.44,d));
         }
-        transformed*=1.-smoothstep(${short?'2.1,3.6':'12.,21.'},rootDist);
+        transformed*=1.-smoothstep(${tussock?'9.,14.':short?'2.1,3.6':'12.,21.'},rootDist);
+        ${tussock?'transformed*=smoothstep(.63,2.3,max(distance(root.xz,cameraPosition.xz),abs(root.y-cameraPosition.y)-1.6));':''}
       }
     `).replace('#include <project_vertex>',`
       #include <project_vertex>
       if(grassCulled){mvPosition.z=1e6;gl_Position=vec4(2.,2.,2.,1.);}
     `);
   };
-  return {geometry,material};
+  return {geometry,material,blades};
 }

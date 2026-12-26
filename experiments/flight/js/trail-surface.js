@@ -3,6 +3,7 @@ import { shadeStreamBanks } from './meadow-bank.js';
 
 const ROCKINESS = { dirt: .29, gravel: .68, rock: .91 };
 const TREAD_LIFT = .025;
+const TREAD_END = 1680;
 
 function trailMaterial(banks, fitted) {
   const material = new THREE.MeshStandardMaterial({ roughness: .97, alphaTest: .24, alphaToCoverage: true,
@@ -34,6 +35,11 @@ function trailMaterial(banks, fitted) {
       }\n` + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
+      // Fade the narrow tread before it shimmers on distant slopes.
+      // The optional route guides have their own material and remain visible.
+      float treadRange=length(vViewPosition);
+      if(treadRange>${TREAD_END}.)discard;
+      diffuseColor.a*=1.-smoothstep(590.,${TREAD_END}.,treadRange);
       ${fitted ? `
         // At walking distance the terrain itself carries the worn tread.
         float farPath=smoothstep(61.,93.,length(vViewPosition));
@@ -245,5 +251,6 @@ export function makeTrailSurface(groups, world) {
   mesh.receiveShadow=true;
   mesh.name = 'Dirt and rock trail surface';
   mesh.renderOrder = 2;
+  world.trackSurface?.(mesh,TREAD_END);
   return mesh;
 }

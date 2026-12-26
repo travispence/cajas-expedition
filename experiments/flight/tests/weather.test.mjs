@@ -35,3 +35,13 @@ test('living sky ground bounce dims and cools after dark instead of keeping dayt
   assert.ok(night.ground.r<.02,'night bounce must not glow warm against dark hills');
   assert.ok(night.plants.r<.03 && night.plants.b>night.plants.r,'unlit painted crowns dim to moonlit indigo at midnight');
 });
+
+test('rain wets the ground and the clearing leaves a film even outside rainbow hours',()=>{
+  assert.equal(sampleWeather(12,0).wetness,0);
+  assert.equal(sampleWeather(12,38).wetness,1);
+  assert.ok(sampleWeather(12,80).wetness>sampleWeather(12,94).wetness);
+  assert.equal(sampleWeather(12,104).wetness,0);
+  assert.equal(sampleWeather(12,38,'clear').wetness,0);
+  assert.equal(sampleWeather(1,0,'clearing').wetness,sampleWeather(17,0,'clearing').wetness);
+  for(const front of ['rain','storm','hail'])assert.ok(sampleWeather(12,0,front).wetness>.8);
+});

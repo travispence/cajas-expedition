@@ -61,10 +61,80 @@ function cloudTile() {
   return tile;
 }
 
+function sampleTile(tile,x,y){
+  const i=Math.floor(x), j=Math.floor(y), u=i&255, v=(j&255)<<8;
+  const next=(i+1)&255, row=((j+1)&255)<<8;
+  const a=tile[v+u]+(x-i)*(tile[v+next]-tile[v+u]);
+  const b=tile[row+u]+(x-i)*(tile[row+next]-tile[row+u]);
+  return a+(y-j)*(b-a);
+}
+
+// Cache a short length of the selected tracks in world metres. Repainting
+// every eight metres keeps route geometry out of the scan conversion loop.
+const treadScale=8, treadSize=512;
+function trailMask(target,eye){
+  const x=Math.round(eye.x/8)*8,z=Math.round(eye.z/8)*8;
+  const mask=target.tread;
+  if(mask.x===x && mask.z===z)return mask;
+  mask.x=x; mask.z=z;
+  const ctx=mask.ctx;
+  ctx.resetTransform();
+  ctx.clearRect(0,0,treadSize,treadSize);
+  ctx.setTransform(treadScale,0,0,treadScale,treadSize/2-x*treadScale,treadSize/2-z*treadScale);
+  ctx.lineCap=ctx.lineJoin='round';
+  for(const group of mask.groups){
+    ctx.lineWidth=group.width;
+    ctx.stroke(group.path);
+  }
+  mask.data=ctx.getImageData(0,0,treadSize,treadSize).data;
+  return mask;
+}
+
+// Reconstruct the surface from the same reciprocal depth drawn by the DEM.
+// Run once before water, cliffs, plants or characters can cover the ground.
+function drawGroundDetail(target,camera){
+  const {width,height,pixels,depth,clouds,world}=target;
+  const view=camera.matrixWorld.elements, lens=camera.projectionMatrix.elements;
+  const mask=trailMask(target,camera.position);
+  const damp=world.livingSky?.wetness??0;
+  const step=2/(width*lens[0]);
+  for(let y=0;y<height;y++){
+    const v=(1-(2*y+1)/height+lens[9])/lens[5];
+    const xOffset=v*view[4]-view[8], zOffset=v*view[6]-view[10];
+    let u=(1/width-1+lens[8])/lens[0];
+    for(let i=y*width,end=i+width;i<end;i++,u+=step){
+      if(depth[i]<=1/28)continue;
+      const d=1/depth[i];
+      const x=view[12]+(u*view[0]+xOffset)*d, z=view[14]+(u*view[2]+zOffset)*d;
+      const dx=x-mask.x,dz=z-mask.z;
+      const fade=clamp((30-Math.max(Math.abs(dx),Math.abs(dz)))*.125,0,1)*Math.min(1,(28-d)*.15);
+      if(!fade)continue;
+      const tx=Math.floor(dx*treadScale+treadSize/2),tz=Math.floor(dz*treadScale+treadSize/2);
+      const track=mask.data[(tz*treadSize+tx)*4+3]/255;
+      const tufts=(sampleTile(clouds,x*18,z*18)-125)/256;
+      // Sample several scales in world coordinates. The high bits of a
+      // mixed seed break up straight rows of pebbles in close photographs.
+      const grains=sampleTile(clouds,97*x+tufts*8,81*z-65*x);
+      const seed=Math.imul(Math.floor(x*36+tufts),73856093)^Math.imul(Math.floor(z*36-tufts),19349663);
+      const grit=Math.imul(seed^(seed>>>16),0x7feb352d)>>>24;
+      const chips=(grit>246 ? .28 : (grit-125)*.00053)+(grains-118)*.0016;
+      const grain=tufts*(1.12-.68*track)+chips*(1+.5*track)*clamp((13-d)*.125,0,1);
+      const shade=1+fade*(grain-.24*damp);
+      const c=pixels[i], wear=fade*track;
+      const r=Math.min(255,(c&255)*shade*(1+.21*wear));
+      const g=Math.min(255,((c>>8)&255)*shade*(1-.04*wear));
+      const b=Math.min(255,((c>>16)&255)*shade*(1+.12*wear));
+      pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
+    }
+  }
+}
+
 function daylightSky(target,camera,fogColor){
   const {width,height,pixels,depth,clouds}=target;
   const view=camera.matrixWorld.elements, lens=camera.projectionMatrix.elements;
   const dx=2/(width*lens[0]);
+  const driftX=(view[12]-10*target.world.windTime)*.016;
+  const driftZ=(view[14]+6*target.world.windTime)*.016;
   for(let y=0;y<height;y++){
     const v=(1-(2*y+1)/height+lens[9])/lens[5];
     let u=(1/width-1+lens[8])/lens[0];
@@ -72,9 +142,9 @@ function daylightSky(target,camera,fogColor){
       if(depth[i])continue;
       const up=Math.max(0,u*view[1]+v*view[5]-view[9]);
       const scale=28/(up+.095);
-      const x=Math.floor((u*view[0]+v*view[4]-view[8])*scale)&255;
-      const z=Math.floor((u*view[2]+v*view[6]-view[10])*scale)&255;
-      const density=clouds[z*256+x];
+      const x=(u*view[0]+v*view[4]-view[8])*scale+driftX;
+      const z=(u*view[2]+v*view[6]-view[10])*scale+driftZ;
+      const density=sampleTile(clouds,x,z);
       const veil=clamp((density-110)/43,0,1)*Math.min(1,up*7);
       const blue=Math.min(1,up*1.5)*(1-veil);
       const air=1-veil-blue, cloud=veil*Math.min(247,77+density);
@@ -359,10 +429,24 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
     const high = atlas[j + width] + (atlas[j + width + 1] - atlas[j + width]) * fx;
     const shore=Math.round(low + (high - low) * fy);
     const color=palette[shore];
-    // Break up the reflection over deep water with short wind streaks.
-    const fleck=(Math.imul(Math.floor(x*1.4),73)^Math.imul(Math.floor(y*6),173))&31;
-    pixels[i]=shore>190 && iz>.001 && fleck>25 && !target.world.nightSky
-      ? color+0x010101*(fleck-25) : color;
+    // The lake atlas runs east and north. Stretch a pair of ripple bands
+    // across the wind and lose small highlights in the distant water.
+    if(shore>36 && iz>.002 && !target.world.nightSky){
+      const down=x*.857+y*.514, across=y*.857-x*.514;
+      const swell=sampleTile(target.clouds,down*5-target.waterPhase,across*1.6);
+      const gust=clamp((swell-58)*.008,0,1);
+      let wave=0;
+      if(iz>.009){
+        const small=sampleTile(target.clouds,down*60-target.waterPhase*4,across*10+swell*.035);
+        wave=(small-115)*clamp((iz-.009)*36,0,1);
+      }
+      const light=(swell-120)*.14+wave*(.09+.28*gust);
+      const k=clamp((shore-36)/83,0,1)*Math.min(1,(iz-.002)*100);
+      const r=clamp((color&255)+k*light,0,255);
+      const g=clamp(((color>>8)&255)+k*(light+4.),0,255);
+      const b=clamp(((color>>16)&255)+k*(light+11.),0,255);
+      pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
+    }else pixels[i]=color;
     depth[i] = iz;
   }
 }
@@ -529,6 +613,24 @@ export class SoftwareRenderer {
     this.lastRender = -Infinity;
   }
 
+  setTrails(groups){
+    if(!this.tread){
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=treadSize;
+      this.tread={ctx:canvas.getContext('2d',{willReadFrequently:true})};
+    }
+    this.tread.x=Infinity;
+    this.tread.groups=groups.map(({lines,width})=>{
+      const path=new Path2D();
+      for(const line of lines){
+        if(!line.length)continue;
+        path.moveTo(...line[0]);
+        for(let i=1;i<line.length;i++)path.lineTo(...line[i]);
+      }
+      return {path,width};
+    });
+  }
+
   setWorld(world, { compactTerrain = false } = {}) {
     this.world = world;
     this.boulderCache = new WeakMap();
@@ -541,7 +643,7 @@ export class SoftwareRenderer {
     this.batches=[];
     const point=new THREE.Vector3(), bounds=new THREE.Box3();
     let firstFace=0;
-    const finishBatch=(nearEnd=this.faces.length)=>{
+    const finishBatch=(nearEnd=this.faces.length,ground=false)=>{
       if(firstFace===this.faces.length)return;
       bounds.makeEmpty();
       for(let i=firstFace;i<this.faces.length;i++) {
@@ -550,7 +652,7 @@ export class SoftwareRenderer {
         bounds.expandByPoint(point.fromArray(this.points[f.b]));
         bounds.expandByPoint(point.fromArray(this.points[f.c]));
       }
-      this.batches.push({first:firstFace,end:nearEnd,farEnd:this.faces.length,sphere:bounds.getBoundingSphere(new THREE.Sphere())});
+      this.batches.push({ground,first:firstFace,end:nearEnd,farEnd:this.faces.length,sphere:bounds.getBoundingSphere(new THREE.Sphere())});
       firstFace=this.faces.length;
     };
     const stride = compactTerrain ? 10 : 5, columns = world.meta.nx, rows = world.meta.ny;
@@ -635,7 +737,7 @@ export class SoftwareRenderer {
           edgePoints(ring, sx, ey, 0, -1, ey - sy);
           for (let i = 0; i < ring.length; i++) addTerrain(center, ring[i], ring[(i + 1) % ring.length]);
         }
-        finishBatch(detailed ? nearEnd : this.faces.length);
+        finishBatch(detailed ? nearEnd : this.faces.length,true);
       }
 
     // WebGL batches whole mountain ranges and lake basins. The CPU renderer
@@ -759,6 +861,7 @@ export class SoftwareRenderer {
       const b = clamp(Math.round(color[2] * strength * blueLight + fogColor[2] * fog), 0, 255);
       return (255 << 24) | (b << 16) | (g << 8) | r;
     };
+    this.waterPhase=this.world.windTime*2.5;
     const water = this.waterSurface;
     const lighting = [key, fogNear, fogFar, brightness, daylight].join('/');
     if (lighting !== this.waterLighting) {
@@ -881,11 +984,18 @@ export class SoftwareRenderer {
         }
       }
     };
+    const heightAboveGround=camera.position.y-this.world.sampleHeight(camera.position.x,camera.position.z);
     let hasGeometry = false;
     for (const range of this.ranges) {
       if (!range.length) continue;
       if (hasGeometry) this.depthTiles.capture(this.depth);
+      const close=this.tread && heightAboveGround<36 && range===this.ranges[0];
+      if(close){
+        for(const batch of range)if(batch.ground)paintBatch(batch);
+        drawGroundDetail(this,camera);
+      }
       for (const batch of range) {
+        if(close && batch.ground)continue;
         if (!hasGeometry || !this.depthTiles.hides(batch.sphere, m, scaleX, scaleY)) paintBatch(batch);
       }
       hasGeometry = true;
@@ -901,7 +1011,6 @@ export class SoftwareRenderer {
         paintBatch(batch);
       }
     }
-    const heightAboveGround=camera.position.y-this.world.sampleHeight(camera.position.x,camera.position.z);
     if (heightAboveGround<180) {
       // Static park instances live for the entire expedition. Retain transformed
       // software batches around the viewer rather than every rock ever visited.

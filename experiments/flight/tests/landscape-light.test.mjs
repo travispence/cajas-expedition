@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
-import {mountainLight,alpineGLSL,landscapeLight,ridgeSunlight,playerShadows,shareGeometry,freezeStatic} from '../js/alpine-light.js';
+import {mountainLight,alpineGLSL,landscapeLight,ridgeSunlight,playerShadows,shareGeometry,freezeStatic,finishOpaqueFrame} from '../js/alpine-light.js';
 import {makeTrailSurface} from '../js/trail-surface.js';
 
 const noise='float n2(vec2 p){ return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5); }';
@@ -104,6 +104,9 @@ test('a ridge takes only the direct sun off a rock, and rock never glows',()=>{
     assert.match(shader.fragmentShader,/outgoingLight-\(reflectedLight\.directDiffuse\+reflectedLight\.directSpecular\)\*vAir\.z/);
     assert.doesNotMatch(shader.fragmentShader,/float thin=/);
     assert.doesNotMatch(shader.vertexShader,/float facing=/);
+    const wet=shader.fragmentShader.indexOf('if(uWetness>.001)');
+    assert.ok(wet>shader.fragmentShader.indexOf('outgoingLight-(reflectedLight.directDiffuse'),
+      'remove blocked direct light before wet surfaces absorb the remaining light');
   }
 });
 
@@ -229,4 +232,57 @@ test('air map exposes half-float texture with extension fallback and player shad
   for(let i=0;i<36;i++)update(new THREE.Vector3(-40,30,0),true);
   assert.equal(sun.shadow.camera.right,16);
   assert.deepEqual(treeShadowCalls.at(-1),[true,42]);
+});
+
+test('first person can receive grove shadows without rendering a hiker in open terrain or under a hidden parent',()=>{
+  const renderer={shadowMap:{}},scene=new THREE.Scene(),sun=new THREE.DirectionalLight();
+  const parent=new THREE.Group(),hiker=new THREE.Group(),bird=new THREE.Group();
+  parent.add(hiker,bird);
+  hiker.visible=bird.visible=false;
+  let trees=true,casting;
+  const world={sampleHeight:()=>0,treesNear:()=>trees,setTreeShadows:value=>{casting=value;}};
+  const update=playerShadows(renderer,scene,sun,world,{group:bird},{group:hiker});
+  sun.shadow.map={};
+  const day=new THREE.Vector3(-6,6,-4);
+  update(day,true,null,true);
+  assert.equal(casting,true);
+  assert.equal(sun.shadow.needsUpdate,true);
+  assert.equal(hiker.visible,false);
+  for(const state of [[true,true,false,true],[false,true,true,true],[true,false,true,true],[true,true,true,false]]){
+    const [visible,enabled,near,walking]=state;
+    parent.visible=visible;
+    trees=near;
+    update(day,enabled,null,walking);
+    assert.equal(casting,false);
+    assert.equal(sun.shadow.needsUpdate,false);
+  }
+});
+
+test('the opaque frame finish preserves RGB, offscreen targets and transparent views',()=>{
+  const calls=[];
+  const gl={COLOR_BUFFER_BIT:16384,colorMask:(...mask)=>calls.push(mask),clear:mask=>calls.push(mask)};
+  const renderer={getRenderTarget:()=>null,getClearAlpha:()=>1,getContext:()=>gl};
+  finishOpaqueFrame({...renderer,getRenderTarget:()=>({})});
+  finishOpaqueFrame({...renderer,getClearAlpha:()=>0});
+  assert.equal(calls.length,0);
+  finishOpaqueFrame(renderer);
+  assert.deepEqual(calls,[[false,false,false,true],gl.COLOR_BUFFER_BIT,[true,true,true,true]]);
+});
+
+test('a cloud change refreshes the shared air map without retracing the ridge',()=>{
+  const alpine=mountainLight({nx:2,ny:2,cell:40},[20,20,30,30],0);
+  const cloudAmount={value:.51};
+  const system=landscapeLight({alpine,noiseGLSL:noise,sun:{value:new THREE.Vector3(0,.73,-.68)},
+    time:{value:10},strength:{value:1},cloudAmount});
+  const camera=new THREE.PerspectiveCamera();
+  const targets=[];
+  const renderer={setRenderTarget:target=>{if(target)targets.push(target);},getRenderTarget:()=>null,render(){}};
+  system.update(renderer,camera);
+  system.update(renderer,camera);
+  cloudAmount.value=.7;
+  system.update(renderer,camera);
+  assert.equal(targets.length,3);
+  assert.equal(targets[2],targets[1]);
+  system.dispose();
+  alpine.uMassif.value.dispose();
 });

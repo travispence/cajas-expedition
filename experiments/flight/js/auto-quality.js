@@ -6,6 +6,17 @@ export const autoLevels = [
   { detail: 'high', pixels: 2100000, ratio: 1.6 },
 ];
 
+// Resolve overrides after each automatic change. A fixed layer never
+// changes the pixel budget or resets the automatic controller's history.
+export function sceneryQuality(detail,preferences={}) {
+  const level=value=>value==='high' || value==='low' ? value : detail;
+  return {
+    vegetation:level(preferences.vegetationDetail),
+    water:level(preferences.waterDetail),
+    shadows:level(preferences.shadowDetail)!=='low',
+  };
+}
+
 // Keep Auto steady on 30 fps capped screens (Low Power Mode, TVs, battery saver).
 // Only sustained sub-26 fps drops step down, while acute stalls drop immediately.
 export function createAutoQuality({ androidTv = false } = {}) {

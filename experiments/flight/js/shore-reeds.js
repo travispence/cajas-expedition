@@ -1,3 +1,4 @@
+import {windGLSL} from './landscape-weather.js';
 import * as THREE from '../vendor/three.module.js';
 import { freezeStatic, shareGeometry } from './alpine-light.js';
 
@@ -156,7 +157,7 @@ function reedMaterial(uniforms, near) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: near ? THREE.DoubleSide : THREE.FrontSide });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'uniform float uReedTime, uReedNear, uReedFar;\nvarying float vReedDistance;\n' + shader.vertexShader;
+    shader.vertexShader = windGLSL + 'uniform float uReedTime, uReedNear, uReedFar;\nvarying float vReedDistance;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
       bool reedCulled = false;
       #ifdef USE_INSTANCING
@@ -169,9 +170,8 @@ function reedMaterial(uniforms, near) {
           abs(reedMv.x) * projectionMatrix[0][0] > -reedMv.z + reedRad * (1.0 + projectionMatrix[0][0]) ||
           abs(reedMv.y) * projectionMatrix[1][1] > -reedMv.z + reedRad * (1.0 + projectionMatrix[1][1]);
         ${near ? `if (!reedCulled) {
-          float reedPhase = dot(instanceMatrix[3].xz, vec2(.14, .09));
-          transformed.x += sin(uReedTime * 1.65 + reedPhase) * transformed.y * transformed.y * .062;
-          transformed.z += cos(uReedTime * 1.23 + reedPhase) * transformed.y * transformed.y * .025;
+          float bend = max(0.,transformed.y);
+          transformed.xz += bendInWind(reedRoot.xz,uReedTime,windGust(reedRoot.xz,uReedTime))*bend*bend*.11;
         }` : ''}
       #endif
       #include <project_vertex>

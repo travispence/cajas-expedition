@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
 import {createToolSwing} from '../js/grass-cut.js';
 import {createPlantCuts,primaryCut,reach} from '../js/plant-cuts.js';
-import {PLANT} from '../js/plant-art.js';
+import {PLANT,createGrassBlades,fillTussocks} from '../js/plant-art.js';
 import {reedObservation} from '../js/close-up/field.js';
 
 function groundCuts(tiles,meshes){
@@ -26,6 +26,59 @@ function batch(sites) {
   populate(sites);
   return {mesh,populate,height:i=>mesh.instanceMatrix.array[i*16+5]};
 }
+
+test('close tussocks follow the cut and regrowth of their original plants at a sloping bank',()=>{
+  const field=batch([[0,-1.6],[5,-2,PLANT.shrub],[0,-18,PLANT.straw]]);
+  const shore=batch([[2,-3,PLANT.straw,1.2,101]]);
+  shore.mesh.setColorAt(0,new THREE.Color(.6,.7,.5));
+  const {geometry,material,blades}=createGrassBlades({value:0},{value:new THREE.Vector4()},'tussock');
+  assert.equal(geometry.index.count,blades*15);
+  const close=new THREE.InstancedMesh(geometry,material,4);
+  field.mesh.frustumCulled=false;
+  field.mesh.boundingSphere=new THREE.Sphere(new THREE.Vector3(1000,100,1000),100);
+  const preview=()=>fillTussocks(close,[field.mesh,shore.mesh],origin);
+  const cuts=groundCuts([],()=>[field.mesh]);
+  preview();
+  assert.equal(close.count,2);
+  assert.equal(close.instanceMatrix.array[29],101);
+  assert.ok(Math.abs(close.instanceColor.getY(1)-.7)<1e-5);
+  assert.equal(cuts.swing(origin,true).length,1);
+  preview();
+  assert.equal(close.instanceMatrix.array[5],field.height(0));
+  assert.ok(close.instanceMatrix.array[5]<.5);
+  cuts.update(70);
+  shore.mesh.visible=false;
+  preview();
+  assert.equal(close.count,1);
+  assert.equal(close.instanceMatrix.array[5],1);
+  assert.equal(cuts.stats().swings,1);
+  fillTussocks(close,[field.mesh],{x:0,y:200,z:-18});
+  assert.equal(close.visible,false);
+  fillTussocks(close,[field.mesh],{x:0,y:100,z:-18});
+  assert.equal(close.visible,true);
+  assert.equal(close.count,1);
+  assert.equal(close.instanceMatrix.array[14],-18);
+});
+
+test('the ground footprint changes on a cut, digging and regrowth but stays cached at rest',()=>{
+  const field=batch([[0,-1.6]]);
+  const cuts=groundCuts([],()=>[field.mesh]);
+  const original=cuts.footprintRevision;
+  cuts.swing(origin,true);
+  const cut=cuts.footprintRevision;
+  assert.ok(cut>original);
+  cuts.update(12);
+  assert.equal(cuts.footprintRevision,cut);
+  cuts.clearGrass({x:0,z:-1.6,y:100});
+  const dug=cuts.footprintRevision;
+  assert.ok(dug>cut);
+  cuts.update(46);
+  assert.ok(cuts.footprintRevision>dug);
+  const growing=cuts.footprintRevision;
+  cuts.update(8);
+  assert.ok(cuts.footprintRevision>growing);
+  assert.equal(cuts.at(0,-1.6),undefined);
+});
 
 test('digging lifts just the turf on a patch, without using a swing, chopping shrubs or earning another cut',()=>{
   const field=batch([[0,-1.6],[.24,-1.55,PLANT.shrub],[0,-.62],[.2,-1.7,PLANT.puya]]);

@@ -1,5 +1,5 @@
 import {createBankColony, findBankColony} from './stream-bank-fungi.js';
-import {freezeStatic} from './alpine-light.js';
+import {freezeStatic, shareGeometry} from './alpine-light.js';
 import * as THREE from '../vendor/three.module.js';
 import {arrange, random, seatRock, specimen} from './taller-boulders/placement.js';
 import {cushionSites, fruitingColony, hostLayers, paintHost} from './taller-boulders/growth.js';
@@ -59,11 +59,49 @@ function growthMeshes(light) {
   }};
 }
 
+// Keep the studio's full geometry in reach of the field camera. Lead the
+// index with the main stems of every lichen or the first blade of every
+// rooted tuft. Successive rings of detail resolve as the lens comes closer.
+export function scaleContactDetail(mesh,lichen=false){
+  const shape=mesh.geometry, count=shape.attributes.position.count;
+  // The generated mesh has 13 stalks of 18 five-sided segments, or six
+  // three-triangle blades per tuft. Unknown layouts retain their original draw.
+  const stride=lichen ? 30 : 9, parts=lichen ? 18 : 6;
+  if(!count || shape.index || (lichen ? count!==13*parts*stride : count%(parts*stride)))return;
+  const order=lichen ? [0,1,2,6,10,14,3,7,11,15,4,8,12,16,5,9,13,17] : [0,1,2,3,4,5];
+  const corners=count<65535 ? new Uint16Array(count) : new Uint32Array(count);
+  let k=0;
+  for(const part of order){
+    for(let first=part*stride;first<count;first+=parts*stride){
+      for(let j=0;j<stride;j++)corners[k++]=first+j;
+    }
+  }
+  // All lichen hosts start with the same geometry. Keep their draw ranges
+  // separate while sharing the original position, colour and normal buffers.
+  if(lichen)mesh.geometry=shareGeometry(shape);
+  mesh.geometry.setIndex(new THREE.BufferAttribute(corners,1));
+  const centre=new THREE.Vector3(), size=new THREE.Vector2();
+  mesh.onBeforeRender=(renderer,scene,camera,geometry)=>{
+    const bounds=mesh.isInstancedMesh ? mesh : geometry;
+    if(!bounds.boundingSphere)bounds.computeBoundingSphere();
+    const sphere=bounds.boundingSphere;
+    centre.copy(sphere.center).applyMatrix4(mesh.matrixWorld);
+    const distance=Math.max(.01,centre.distanceTo(camera.position)-sphere.radius*.65);
+    const height=renderer.getRenderTarget()?.height??renderer.getDrawingBufferSize(size).y;
+    const ppm=height*camera.projectionMatrix.elements[5]*.5/distance;
+    const smooth=THREE.MathUtils.smoothstep;
+    const detail=lichen ? 2+4*smooth(ppm,42,145)+12*smooth(ppm,205,475)
+      : 1+5*smooth(ppm,42,260);
+    geometry.setDrawRange(0,stride*Math.round(detail*count/(stride*parts)));
+  };
+}
+
 function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,software,host) {
   const start=fringe.children.length;
   if (host && !software) {
     const tufts=studio.lichens(model,growth,pose.seed);
     if(tufts) {
+      scaleContactDetail(tufts,true);
       tufts.position.copy(mesh.position);tufts.rotation.copy(mesh.rotation);freezeStatic(tufts);fringe.add(tufts);
     }
     const sites = cushionSites(model,growth,random(pose.seed));
@@ -89,6 +127,7 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
           attr.array.filter((_,i) => i % (54*attr.itemSize) < 9*attr.itemSize),attr.itemSize));
       }
     }
+    if(!software)scaleContactDetail(blades);
     freezeStatic(blades);
     fringe.add(blades);
   }

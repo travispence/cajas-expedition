@@ -98,6 +98,7 @@ const hemi = new THREE.HemisphereLight(0xc8dcdf, 0x655638, 2.0);
 const sun = new THREE.DirectionalLight(0xffe2b0, 2.3);
 sun.position.set(-6000, 9000, -4000);
 const sunDirection=sun.position.clone();
+let baseExposure=1, canopyAdaptation=0;
 let updateShadows, challenge, weather, fordControls, riverWalk;
 scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
@@ -994,7 +995,8 @@ function atmosphere(preset, remember=true) {
   hemi.color.setHex(t.sky); hemi.groundColor.setHex(t.ground); hemi.intensity = t.hemi;
   sun.color.setHex(t.sun); sun.intensity = t.intensity; sun.position.set(...t.position);
   sunDirection.copy(sun.position);
-  renderer.toneMappingExposure = t.exposure;
+  renderer.toneMappingExposure = baseExposure = t.exposure;
+  canopyAdaptation = 0;
   world?.setAtmosphere?.(preset === 'daylight' || preset === 'sky' ? 'day' : preset);
   if(sceneAtmosphere==='living' && world)weather.update(world,0,distance);
   updateNightLight();
@@ -1014,12 +1016,18 @@ function resizeRenderer() {
     : Math.min(devicePixelRatio, current.ratio, Math.sqrt(current.pixels / (innerWidth * innerHeight)));
   renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
 }
+const sceneryOptions = ['shadowDetail','waterDetail','vegetationDetail'];
+function applySceneryQuality(detail) {
+  const supported=!renderer.isSoftwareRenderer && !webglPreview;
+  world?.setQuality?.(supported ? detail : 'low', supported ? preferences : {});
+  redrawPause=true;
+}
 function setQuality(value) {
   quality = preferences.quality = value;
   const current = autoQuality.select(value);
   document.body.classList.toggle('simple-overlays', renderer.isSoftwareRenderer || current.simpleOverlays);
   resizeRenderer();
-  world?.setQuality?.(renderer.isSoftwareRenderer ? 'low' : current.detail);
+  applySceneryQuality(current.detail);
 }
 function adaptGraphics(fps, seconds) {
   if (document.hidden) return;
@@ -1028,7 +1036,7 @@ function adaptGraphics(fps, seconds) {
   const next = autoQuality.sample(fps, seconds);
   if (next.overlaysChanged) document.body.classList.toggle('simple-overlays', next.simpleOverlays);
   if (next.levelChanged) resizeRenderer();
-  if (next.detailChanged) world.setQuality(next.detail);
+  if (next.detailChanged) applySceneryQuality(next.detail);
 }
 function syncPreferencesUI() {
   const software=!!renderer?.isSoftwareRenderer;
@@ -1046,6 +1054,10 @@ function syncPreferencesUI() {
   $('camera-distance-row').hidden=preferences.walkFirstPerson;
   text('camera-distance-setting',`${preferences.walkDistance.toFixed(1)} m`);
   if($('vegetation-toggle'))$('vegetation-toggle').checked=preferences.vegetation;
+  $('scenery-options').hidden=software || webglPreview;
+  for (const key of sceneryOptions) $(key).value=preferences[key];
+  $('vegetationDetail').disabled=!preferences.vegetation;
+  $('scenery-custom').hidden=!sceneryOptions.some(key=>preferences[key]!=='auto');
   const groundStyle = $('ground-style');
   if (!groundStyle.hasAttribute('aria-busy')) groundStyle.value = world.groundStyle;
   groundStyle.disabled = !world.groundImageryAvailable;
@@ -1273,7 +1285,8 @@ function selectRoute(route) {
   selectedRouteMap = visible && mapBase ? routeMap(route.lines, route.source, true) : null;
 }
 function syncRouteLayers() {
-  routes.configure({ etapa: preferences.etapaRoutes, osm: preferences.osmRoutes, guides: preferences.trailGuides });
+  const paths=routes.configure({ etapa: preferences.etapaRoutes, osm: preferences.osmRoutes, guides: preferences.trailGuides });
+  renderer.setTrails?.(paths);
 }
 function setRouteVisibility(source, visible) {
   preferences[routePreference[source]] = visible;
@@ -2000,6 +2013,12 @@ function setupControls(){
   on($('time-select'),'change',event=>{atmosphere(event.target.value);savePreferences(preferences);});
   on($('ground-style'), 'change', event => void applyGroundStyle(event.target.value));
   on($('quality-select'),'change',event=>{setQuality(event.target.value);savePreferences(preferences);});
+  for (const key of sceneryOptions) on($(key),'change',event=>{
+    preferences[key]=event.target.value;
+    applySceneryQuality(autoQuality.state().detail);
+    syncPreferencesUI();
+    savePreferences(preferences);
+  });
   on($('view-distance-slider'),'input',event=>{preferences.viewDistance=clamp(Number(event.target.value),8000,40000);applyDistances();savePreferences(preferences);});
   on($('forest-distance-slider'),'input',event=>{preferences.forestDistance=clamp(Number(event.target.value),500,5000);applyDistances();savePreferences(preferences);});
   on($('mouse-look'),'change',event=>{
@@ -3164,7 +3183,15 @@ function animate(time){
   if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
 }
 function drawFrame(rawDt){
-  updateShadows(sunDirection,!slalom.active && !fishing.airborne && !expedition.inBook && autoQuality.state().detail!=='low',watch?.target?.profile ? watch.target : null);
+  const walking=pilot.mode==='walk' && playerGroup.visible && !watch && !travel.phase && !skyLook && !expedition.inBook;
+  const cover=walking && sceneAtmosphere!=='sky' && !renderer.isSoftwareRenderer
+    ? (world.canopyCover?.(pilot.x,pilot.z)??0)*(sceneAtmosphere==='living' ? weather.frame?.day??0 : 1) : 0;
+  // Adapt from the preset exposure each time. No cumulative brighten/darken
+  // drift, and views through the astronomical lens keep their calibration.
+  canopyAdaptation+= (cover-canopyAdaptation)*(!walking || motionPref ? 1 : 1-Math.exp(-2.8*rawDt));
+  renderer.toneMappingExposure=baseExposure*(1+.115*canopyAdaptation);
+  updateShadows(sunDirection,!slalom.active && !fishing.airborne && !expedition.inBook && world.localShadows,
+    watch?.target?.profile ? watch.target : null,walking && preferences.walkFirstPerson);
   const drawn=renderer.render(scene,camera);
   // Apply the effect only to live play. The shutter and subject identification
   // render the original scene separately, without the glow.

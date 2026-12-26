@@ -701,7 +701,14 @@ test('cut grass on foot, keep camera and map inputs separate, and clear a strip 
   assert.equal(first.swings,1);
   if (await page.evaluate(()=>window.cajasExplorer.getState().renderer==='webgl'))
     assert.ok(first.lastHit>0,'the edges of the trail are in reach');
-  assert.equal(await page.locator('#toast').innerText(),first.lastHit ? 'Grass cut.' : 'No plants or rocks in reach.');
+  // A randomly awarded keepsake replaces the cut confirmation after 260 ms.
+  // Check its exact name against the journal on slower frames.
+  const notice=await page.locator('#toast').innerText();
+  if(first.lastHit && notice!=='Grass cut.'){
+    assert.equal(first.lastPlant,'grass');
+    const name=await page.locator('#plant-keepsakes [data-plant=grass] .found strong').textContent({timeout:1500});
+    assert.equal(notice,name+' · 1 of 18');
+  }else assert.equal(notice,first.lastHit ? 'Grass cut.' : 'No plants or rocks in reach.');
   await page.keyboard.press('m');
   await page.locator('#map-container').waitFor();
   await page.keyboard.press('c');
@@ -1013,4 +1020,73 @@ test('the left shoulder digs on land in Canvas without plants or animated camera
   assert.equal((await view(page)).pitch,pitch);
   assert.equal(await page.evaluate(()=>cajasExplorer.getState().renderer),'software');
   assert.deepEqual(await page.evaluate(()=>cajasExplorer.getDigging().finds),[1,0,0,0]);
+});
+
+test('scenery detail follows quality unless a player overrides that layer', async t => {
+  const page=await player(t,'?watch=woodland&walkView=first');
+  const state=()=>page.evaluate(()=>window.cajasExplorer.getState());
+  if ((await state()).renderer!=='webgl')return t.skip('Requires hardware WebGL');
+  const choose=(id,value)=>page.locator('#'+id).selectOption(value);
+  const open=async()=>{
+    await page.locator('#pause-toggle').click();
+    await page.locator('#game-settings').click();
+    await page.locator('#settings-nav [data-group="display"]').click();
+    await page.locator('#scenery-options summary').press('Enter');
+  };
+  await open();
+  await choose('quality-select','low');
+  assert.deepEqual((await state()).renderSettings.scenery,{vegetation:'low',water:'low',shadows:false});
+  await choose('waterDetail','high');
+  await choose('shadowDetail','high');
+  assert.deepEqual((await state()).renderSettings.scenery,{vegetation:'low',water:'high',shadows:true});
+  await choose('vegetationDetail','low');
+  await choose('quality-select','high');
+  assert.deepEqual((await state()).renderSettings.scenery,{vegetation:'low',water:'high',shadows:true});
+  await page.locator('label[for="vegetation-toggle"]').click();
+  assert.ok(await page.locator('#vegetationDetail').isDisabled());
+  await page.locator('label[for="vegetation-toggle"]').click();
+  await page.setViewportSize({width:390,height:844});
+  await settle(page);
+  assert.ok(await page.locator('#options-display').evaluate(row=>row.scrollWidth<=row.clientWidth+1));
+  await page.reload({timeout:120000});
+  await page.waitForFunction(()=>window.cajasExplorer?.getState().ready,null,{timeout:180000});
+  await settle(page);
+  assert.deepEqual((await state()).renderSettings.scenery,{vegetation:'low',water:'high',shadows:true});
+  assert.ok((await state()).renderSettings.treeShadowsActive);
+});
+
+test('Taller del Páramo artwork and native plants both render after a switch',async t=>{
+  const page=await player(t,'?watch=woodland&walkView=first');
+  const state=()=>page.evaluate(()=>window.cajasExplorer.getState());
+  if((await state()).renderer!=='webgl')return t.skip('Requires hardware WebGL');
+  const errors=[];
+  page.on('console',message=>{
+    if(message.type()==='error'||/INVALID_OPERATION|GL_INVALID|shader error/i.test(message.text()))
+      errors.push(message.text());
+  });
+  for(const enabled of [true,false]){
+    await page.locator('#pause-toggle').click();
+    await page.locator('#game-settings').click();
+    await page.locator('#settings-nav [data-group="display"]').click();
+    await page.locator('label[for="workbench-plants-toggle"]').click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.locator('#journey-book').waitFor({state:'hidden'});
+    await page.waitForFunction(value=>{
+      const s=window.cajasExplorer.getState().renderSettings;
+      return s.workbenchPlants===value && (value ? s.plantArtworkInstances['paramo-tussock']>0 : s.nearbyVegetation.fieldTrees>0);
+    },enabled);
+    await settle(page);
+    assert.deepEqual(errors,[]);
+  }
+});
+
+test('software rendering keeps the WebGL scenery settings out of the graphics menu',async t=>{
+  const page=await player(t,'?watch=woodland&walkView=first',{canvas:true});
+  await page.locator('#pause-toggle').click();
+  await page.locator('#game-settings').click();
+  await page.locator('#settings-nav [data-group="display"]').click();
+  assert.ok(await page.isVisible('#options-display'));
+  assert.ok(await page.isDisabled('#quality-select'));
+  assert.equal(await page.isVisible('#scenery-options'),false);
 });
