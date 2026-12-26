@@ -44,27 +44,36 @@ export function thermalLift(column,pilot) {
   return 9*core*core*(3-2*core)*base*top;
 }
 
-// The curling strokes are wind cues, not physical obstacles. A single
-// indexed buffer carries the entire column through both renderers.
-function makeColumn() {
-  const vertices=[], indices=[], colors=[];
+// Canvas dithers vertex alpha by dropping whole faces. Keep a continuous
+// two-edge strip there and let WebGL interpolate alpha across a centre line.
+function makeColumn(software) {
+  const vertices=[], indices=[], colors=[], steps=software ? 6 : 12;
   for(let i=0;i<62;i++){
     const angle=i*2.4, y=(i*.618034%1)*320;
     const radius=28+(i*47%62);
     const start=vertices.length/3;
-    for(let j=0;j<=6;j++){
-      const t=j/6, a=angle+t*.42;
-      const width=.04+Math.sin(t*Math.PI)*.68;
-      const x=Math.cos(a)*radius,z=Math.sin(a)*radius;
-      vertices.push(x,y+t*13-width,z, x,y+t*13+width,z);
-      for(let k=0;k<2;k++)colors.push(1,.85+.14*t,.46+.5*t);
-      const v=start+j*2;
-      if(j)indices.push(v-2,v-1,v,v,v-1,v+1);
+    for(let j=0;j<=steps;j++){
+      const t=j/steps, a=angle+t*.44;
+      const envelope=Math.sin(t*Math.PI);
+      const width=.05+envelope*.76;
+      const x=Math.cos(a)*radius, z=Math.sin(a)*radius, cy=y+t*13;
+      const g=.88+.11*t, b=.62+.36*t;
+      if(software){
+        vertices.push(x,cy-width,z, x,cy+width,z);
+        colors.push(1,g,b, 1,g,b);
+        const v=start+j*2;
+        if(j)indices.push(v-2,v-1,v, v,v-1,v+1);
+      }else{
+        vertices.push(x,cy-width,z, x,cy,z, x,cy+width,z);
+        colors.push(1,g,b,0, 1,g,b,envelope**1.15, 1,g,b,0);
+        const v=start+j*3;
+        if(j)indices.push(v-3,v-2,v, v,v-2,v+1, v-2,v-1,v+1, v+1,v-1,v+2);
+      }
     }
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,software ? 3 : 4));
   geometry.setIndex(indices);
   const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
     vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.48,depthWrite:false,toneMapped:false,
@@ -118,13 +127,14 @@ function wingWake(scene,condor) {
   };
 }
 
-export function createSoaring(scene,world,condor,reduced) {
-  const columns=makeThermals(world), wind=new THREE.Group(), plume=makeColumn();
+export function createSoaring(scene,world,condor,reduced,{software=false}={}) {
+  const columns=makeThermals(world), wind=new THREE.Group(), plume=makeColumn(software);
   wind.name='Thermal currents';
   scene.add(wind);
   wind.add(plume,plume.clone(),plume.clone());
   wind.visible=false;
   const wake=wingWake(scene,condor);
+  const dayTint=new THREE.Color(1,.98,.94), nightTint=new THREE.Color(.42,.54,.74);
   let tower,clock=0;
   const hud=document.getElementById('lift-guide');
   const readout=hud.querySelector('dd');
@@ -142,7 +152,10 @@ export function createSoaring(scene,world,condor,reduced) {
       wind.position.set(tower.x,clamp(pilot.y-150,tower.y+30,tower.top-330),tower.z);
       wind.rotation.y=-clock*.21;
       wind.children.forEach((layer,i)=>{layer.position.y=(clock*6)%320-480+i*320;});
-      plume.material.opacity=.11+.43*clamp((distance-40)/300,0,1);
+      const sky=world.livingSky;
+      const daylight=world.nightSky ? .12 : sky ? .14+.86*clamp(sky.day*(1-.42*sky.cover),0,1) : 1;
+      plume.material.color.copy(nightTint).lerp(dayTint,world.nightSky ? 0 : sky ? sky.day : 1);
+      plume.material.opacity=(.09+.39*clamp((distance-40)/300,0,1))*daylight;
     }
     if(!hud.hidden){
       const bearing=wrapAngle(Math.atan2(tower.x-pilot.x,pilot.z-tower.z)-pilot.heading);

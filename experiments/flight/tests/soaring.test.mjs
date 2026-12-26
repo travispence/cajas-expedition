@@ -1,11 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeThermals,nearestThermal,thermalLift} from '../js/soaring.js';
+import {Scene} from '../vendor/three.module.js';
+import {createSoaring,makeThermals,nearestThermal,thermalLift} from '../js/soaring.js';
 import {advancePilot,createPilot} from '../js/motion.js';
 
 const world={width:20000,depth:20000,baseElevation:3000,sampleHeight:()=>800,sampleBase:()=>800,sampleWater:()=>false};
 const columns=makeThermals(world);
 const start=()=>({...createPilot(),mode:'flight',cruising:true,x:-1800,z:-60,y:1070,heading:140*Math.PI/180,pitch:0});
+
+test('Canvas keeps continuous thermal strips while WebGL feathers the edges',t=>{
+  const previous=globalThis.document;
+  t.after(()=>{globalThis.document=previous;});
+  globalThis.document={getElementById:()=>({querySelector:()=>({})})};
+  function plume(software){
+    const scene=new Scene();
+    createSoaring(scene,world,{wingtips:[]},false,{software});
+    return scene.getObjectByName('Thermal currents').children[0].geometry;
+  }
+  const canvas=plume(true), webgl=plume(false);
+  assert.equal(canvas.attributes.color.itemSize,3,'RGBA triggers whole-face dithering on Canvas');
+  assert.equal(webgl.attributes.color.itemSize,4);
+  assert.ok(canvas.index.count<webgl.index.count);
+  for(const mesh of [canvas,webgl]){
+    assert.equal(mesh.attributes.position.count,mesh.attributes.color.count);
+    assert.ok(mesh.index.array.every(i=>i<mesh.attributes.position.count));
+    mesh.dispose();
+  }
+});
 
 test('Luspa approach and a sustained turn climb without flapping, then taper at cloud base',()=>{
   const p=start(), column=nearestThermal(columns,p);

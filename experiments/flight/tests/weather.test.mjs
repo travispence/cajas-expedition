@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sampleWeather } from '../js/weather.js';
+import { sampleWeather, paintWeatherColours } from '../js/weather.js';
 
 test('the automatic storm passes continuously and clears before sunset',()=>{
   let before=sampleWeather(15.25,0);
@@ -26,4 +26,12 @@ test('clock wraps, rainbows need low sun and only evening light counts for photo
   assert.equal(sampleWeather(7,38,'clear').sunset,false);
   assert.equal(sampleWeather(17,38).sunset,false);
   assert.equal(sampleWeather(17,38,'hail').hail,1);
+});
+test('living sky ground bounce dims and cools after dark instead of keeping daytime tan',()=>{
+  const noon=paintWeatherColours(sampleWeather(12,0,'clear'));
+  assert.equal(noon.ground.getHex(),0x665a43);
+  const night=paintWeatherColours(sampleWeather(0,0,'clear'));
+  assert.ok(night.ground.r<night.horizon.r && night.ground.b>night.ground.r);
+  assert.ok(night.ground.r<.02,'night bounce must not glow warm against dark hills');
+  assert.ok(night.plants.r<.03 && night.plants.b>night.plants.r,'unlit painted crowns dim to moonlit indigo at midnight');
 });

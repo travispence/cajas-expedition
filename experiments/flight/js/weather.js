@@ -71,13 +71,32 @@ function precipitation(hail){
   return drops;
 }
 
+const tint=new THREE.Color();
+export function paintWeatherColours(frame,out={}){
+  const {day,gold,cover}=frame;
+  function paint(key,night,noon,dusk,storm){
+    const color=out[key]??=new THREE.Color();
+    return color.setHex(night).lerp(tint.setHex(noon),day).lerp(tint.setHex(dusk),gold).lerp(tint.setHex(storm),cover*day);
+  }
+  paint('top',0x07132b,0x205886,0x48406e,0x354555);
+  paint('horizon',0x273451,0xc4dce3,0xffb377,0x819199);
+  paint('cloud',0x293655,0xfff6e4,0xfda777,0x84919f);
+  paint('water',0x091528,0x164b4e,0x473746,0x203c46);
+  paint('plants',0x28364d,0xffffff,0xffdfaf,0xbecdd3);
+  paint('sun',0x97bcff,0xffedcf,0xffa05e,0xcedae6);
+  paint('ground',0x141824,0x665a43,0x5c4734,0x454949);
+  return out;
+}
+
 export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,software}){
   const $=id=>document.getElementById(id);
   const range=$('weather-clock'), label=$('weather-hour'), pause=$('weather-pause');
   let hour=15.25, seconds=0, frame=null, drops=[];
   const duration=32;
-  const sunRay=new THREE.Vector3(),top=new THREE.Color(),horizon=top.clone(),cloud=top.clone(),water=top.clone(),plants=top.clone();
-  const tint=new THREE.Color();
+  const sunRay=new THREE.Vector3(), palette={
+    top:new THREE.Color(),horizon:new THREE.Color(),cloud:new THREE.Color(),
+    water:new THREE.Color(),plants:new THREE.Color(),sun:sun.color,ground:hemi.groundColor,
+  };
   pause.checked=reduced;
   range.oninput=()=>{hour=+range.value/60;pause.checked=true;};
   function reset(){
@@ -92,23 +111,14 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
     if(label.textContent!==clock)label.textContent=clock;
     // Field walks can replay the squall without changing the player's clock.
     frame=replay ? sampleWeather(replay.hour,replay.seconds) : sampleWeather(hour,seconds,$('weather-front').value);
-    const {day,gold,cover,rain,hail,angle}=frame;
+    const {day,cover,rain,hail,angle}=frame;
     const strength=day*(1-.86*cover);
-    function paint(color,night,noon,dusk,storm){
-      color.setHex(night).lerp(tint.setHex(noon),day).lerp(tint.setHex(dusk),gold).lerp(tint.setHex(storm),cover*day);
-    }
-    paint(top,0x07132b,0x205886,0x48406e,0x354555);
-    paint(horizon,0x273451,0xc4dce3,0xffb377,0x819199);
-    paint(cloud,0x293655,0xfff6e4,0xfda777,0x84919f);
-    paint(water,0x091528,0x164b4e,0x473746,0x203c46);
-    paint(plants,0x859bc8,0xffffff,0xffdfaf,0xbecdd3);
+    const {top,horizon,cloud,water,plants}=paintWeatherColours(frame,palette);
     sunRay.set(Math.cos(angle),Math.sin(angle),-.14).normalize();
     sunDirection.copy(sunRay).multiplyScalar(sunRay.y<0?-9000:9000);
     sun.position.copy(sunDirection);
-    paint(sun.color,0x97bcff,0xffedcf,0xffa05e,0xcedae6);
     sun.intensity=2.85*strength+.32*(1-day);
     hemi.color.copy(horizon);
-    hemi.groundColor.setHex(0x665a43);
     hemi.intensity=.48+1.26*day;
     ambient.intensity=.045+.105*day;
     scene.fog.far=distance*(1-.78*cover);

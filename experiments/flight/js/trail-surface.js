@@ -166,6 +166,7 @@ export function makeTrailSurface(groups, world) {
   const fitted = !!world.groundFit?.trails;
   const lift = fitted ? 0 : TREAD_LIFT;
   const material = trailMaterial(world.streamBanks, fitted);
+  world.lightTrails?.(material);
 
   function addFace(quad, a, b, c, rockiness, ruts) {
     const area = cross(a, b, c[0], c[1]);

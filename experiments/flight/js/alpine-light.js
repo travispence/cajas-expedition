@@ -2,6 +2,25 @@ import * as THREE from '../vendor/three.module.js';
 
 // Linear filtering of two packed bytes keeps sub-metre heights available on
 // WebGL devices without depending on floating point texture filtering.
+export function shareGeometry(source) {
+  const geometry=new THREE.BufferGeometry();
+  for(const [name,attr] of Object.entries(source.attributes))geometry.setAttribute(name,attr);
+  if(source.index)geometry.setIndex(source.index);
+  if(source.boundingBox)geometry.boundingBox=source.boundingBox.clone();
+  if(source.boundingSphere)geometry.boundingSphere=source.boundingSphere.clone();
+  for(const group of source.groups)geometry.addGroup(group.start,group.count,group.materialIndex);
+  return geometry;
+}
+
+export function freezeStatic(object) {
+  object.updateMatrix();
+  object.matrixWorld.copy(object.matrix);
+  object.matrixAutoUpdate=false;
+  object.matrixWorldAutoUpdate=false;
+  object.matrixWorldNeedsUpdate=false;
+  return object;
+}
+
 export function mountainLight(meta,heights,base) {
   const data=new Uint8Array(heights.length*2);
   for(let i=0;i<heights.length;i++){
@@ -49,7 +68,7 @@ vec2 valleyMist(vec3 point,vec3 sun,float time){
   float d=length(delta);
   if(d<60. || uMist<=0.)return vec2(0.);
   vec3 dir=delta/d;
-  float viewLight=pow(max(0.,dot(dir,sun)),5.);
+  float viewLight=sun.y>-.04 ? pow(max(0.,dot(dir,sun)),5.) : 0.;
   float extent=min(d,5200.);
   float mist=0., rays=0.;
   float samples=uDetail<.5?3.:6.;
@@ -62,24 +81,43 @@ vec2 valleyMist(vec3 point,vec3 sun,float time){
     float layer=1.-smoothstep(22.,265.,abs(p.y-floorHeight-65.-100.*(billow-.5)));
     float density=layer*smoothstep(.26,.77,billow)*(1.-smoothstep(1040.,1420.,p.y));
     mist+=density;
-    vec2 cloudUV=(p.xz-sun.xz*p.y/max(.18,sun.y))*.003+time*vec2(-.009,.003);
-    rays+=smoothstep(.48,.70,n2(cloudUV))*(.24+density);
+    if(viewLight>1e-4){
+      vec2 cloudUV=(p.xz-sun.xz*p.y/max(.18,sun.y))*.003+time*vec2(-.009,.003);
+      rays+=smoothstep(.48,.70,n2(cloudUV))*(.24+density);
+    }
   }
   float path=extent/samples;
   float veil=min(.77,1.-exp(-mist*path*.00155*uMist));
   return vec2(veil,rays*path*.00023*viewLight*uMist);
 }
 `;
-// The light added by both, with the veil in alpha.
-const mistColourGLSL=`
+// The light added by both, with the veil in alpha. Cool the mist after sunset
+// and fade out sunbeams as the sun drops below the ridge line.
+export const mistColourGLSL=`
 vec4 mistColour(vec2 mist,vec3 sun){
-  vec3 ambient=mix(vec3(.38,.54,.65),vec3(.72,.55,.38),1.-smoothstep(.26,.61,sun.y));
-  return vec4(ambient*mist.x+vec3(1.,.82,.56)*mist.y,mist.x);
+  vec3 day=mix(vec3(.38,.54,.65),vec3(.72,.55,.38),1.-smoothstep(.26,.61,sun.y));
+  vec3 ambient=mix(vec3(.020,.033,.072),day,smoothstep(-.20,.14,sun.y));
+  return vec4(ambient*mist.x+vec3(1.,.82,.56)*mist.y*smoothstep(-.04,.16,sun.y),mist.x);
 }
 `;
 export const alpineGLSL=horizonGLSL+mistGLSL+mistColourGLSL+`
+#ifdef USE_AIR_MAP
+uniform sampler2D uAirMap;
+float ridgeShadow(vec3 point,vec3 sun){
+  return texture2D(uAirMap,point.xz*uMapScale+.5).b;
+}
+#else
+float ridgeShadow(vec3 point,vec3 sun){
+  return sun.y<.91 ? smoothstep(sun.y-.055,sun.y+.05,horizon(point,sun)) : 0.;
+}
+#endif
 vec3 valleyLight(vec3 col,vec3 point,vec3 sun,float time){
-  vec4 mist=mistColour(valleyMist(point,sun,time),sun);
+  #ifdef USE_AIR_MAP
+    vec2 air=texture2D(uAirMap,point.xz*uMapScale+.5).rg;
+    vec4 mist=mistColour(vec2(air.x,air.y*2.),sun);
+  #else
+    vec4 mist=mistColour(valleyMist(point,sun,time),sun);
+  #endif
   return col*(1.-mist.a)+mist.rgb;
 }
 `;
@@ -87,7 +125,7 @@ vec3 valleyLight(vec3 col,vec3 point,vec3 sun,float time){
 // Most painted plants hold display colours and skip tone mapping. Take them
 // back to scene light so shade and mist change them exactly like the ground.
 // These are the ACES curve from three.js and its inverse.
-const filmGLSL=`
+export const filmGLSL=`
 uniform float toneMappingExposure;
 vec3 displayLight(vec3 c){
   c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c*toneMappingExposure/.6;
@@ -102,42 +140,88 @@ vec3 sceneLight(vec3 c){
 }
 `;
 
-// Give plants and rocks the ridge shade and mist of the ground at their feet,
-// and let low sun shine through leaves. Tracing the relief from every blade of
-// grass is slow, so one small map of the massif holds the mist, sunbeams and
-// ridge shade seen from the current camera. Each plant or rock reads it once.
+// Give plants, rocks and trails the ridge shade and mist of the ground at their
+// feet, and let low sun shine through leaves. Ridge shade only changes when the
+// sun moves, so cache it separately and combine it with the camera's mist map.
 export function landscapeLight({alpine,noiseGLSL,sun,strength,time}) {
   const {width,height}=alpine.uMassif.value.image;
-  const map=new THREE.WebGLRenderTarget(width,height,{depthBuffer:false});
-  const uniforms={...alpine,uLandSun:sun,uLandSunlight:strength,uLandTime:time};
-  const pass=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
-    uniforms,depthTest:false,depthWrite:false,toneMapped:false,
-    vertexShader:'varying vec2 vMap; void main(){ vMap=uv; gl_Position=vec4(position.xy,0.,1.); }',
+  const shadeMap=new THREE.WebGLRenderTarget(width,height,{format:THREE.RedFormat,depthBuffer:false});
+  const map=new THREE.WebGLRenderTarget(width,height,{type:THREE.HalfFloatType,depthBuffer:false});
+  const quad=new THREE.PlaneGeometry(2,2);
+  const vertexShader='varying vec2 vMap; void main(){ vMap=uv; gl_Position=vec4(position.xy,0.,1.); }';
+  const shadePass=new THREE.Mesh(quad,new THREE.ShaderMaterial({
+    uniforms:{...alpine,uLandSun:sun,uLandSunlight:strength},
+    depthTest:false,depthWrite:false,toneMapped:false,vertexShader,
     fragmentShader:`
       varying vec2 vMap;
       uniform vec3 uLandSun;
-      uniform float uLandSunlight,uLandTime;
+      uniform float uLandSunlight;
+      ${horizonGLSL}
+      void main(){
+        float shade=0.;
+        if(uLandSunlight>0. && uLandSun.y<.91){
+          vec2 p=(vMap-.5)/uMapScale;
+          float crest=horizon(vec3(p.x,mountain(p),p.y),uLandSun);
+          shade=smoothstep(uLandSun.y-.055,uLandSun.y+.05,crest);
+        }
+        gl_FragColor=vec4(shade,0.,0.,1.);
+      }`,
+  }));
+  const pass=new THREE.Mesh(quad,new THREE.ShaderMaterial({
+    uniforms:{...alpine,uShadeMap:{value:shadeMap.texture},uLandSun:sun,uLandTime:time},
+    depthTest:false,depthWrite:false,toneMapped:false,vertexShader,
+    fragmentShader:`
+      varying vec2 vMap;
+      uniform sampler2D uShadeMap;
+      uniform vec3 uLandSun;
+      uniform float uLandTime;
       ${noiseGLSL}${horizonGLSL}${mistGLSL}
       void main(){
         vec2 p=(vMap-.5)/uMapScale;
         vec3 root=vec3(p.x,mountain(p),p.y);
         vec2 mist=valleyMist(root,uLandSun,uLandTime);
-        float shade=0.;
-        if(uLandSunlight>0. && uLandSun.y<.91){
-          float crest=horizon(root,uLandSun);
-          shade=smoothstep(uLandSun.y-.055,uLandSun.y+.05,crest);
-        }
-        gl_FragColor=vec4(mist.x,mist.y*.5,shade,1.);
+        gl_FragColor=vec4(mist.x,mist.y*.5,texture2D(uShadeMap,vMap).r,1.);
       }`,
   }));
-  pass.frustumCulled=false;
-  const scene=new THREE.Scene(), lens=new THREE.Camera();
+  shadePass.frustumCulled=pass.frustumCulled=false;
+  const shadeScene=new THREE.Scene(), scene=new THREE.Scene(), lens=new THREE.Camera();
+  shadeScene.add(shadePass);
   scene.add(pass);
+  const lastSun=new THREE.Vector3(Infinity,Infinity,Infinity);
+  const lastEye=new THREE.Vector3(Infinity,Infinity,Infinity);
+  let lastLit=-1, lastDetail=-1, lastMist=-1, lastTime=Infinity, checkedFormat=false;
   function update(renderer,camera) {
-    const target=renderer.getRenderTarget();
+    if(!checkedFormat && renderer.extensions){
+      checkedFormat=true;
+      if(!renderer.extensions.has('EXT_color_buffer_half_float') && !renderer.extensions.has('EXT_color_buffer_float')){
+        map.texture.type=THREE.UnsignedByteType;
+      }
+    }
     lens.position.setFromMatrixPosition(camera.matrixWorld);
-    renderer.setRenderTarget(map);
-    renderer.render(scene,lens);
+    const s=sun.value, lit=Number(strength.value>0 && s.y<.91);
+    const detail=alpine.uDetail.value, mist=alpine.uMist.value, t=time.value;
+    const lost=Boolean(renderer.properties &&
+      (!renderer.properties.get(map).__webglFramebuffer || !renderer.properties.get(shadeMap).__webglFramebuffer));
+    const shadeMoved=lost || lit!==lastLit || detail!==lastDetail ||
+      (lit && lastSun.distanceToSquared(s)>2e-6);
+    const airMoved=shadeMoved || mist!==lastMist ||
+      (mist>0 && (lens.position.distanceToSquared(lastEye)>.06 || Math.abs(t-lastTime)>=.03 ||
+        lastSun.distanceToSquared(s)>2e-6));
+    if(!shadeMoved && !airMoved)return;
+    const target=renderer.getRenderTarget();
+    if(shadeMoved){
+      renderer.setRenderTarget(shadeMap);
+      renderer.render(shadeScene,lens);
+      lastLit=lit;
+      if(lit)lastSun.copy(s);
+    }
+    if(airMoved){
+      renderer.setRenderTarget(map);
+      renderer.render(scene,lens);
+      lastEye.copy(lens.position);
+      lastMist=mist;lastDetail=detail;lastTime=t;
+      if(!lit)lastSun.copy(s);
+    }
     renderer.setRenderTarget(target);
   }
   //   leaf: how much light passes through (0 for bare wood)
@@ -145,62 +229,80 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time}) {
   //   facets: modeled leaves, each catching the light at its own angle
   //   stone: solid, and lit by the scene's own sun. A ridge takes that away
   //     and leaves the sky, so shaded rock turns flat instead of only dimmer
-  function light(material,{leaf=1,tips=false,facets=false,stone=false}={}) {
+  //   ground: draped paths that share the terrain's full mist veil and haze
+  function light(material,{leaf=1,tips=false,facets=false,stone=false,ground=false}={}) {
+    const solid=stone || ground;
     const compile=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>`${key}-landscape-light-${leaf}-${tips}-${facets}-${stone}`;
+    material.customProgramCacheKey=()=>`${key}-landscape-light-${leaf}-${tips}-${facets}-${solid}-${ground}`;
     material.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
       Object.assign(shader.uniforms,{uAirMap:{value:map.texture},uMapScale:alpine.uMapScale,
-        uLandSun:sun,uLandSunlight:strength});
+        uDetail:alpine.uDetail,uLandSun:sun,uLandSunlight:strength});
       // Millions of vertices carry these, so keep them few:
-      // mist, sunbeams, ridge shade, and sun coming through from behind.
+      // mist, sunbeams, ridge shade, and sun coming through from behind (or ground haze).
       const varyings='varying vec4 vAir;\nuniform vec3 uLandSun;\n'
         +(tips ? 'varying float vTip;\n' : '')+(facets ? 'varying vec3 vEyePoint;\n' : '');
       const painted=!material.toneMapped;
+      const veil=ground ? '1.' : '.78', beams=ground ? '2.' : '1.56';
       shader.vertexShader=varyings+`
         uniform sampler2D uAirMap;
         uniform vec2 uMapScale;
-        uniform float uLandSunlight;
+        uniform float uLandSunlight,uDetail;
       `+shader.vertexShader.replace('#include <fog_vertex>',`
         #include <fog_vertex>
-        {
+        vAir=vec4(0.);
+        ${tips ? 'vTip=smoothstep(-.02,.62,position.y);' : ''}
+        ${facets ? 'vEyePoint=mvPosition.xyz;' : ''}
+        if(mvPosition.z<1e5){
           #ifdef USE_INSTANCING
             vec3 foot=(modelMatrix*instanceMatrix[3]).xyz;
           #else
             vec3 foot=(modelMatrix*vec4(transformed,1.)).xyz;
           #endif
           vec3 air=texture2D(uAirMap,foot.xz*uMapScale+.5).rgb;
-          float through=0.;
-          ${stone ? '' : `
+          float fourth=0.;
+          ${solid ? (ground ? `
+          fourth=(1.-exp(-max(0.,length(mvPosition.xyz)-125.)*.00016))*.78*uLandSunlight;
+          ` : '') : `
           // Single leaves transmit light. A whole crown far away does not.
-          float facing=max(0.,dot(normalize(mvPosition.xyz),mat3(viewMatrix)*uLandSun));
-          through=facing*facing*facing*(1.-air.z)*(1.-smoothstep(45.,380.,length(mvPosition.xyz)));
+          if(uDetail>=.5){
+            float facing=max(0.,dot(normalize(mvPosition.xyz),mat3(viewMatrix)*uLandSun));
+            fourth=facing*facing*facing*(1.-air.z)*(1.-smoothstep(45.,380.,length(mvPosition.xyz)))*uLandSunlight;
+          }
           `}
-          // Hold the mist back a little, so a far forest keeps a soft outline.
-          vAir=vec4(.78*air.x,1.56*air.y,air.z*uLandSunlight,through*uLandSunlight);
-          ${stone ? `// The scene's sun already dims with the weather, so block all of it.
-          vAir.z=air.z*smoothstep(0.,.5,uLandSunlight);` : ''}
-          ${tips ? 'vTip=smoothstep(-.02,.62,position.y);' : ''}
-          ${facets ? 'vEyePoint=mvPosition.xyz;' : ''}
+          // Hold the mist back a little on upright silhouettes; trails match the ground.
+          vAir=vec4(${veil}*air.x,${beams}*air.y,air.z*${solid ? 'smoothstep(0.,.5,uLandSunlight)' : 'uLandSunlight'},fourth);
         }
       `);
-      shader.fragmentShader=varyings+mistColourGLSL+(painted ? filmGLSL : '')+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      let fragment=shader.fragmentShader;
+      if(ground){
+        fragment=fragment.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.155,.245,.34),vAir.w);
+        `);
+      }
+      shader.fragmentShader=varyings+mistColourGLSL+(painted ? filmGLSL : '')+fragment.replace('#include <opaque_fragment>',`
         ${facets ? 'vec3 blade=cross(dFdx(vEyePoint),dFdy(vEyePoint))+vec3(0.,0.,1e-9);' : ''}
-        if(dot(vAir,vec4(1.))>.002){
-          ${stone ? `
+        if(dot(vAir,vec4(1.,1.,1.,${ground ? '0.' : '1.'}))>.002){
+          ${solid ? `
           vec3 lit=outgoingLight-(reflectedLight.directDiffuse+reflectedLight.directSpecular)*vAir.z;
           // What is left is sky, as cool as the shade on the ground beside it.
           lit*=mix(vec3(1.),vec3(.66,.82,1.),vAir.z);
           ` : `
           vec3 body=${painted ? 'sceneLight(outgoingLight)' : 'outgoingLight'};
-          // Against the light, bark and the foot of a tussock stay dark while
-          // thin green and straw tissue glows. Read the pigment before the
-          // weather tints it.
-          vec3 pigment=diffuseColor.rgb/max(vec3(.02),diffuse);
-          float thin=${leaf.toFixed(2)}${tips ? '*vTip' : ''}*smoothstep(.34,.62,pigment.g/max(.004,pigment.r));
-          ${facets ? 'thin*=.1+abs(dot(normalize(blade),mat3(viewMatrix)*uLandSun));' : ''}
-          vec3 lit=body+vAir.w*(body*(.62*thin-.48)+sqrt(body)*vec3(.40,.40,.11)*thin);
+          ${leaf>0 ? `
+          vec3 lit=body;
+          if(vAir.w>.001){
+            // Against the light, bark and the foot of a tussock stay dark while
+            // thin green and straw tissue glows. Read the pigment before the
+            // weather tints it.
+            vec3 pigment=diffuseColor.rgb/max(vec3(.02),diffuse);
+            float thin=${leaf.toFixed(2)}${tips ? '*vTip' : ''}*smoothstep(.34,.62,pigment.g/max(.004,pigment.r));
+            ${facets ? 'thin*=.1+abs(dot(normalize(blade),mat3(viewMatrix)*uLandSun));' : ''}
+            lit+=vAir.w*(body*(.62*thin-.48)+sqrt(body)*vec3(.40,.40,.11)*thin);
+          }
+          ` : 'vec3 lit=body*(1.-.48*vAir.w);'}
           lit*=mix(vec3(1.),vec3(.36,.51,.74),vAir.z);
           `}
           vec4 mist=mistColour(vAir.xy,uLandSun);
@@ -212,7 +314,24 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time}) {
     };
     return material;
   }
-  return {light,update,dispose(){map.dispose();pass.geometry.dispose();pass.material.dispose();}};
+  return {light,update,texture:map.texture,dispose(){
+    shadeMap.dispose();map.dispose();quad.dispose();shadePass.material.dispose();pass.material.dispose();
+  }};
+}
+
+export function ridgeSunlight(sampleGround,point,ray) {
+  if(ray.y>=.91 || !sampleGround)return 1;
+  const horiz=Math.hypot(ray.x,ray.z);
+  if(horiz<.001)return 1;
+  const hx=ray.x/horiz, hz=ray.z/horiz;
+  let slope=-2, step=55;
+  for(let i=0;i<11;i++){
+    const h=sampleGround(point.x+hx*step,point.z+hz*step);
+    slope=Math.max(slope,(h-point.y-4)/step);
+    step*=1.53;
+  }
+  const crest=slope/Math.hypot(1,slope);
+  return 1-THREE.MathUtils.smoothstep(crest,ray.y-.055,ray.y+.05);
 }
 
 // A small moving shadow frustum resolves feet and feather tips without
@@ -223,8 +342,9 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker) {
   sun.castShadow=true;
   scene.add(sun.target);
   const shadow=sun.shadow;
-  shadow.mapSize.set(512,512);
-  Object.assign(shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:1,far:118});
+  shadow.mapSize.set(1024,1024);
+  let span=5;
+  Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:1,far:118});
   shadow.camera.updateProjectionMatrix();
   shadow.normalBias=.022;
   shadow.bias=-.00016;
@@ -238,9 +358,21 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker) {
     const p=subject ? focus.set(subject.x,subject.y,subject.z) : actor.position;
     const altitude=p.y-world.sampleHeight(p.x,p.z);
     direction.copy(light).normalize();
-    const casts=enabled && (subject || (actor.visible && actor.parent.visible)) && altitude<28 && direction.y>.15;
-    shadow.intensity=casts ? .83*(1-THREE.MathUtils.smoothstep(altitude,16,28)) : 0;
-    shadow.needsUpdate=casts || !shadow.map;
+    const active=enabled && (subject || (actor.visible && actor.parent.visible)) && altitude<28 && direction.y>.15;
+    const lit=active ? ridgeSunlight(world.sampleBase,p,direction) : 0;
+    const intensity=lit>.005 ? .83*lit*(1-THREE.MathUtils.smoothstep(altitude,16,28)) : 0;
+    const woodland=intensity>0 && !condor.group.visible && Boolean(world.treesNear?.(p.x,p.z,16));
+    world.setTreeShadows?.(woodland,p);
+    const targetSpan=woodland ? 16 : 5;
+    if(Math.abs(targetSpan-span)>.02){
+      span+=(targetSpan-span)*(intensity>0 ? .18 : 1);
+      if(Math.abs(targetSpan-span)<=.02)span=targetSpan;
+      Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span});
+      shadow.camera.updateProjectionMatrix();
+    }
+    shadow.radius=woodland ? 1.45 : 1;
+    shadow.intensity=intensity;
+    shadow.needsUpdate=intensity>0 || !shadow.map;
     sun.target.position.copy(p);
     sun.position.copy(p).addScaledVector(direction,44);
   };

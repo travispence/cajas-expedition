@@ -1,4 +1,5 @@
 import {createBankColony, findBankColony} from './stream-bank-fungi.js';
+import {freezeStatic} from './alpine-light.js';
 import * as THREE from '../vendor/three.module.js';
 import {arrange, random, seatRock, specimen} from './taller-boulders/placement.js';
 import {cushionSites, fruitingColony, hostLayers, paintHost} from './taller-boulders/growth.js';
@@ -63,7 +64,7 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
   if (host && !software) {
     const tufts=studio.lichens(model,growth,pose.seed);
     if(tufts) {
-      tufts.position.copy(mesh.position);tufts.rotation.copy(mesh.rotation);fringe.add(tufts);
+      tufts.position.copy(mesh.position);tufts.rotation.copy(mesh.rotation);freezeStatic(tufts);fringe.add(tufts);
     }
     const sites = cushionSites(model,growth,random(pose.seed));
     if (sites.length) {
@@ -73,6 +74,7 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
       const moss = studio.cushions(sites.filter((_,i) => i%step === 0));
       moss.position.copy(mesh.position);
       moss.rotation.copy(mesh.rotation);
+      freezeStatic(moss);
       fringe.add(moss);
     }
   }
@@ -87,13 +89,14 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
           attr.array.filter((_,i) => i % (54*attr.itemSize) < 9*attr.itemSize),attr.itemSize));
       }
     }
+    freezeStatic(blades);
     fringe.add(blades);
   }
   return studio.light(fringe.children.slice(start));
 }
 
 export function createLlaviucuBoulders({ground, dry, trailClearance, surface, material, software, light=material=>material}) {
-  const rocks = new THREE.Group(), fringe = new THREE.Group(), specimens = [];
+  const rocks = freezeStatic(new THREE.Group()), fringe = freezeStatic(new THREE.Group()), specimens = [];
   rocks.name = 'Llaviucu meadow boulders';
   fringe.name = 'Llaviucu boulder contact vegetation';
   const studio = growthMeshes(light);
@@ -110,7 +113,7 @@ export function createLlaviucuBoulders({ground, dry, trailClearance, surface, ma
     mesh.name = 'Llaviucu boulder ' + pose.id;
     mesh.position.set(pose.x,pose.y,pose.z);
     mesh.rotation.y = pose.yaw;
-    mesh.updateMatrix();
+    freezeStatic(mesh);
     rocks.add(mesh);
     const host = pose.id <= 3;
     const stone = {form:'moraine', mesh, geometry, distantGeometry:support, matrix:mesh.matrix,
@@ -153,7 +156,7 @@ export function createLlaviucuBoulders({ground, dry, trailClearance, surface, ma
 // Geometry determines the walking surface at every distance. Each host gets
 // its own ground-contact paint and vegetation when approached.
 export function createStreamBoulders(candidates,{ground,dry,trailClearance,surface,material,software,cover,groundColor,fieldProps,light=material=>material}) {
-  const rocks=new THREE.Group(), fringe=new THREE.Group(), banks=[], views={};
+  const rocks=freezeStatic(new THREE.Group()), fringe=freezeStatic(new THREE.Group()), banks=[], views={};
   rocks.name='Stream bank boulders'; fringe.name='Stream bank contact vegetation';
   const studio=growthMeshes(light), prototypes=new Map(), tiles=new Map();
   const sizes=[.29,.43,.57,.78,.96,1.23,1.48,1.83,2.20,2.52];
@@ -212,13 +215,13 @@ export function createStreamBoulders(candidates,{ground,dry,trailClearance,surfa
     if (Math.hypot(candidate.x-center.x,candidate.z-center.z)<45) continue;
     const poses=place(candidate);
     if (poses.length<3) continue;
-    const group=new THREE.Group();
+    const group=freezeStatic(new THREE.Group());
     group.visible=false; rocks.add(group);
     const bank={...candidate,poses,group,detail:null,y:ground(candidate.x,candidate.z)};
     banks.push(bank);
     for (const p of poses) {
       p.mesh=new THREE.Mesh(p.shape.support,material);
-      p.mesh.position.set(p.x,p.y,p.z);p.mesh.rotation.y=p.yaw;p.mesh.updateMatrix();
+      p.mesh.position.set(p.x,p.y,p.z);p.mesh.rotation.y=p.yaw;freezeStatic(p.mesh);
       group.add(p.mesh);
       p.stone={form:'moraine',mesh:p.mesh,setting:bank.kind,bankStone:true,seed:p.seed,wetTint:1,
         matrix:p.mesh.matrix,geometry:p.shape.support,distantGeometry:p.shape.support};

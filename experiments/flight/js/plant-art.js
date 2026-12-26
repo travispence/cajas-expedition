@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { flora } from '../../../studio/dem-render.js';
+import { freezeStatic, shareGeometry } from './alpine-light.js';
 
 const groundPlants = ['paramo-tussock', 'chuquiraga-sprig', 'puya-rosette', 'paramo-cushion', 'gynoxys-shrub'];
 const trees = ['polylepis-zigzag-3', 'polylepis-windswept-42'];
@@ -376,7 +377,7 @@ function closeTree(form, textured) {
       other = axis.clone().cross(side);
     const bottom = [],
       top = [],
-      sides = 5;
+      sides = ra > 0.024 ? 5 : 4;
     for (let i = 0; i <= sides; i++) {
       const theta = (i / sides) * TAU,
         radial = side.clone().multiplyScalar(Math.cos(theta)).addScaledVector(other, Math.sin(theta));
@@ -643,7 +644,7 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
       const material = distanceMaterial(new THREE.MeshLambertMaterial({
         map: textures.get(id), alphaTest: .32, side: THREE.DoubleSide,
       }), layer);
-      const mesh = new THREE.InstancedMesh(geometry, material, limit);
+      const mesh = freezeStatic(new THREE.InstancedMesh(shareGeometry(geometry), material, limit));
       mesh.name = id;
       mesh.count = 0;
       mesh.frustumCulled = false;
@@ -697,6 +698,7 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
     dispose() {
       base.group.traverse(mesh => {
         if (!mesh.isInstancedMesh) return;
+        mesh.geometry.dispose();
         mesh.dispose();
         mesh.material.dispose();
       });
@@ -709,7 +711,7 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
 
 // Close to the boot line individual curved blades break up the silhouettes
 // of the larger painted tussocks. All clumps share one indexed mesh.
-export function createGrassBlades(wind,focus,short=false) {
+export function createGrassBlades(wind,focus,short=false,sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},sunlight={value:1}) {
   const positions=[], colors=[], indices=[], random=seeded(412);
   for(let i=0;i<(short?6:16);i++){
     const angle=i*GOLDEN_ANGLE, x=Math.sin(angle), z=Math.cos(angle);
@@ -734,21 +736,37 @@ export function createGrassBlades(wind,focus,short=false) {
   material.onBeforeCompile=shader=>{
     shader.uniforms.uBreeze=wind;
     shader.uniforms.uWildlife=focus;
-    shader.vertexShader='uniform float uBreeze; uniform vec4 uWildlife;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.uGrassSun=sun;
+    shader.uniforms.uGrassSunlight=sunlight;
+    shader.vertexShader='uniform float uBreeze, uGrassSunlight; uniform vec3 uGrassSun; uniform vec4 uWildlife;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      vec3 root=instanceMatrix[3].xyz;
-      float bend=sin(dot(root.xz,vec2(.53,.29))-uBreeze*2.2);
-      float gust=.5+.5*sin(dot(root.xz,vec2(.23,-.12))-uBreeze*1.39);
-      transformed.x+=position.y*position.y*(.13+.34*bend+.38*gust);
-      transformed.z-=position.y*position.y*.27*gust;
-      vColor.rgb*=.80+.38*gust;
-      if(uWildlife.w>0.){
-        vec2 ray=uWildlife.xz-cameraPosition.xz;
-        float s=clamp(dot(root.xz-cameraPosition.xz,ray)/max(.001,dot(ray,ray)),0.,1.);
-        float d=distance(root.xz,cameraPosition.xz+ray*s);
-        transformed*=mix(.28,1.,smoothstep(.18,uWildlife.w+.44,d));
+      vec3 root=(modelMatrix*instanceMatrix[3]).xyz;
+      float rootDist=distance(root,cameraPosition);
+      vec4 rootMv=viewMatrix*vec4(root,1.);
+      float grassRad=${short?'.45':'1.45'};
+      bool grassCulled=rootDist>${short?'3.65':'21.15'} || rootMv.z>grassRad ||
+        abs(rootMv.x)*projectionMatrix[0][0]>-rootMv.z+grassRad*(1.+projectionMatrix[0][0]) ||
+        abs(rootMv.y)*projectionMatrix[1][1]>-rootMv.z+grassRad*(1.+projectionMatrix[1][1]);
+      if(!grassCulled){
+        float bend=sin(dot(root.xz,vec2(.53,.29))-uBreeze*2.2);
+        float gust=.5+.5*sin(dot(root.xz,vec2(.23,-.12))-uBreeze*1.39);
+        transformed.x+=position.y*position.y*(.13+.34*bend+.38*gust);
+        transformed.z-=position.y*position.y*.27*gust;
+        vec3 bladeVec=mat3(instanceMatrix)*vec3(position.x,.36,position.z);
+        vec3 bladeDir=bladeVec/max(1e-4,length(bladeVec));
+        float bladeSun=clamp(dot(bladeDir,uGrassSun)*.5+.5,0.,1.);
+        vColor.rgb*=(.80+.38*gust)*mix(1.,.86+.32*bladeSun,uGrassSunlight);
+        if(uWildlife.w>0.){
+          vec2 ray=uWildlife.xz-cameraPosition.xz;
+          float s=clamp(dot(root.xz-cameraPosition.xz,ray)/max(.001,dot(ray,ray)),0.,1.);
+          float d=distance(root.xz,cameraPosition.xz+ray*s);
+          transformed*=mix(.28,1.,smoothstep(.18,uWildlife.w+.44,d));
+        }
+        transformed*=1.-smoothstep(${short?'2.1,3.6':'12.,21.'},rootDist);
       }
-      transformed*=1.-smoothstep(${short?'2.1,3.6':'12.,21.'},distance(root,cameraPosition));
+    `).replace('#include <project_vertex>',`
+      #include <project_vertex>
+      if(grassCulled){mvPosition.z=1e6;gl_Position=vec4(2.,2.,2.,1.);}
     `);
   };
   return {geometry,material};

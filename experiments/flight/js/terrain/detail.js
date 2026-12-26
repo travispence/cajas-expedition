@@ -1,4 +1,5 @@
 import * as T from '../../vendor/three.module.js';
+import { freezeStatic } from '../alpine-light.js';
 import { refineCell } from './contact.js';
 import { bankAtlas } from './ground.js';
 import { bankTextures, blendGround } from './materials.js';
@@ -79,7 +80,7 @@ function localGround(world, field, levels) {
     geometry.setAttribute('streamBank', new T.BufferAttribute(data.bank,1));
     geometry.setAttribute('studyFit', new T.BufferAttribute(data.profile,4));
     geometry.setIndex(data.ids);
-    const mesh = new T.Mesh(geometry, world.terrainMaterial);
+    const mesh = freezeStatic(new T.Mesh(geometry, world.terrainMaterial));
     mesh.receiveShadow = true;
     mesh.name = 'Terrain detail ' + id;
     const unbind = levels?.terrain(geometry);

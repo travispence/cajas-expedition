@@ -7,7 +7,7 @@ import { sampleWeather } from '../js/weather.js';
 import { fitCrossing, flowAt, makeCrossing, stormMinute, stormSecond, streamRunoff } from '../js/after-rain/crossing.js';
 import { createStreamSurface } from '../js/after-rain/water.js';
 import { makeStreams } from '../js/field-landscape.js';
-import { Group, Vector3 } from '../vendor/three.module.js';
+import { Group, ShaderChunk, Vector3 } from '../vendor/three.module.js';
 
 const bytes=async name=>{
   const data=await readFile(new URL('../data/'+name,import.meta.url));
@@ -29,6 +29,15 @@ test('the reference ford follows the delayed storm, including fixed weather and 
   assert.equal(stage(73),1);
   assert.ok(stage(101)<stage(73));
   assert.equal(stage(135),0);
+});
+
+test('mapped streams declare exposure exactly once with the player’s ACES renderer',()=>{
+  const surface=createStreamSurface({},null,{itemsNear:()=>[]});
+  const {material}=surface;
+  const prefix=material.toneMapped ? ShaderChunk.tonemapping_pars_fragment : '';
+  const shader=prefix+material.fragmentShader;
+  assert.equal(shader.match(/uniform\s+float\s+toneMappingExposure\s*;/g)?.length,1);
+  surface.dispose();
 });
 
 test('tributaries carry their own flow into the same tiled water as the river',()=>{
@@ -66,6 +75,15 @@ test('tributaries carry their own flow into the same tiled water as the river',(
   assert.equal(group.children[0].visible,true);
   spray(new Vector3(100,20,0),false);
   assert.equal(group.children[0].visible,false);
+  const tile=streams.chunks.children[0];
+  const fullCount=tile.geometry.index.count;
+  streams.update(new Vector3(2200,120,0),'high');
+  assert.ok(tile.visible && tile.geometry.index.count<fullCount,'mid-distance stream tiles strip aprons and narrow trickles');
+  streams.update(new Vector3(6000,400,0),'high');
+  assert.equal(tile.visible,false,'far stream tiles cull cleanly beyond valley visibility');
+  streams.update(new Vector3(0,10,0),'high');
+  assert.equal(tile.visible,true);
+  assert.equal(tile.geometry.index.count,fullCount,'approaching restores full stream and bank triangles');
   surface.dispose();
 });
 

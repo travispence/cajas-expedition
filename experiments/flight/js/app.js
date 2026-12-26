@@ -2,6 +2,7 @@ import { primaryCut } from './plant-cuts.js';
 import { createFieldFinds } from './grass-finds.js';
 import { createToolSwing } from './grass-cut.js';
 import { playerShadows } from './alpine-light.js';
+import { createAutoQuality } from './auto-quality.js';
 import { createSoaring, thermalLift } from './soaring.js';
 import { livingWeather } from './weather.js';
 import { naturalist, lakeInFrame } from './naturalist.js';
@@ -104,15 +105,9 @@ scene.add(ambient);
 let renderer, world, routes, condor, hiker, playerGroup, lagoonWildlife, wildlife, ready = false, elapsed = 0, previousTime = 0;
 let fauna = null, lab = null, soundscape = null, watch = null, chase = preferences.chase, labelsOn = preferences.labels, mapOn = false, suspended = false, quality = preferences.quality;
 let activeInput = {}, walkingFacing = 0, walkingSpeed = 0, lastPilotHeading = 0;
-// Limit the actual framebuffer area as well as DPR on Retina and large displays.
-const autoLevels = [
-  { detail: 'low', pixels: 420000, ratio: .80 },
-  { detail: 'low', pixels: 820000, ratio: 1 },
-  { detail: 'medium', pixels: 1400000, ratio: 1.25 },
-  { detail: 'high', pixels: 2100000, ratio: 1.6 },
-];
-const initialLevel=androidTv ? 1 : 2;
-let autoLevel = initialLevel, recoverySeconds=0, fastSeconds = 0, lastEdgeToast = -10;
+const autoQuality = createAutoQuality({ androidTv });
+autoQuality.select(quality);
+let lastEdgeToast = -10;
 let lastHud = -1, fpsFrameCount = 0, fpsAccum = 0, averageFps = 60;
 let selectedLake = null, selectedRoute = null, toastTimeout, drag = null, firstFrame = true;
 let mapBase, selectedRouteMap, mapScale = 1, mapReady = false;
@@ -1014,39 +1009,26 @@ function resizeRenderer() {
     renderer.setDrawingBufferSize(innerWidth, innerHeight, Math.min(1, 640 / innerWidth, 360 / innerHeight));
     return;
   }
-  const level = quality === 'low' ? autoLevels[1] : autoLevels[autoLevel];
+  const current = autoQuality.state();
   const ratio = quality === 'high' ? Math.min(devicePixelRatio, 2)
-    : Math.min(devicePixelRatio, level.ratio, Math.sqrt(level.pixels / (innerWidth * innerHeight)));
+    : Math.min(devicePixelRatio, current.ratio, Math.sqrt(current.pixels / (innerWidth * innerHeight)));
   renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
 }
 function setQuality(value) {
   quality = preferences.quality = value;
-  autoLevel = initialLevel; recoverySeconds=0; fastSeconds = 0;
-  document.body.classList.toggle('simple-overlays', androidTv || renderer.isSoftwareRenderer || value === 'low');
+  const current = autoQuality.select(value);
+  document.body.classList.toggle('simple-overlays', renderer.isSoftwareRenderer || current.simpleOverlays);
   resizeRenderer();
-  world?.setQuality?.(renderer.isSoftwareRenderer ? 'low' : value === 'auto' ? autoLevels[autoLevel].detail : value);
+  world?.setQuality?.(renderer.isSoftwareRenderer ? 'low' : current.detail);
 }
 function adaptGraphics(fps, seconds) {
   if (document.hidden) return;
   if (renderer.isSoftwareRenderer) { renderer.adaptResolution(fps, seconds); return; }
-  if (fps < 32) document.body.classList.add('simple-overlays');
-  if (quality !== 'auto' || webglPreview) return;
-  // A cold frame or temporary slowdown should not cap quality forever.
-  // Wait longer after a downgrade to avoid bouncing between adjacent levels.
-  let next = autoLevel;
-  recoverySeconds=Math.max(0,recoverySeconds-seconds);
-  if (fps < (androidTv ? 26 : 32) && autoLevel > 0) {
-    next = fps < 18 ? 0 : autoLevel - 1;
-    recoverySeconds=35;
-  }
-  fastSeconds = fps >= 54 ? fastSeconds + seconds : 0;
-  if (fastSeconds >= 12 && !recoverySeconds && autoLevel < (androidTv ? 2 : autoLevels.length-1)) next++;
-  if (!androidTv && fastSeconds>=12)document.body.classList.remove('simple-overlays');
-  if (next === autoLevel) return;
-  const previous = autoLevels[autoLevel];
-  autoLevel = next; fastSeconds = 0;
-  resizeRenderer();
-  if (previous.detail !== autoLevels[next].detail) world.setQuality(autoLevels[next].detail);
+  if (webglPreview) return;
+  const next = autoQuality.sample(fps, seconds);
+  if (next.overlaysChanged) document.body.classList.toggle('simple-overlays', next.simpleOverlays);
+  if (next.levelChanged) resizeRenderer();
+  if (next.detailChanged) world.setQuality(next.detail);
 }
 function syncPreferencesUI() {
   const software=!!renderer?.isSoftwareRenderer;
@@ -2315,7 +2297,7 @@ function setupControls(){
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();resizeRenderer();
     measureWatchFrame();
   });
-  on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;fastSeconds=0;});
+  on(document,'visibilitychange',()=>{previousTime=0;fpsFrameCount=0;fpsAccum=0;updateFrameCount=0;autoQuality.pause();});
   const canvas=renderer.domElement;
   const cameraTouches = new Map();
   let aimTap = null;
@@ -2638,7 +2620,7 @@ function setupExpedition(rawRoutes) {
     playerGroup.visible=true;
     slalom.start();
   });
-  soaring=createSoaring(scene,world,condor,motionPref);
+  soaring=createSoaring(scene,world,condor,motionPref,{software:renderer.isSoftwareRenderer});
   on($('book-soar'),'click',()=>{
     $('journey-book').close();
     expedition.leave();
@@ -3092,7 +3074,7 @@ function animate(time){
     // Large animals react to the hiker, or to a low-flying condor; not from high above.
     const high=pilot.mode!=='walk'&&pilot.y-world.sampleHeight(pilot.x,pilot.z)>40;
     fauna.update(dt,{deferRoster:expedition.inBook,
-      detail:quality==='auto' ? autoLevels[autoLevel].detail : quality,
+      detail:autoQuality.state().detail,
       observer:pilot.mode==='walk'?{x:pilot.x,y:pilot.y-1.85,z:pilot.z}:high?{x:1e6,y:0,z:1e6}:pilot,frameDt:movementDt,camera});
     lab?.frame(camera);
   }
@@ -3182,14 +3164,14 @@ function animate(time){
   if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
 }
 function drawFrame(rawDt){
-  updateShadows(sunDirection,!slalom.active && !fishing.airborne && !expedition.inBook && quality!=='low',watch?.target?.profile ? watch.target : null);
+  updateShadows(sunDirection,!slalom.active && !fishing.airborne && !expedition.inBook && autoQuality.state().detail!=='low',watch?.target?.profile ? watch.target : null);
   const drawn=renderer.render(scene,camera);
   // Apply the effect only to live play. The shutter and subject identification
   // render the original scene separately, without the glow.
   if (visionOn && drawn !== false && !slalom.active && !skyLook && !mapOn && !fieldCamera.active &&
       !document.body.classList.contains('cinematic') && !document.querySelector('dialog[open]')) drawVision(camera);
   if(drawn!==false)fpsFrameCount++;
-  updateFrameCount++;fpsAccum+=rawDt;
+  updateFrameCount++;fpsAccum+=Math.min(rawDt,.5);
   if(fpsAccum>=1.2){
     averageFps=fpsFrameCount/fpsAccum;updateRate=updateFrameCount/fpsAccum;
     adaptGraphics(averageFps,fpsAccum);

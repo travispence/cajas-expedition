@@ -148,7 +148,7 @@ export function blendGround(world, fit, maps) {
     }
     const anchor = 'vec2 skyCell=p*.00155';
     shader.fragmentShader = insert(shader.fragmentShader, anchor,
-      (banks ? 'vec2 toBanks=bankDistances(p);' : '') + (fit.lakes ? shoreSoil : '') +
+      (banks ? 'vec2 toBanks=groundDistance<2200. ? bankDistances(p) : vec2(16.);' : '') + (fit.lakes ? shoreSoil : '') +
       (fit.streams ? streamSoil : '') + (detail ? treadAndBanks : '') + anchor);
   });
   if (fit.streams && world.streamMesh) extend(world.streamMesh.material, 'apron', shader => {

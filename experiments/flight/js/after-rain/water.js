@@ -6,7 +6,7 @@ import {viewOfLeaf} from './tracer.mjs';
 import {barLimit} from './memory.mjs';
 import {bar} from './reach-weather.js';
 import {joinLevel} from './crossing.js';
-import {horizonGLSL} from '../alpine-light.js';
+import {horizonGLSL,mistColourGLSL,filmGLSL} from '../alpine-light.js';
 import {lakeJoinGLSL} from '../lake-margin.js';
 import {bankGLSL} from '../meadow-bank.js';
 
@@ -233,6 +233,11 @@ const streamFragment=`
   #endif
   ${waterOptics}
   ${horizonGLSL}
+  #ifdef USE_AIR_MAP
+    uniform sampler2D uAirMap;
+    ${mistColourGLSL}
+    ${filmGLSL}
+  #endif
   varying vec4 profile,bank;
   varying vec3 point;
   varying vec2 currentMask;
@@ -260,7 +265,7 @@ const streamFragment=`
     float grade=profile.z;
     float width=profile.w*16.;
     float pattern=grain(w*1.46).x;
-    vec4 contact=bankSample(point);
+    vec4 contact=dist<42. ? bankSample(point) : vec4(4.,0.,0.,0.);
     float ragged=.47*pattern+.31*grain(w*.68).b+.22*grain(w*6.8).a;
     float inset=smoothstep(.23,.78,ragged)*min(.26,.46/max(width,.2));
     float edge=abs(bank.x)*(1.04-.26*runoff+inset)+.055*(pattern-.5);
@@ -270,8 +275,10 @@ const streamFragment=`
     float rapids=clamp(broken*(.68+.53*pattern)+.54*runoff,0.,1.)*(1.-.76*rim)*motion;
     rapids*=1.-.37*bank.z;
     // From the air keep the broad pools and the white tongues over sills.
-    vec3 light=sqrt(uSky);
-    vec3 pool=mix(sqrt(uDeep)*vec3(.68,.89,.88),light,.13+.21*pow(1.-abs(V.y),3.));
+    // Temper the sqrt toe in deep twilight and night so distant rivers match dark hills.
+    float nightDim=smoothstep(0.,.15,max(uSky.r,max(uSky.g,uSky.b))+.03);
+    vec3 light=sqrt(uSky)*(.32+.68*nightDim);
+    vec3 pool=mix(sqrt(uDeep)*vec3(.68,.89,.88)*(.32+.68*nightDim),light,.13+.21*pow(1.-abs(V.y),3.));
     vec3 surface=mix(pool,light,rapids*.68);
     if(detail>0. && edge<1.05 && bank.y<.62){
       vec2 dir=profile.xy/max(.001,length(profile.xy));
@@ -310,30 +317,36 @@ const streamFragment=`
     surface+=light*.12*(1.-dry)*fringe*rapids;
     if(dry>0.){
       float rock=clamp(bank.w,0.,1.);
-      vec3 grit=sqrt(texture2D(stoneTile,w*.82).rgb);
+      vec3 grit=dist<145. ? sqrt(texture2D(stoneTile,w*.82).rgb) : vec3(.52,.50,.46);
       vec3 gravel=mix(vec3(.49,.43,.34),grit,.65)*(.64+.44*pattern);
       vec3 earth=mix(vec3(.48,.41,.256),grit*.88,rock)*(.66+.42*pattern);
       vec3 bed=mix(gravel,earth,smoothstep(.04,.7,bank.y));
-      vec4 finish=bankFinish(point,contact,localStage,stoneTile,grainMap,uSky);
-      surface=mix(surface,mix(bed*light,finish.rgb,finish.a),dry);
+      if(contact.w>0.){
+        vec4 finish=bankFinish(point,contact,localStage,stoneTile,grainMap,uSky);
+        surface=mix(surface,mix(bed*light,finish.rgb,finish.a),dry);
+      } else {
+        surface=mix(surface,bed*light,dry);
+      }
     }
     // An authored low gravel ridge across the west channel. The saddle
     // submerges at the same stage used by the walking rule.
-    vec2 pos=w-uBar;
-    if(abs(pos.x)<3.35 && abs(pos.y)<3.){
-      float side=abs(pos.x-${bar.skew}*pos.y+.14*sin(pos.y*3.1));
-      float tail=smoothstep(.35,2.,abs(pos.y));
-      float crest=${barLimit}+.22*tail+.16*(ragged-.5);
-      float height=crest-max(0.,side-.52-tail*.16)*.72;
-      float shoal=smoothstep(-.034,.028,height-uStages[0].x);
-      if(shoal>0.){
-        vec4 weather=uStages[0];
-        vec4 bed=vec4(.2+max(0.,height-weather.x)*.97,0.,0.,1.);
-        vec3 barStone=bankFinish(point,bed,weather,stoneTile,grainMap,uSky).rgb;
-        barStone=mix(barStone,vec3(.65,.59,.49)*light,.13+.19*grain(w*37.).g);
-        barStone*=.68+.4*smoothstep(.0,.12,height-uStages[0].x);
-        surface=mix(surface,barStone,shoal);
-        dry*=1.-shoal;
+    if(dist<160.){
+      vec2 pos=w-uBar;
+      if(abs(pos.x)<3.35 && abs(pos.y)<3.){
+        float side=abs(pos.x-${bar.skew}*pos.y+.14*sin(pos.y*3.1));
+        float tail=smoothstep(.35,2.,abs(pos.y));
+        float crest=${barLimit}+.22*tail+.16*(ragged-.5);
+        float height=crest-max(0.,side-.52-tail*.16)*.72;
+        float shoal=smoothstep(-.034,.028,height-uStages[0].x);
+        if(shoal>0.){
+          vec4 weather=uStages[0];
+          vec4 bed=vec4(.2+max(0.,height-weather.x)*.97,0.,0.,1.);
+          vec3 barStone=bankFinish(point,bed,weather,stoneTile,grainMap,uSky).rgb;
+          barStone=mix(barStone,vec3(.65,.59,.49)*light,.13+.19*grain(w*37.).g);
+          barStone*=.68+.4*smoothstep(.0,.12,height-uStages[0].x);
+          surface=mix(surface,barStone,shoal);
+          dry*=1.-shoal;
+        }
       }
     }
     // The final centimetres meet the same substrate on either side of the
@@ -349,6 +362,21 @@ const streamFragment=`
       surface=mixLakeFlow(surface,point,uSky,time);
     #endif
     gl_FragColor=vec4(surface,1.);
+    #ifdef USE_AIR_MAP
+      {
+        vec3 air=texture2D(uAirMap,w*uMapScale+.5).rgb;
+        float shade=air.z*smoothstep(0.,.5,uSunStrength);
+        float farHaze=(1.-exp(-max(0.,dist-125.)*.00016))*.78*smoothstep(0.,.8,uSunStrength);
+        if(air.x+air.y+shade+farHaze>.002){
+          vec3 sceneCol=sceneLight(gl_FragColor.rgb);
+          sceneCol*=mix(vec3(1.),vec3(.45,.62,.85),shade);
+          sceneCol=mix(sceneCol,vec3(.155,.245,.34),farHaze);
+          vec4 mist=mistColour(vec2(air.x,air.y*2.),sun);
+          sceneCol=sceneCol*(1.-mist.a)+mist.rgb;
+          gl_FragColor.rgb=displayLight(sceneCol);
+        }
+      }
+    #endif
     #include <fog_fragment>
   }`;
 
@@ -366,6 +394,9 @@ export function createStreamSurface(lake,stone,rocks,ford) {
   };
   const material=new T.ShaderMaterial({
     name:'After the rain · mapped streams',uniforms,defines:{MAPPED_STREAM:1},
+    // The stream already outputs display colours. Its mist pass supplies its own
+    // exposure uniform and ACES conversion, so skip Three's tone mapping prefix.
+    toneMapped:false,
     side:T.DoubleSide,fog:true,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1,
     vertexShader:streamVertex,fragmentShader:streamFragment,
   });

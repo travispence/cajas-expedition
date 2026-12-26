@@ -1,4 +1,4 @@
-import { alpineGLSL } from './alpine-light.js';
+import { alpineGLSL, freezeStatic } from './alpine-light.js';
 import { lakeEdgeGLSL, lakeJoinGLSL } from './lake-margin.js';
 import * as THREE from '../vendor/three.module.js';
 
@@ -88,8 +88,9 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         float cloud=n2(reflected.xz/(max(0.,reflected.y)+.085)*2.1+vec2(uTime*.004,-uTime*.002));
         vec3 reflectedSky=uSky*mix(vec3(1.),vec3(.19,.43,.69),smoothstep(.02,.70,reflected.y));
         reflectedSky*=.80+.54*smoothstep(.34,.69,cloud);
+        float directSun=uSunStrength*(1.-ridgeShadow(vWorld,uSun));
         reflectedLand*=vec3(.72,.81,.86)*(.71+.48*streak);
-        reflectedLand+=vec3(.055,.042,.013)*uSunStrength*streak*slope;
+        reflectedLand+=vec3(.055,.042,.013)*directSun*streak*slope;
         vec3 reflection=mix(reflectedSky,reflectedLand,ridge);
         float bedTexture=n2(p*.18)*.22+gust*.20;
         vec3 bed=uSky*vec3(.19,.20,.106)*(.70+bedTexture)+uDeep*.32;
@@ -97,18 +98,19 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         // the baked shore field so it meets the ground even around islands.
         float sediment=n2(p*.53+vec2(7.2,2.8));
         float wetEdge=1.0-smoothstep(.015,.13+.07*sediment,bank);
-        vec3 peat=vec3(.107,.105,.063)*(.77+.43*sediment);
+        float skyLight=min(1.,dot(uSky,vec3(.45,.75,.35)));
+        vec3 peat=vec3(.107,.105,.063)*(.77+.43*sediment)*skyLight;
         bed=mix(bed,peat,wetEdge*.66);
         vec3 openWater=(uDeep*vec3(.64,.69,.80)+uSky*vec3(.028,.048,.075))*(.65+.51*gust+.16*streak);
         openWater*=vec3(.65,1.03,1.14);
-        openWater+=vec3(.003,.049,.040)*(1.-smoothstep(.42,1.,bank))*(.4+gust)*uSunStrength;
+        openWater+=vec3(.003,.049,.040)*(1.-smoothstep(.42,1.,bank))*(.4+gust)*directSun;
         float fresnel=(.145+.78*pow(1.0-clamp(dot(N,V),0.0,1.0),2.65))*(1.0-.55*wetEdge);
         vec3 col=mix(mix(bed,openWater,shelf),reflection,fresnel);
         col+=uSky*.023*max(0.0,shoreWave)*wind*(1.0-smoothstep(65.0,480.0,d));
         float sun=pow(max(dot(N,normalize(V+uSun)),0.0),mix(100.0,220.0,resolved));
-        col+=vec3(1.0,.90,.75)*sun*uSunStrength*(.18+.38*resolved)*(.72+.42*gust);
+        col+=vec3(1.0,.90,.75)*sun*directSun*(.18+.38*resolved)*(.72+.42*gust);
         float sparkle=pow(max(dot(N,normalize(V+uSun)),0.),1250.);
-        col+=vec3(1.,.92,.75)*sparkle*uSunStrength*(.44+2.1*streak);
+        col+=vec3(1.,.92,.75)*sparkle*directSun*(.44+2.1*streak);
         // Short, broken wave crests run along the mapped shelf.
         float wash=1.-smoothstep(.01,.2,bank);
         col+=uSky*.12*wash*resolved*pow(max(0.,shoreWave),4.)*smoothstep(.24,.7,sediment);
@@ -154,7 +156,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('lakeUv', new THREE.BufferAttribute(coordinates, 3));
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = freezeStatic(new THREE.Mesh(geometry, material));
   mesh.name = 'Mapped Cajas lakes'; mesh.renderOrder = 1;
   return mesh;
 }

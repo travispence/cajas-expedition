@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { freezeStatic, shareGeometry } from './alpine-light.js';
 
 const tileSize = 320;
 const bufferRadius = 24;
@@ -6,9 +7,9 @@ const maxNearClumps = 760;
 const rootFootprint = [[.30, 0], [-.30, 0], [0, .30], [0, -.30],
   [.21, .21], [-.21, .21], [.21, -.21], [-.21, -.21]];
 const qualityRanges = {
-  low: [52, 1450],
-  medium: [66, 2250],
-  high: [80, 3200],
+  low: [52, 1050],
+  medium: [66, 1550],
+  high: [80, 2100],
 };
 const TAU = Math.PI * 2;
 
@@ -144,34 +145,49 @@ function farGeometry() {
     for (let i = 0; i < 6; i++) {
       const next = (i + 1) % 6;
       const crestColour = crest.clone().lerp(reed, random() * .65);
-      triangle(rim[i], rim[next], shoulders[i], dark, reed, crestColour);
-      triangle(rim[next], shoulders[next], shoulders[i], dark, reed, crestColour);
-      triangle(shoulders[i], shoulders[next], [.11, .82, -.09], reed, crestColour, crest);
+      triangle(rim[i], shoulders[i], rim[next], dark, crestColour, reed);
+      triangle(rim[next], shoulders[i], shoulders[next], dark, crestColour, reed);
+      triangle(shoulders[i], [.11, .82, -.09], shoulders[next], reed, crest, crestColour);
     }
   });
 }
 
 function reedMaterial(uniforms, near) {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: near ? THREE.DoubleSide : THREE.FrontSide });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'uniform float uReedTime;\nvarying float vReedDistance;\n' + shader.vertexShader;
+    shader.vertexShader = 'uniform float uReedTime, uReedNear, uReedFar;\nvarying float vReedDistance;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      bool reedCulled = false;
       #ifdef USE_INSTANCING
-        ${near ? `float reedPhase = dot(instanceMatrix[3].xz, vec2(.14, .09));
+        vec3 reedRoot = (modelMatrix * instanceMatrix[3]).xyz;
+        vReedDistance = distance(reedRoot, cameraPosition);
+        vec4 reedMv = viewMatrix * vec4(reedRoot + vec3(0., .45, 0.), 1.0);
+        float reedRad = 2.2;
+        reedCulled = (${near ? 'vReedDistance > uReedNear + reedRad' : 'vReedDistance < uReedNear * .70 - reedRad || vReedDistance > uReedFar + reedRad'}) ||
+          reedMv.z > reedRad ||
+          abs(reedMv.x) * projectionMatrix[0][0] > -reedMv.z + reedRad * (1.0 + projectionMatrix[0][0]) ||
+          abs(reedMv.y) * projectionMatrix[1][1] > -reedMv.z + reedRad * (1.0 + projectionMatrix[1][1]);
+        ${near ? `if (!reedCulled) {
+          float reedPhase = dot(instanceMatrix[3].xz, vec2(.14, .09));
           transformed.x += sin(uReedTime * 1.65 + reedPhase) * transformed.y * transformed.y * .062;
-          transformed.z += cos(uReedTime * 1.23 + reedPhase) * transformed.y * transformed.y * .025;` : ''}
-        vReedDistance = distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition);
+          transformed.z += cos(uReedTime * 1.23 + reedPhase) * transformed.y * transformed.y * .025;
+        }` : ''}
       #endif
       #include <project_vertex>
+      if (reedCulled) { mvPosition.z = 1e6; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
     `);
     shader.fragmentShader = 'varying float vReedDistance;\nuniform float uReedNear, uReedFar;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
       #include <clipping_planes_fragment>
-      float reedNoise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
-      float reedDetail = 1.0 - smoothstep(uReedNear * .70, uReedNear, vReedDistance);
-      ${near ? 'if (reedNoise >= reedDetail) discard;'
-        : 'if (reedNoise < reedDetail || reedNoise >= 1.0 - smoothstep(uReedFar * .82, uReedFar, vReedDistance)) discard;'}
+      ${near ? `if (vReedDistance > uReedNear * .70) {
+        float reedNoise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
+        if (reedNoise >= 1.0 - smoothstep(uReedNear * .70, uReedNear, vReedDistance)) discard;
+      }` : `if (vReedDistance < uReedNear || vReedDistance > uReedFar * .82) {
+        float reedNoise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
+        if (reedNoise < 1.0 - smoothstep(uReedNear * .70, uReedNear, vReedDistance) ||
+            reedNoise >= 1.0 - smoothstep(uReedFar * .82, uReedFar, vReedDistance)) discard;
+      }`}
     `);
   };
   material.customProgramCacheKey = () => `cajas-shore-reeds-${near}`;
@@ -206,7 +222,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind, light = materi
   const farShape = farGeometry(), farMaterial = light(reedMaterial(uniforms, false)), farTiles = [];
   for (const [key,sites] of clumps) {
     if (!sites.length) continue;
-    const mesh = new THREE.InstancedMesh(farShape, farMaterial, sites.length);
+    const mesh = freezeStatic(new THREE.InstancedMesh(shareGeometry(farShape), farMaterial, sites.length));
     mesh.name = 'Distant shoreline reed clumps';
     mesh.visible = false;
     sites.forEach((site, i) => place(mesh, i, site, false));
@@ -215,7 +231,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind, light = materi
     farTiles.push(mesh);
     tilesByKey.set(key,mesh);
   }
-  const nearMesh = new THREE.InstancedMesh(nearGeometry(), light(reedMaterial(uniforms, true)), maxNearClumps);
+  const nearMesh = freezeStatic(new THREE.InstancedMesh(nearGeometry(), light(reedMaterial(uniforms, true)), maxNearClumps));
   nearMesh.name = 'Rooted shoreline reed stems';
   nearMesh.frustumCulled = false;
   nearMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

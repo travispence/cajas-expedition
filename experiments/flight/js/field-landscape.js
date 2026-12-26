@@ -1,4 +1,5 @@
 import { riverClimate } from './after-rain/reach-weather.js';
+import { freezeStatic } from './alpine-light.js';
 import { joinStreamTriangles, roundConfluenceBanks } from './stream-junctions.js';
 import { decodeFieldSites } from './field-binary.js';
 import { makeTrailFootprint } from './trail-surface.js';
@@ -677,9 +678,10 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   // Split stream triangles into spatial chunks that share the exact same vertex
   // buffers so WebGL frustum-culls distant basins instead of drawing all 1.1M
   // triangles every frame, while keeping `mesh` intact for raycasts and Canvas.
-  const chunks=new THREE.Group();
+  const chunks=freezeStatic(new THREE.Group());
   chunks.name='Mapped watercourses';
-  const streamTile=1280, tileIndices=new Map(), tileBounds=new Map();
+  const streamTile=1280, tileIndices=new Map(), tileFarIndices=new Map(), tileBounds=new Map();
+  const riverAttr=geometry.attributes.river;
   for(let i=0;i<joined.length;i+=3) {
     const a=joined[i], b=joined[i+1], c=joined[i+2];
     const ax=positions[3*a], ay=positions[3*a+1], az=positions[3*a+2];
@@ -689,9 +691,16 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     let list=tileIndices.get(key);
     if(!list) {
       list=[]; tileIndices.set(key,list);
+      tileFarIndices.set(key,[]);
       tileBounds.set(key,[ax,ay,az,ax,ay,az]);
     }
     list.push(a,b,c);
+    // Beyond 1 km, sub-metre dry aprons and 1 m headwater trickles become sub-pixel
+    // dotted lines; keep only wet river sheets wide enough to resolve across valleys.
+    if(!margin[a] && !margin[b] && !margin[c] &&
+       (!riverAttr || riverAttr.getW(a)+riverAttr.getW(b)+riverAttr.getW(c)>=.36)) {
+      tileFarIndices.get(key).push(a,b,c);
+    }
     const box=tileBounds.get(key);
     if(bx<box[0])box[0]=bx; if(cx<box[0])box[0]=cx;
     if(by<box[1])box[1]=by; if(cy<box[1])box[1]=cy;
@@ -701,19 +710,43 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     if(bz>box[5])box[5]=bz; if(cz>box[5])box[5]=cz;
   }
   const useUint32 = positions.length / 3 > 65535;
+  const IndexArray = useUint32 ? Uint32Array : Uint16Array;
+  const tileRecords = [];
   for(const [key, list] of tileIndices) {
     const tileGeometry=new THREE.BufferGeometry();
     for(const [name, attr] of Object.entries(geometry.attributes)) tileGeometry.setAttribute(name, attr);
-    tileGeometry.setIndex(new THREE.BufferAttribute(useUint32 ? new Uint32Array(list) : new Uint16Array(list), 1));
+    const nearIndex=new THREE.BufferAttribute(new IndexArray(list), 1);
+    const farIndex=new THREE.BufferAttribute(new IndexArray(tileFarIndices.get(key)), 1);
+    tileGeometry.setIndex(nearIndex);
     const [minX,minY,minZ,maxX,maxY,maxZ]=tileBounds.get(key);
     const mx=(minX+maxX)*0.5, my=(minY+maxY)*0.5, mz=(minZ+maxZ)*0.5;
     tileGeometry.boundingBox=new THREE.Box3(new THREE.Vector3(minX,minY,minZ),new THREE.Vector3(maxX,maxY,maxZ));
     tileGeometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(mx,my,mz),Math.hypot(maxX-mx,maxY-my,maxZ-mz));
-    const tileMesh=new THREE.Mesh(tileGeometry,material);
+    const tileMesh=freezeStatic(new THREE.Mesh(tileGeometry,material));
     tileMesh.name='Mapped watercourses tile';
     chunks.add(tileMesh);
+    tileRecords.push({mesh:tileMesh,geometry:tileGeometry,sphere:tileGeometry.boundingSphere,nearIndex,farIndex});
   }
-  return {mesh, chunks, sections, climate, lakeJoins, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
+  const lastStreamEye=new THREE.Vector3(Infinity,Infinity,Infinity);
+  let lastStreamQuality='';
+  function update(eye,quality='high') {
+    if(quality===lastStreamQuality && lastStreamEye.distanceToSquared(eye)<36*36)return;
+    lastStreamQuality=quality;
+    lastStreamEye.copy(eye);
+    const nearEnd=quality==='low'?750:quality==='medium'?950:1150;
+    const farEnd=quality==='low'?2600:quality==='medium'?3600:4600;
+    for(const tile of tileRecords) {
+      const d=eye.distanceTo(tile.sphere.center)-tile.sphere.radius;
+      if(d>=farEnd) {
+        tile.mesh.visible=false;
+        continue;
+      }
+      const index=d<nearEnd ? tile.nearIndex : tile.farIndex;
+      tile.mesh.visible=index.count>0;
+      if(tile.mesh.visible && tile.geometry.index!==index)tile.geometry.setIndex(index);
+    }
+  }
+  return {mesh, chunks, update, sections, climate, lakeJoins, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
 }
 
 // Synthesize a quiet loop locally; enable audio only from a player gesture.
