@@ -33,7 +33,7 @@ export function* visionSubjects({ wildlife, fauna, lagoon }) {
       };
     }
   }
-  for (const animal of fauna?.animals ?? []) {
+  for (const animal of fauna?.enabled === false ? [] : fauna?.animals ?? []) {
     if (animal.removed || animal.providerId === 'placeholder' || !animal.visual.object.visible) continue;
     yield {
       objects: [animalSurface(animal.visual)],

@@ -232,9 +232,18 @@ window.shorePhotoQA = (() => {
     await click('#book-free');
     await hide('#journey-book');
     assert.equal((await journey()).active,false);
-    async function teals(){await click('#tools-toggle');await click('#watch-teals');await show('#field-camera');}
+    // Support both the separate shore tool in the comparison build and
+    // the current guide. Exercise the actual UI in the same outing.
+    const guide=await page.locator('#guide-shore').count();
+    const shorePath=guide ? 'Tools → Wildlife → Teal camera' : 'Tools → Watch teals';
+    async function teals(){
+      await click('#tools-toggle');
+      if(guide)await click('#lab-toggle');
+      await click(guide?'#guide-shore':'#watch-teals');
+      await show('#field-camera');
+    }
     await teals();
-    await shoot('Toreadora',8,{keepOpeningAim:true,preset:3,position:{via:'Free Explore → Tools → Watch teals'}});
+    await shoot('Toreadora',8,{keepOpeningAim:true,preset:3,position:{via:'Free Explore → '+shorePath}});
     for(const name of ['Unidas','Luspa']){
       const site=await position(name);
       await waitFlock(name,8,3);
@@ -242,11 +251,13 @@ window.shorePhotoQA = (() => {
       await shoot(name,8,{position:site});
     }
     await click('#tools-toggle');await click('#settings-toggle');
-    await page.locator('#settings-panel summary').filter({hasText:'Wildlife & sound'}).click();
+    const grouped=await page.locator('#settings-nav [data-group="wildlife"]').count();
+    if(grouped)await click('#settings-nav [data-group="wildlife"]');
+    else await page.locator('#settings-panel summary').filter({hasText:'Wildlife & sound'}).click();
     await page.locator('#teal-count').selectOption('32');
-    await click('[data-close="settings-panel"]');
+    await click(grouped?'#game-exit':'[data-close="settings-panel"]');
     await teals();
-    await shoot('Toreadora',32,{keepOpeningAim:true,preset:3,minWet:17,position:{via:'Settings 32 → Tools → Watch teals'}});
+    await shoot('Toreadora',32,{keepOpeningAim:true,preset:3,minWet:17,position:{via:'Settings 32 → '+shorePath}});
     await click('#journal-open');
     await show('#journey-book');
     await click('#book-start');
@@ -263,7 +274,7 @@ window.shorePhotoQA = (() => {
     assert.equal(guidedBefore.active,true);
     assert.equal(guidedBefore.next,'photo');
     await teals();
-    const guidedPhoto=await shoot('Toreadora',32,{keepOpeningAim:true,preset:3,minWet:17,label:'guided-toreadora-32',position:{via:'Journal → Start expedition → Tools → Watch teals'}});
+    const guidedPhoto=await shoot('Toreadora',32,{keepOpeningAim:true,preset:3,minWet:17,label:'guided-toreadora-32',position:{via:'Journal → Start expedition → '+shorePath}});
     const guidedAfter=await journey();
     assert.deepEqual(guidedAfter.completed,guidedBefore.completed);
     assert.equal(guidedAfter.next,guidedBefore.next);

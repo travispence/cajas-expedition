@@ -107,6 +107,9 @@ function installShoreReplay() {
     if (mode === 'flight' && !(y > ground + 3)) throw Error(`Flight pose ${view.id} is below terrain.`);
     if (!document.body.classList.contains('cinematic')) cleanView(true);
     placePilot({ x, y, z, heading, pitch, mode });
+    // Older builds ran lagoon flocks independently of other wildlife.
+    // Retain that isolation for matching replays across the two builds.
+    if (typeof lagoonWildlife !== 'undefined') lagoonWildlife?.setEnabled?.(true);
     return referenceWaterY;
   }
 
@@ -194,6 +197,7 @@ const report = {
   url: url.href, timestamp: new Date().toISOString(), profile: values.profile, viewport: profile.viewport, deviceScaleFactor: 1,
   machine: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0]?.model, logicalCpus: cpus().length, node: process.version },
   preferences, minimumTeals, method: {
+    wildlife: 'Lagoon flocks enabled in isolation. The hiker and camera still determine whether teals are visible.',
     views: 'Normal first-person walking and paused first-person flight, clean view, daylight, actual world.',
     render: '5 untimed rendered frames warm up each camera pose, followed by the recorded sample. App renderer frame skips are excluded.',
     intervalMs: 'Time between accepted visible render starts, including game logic, browser scheduling and GPU backpressure. Display refresh can cap faster runs.',
@@ -255,7 +259,7 @@ try {
     assert.equal(state.pilot.mode, pose.mode, 'The game did not enter the requested mode.');
     if (minimumTeals) assert.ok(state.flock?.drawn >= minimumTeals, `Visible teal count fell below ${minimumTeals} during ${pose.id}.`);
     const screenshot = `${pose.id}.png`;
-    await page.screenshot({ path: join(out, screenshot) });
+    await page.screenshot({ path: join(out, screenshot), timeout: 110000 });
     const timing = summary(samples);
     report.views.push({ id: pose.id, pose, screenshot, ...state, flockAtStart, timing, samples });
     console.log(`${pose.id}   ${timing.calls.median} calls   ${timing.triangles.median} triangles   ${timing.intervalMs.median.toFixed(1)} ms interval   ${timing.renderCpuMs.median.toFixed(1)} ms render`);

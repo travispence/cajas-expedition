@@ -1,7 +1,16 @@
 import * as THREE from '../vendor/three.module.js';
+import { speciesCard } from './birds.js';
 import { readModel } from './teal-model.js';
 
 // Nearshore patrols in world metres, checked against the fitted water polygons.
+export const tealActions = { swim:'Swimming', takeoff:'Taking off', flight:'Flying', approach:'Approaching the lake', landing:'Landing' };
+const swimmingActions = [
+  {id:'swim',label:'Paddle'}, {id:'drift',label:'Drift'}, {id:'flush',label:'Take flight'},
+];
+function duckActivity(duck) {
+  if (duck.state==='swim' && duck.swim?.pace) return duck.swim.pace==='drift' ? 'Drifting' : 'Paddling';
+  return tealActions[duck.state] ?? 'Away from the lake';
+}
 const HABITATS = [
   ['Toreadora', 2923.39, -2473.82, -1.7743],
   ['Unidas', 3501.39, -3100.16, 1.0960],
@@ -316,7 +325,7 @@ function planArrival(site, duck, time, pilot, world, duration, track = duck.trac
     const phase = (preferred + i * .071) % 1;
     track.curve.getPointAt(phase, point);
     track.curve.getTangentAt(phase, tangent);
-    if (Math.hypot(point.x - pilot.x, point.y - pilot.z, (site.y - pilot.y) * 1.65) < STARTLE_RANGE + 1.3) continue;
+    if (pilot && Math.hypot(point.x - pilot.x, point.y - pilot.z, (site.y - pilot.y) * 1.65) < STARTLE_RANGE + 1.3) continue;
     const arrival = { time, finish, phase, track, x: point.x, z: point.y, dx: tangent.x, dz: tangent.y,
       heading: Math.atan2(tangent.y, tangent.x) };
     arrival.reservations = arrivalReservations(arrival, duration);
@@ -523,6 +532,7 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
   const projection = new THREE.Matrix4();
   const bounds = new THREE.Sphere(new THREE.Vector3(), .47);
   const rigs = [];
+  let enabled = true, pinned = null, calm = false, timeScale = 1;
   let assets, loading, active, poses = [], nextCall = 0, speaker = -1, drawn = 0;
 
   function rigFor(index) {
@@ -535,7 +545,7 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
   }
 
   function load() {
-    if (loading) return;
+    if (loading) return loading;
     const fetchModel = async file => {
       const response = await fetch(new URL('../data/' + file, import.meta.url));
       if (!response.ok) throw new Error(`Teal model: ${response.status}`);
@@ -548,9 +558,10 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
       assets = { flock, detail };
       rigFor(0).root.visible = false;
     }).catch(error => {
-      assets = undefined;
+      loading = assets = undefined;
       console.warn('Lagoon wildlife unavailable.', error);
     });
+    return loading;
   }
 
   function updateDuckState(duck, time, pilot, model) {
@@ -562,13 +573,14 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
       duck.arrival = null;
     }
     if (!duck.departure && duck.due !== null && time >= duck.due) {
-      duck.arrival = planArrival(active, duck, time, pilot, world, model.landingDuration);
+      duck.arrival = planArrival(active, duck, time, calm ? null : pilot, world, model.landingDuration);
       duck.due = duck.arrival ? null : time + 2.4;
     }
     const bird = duck.swim;
     if (!bird) return;
     bird.y = active.y;
-    if (approaching(pilot, lastStepObserver, bird)) {
+    if (duck.flush || (!calm && approaching(pilot, lastStepObserver, bird))) {
+      duck.flush = false;
       const away = Math.atan2(bird.z - pilot.z, bird.x - pilot.x);
       const neighbors = active.flock.flatMap(other => {
         if (other === duck || !other.swim || Math.hypot(other.swim.x - bird.x, other.swim.z - bird.z) > 3.9) return [];
@@ -584,6 +596,10 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     const { track } = bird, { rhythm } = duck;
     const foraging = smooth(Math.sin(time * .29 + rhythm), .43, .98);
     bird.targetSpeed = (track.foraging ? .62 : .72) + .085 * Math.sin(time * .83 + rhythm) - .22 * foraging;
+    // Direct the desired pace only. The same acceleration, flock spacing,
+    // safe landing corridors and shoreline steering still apply.
+    if (bird.pace && time>=bird.until) bird.pace=null;
+    if (bird.pace) bird.targetSpeed = bird.pace==='drift' ? .06 : 1.06;
     bird.phase = (bird.phase + bird.targetSpeed * SWIM_STEP / track.length) % 1;
     const ahead = track.foraging ? .92 + .23 * foraging : 1.7 + .85 * foraging;
     const guidePhase = (bird.phase + ahead / track.length) % 1;
@@ -593,12 +609,12 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     bird.targetHeading = Math.atan2(point.y - bird.z + drift * tangent.x, point.x - bird.x - drift * tangent.y);
   }
 
-  function duckPose(duck, time, dt, model) {
-    if (duck.departure) return departurePose(active, duck.departure, time, dt, model, world);
-    if (duck.arrival) return incomingPose(active, duck.arrival, time, model.landingDuration);
+  function duckPose(duck, time, dt, model, site=active) {
+    if (duck.departure) return departurePose(site, duck.departure, time, dt, model, world);
+    if (duck.arrival) return incomingPose(site, duck.arrival, time, model.landingDuration);
     const bird = duck.swim;
     if (!bird) return { state: 'away' };
-    return { state: 'swim', clip: 'Swim', age: bird.stroke, x: bird.x, y: active.y, z: bird.z,
+    return { state: 'swim', clip: 'Swim', age: bird.stroke, x: bird.x, y: site.y, z: bird.z,
       heading: bird.heading, speed: bird.speed, pairResponse: bird.pairResponse, shoreResponse: bird.shoreResponse };
   }
 
@@ -667,9 +683,9 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
 
   function update(_dt, time, pilot, exploring) {
     const observer = active;
-    active = exploring && sites.find(site =>
+    active = enabled && (pinned?.site ?? (exploring && sites.find(site =>
       Math.abs(site.y - pilot.y) < 75 && (Math.hypot(site.x - pilot.x, site.z - pilot.z) < SIGHT_RANGE ||
-        site.forageTracks.some(track => Math.hypot(track.centre.x - pilot.x, track.centre.y - pilot.z) < SIGHT_RANGE)));
+        site.forageTracks.some(track => Math.hypot(track.centre.x - pilot.x, track.centre.y - pilot.z) < SIGHT_RANGE)))));
     if (active !== observer) {
       calls.quiet();
       speaker = -1;
@@ -685,7 +701,7 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
       return;
     }
 
-    const delta = active === observer && active.lastFrame !== null ? clamp(time - active.lastFrame, 0, .25) : 0;
+    const delta = active === observer && active.lastFrame !== null ? clamp(time - active.lastFrame, 0, .25) * timeScale : 0;
     active.lastFrame = time;
     resizeFlock(active, density, active.tick * SWIM_STEP, world);
     camera.updateMatrixWorld();
@@ -695,7 +711,10 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     poses = advanceSite(delta, pilot, rigs[0]);
     active.flock.forEach((duck, index) => {
       const pose = poses[index];
-      drawDuck(index, duck, pose, time);
+      // Store the interpolated pose on the individual, not on the pooled rig.
+      // The shore tracks measure heading from +X, the player from -Z.
+      syncTarget(active, duck, pose);
+      drawDuck(index, duck, pose, active.tick * SWIM_STEP + active.remainder);
       if (pose.state === 'swim') {
         const distance = Math.hypot(pose.x - pilot.x, pose.y - pilot.y, pose.z - pilot.z);
         if (distance < callerDistance) {
@@ -718,7 +737,7 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
         soundAnchor.position.set(pose.x, pose.y, pose.z);
       }
     }
-    if (caller >= 0 && time >= nextCall && calls.play(soundAnchor)) {
+    if (timeScale && caller >= 0 && time >= nextCall && calls.play(soundAnchor)) {
       speaker = caller;
       const pose = poses[caller];
       soundAnchor.position.set(pose.x, pose.y, pose.z);
@@ -749,8 +768,57 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     return { position, subject: { name: 'Andean teals', x: centre.x, y: site.y + .12, z: centre.y } };
   }
 
+  function syncTarget(site,duck,pose) {
+    duck.site = site;
+    duck.kind = 'teal';
+    duck.state = pose.state;
+    if (pose.state !== 'away') {
+      duck.x = pose.x; duck.y = pose.y; duck.z = pose.z;
+      duck.heading = pose.heading + Math.PI/2;
+    }
+  }
+  const alive = duck => enabled && !!duck?.site && duck.site.flock.includes(duck) &&
+    duck.state !== 'away';
+  const watch = {
+    alive,
+    targets: () => active ? active.flock.filter(alive) : [],
+    pin(duck) { pinned = duck; },
+    describe: duck => ({ species:speciesCard('teal'), activity:duckActivity(duck), action:duck.swim?.pace }),
+    viewing: () => ({camera:1.9,height:.14,yaw:1.8,pitch:.19}),
+    behaviours: duck => alive(duck) && duck.swim && !duck.flush ? swimmingActions : [],
+    trigger(duck,id) {
+      if (!watch.behaviours(duck).some(a=>a.id===id)) return false;
+      if (id==='flush') duck.flush = true;
+      else {
+        duck.swim.pace = id;
+        duck.swim.until = duck.site.tick * SWIM_STEP + 7;
+      }
+      return true;
+    },
+    get calm() {return calm;}, setCalm(value) {calm = !!value;},
+    get timeScale() {return timeScale;}, setTimeScale(value) {timeScale = value; if (!value) calls.quiet();},
+  };
+  async function watchFlock(name='Toreadora') {
+    const site = sites.find(site=>site.name === name);
+    if (!enabled || !site) return null;
+    await load();
+    if (!assets || !enabled) return null;
+    resizeFlock(site,density,site.tick*SWIM_STEP,world);
+    for (const duck of site.flock) {
+      const pose = duckPose(duck,site.tick*SWIM_STEP,0,rigs[0],site);
+      syncTarget(site,duck,pose);
+      if (pose.state !== 'away') return duck;
+    }
+    return null;
+  }
+
   return {
-    update,
+    update, watch, watchFlock,
+    lagoonAt:(x,z)=>sites.some(site=>Math.hypot(x-site.x,z-site.z)<SIGHT_RANGE),
+    setEnabled(value) {
+      enabled = !!value;
+      if (!enabled) { group.visible = false; pinned = null; calls.quiet(); }
+    },
     prepareObservation,
     *photoTargets() {
       if (!group.visible) return;
@@ -759,7 +827,7 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
         if (pose.state === 'away' || !rig?.root.visible) continue;
         const center = rig.bird.getWorldPosition(new THREE.Vector3());
         center.y += .12;
-        yield { center, radius: .55, state: pose.state, place: active.name,
+        yield { animal:active.flock[index], center, radius: .55, state: pose.state, activity:duckActivity(active.flock[index]), place: active.name,
           objects: rig.root.children.filter(child => child !== rig.wake) };
       }
     },

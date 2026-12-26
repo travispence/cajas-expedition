@@ -1,5 +1,5 @@
-// Headless check of the Wildlife Lab's large animals, using articulated
-// placeholder visuals (the procedural library and glTF models need a browser).
+// Headless checks for the large animals using articulated visuals.
+// tests/wildlife-guide.test.mjs also exercises the swimming and flying rigs.
 //   node experiments/flight/validate-fauna.mjs
 import * as THREE from './vendor/three.module.js';
 import { readFileSync } from 'node:fs';
@@ -122,11 +122,15 @@ async function bearScene(bears) {
       for (const b of bears) if (b.state === 'feed' && b.contact) fedBy.add(b.id);
     });
     if (fedBy.size < 2) fail(`bears: only ${fedBy.size} of 2 got to feed`);
-    // Stale reservations: a vanished owner's claim lapses.
-    const p = plants.find(pl => pl.food > .5) ?? plants[0];
+    // A depleted plant stays unavailable regardless of the reservation.
+    // Give this check its own fresh rosette outside the feeding patch.
+    const p = fauna.food.add(60, 60);
     fauna.food.reserve(p, 'ghost-bear');
+    if (fauna.food.available(p, bears[0].id)) fail('active reservation ignored');
+    if (!fauna.food.available(p, bears[0].id, () => false)) fail('vanished owner kept a reservation');
     sim(fauna, 7);
-    if (!fauna.food.available(p, bears[0].id, id => fauna.animals.some(a => a.id === id))) fail('stale reservation never lapsed');
+    if (!fauna.food.available(p, bears[0].id)) fail('stale reservation never lapsed');
+    fauna.food.remove(p);
     // Remove and reset clean up.
     fauna.remove(bears[0]);
     if (fauna.food.plants.some(pl => pl.reservedBy === bears[0].id)) fail('removed bear still holds a reservation');

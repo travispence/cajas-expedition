@@ -1,29 +1,33 @@
 import { Vector3 } from '../vendor/three.module.js';
 import { plantSubject } from '../botanical/plants.js';
 import { speciesCard } from './birds.js';
-
-const tealActions = { swim: 'Swimming', takeoff: 'Taking off', flight: 'Flying', approach: 'Approaching the lake', landing: 'Landing' };
+import { tealActions } from './lagoon-wildlife.js';
 
 // Only subjects rendered in the scene can appear on a notebook page.
 export function* fieldSubjects({ lagoon, wildlife, fauna, flora, camera, nearby = [] }) {
   yield* nearby;
   for (const duck of lagoon.photoTargets()) {
-    yield { ...duck, species: speciesCard('teal'), activity: tealActions[duck.state] || 'On the lake', origin: 'Field' };
+    yield { ...duck, species: speciesCard('teal'), activity: duck.activity ?? tealActions[duck.state] ?? 'On the lake', origin: 'Field' };
   }
   if (wildlife?.enabled) {
     for (const bird of wildlife.targets(camera.position)) {
       if (!bird.model.group.visible) continue;
       const { species, activity } = wildlife.describe(bird);
       const radius = bird.isSoarer ? 1.8 : Math.max(bird.sp.halfSpan, bird.sp.length);
-      yield { species, activity, origin: 'Field', objects: [bird.model.group], radius,
+      yield { animal:bird, species, activity, origin: bird.source === 'lab' ? 'Wildlife Lab' : 'Field', objects: [bird.model.group], radius,
         center: new Vector3(bird.x, bird.y + (bird.model.restBodyY || 0), bird.z) };
     }
   }
+  if (fauna?.enabled === false) fauna = null;
   for (const a of fauna?.animals || []) {
     if (a.removed || !a.visual.object.visible || a.providerId === 'placeholder' || a.providerId === 'local') continue;
     const { species, activity } = fauna.watch.describe(a);
-    yield { species, activity, origin: a.source === 'lab' ? 'Wildlife Lab' : 'Field',
-      objects: [a.visual.object], center: new Vector3(a.x, a.y + a.profile.body * .4, a.z), radius: a.profile.body };
+    const origin = a.profile.catalog ? 'Library preview' : a.source === 'lab' ? 'Wildlife Lab' : 'Field';
+    // Use the same aim point as the inspector. A generic body's shoulder
+    // height can be outside the entire frame for a fish at the waterline.
+    const {height} = fauna.watch.viewing(a);
+    yield { animal:a, species, activity, origin, objects: [a.visual.object],
+      center: new Vector3(a.x, a.y + height, a.z), radius: a.visual.length ?? a.profile.body };
   }
   for (const plant of fauna?.food.plants || []) {
     if (!plant.flower) continue;
@@ -51,6 +55,28 @@ function photoRegion(subject, camera, frame) {
   return { x, y, rx, ry };
 }
 
+// A tap uses the same live positions as the shutter without a readback from
+// the GPU. Prefer the closest screen centre and reject intervening terrain.
+export function animalAt(subjects,camera,world,rect,x,y) {
+  let best = null, closest = Infinity;
+  const frame = {x:0,y:0,width:1,height:1}, probe = new Vector3();
+  for (const subject of subjects) {
+    if (!subject.animal) continue;
+    const area = photoRegion(subject,camera,frame);
+    if (!area || area.rx*rect.width<3) continue;
+    const gap = Math.hypot(x-rect.left-area.x*rect.width,y-rect.top-area.y*rect.height);
+    if (gap>=closest || gap>Math.max(11,area.rx*rect.width*.63)) continue;
+    const steps = Math.min(64,Math.ceil(camera.position.distanceTo(subject.center)/1.5));
+    let hidden = false;
+    for (let i=1;i<steps;i++) {
+      probe.copy(camera.position).lerp(subject.center,i/steps);
+      if (world.sampleHeight(probe.x,probe.z)>probe.y+.08) { hidden=true; break; }
+    }
+    if (!hidden) { best=subject.animal; closest=gap; }
+  }
+  return best;
+}
+
 function visibleSubject(before, after, w, h, area) {
   const left = Math.max(0, Math.floor((area.x - area.rx) * w)), right = Math.min(w, Math.ceil((area.x + area.rx) * w));
   const top = Math.max(0, Math.floor((area.y - area.ry) * h)), bottom = Math.min(h, Math.ceil((area.y + area.ry) * h));
@@ -75,7 +101,7 @@ function hideSubject(subject) {
 }
 
 // Compare the photograph with the frozen scene while one subject is hidden.
-export function identifySubjects({ subjects, camera, frame, source, copy, redraw, locate }) {
+export function identifySubjects({ subjects, camera, frame, source, copy, redraw, locate, preferred }) {
   const probe = document.createElement('canvas');
   const scale = Math.min(1, 240 / Math.max(copy.width, copy.height));
   probe.width = Math.max(1, Math.round(copy.width * scale));
@@ -89,7 +115,10 @@ export function identifySubjects({ subjects, camera, frame, source, copy, redraw
   const result = new Map();
   let before, changed = false;
   try {
-    for (const subject of subjects) {
+    // Prefer the watched individual when several animals share a species.
+    // It still has to pass the same crop and pixel visibility checks.
+    const ordered = preferred ? [...subjects].sort((a,b)=>Number(b.animal===preferred)-Number(a.animal===preferred)) : subjects;
+    for (const subject of ordered) {
       if (result.has(subject.species.id)) continue;
       const area = photoRegion(subject, camera, frame);
       if (!area || Math.max(area.rx * w, area.ry * h) * 2 < Math.max(w,h) * .05) continue;

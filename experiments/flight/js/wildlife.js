@@ -1,6 +1,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { createBird, createFloweringShrub, neutralPose, SPECIES, speciesCard } from './birds.js';
 import { createCondor } from './characters.js';
+import { COVER } from './scenery.js';
+import { floweringCover, usableCover } from './fauna/placement.js';
 
 // Ambient Cajas birds. Three layers, after Reynolds's split between action
 // selection, steering and locomotion:
@@ -65,7 +67,8 @@ export function createWildlife(scene, world, options = {}) {
   const autoPopulate = options.autoPopulate !== false;
   const withCondors = options.condors !== false;
   const cells = new Map(), birds = new Set(), soarers = [], ripples = [];
-  const sightings = new Map();
+  const sightings = new Map(), staged = new Set();
+  let neighbours = [];
   let enabled = true, now = 0, spawnClock = 0, reduced = false;
   // Observation aids: birds can ignore the observer, time can run slower, and a
   // watched bird keeps its habitat cell resident wherever it flies.
@@ -83,9 +86,9 @@ export function createWildlife(scene, world, options = {}) {
   const isLand = (x, z) => inBounds(x, z, 50) && !isWater(x, z) && slope(x, z) < .6;
   const isOpenWater = (x, z, r = 3) => inBounds(x, z, 50) && isWater(x, z) && isWater(x + r, z) && isWater(x - r, z) && isWater(x, z + r) && isWater(x, z - r);
   const nearWater = (x, z, r) => isWater(x + r, z) || isWater(x - r, z) || isWater(x, z + r) || isWater(x, z - r);
-  function pointNear(cx, cz, r, test, tries = 14, min = 0) {
+  function pointNear(cx, cz, r, test, tries = 14, min = 0, rng = Math.random) {
     for (let i = 0; i < tries; i++) {
-      const a = Math.random() * TAU, d = lerp(min, r, Math.sqrt(Math.random()));
+      const a = rng() * TAU, d = lerp(min, r, Math.sqrt(rng()));
       const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
       if (test(x, z)) return { x, z };
     }
@@ -139,10 +142,10 @@ export function createWildlife(scene, world, options = {}) {
       visible: false, distance: Infinity,
     };
     flock?.push(b);
-    if (b.brain === 'water' || b.brain === 'gull' && home.water) {
+    if (b.brain === 'water' || b.brain === 'gull' && Number.isFinite(home.water)) {
       b.mode = 'water'; b.wy = home.water; b.y = floatY(b, b.wy); b.act = 'swim'; b.dur = rand(2, 6);
     } else if (b.brain === 'hummer' && home.shrubs?.length) {
-      const shrub = pick(home.shrubs);
+      const shrub = home.shrubs[0];
       b.x = shrub.perch.x; b.z = shrub.perch.z; b.y = shrub.perch.y; b.mode = 'perch'; b.act = 'perch'; b.perch = shrub.perch; b.dur = rand(3, 8);
     } else {
       b.y = groundY(x, z);
@@ -322,6 +325,20 @@ export function createWildlife(scene, world, options = {}) {
     if (!observer.ready || b.mode === 'under') return;
     if (b.pending && now >= b.pending.at) { const { leader, quiet } = b.pending; b.pending = null; flee(b, leader, quiet); return; }
     if (b.mode === 'air') return;
+    // A grazing herd can displace a foraging bird. Keep the departure local
+    // to the animal walking through the flock, even during a remote watch.
+    if (b.mode === 'ground' && b.act !== 'settle') {
+      const passer = neighbours.find(a => a.profile.body > 1 && a.speed > .35 &&
+        Math.hypot(a.x-b.x,a.z-b.z,a.y-b.y) < Math.min(7, 2+a.speed*1.6));
+      if (passer) {
+        const target = pointAway(b,passer,Math.min(25,b.sp.flee[0]),isLand);
+        if (target) {
+          flyTo(b,target.x,groundY(target.x,target.z),target.z,'ground',{flee:true});
+          spread(b);
+          return;
+        }
+      }
+    }
     if (calm) { b.calm += THINK_INTERVAL; b.distance = Math.hypot(b.x - observer.x, b.z - observer.z); return; }
     const t = threat(b);
     b.distance = t.distance;
@@ -605,6 +622,12 @@ export function createWildlife(scene, world, options = {}) {
       case 'retreat': done = swimToward(b, dt, tp, .75) || done; faceObserver(b, tp); tp.headPitch = .3; break;
       case 'watch': faceObserver(b, tp); tp.headPitch = .3; break;
       case 'rest': tp.headYaw = 2.6; tp.headPitch = -.4; tp.bodyLift = Math.sin(b.actT * 1.3) * .004; break;
+      case 'surface': {
+        const k = smooth(clamp(b.actT/b.dur,0,1));
+        sink = -.5*(1-k);
+        tp.bodyPitch = .32*Math.sin(Math.PI*k);
+        break;
+      }
       case 'preen': tp.headYaw = (b.aux.side ??= Math.random() < .5 ? -1 : 1) * 2.2; tp.headPitch = -.5 + Math.sin(b.actT * 10) * .1; tp.fold = .85; break;
       case 'dabble': {
         // Upend: tip forward, head and breast under, tail to the sky.
@@ -631,6 +654,17 @@ export function createWildlife(scene, world, options = {}) {
   }
   function startDive(b, target, under) {
     b.mode = 'water'; b.path = null;
+    // Never cut across a peninsula or surface in another body of water.
+    if (target) {
+      const steps = Math.ceil(Math.hypot(target.x-b.x,target.z-b.z));
+      for (let i=1;i<=steps;i++) {
+        const x=lerp(b.x,target.x,i/steps), z=lerp(b.z,target.z,i/steps);
+        if (!isOpenWater(x,z,1) || Math.abs((waterY(x,z) ?? -Infinity)-b.wy)>.2) {
+          target=null;
+          break;
+        }
+      }
+    }
     if (target) b.heading = headingTo(target.x - b.x, target.z - b.z);
     setAct(b, 'dive', .45); b.aux.target = target; b.aux.under = under;
     b.target = target;
@@ -642,6 +676,7 @@ export function createWildlife(scene, world, options = {}) {
       if (d > .1) { const step = Math.min(d, dt * 1.1); b.x += dx / d * step; b.z += dz / d * step; }
     }
     b.y = floatY(b, b.wy) - .5;
+    if (b===pinned && Math.floor(b.actT/1.3)!==Math.floor((b.actT-dt)/1.3)) ripple(b.x,b.wy,b.z,.25);
     if (b.actT >= b.dur) {
       b.mode = 'water';
       setAct(b, 'surface', .6);
@@ -852,8 +887,8 @@ export function createWildlife(scene, world, options = {}) {
       if (!inBounds(x, z, 90)) continue;
       if (isWater(x, z)) { if (isOpenWater(x, z, 5)) water.push({ x, z }); continue; }
       if (slope(x, z) > .45) continue;
-      const cover = world.sampleLandCover?.(x, z) || '';
-      if (cover === 'Built area' || cover === 'Forest plantation') continue;
+      const cover = world.sampleCoverClass?.(x, z) ?? COVER.unclassified;
+      if (!usableCover(cover)) continue;
       land.push({ x, z, cover });
       if (nearWater(x, z, 9)) shore.push({ x, z });
     }
@@ -864,13 +899,15 @@ export function createWildlife(scene, world, options = {}) {
     const take = list => list[Math.floor(rng() * list.length)];
     const plans = [];
     if (water.length) {
-      const level = waterY(water[0].x, water[0].z);
-      if (rng() < .5) plans.push({ kind: 'teal', at: take(water), r: 30, water: level });
-      if (rng() < .32) plans.push({ kind: 'grebe', at: take(water), r: 22, water: level });
-      if (water.length >= 7 && rng() < .3) plans.push({ kind: 'gull', at: take(water), r: 70, water: level });
+      if (rng() < .5) {
+        const at = take(water);
+        if (!options.lagoonAt?.(at.x,at.z)) plans.push({kind:'teal',at,r:30});
+      }
+      if (rng() < .32) plans.push({ kind: 'grebe', at: take(water), r: 22 });
+      if (water.length >= 7 && rng() < .3) plans.push({ kind: 'gull', at: take(water), r: 70 });
     }
     if (shore.length && rng() < .4) plans.push({ kind: 'cinclodes', at: take(shore), r: 14 });
-    const open = land.filter(p => p.cover !== 'Native forest');
+    const open = land.filter(p => p.cover !== COVER.nativeForest);
     if (open.length >= 6) {
       const roll = rng();
       if (roll < .24) plans.push({ kind: 'finch', at: take(open), r: 16 });
@@ -878,18 +915,18 @@ export function createWildlife(scene, world, options = {}) {
       else if (roll < .5) plans.push({ kind: 'caracara', at: take(open), r: 28 });
       else if (roll < .62 && !plans.some(p => p.kind === 'cinclodes')) plans.push({ kind: 'cinclodes', at: take(open), r: 14 });
     }
-    const shrubby = land.filter(p => p.cover === 'Shrub and herb cover' || p.cover === 'Native forest' || p.cover === 'Páramo' || !p.cover);
-    const shrubChance = land.some(p => p.cover === 'Shrub and herb cover' || p.cover === 'Native forest') ? .5 : .2;
+    const shrubby = land.filter(p => floweringCover(p.cover));
+    const shrubChance = land.some(p => p.cover === COVER.shrubAndHerb || p.cover === COVER.nativeForest) ? .5 : .2;
     if (shrubby.length >= 3 && rng() < shrubChance) plans.push({ kind: 'metaltail', at: take(shrubby), r: 9 });
     for (const plan of plans.slice(0, 3)) spawnGroup(plan.kind, plan.at.x, plan.at.z, { cell, r: plan.r, water: plan.water, rng });
   }
-  function makeShrubs(home, rng, cell) {
+  function makeShrubs(home, rng, cell, anchor) {
     home.shrubs = [];
     const count = 2 + Math.floor(rng() * 3);
     for (let i = 0; i < count * 3 && home.shrubs.length < count; i++) {
-      const a = rng() * TAU, d = 1.5 + rng() * home.r;
+      const a = rng() * TAU, d = anchor && !i ? 0 : 1.5 + rng() * home.r;
       const x = home.x + Math.cos(a) * d, z = home.z + Math.sin(a) * d;
-      if (!isLand(x, z) || home.shrubs.some(s => Math.hypot(s.x - x, s.z - z) < 2.2)) continue;
+      if (!(anchor && !i) && (!isLand(x, z) || home.shrubs.some(s => Math.hypot(s.x - x, s.z - z) < 2.2))) continue;
       const shrub = createFloweringShrub(Math.floor(rng() * 1000) + 1);
       shrub.mesh.position.set(x, groundY(x, z) - .03, z);
       group.add(shrub.mesh);
@@ -910,21 +947,67 @@ export function createWildlife(scene, world, options = {}) {
     const sp = SPECIES[kind], rng = opts.rng ?? Math.random;
     const home = { x, z, r: opts.r ?? 20, water: opts.water, kind };
     if (BRAIN[kind] === 'water' || kind === 'gull') home.water ??= waterY(x, z);
-    if (kind === 'metaltail' && !makeShrubs(home, rng, opts.cell)) return [];
-    const [low, high] = sp.social, count = low + Math.floor(rng() * (high - low + 1));
+    if (birds.size >= MAX_BIRDS || !sp) return [];
+    if (kind === 'metaltail' && !makeShrubs(home, rng, opts.cell, opts.spots)) return [];
+    const [low, high] = sp.social, count = opts.spots?.length ?? (low + Math.floor(rng() * (high - low + 1)));
     const flock = [];
     for (let i = 0; i < count; i++) {
-      const spot = BRAIN[kind] === 'water' || kind === 'gull'
-        ? pointNear(x, z, Math.min(home.r, 8), (px, pz) => isOpenWater(px, pz, 2), 10) ?? { x, z }
-        : pointNear(x, z, kind === 'finch' ? 3 : 6, isLand, 10) ?? { x, z };
+      const wet = BRAIN[kind] === 'water' || kind === 'gull';
+      const clear = (px,pz) => {
+        if (wet ? !isOpenWater(px,pz,2) || Math.abs(waterY(px,pz)-home.water)>.2 : !isLand(px,pz)) return false;
+        for (const m of birds) {
+          if (m.mode!=='air' && Math.hypot(px-m.x,pz-m.z)<Math.max(.65,sp.length*2,m.sp.length*2)) return false;
+        }
+        return !neighbours.some(m=>Math.hypot(px-m.x,pz-m.z)<m.profile.spacing);
+      };
+      const spot = opts.spots?.[i] ?? pointNear(x,z,wet ? Math.min(home.r,8) : kind === 'finch' ? 3 : 6,clear,18,0,rng);
+      if (!spot) continue;
       const variant = sp.variants ? (rng() < .45 ? 1 : 0) : 0;
       const b = addBird(kind, spot.x, spot.z, home, flock, variant);
       if (!b) break;
       opts.cell?.birds.push(b);
-      if (kind === 'gull' && i === 0 && rng() < .6) b.think = 0, startPatrol(b);
+      if (!opts.spots && kind === 'gull' && i === 0 && rng() < .6) b.think = 0, startPatrol(b);
     }
     return flock;
   }
+  // Staged flocks use the same birds, animation, perches and reactions as
+  // residents, but own their props and do not vanish with a habitat cell.
+  function stage(kind, spots) {
+    if (!spots.length || !SPECIES[kind] || spots.length > MAX_BIRDS) return {error:'Choose a bird and a group size.'};
+    if (birds.size + spots.length > MAX_BIRDS) makeRoom(spots[0]);
+    const batch = { kind, spots, props:[], birds:[] };
+    const rng = mulberry(cellSeed(Math.round(spots[0].x),Math.round(spots[0].z)));
+    const flock = spawnGroup(kind,spots[0].x,spots[0].z,{cell:batch,spots,r:HOME_RADIUS[kind],rng});
+    if (flock.length !== spots.length) {
+      for (const bird of [...flock]) removeBird(bird);
+      for (const mesh of batch.props) mesh.removeFromParent();
+      return {error:'No room for this flock. Try a smaller group or another habitat.'};
+    }
+    for (const b of flock) { b.source = 'lab'; b.batch = batch; }
+    staged.add(batch);
+    return {animals:flock};
+  }
+  function removeStaged(b) {
+    const batch = b?.batch;
+    if (!staged.has(batch) || !birds.has(b)) return;
+    const index = batch.birds.indexOf(b);
+    batch.birds.splice(index,1);
+    batch.spots.splice(index,1);
+    removeBird(b);
+    if (!batch.birds.length) {
+      for (const mesh of batch.props) mesh.removeFromParent();
+      staged.delete(batch);
+    }
+  }
+  function clearStaged(reset=false) {
+    const specs = [...staged].map(batch=>({kind:batch.kind,spots:[...batch.spots]}));
+    for (const batch of staged) for (const b of [...batch.birds]) removeStaged(b);
+    if (reset) for (const {kind,spots} of specs) {
+      const r = stage(kind,spots);
+      if (r.error) return r;
+    }
+  }
+
   function manageCells() {
     // Survey the nearest unvisited cells first; a few per tick right after a
     // jump, then one at a time so frame times stay even.
@@ -1077,6 +1160,7 @@ export function createWildlife(scene, world, options = {}) {
     dt = clamp(Number(dt) || 0, 0, .1) * timeScale;
     now += dt;
     reduced = !!ctx.reducedMotion;
+    neighbours = ctx.animals ?? [];
     group.visible = enabled;
     if (!enabled) return;
     const o = ctx.observer;
@@ -1104,7 +1188,7 @@ export function createWildlife(scene, world, options = {}) {
     }
     for (const b of birds) {
       updatePerches(b);
-      stepBird(b, dt);
+      if (dt > 0) stepBird(b, dt);
       const d = Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z);
       b.visible = b.mode !== 'under' && d < b.sp.visible;
       b.model.group.visible = b.visible;
@@ -1112,7 +1196,7 @@ export function createWildlife(scene, world, options = {}) {
       if (b.visible && d < b.sp.visible * .45) noteSighting(b);
     }
     for (const s of soarers) {
-      stepSoarer(s, dt, elapsed, ctx.formation && s===soarers[0] ? o : null);
+      if (dt > 0) stepSoarer(s, dt, now, ctx.formation && s===soarers[0] ? o : null);
       s.model.group.visible = Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) < 5000;
     }
     updateRipples(dt);
@@ -1142,9 +1226,10 @@ export function createWildlife(scene, world, options = {}) {
   function setEnabled(value) {
     enabled = !!value;
     group.visible = enabled;
-    if (!enabled) clear();
+    if (!enabled) { observer.ready = false; pinned = null; }
   }
   function clear() {
+    clearStaged();
     slots.clear(); perchCache.clear();
     for (const b of [...birds]) removeBird(b);
     for (const cell of cells.values()) for (const prop of cell.props) prop.removeFromParent();
@@ -1184,10 +1269,10 @@ export function createWildlife(scene, world, options = {}) {
     if (kind === 'gull') return s.water.length >= 7 ? take(s.water) : null;
     if (kind === 'cinclodes') return s.shore.length ? take(s.shore) : null;
     if (kind === 'metaltail') {
-      const shrubby = s.land.filter(p => p.cover === 'Shrub and herb cover' || p.cover === 'Native forest' || p.cover === 'Páramo' || !p.cover);
+      const shrubby = s.land.filter(p => floweringCover(p.cover));
       return shrubby.length >= 3 ? take(shrubby) : null;
     }
-    const open = s.land.filter(p => p.cover !== 'Native forest');
+    const open = s.land.filter(p => p.cover !== COVER.nativeForest);
     return open.length >= 6 ? take(open) : null;
   }
   function makeRoom(near) {
@@ -1231,9 +1316,11 @@ export function createWildlife(scene, world, options = {}) {
   }
   // Where a watcher can stand without being noticed, and how far the camera sits.
   function viewing(t) {
-    if (t.isSoarer) return { standOff: 0, camera: 22, height: 0 };
+    if (t.isSoarer) return { standOff: 0, camera: 13, height: 0 };
     const sp = t.sp;
-    return { standOff: calm ? Math.max(5, sp.flush * .8) : sp.flush * 2.4 + 2, camera: clamp(sp.length * 9, 1.3, 7), height: t.model.restBodyY };
+    return { standOff: calm ? Math.max(5, sp.flush * .8) : sp.flush * 2.4 + 2,
+      camera:clamp(Math.max(sp.length*4.6,sp.halfSpan*3.2),.7,4.5),
+      yaw:t.brain==='hummer' ? 1.9 : 1.35, height:t.model.restBodyY };
   }
   function* visibleBirds() {
     if (!enabled) return;
@@ -1241,14 +1328,15 @@ export function createWildlife(scene, world, options = {}) {
     for (const condor of soarers) if (condor.model.group.visible) yield condor;
   }
   function targets(near = observer) {
+    if (!enabled) return [];
     return [...birds].filter(b => b.mode !== 'under').concat(soarers)
-      .map(t => ({ t, d: Math.hypot(t.x - near.x, t.z - near.z) })).filter(e => e.d < 3500).sort((a, b) => a.d - b.d).map(e => e.t);
+      .map(t => ({ t, d: Math.hypot(t.x - near.x, t.z - near.z) })).filter(e => e.d < 3500 || e.t.source === 'lab' || e.t === pinned).sort((a, b) => a.d - b.d).map(e => e.t);
   }
   const B = (id, label) => ({ id, label });
   function behaviours(t) {
     if (!alive(t)) return [];
     if (t.isSoarer) return [B('glide', 'Glide on'), B('soar', 'Circle here'), B('flap', 'Flap')];
-    if (t.mode === 'under') return [];
+    if (t.mode === 'under') return [B('surface','Surface')];
     if (t.mode === 'air') return t.kind === 'gull' && t.act === 'patrol' ? [B('land', 'Land on the water')] : [];
     switch (t.brain) {
       case 'ground':
@@ -1256,7 +1344,12 @@ export function createWildlife(scene, world, options = {}) {
         return [...(PERCH_REACH[t.kind] && pickSlot(t, t, PERCH_REACH[t.kind], { awayFromObserver: false }) ? [B('perch', 'Fly to a perch')] : []), B('forage', 'Forage'), B('peck', 'Feed'), B('preen', 'Preen'), B('look', 'Look around'), ...(t.kind === 'lapwing' ? [B('mob', 'Circle you')] : []), B('flush', 'Take flight')];
       case 'water': return t.sp.dives ? [B('swim', 'Swim'), B('dive', 'Dive'), B('preen', 'Preen'), B('rest', 'Rest')] : [B('swim', 'Swim'), B('dabble', 'Upend'), B('preen', 'Preen'), B('rest', 'Rest'), B('flush', 'Take flight')];
       case 'gull': return [B('swim', 'Swim'), B('preen', 'Preen'), B('patrol', 'Patrol')];
-      case 'hummer': return t.mode === 'perch' ? [B('hover', 'Feed at a flower'), B('sally', 'Catch an insect'), B('lookout', 'Move to a lookout'), B('flush', 'Startle')] : [B('hover', 'Next flower'), B('perch', 'Back to perch')];
+      case 'hummer': {
+        if (t.mode!=='perch') return [B('hover', 'Next flower'), B('perch', 'Back to perch')];
+        const lookout = pickSlot(t,t.home,t.home.r+30,{awayFromObserver:false,kinds:['tree']});
+        return [B('hover','Feed at a flower'), B('sally','Catch an insect'),
+          ...(lookout ? [B('lookout','Move to a lookout')] : []), B('flush','Startle')];
+      }
     }
     return [];
   }
@@ -1292,6 +1385,7 @@ export function createWildlife(scene, world, options = {}) {
       case 'dabble': setAct(b, 'dabble', 4); break;
       case 'mob': startMobbing(b); spread(b); break;
       case 'dive': startDive(b, pointNear(b.x, b.z, 9, (x, z) => isOpenWater(x, z, 2), 12, 3), rand(7, 12)); break;
+      case 'surface': b.actT = b.dur; break;
       case 'swim': {
         const p = pointNear(b.x, b.z, 9, (x, z) => isOpenWater(x, z, 2) && Math.abs((waterY(x, z) ?? -1e9) - b.wy) < .5, 12, 3);
         if (!p) return false; b.target = p; setAct(b, 'swim', 30); break;
@@ -1303,14 +1397,14 @@ export function createWildlife(scene, world, options = {}) {
       }
       case 'hover': hummerToFlower(b, b.mode === 'hover' && b.target?.shrub && Math.random() < .5 ? b.target.shrub : pick(flowering(b.home))); break;
       case 'sally': hummerSally(b); break;
-      case 'perch': hummerToPerch(b); break;
       default: return false;
     }
     return true;
   }
   function setCalm(value) { calm = !!value; if (calm) for (const b of birds) b.pending = null; }
-  function setTimeScale(value) { timeScale = clamp(Number(value) || 1, .05, 2); }
+  function setTimeScale(value) { timeScale = value === 0 ? 0 : clamp(Number(value) || 1, .05, 2); }
   function pin(t) { pinned = t && !t.isSoarer && alive(t) ? t : null; }
-  return { group, update, prewarm, setEnabled, visitShrubs, spawnGroup, find, describe, viewing, targets, visibleBirds, behaviours, trigger, alive, pin, setCalm, setTimeScale,
+  return { group, update, prewarm, stage, removeStaged, clearStaged,
+    get placed() { return [...staged].flatMap(batch=>batch.birds); }, setEnabled, visitShrubs, spawnGroup, find, describe, viewing, targets, visibleBirds, behaviours, trigger, alive, pin, setCalm, setTimeScale,
     get calm() { return calm; }, get timeScale() { return timeScale; }, condorCard: CONDOR_CARD, nearest, diagnostics, dispose, activityLabel, get birds() { return birds; }, get enabled() { return enabled; } };
 }

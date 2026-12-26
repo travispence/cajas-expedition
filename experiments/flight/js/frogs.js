@@ -8,6 +8,8 @@
 //   Hyloxalus vertebralis (Cajas rocket frog): by day, along streams and shores.
 // Callers near the observer fall silent and start again after a quiet spell.
 
+import { COVER, nonVegetated } from './scenery.js';
+
 const CELL = 10, RADIUS = 70, QUIET_RADIUS = 4.5;
 export const FROG_SPECIES = {
   pristimantis: { latin: 'Pristimantis unistrigatus', activity: { daylight: 0, golden: .65, mist: .45, sky: 1 }, interval: [2.5, 7], reference: 2.5 },
@@ -30,8 +32,8 @@ export function createFrogChorus(world) {
     if (hash(ix, iz) > .55) return null;
     const x = (ix + hash(ix, iz, 1)) * CELL, z = (iz + hash(ix, iz, 2)) * CELL;
     if (Math.abs(x) > world.width / 2 - 60 || Math.abs(z) > world.depth / 2 - 60 || world.sampleWater(x, z)) return null;
-    const cover = world.sampleLandCover?.(x, z) ?? '';
-    if (cover === 'Built area' || cover === 'Bare ground') return null;
+    const cover = world.sampleCoverClass?.(x, z) ?? COVER.unclassified;
+    if (nonVegetated(cover)) return null;
     const shore = near(x, z, 5), damp = shore || near(x, z, 16);
     const h = world.sampleHeight(x, z);
     const steep = Math.abs(world.sampleHeight(x + 4, z) - h) + Math.abs(world.sampleHeight(x, z + 4) - h) > 1.4;
@@ -41,7 +43,7 @@ export function createFrogChorus(world) {
     let species = null;
     if (shore) species = roll < .38 ? 'gastrotheca' : roll < (steep ? .62 : .82) ? 'pristimantis' : 'hyloxalus';
     else if (damp) species = roll < .55 ? 'pristimantis' : roll < (steep ? .75 : .62) ? 'hyloxalus' : null;
-    else if (cover === 'Shrub and herb cover' || cover === 'Native forest') species = roll < .3 ? 'pristimantis' : null;
+    else if (cover === COVER.shrubAndHerb || cover === COVER.nativeForest) species = roll < .3 ? 'pristimantis' : null;
     else species = roll < .07 ? 'pristimantis' : null;
     if (!species) return null;
     return {

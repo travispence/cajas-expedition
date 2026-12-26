@@ -8,7 +8,7 @@ export const simulations = [
   {id:'river', name:'Rivers & storms', title:'After the rain', art:'river',
     text:'Release a leaf at Toreadora and watch the ford change. At Osohuaycu, replay the storm to see why two branches rise at different times.'},
   {id:'fauna', name:'Wildlife', title:'Life in the páramo', art:'wildlife',
-    text:'Follow an animal, slow the action or watch a flock settle on a lake. Open the teal camera for a close look from shore.'},
+    text:'Find a nearby animal or place a group. Follow the meadow herd, slow a bird’s flight or photograph the teals from shore.'},
   {id:'close', name:'Close encounters', title:'One moment in the reeds', art:'metaltail',
     text:'Photograph a hummingbird at a flower, launch a dragonfly after a midge or match a hidden frog to its call. Each encounter keeps its own field record.'},
   {id:'sky', name:'Sky & weather', title:'A night in the Andes', art:'sky',

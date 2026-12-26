@@ -1,233 +1,525 @@
-import * as THREE from '../../vendor/three.module.js';
-import { FAUNA, MANDATORY, ACTIONS, profileFor } from './species.js';
+import { Vector3 } from '../../vendor/three.module.js';
+import { SPECIES } from '../birds.js';
+import { listNotebookPages } from '../photo-storage.js';
+import { FAUNA, MANDATORY, profileFor } from './species.js';
+import { bearing, habitatName, placementProfile } from './placement.js';
 import { libraryCatalog, speciesInfo } from './visuals.js';
 
-// The Wildlife Lab panel: presets, spawning, model swaps, requested actions,
-// time controls, population and quality limits, and debug overlays. It builds
-// its own DOM inside the Flight World HUD and talks to the app only through
-// the callbacks it is given.
+const $ = id => document.getElementById(id);
+function text(el,value) {
+  if (el.textContent !== value) el.textContent = value;
+}
+function option(select,value,label) {
+  const item = new Option(label,value);
+  select.append(item);
+  return item;
+}
+function group(select,label) {
+  const g = document.createElement('optgroup');
+  g.label = label;
+  select.append(g);
+  return g;
+}
+function range(select,min,max,value) {
+  select.replaceChildren();
+  for (let n=min;n<=max;n++) option(select,n,String(n));
+  select.value = value;
+}
+function message(el,copy,error=false) {
+  el.hidden = !copy;
+  el.classList.toggle('warning',error);
+  text(el,copy);
+}
 
-const CSS = `
-.lab-panel{width:400px}.lab-panel h3{margin:18px 0 8px;font-size:.8125rem;font-weight:600;color:#e1e9db}
-.lab-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.lab-row select,.lab-row input[type=number]{flex:1 1 110px;min-width:0;color:#e7eddf;background:#0d251f;border:1px solid var(--line);border-radius:7px;padding:8px 9px;font-size:.8125rem}
-.lab-btn{height:34px;padding:0 11px;border-radius:7px;border:1px solid var(--line);background:#ecf2e40d;font-size:.8125rem;color:#e6ecdc}
-.lab-btn:hover{background:#ecf2e41f}.lab-btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:650}
-.lab-btn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
-.lab-list{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:6px 0}
-.lab-item{display:grid;grid-template-columns:1fr auto;gap:2px 8px;width:100%;text-align:left;padding:7px 9px;border-bottom:1px solid #d6e2cf12;font-size:.78rem}
-.lab-item[aria-selected=true]{background:#e3cf9826}.lab-item small{grid-column:1/-1;color:var(--muted)}
-.lab-caps{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.lab-cap{font-size:.72rem;padding:2px 7px;border-radius:10px;border:1px solid var(--line)}
-.lab-cap.native,.lab-cap.mapped{color:#bfe6b8;border-color:#5f8f5a}.lab-cap.fallback{color:#f0d68c;border-color:#94813f}.lab-cap.missing{color:#f1a39b;border-color:#8f4e47;text-decoration:line-through}
-.lab-note{font-size:.75rem;line-height:1.5;color:var(--muted);margin:4px 0}.lab-note b{color:#e6ecdc;font-weight:600}
-.lab-warn{color:#f0d68c}.lab-error{color:#f1a39b}.lab-checks{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:.78rem;margin:6px 0}
-.lab-checks label{display:flex;gap:6px;align-items:center}.lab-perf{font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums;margin:10px 0 0}
-.lab-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}.lab-label{position:absolute;transform:translate(-50%,-100%);font-size:.72rem;line-height:1.35;padding:3px 6px;border-radius:6px;background:#0b1d18d9;color:#eef0e2;white-space:nowrap}
-.lab-label b{color:var(--accent);font-weight:600}
-`;
-
-export function createWildlifeLab({ fauna, hud, toolbar, getObserver, follow, toast, togglePanel }) {
-  const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
-  const el = (tag, attrs = {}, ...children) => {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === 'class') node.className = v; else if (k.startsWith('on')) node.addEventListener(k.slice(2), v); else if (v !== null && v !== undefined) node.setAttribute(k, v);
-    }
-    for (const c of children.flat()) if (c !== null && c !== undefined) node.append(c);
-    return node;
-  };
-  const button = (label, onclick, extra = {}) => el('button', { type: 'button', class: `lab-btn ${extra.primary ? 'primary' : ''}`, onclick, title: extra.title, 'aria-pressed': extra.pressed }, label);
-
-  // Toolbar button and panel.
-  const toggle = el('button', { id: 'lab-toggle', class: 'field-tool', type: 'button', 'aria-controls': 'lab-panel', 'aria-expanded': 'false', title: 'Wildlife Lab · L', onclick: () => togglePanel('lab-panel') });
-  toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 13.5c-2 1.5-3 3.2-2.5 4.7.6 1.8 3 1.6 4.4.9 1-.5 1.6-.5 2.6 0 1.4.7 3.8.9 4.4-.9.5-1.5-.5-3.2-2.5-4.7-1.4-1-3-1-4.4 0Z"/><circle cx="6" cy="9" r="1.7"/><circle cx="10" cy="5.8" r="1.7"/><circle cx="14" cy="5.8" r="1.7"/><circle cx="18" cy="9" r="1.7"/></svg><span>Wildlife lab</span>';
-  toolbar.insertBefore(toggle, toolbar.firstChild);
-  const close = el('button', { class: 'close-button', 'data-close': 'lab-panel', type: 'button', 'aria-label': 'Close Wildlife Lab' });
-  close.innerHTML = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>';
-
-  const speciesSelect = el('select', { 'aria-label': 'Species' });
-  speciesSelect.append(el('optgroup', { label: 'Cajas animals' }, MANDATORY.map(id => el('option', { value: id }, `${FAUNA[id].name}`))));
-  const catalogGroup = el('optgroup', { label: 'Procedural library (preview)' });
-  speciesSelect.append(catalogGroup);
-  const variantSelect = el('select', { 'aria-label': 'Variant' });
-  const providerSelect = el('select', { 'aria-label': 'Visual provider' });
-  const list = el('div', { class: 'lab-list', role: 'listbox', 'aria-label': 'Animals in the Lab' });
-  const selectedBox = el('div', { class: 'lab-selected', 'aria-live': 'polite' });
-  const perf = el('p', { class: 'lab-perf' });
-  const status = el('p', { class: 'lab-note', role: 'status' });
-  const capInput = el('input', { type: 'number', min: 1, max: 16, value: fauna.cap, 'aria-label': 'Population cap' });
-  capInput.addEventListener('change', () => { fauna.cap = Number(capInput.value); capInput.value = fauna.cap; });
-  const qualitySelect = el('select', { 'aria-label': 'Quality' }, ['crowd', 'low', 'medium', 'high'].map(q => el('option', { value: q, selected: q === fauna.quality ? '' : null }, q)));
-  qualitySelect.addEventListener('change', () => fauna.setQuality(qualitySelect.value));
-  const fileInput = el('input', { type: 'file', accept: '.glb,.gltf', 'aria-label': 'Local glTF or GLB model' });
-  const scaleInput = el('input', { type: 'number', step: '0.01', value: '1', 'aria-label': 'Model scale' });
-  const forwardSelect = el('select', { 'aria-label': 'Model forward axis' }, el('option', { value: '+z' }, 'faces +Z'), el('option', { value: '-z' }, 'faces −Z'));
-
-  const timeButtons = [['Pause', 0], ['1×', 1], ['½×', .5], ['¼×', .25], ['⅒×', .1]].map(([label, v]) => {
-    const b = button(label, () => { if (v === 0) fauna.paused = !fauna.paused; else { fauna.paused = false; fauna.timeScale = v; } render(); });
-    b.dataset.speed = v; return b;
-  });
-  const calmButton = button('Animals ignore me', () => { fauna.calm = !fauna.calm; render(); });
-  const debugChecks = Object.keys(fauna.debug).map(k => {
-    const input = el('input', { type: 'checkbox' }); input.addEventListener('change', () => { fauna.debug[k] = input.checked; labels.hidden = !fauna.debug.labels; });
-    return el('label', {}, input, { labels: 'State labels', targets: 'Targets', contacts: 'Mouth, paw, feet', bounds: 'Body bounds', reservations: 'Food reservations' }[k]);
-  });
-
-  const panel = el('section', { id: 'lab-panel', class: 'panel lab-panel', 'aria-labelledby': 'lab-title', hidden: '' },
-    el('div', { class: 'panel-header' }, el('div', {}, el('div', { class: 'eyebrow' }, 'Experiment'), el('h2', { id: 'lab-title' }, 'Wildlife Lab')), close),
-    el('p', { class: 'panel-lede' }, 'Large animals on the real terrain. Each keeps its behaviour when you change its model.'),
-    el('h3', {}, 'Encounters'),
-    el('div', { class: 'lab-row' },
-      button('Mixed grazing group', () => run(() => fauna.presetGrazing(getObserver(), getObserver().heading), 'Deer, horses and llamas are grazing ahead.'), { primary: true }),
-      button('Bear and Puya', watchBear, { primary: true }),
-      button('Two bears, one patch', () => run(() => fauna.presetBearPuya(getObserver(), getObserver().heading, { bears: 2 }), 'Two bears are competing for the Puya ahead.'))),
-    el('h3', {}, 'Spawn'),
-    el('div', { class: 'lab-row' }, speciesSelect, variantSelect),
-    el('div', { class: 'lab-row' }, providerSelect, button('Spawn ahead', spawnAhead, { primary: true })),
-    el('details', {}, el('summary', { class: 'lab-note' }, 'Try a local glTF / GLB on the selected animal'),
-      el('p', { class: 'lab-note' }, 'A temporary preview. To keep a model, add a provider to data/fauna/models.json.'),
-      el('div', { class: 'lab-row' }, fileInput), el('div', { class: 'lab-row' }, scaleInput, forwardSelect, button('Apply', applyLocalModel))),
-    status,
-    el('h3', {}, 'Animals'), list, selectedBox,
-    el('h3', {}, 'Time'), el('div', { class: 'lab-row' }, ...timeButtons, calmButton),
-    el('h3', {}, 'Limits'), el('div', { class: 'lab-row' }, el('label', { class: 'lab-note' }, 'Cap'), capInput, el('label', { class: 'lab-note' }, 'Quality'), qualitySelect),
-    el('p', { class: 'lab-note' }, 'Quality changes the procedural animals\' mesh resolution and fur shells. glTF models and placeholders are unaffected.'),
-    el('h3', {}, 'Debug'), el('div', { class: 'lab-checks' }, debugChecks),
-    el('div', { class: 'lab-row' }, button('Reset encounter', async () => { await fauna.reset(); say('Animals back at their start and Puya restored.'); }), button('Remove all', () => { fauna.removeAll('lab'); fauna.food.clear('Wildlife Lab'); selected = null; render(); })),
-    perf);
-  hud.append(panel);
-  const labels = el('div', { class: 'lab-labels', hidden: '' }); hud.append(labels);
-
-  let selected = null, renderClock = 0, localUrl = null;
-  const say = text => { status.textContent = text; };
-  let startingBear = false;
-  async function watchBear() {
-    if (startingBear) return;
-    startingBear = true;
+// Live labels change in place. Keep the same buttons, details, selects and
+// focus while the simulation runs, even when another group loads nearby.
+export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toast,unavailable,enable,study}) {
+  const panel = $('lab-panel'), content = $('guide-content'), tabs = $('guide-tabs');
+  const species = $('place-species'), count = $('place-count'), distance = $('place-distance');
+  const model = $('place-model'), variant = $('place-variant'), cap = $('lab-cap');
+  const status = $('guide-status'), individual = $('watch-individual');
+  const say = (copy,error=false)=>message(status,copy,error);
+  let page = 'nearby', selected = null, visit = 0, nextUpdate = 0, loading = false;
+  const records = new Map();
+  const inspector = modelInspector(fauna,()=>selected);
+  // A kept photograph belongs to the species. Reuse its small local thumbnail,
+  // including when the original has been removed from the gallery.
+  const photos = new Map();
+  let photoVersion = 0;
+  function showRecord() {
+    const url = selected && photos.get(guide.kind(selected));
+    const b = $('watch-record');
+    b.hidden = !url;
+    if (url) b.firstElementChild.src = url;
+  }
+  async function refreshPhotos() {
+    if (panel.hidden && !selected) { photoVersion=0; return; }
+    const request = ++photoVersion;
     try {
-      const observer = getObserver();
-      const result = await run(() => fauna.presetBearPuya(observer, observer.heading), 'Bear at the puya patch.');
-      if (result?.animals.length) follow(result.animals[0]);
-    } finally { startingBear = false; }
+      const pages = await listNotebookPages();
+      if (request!==photoVersion) return;
+      for (const url of photos.values()) URL.revokeObjectURL(url);
+      photos.clear();
+      for (const p of pages) if (p.featured?.thumbnail && (guide.roster.includes(p.id) || p.featured.origin==='Library preview'))
+        photos.set(p.id,URL.createObjectURL(p.featured.thumbnail));
+      $('guide-recorded').hidden = !guide.roster.some(k=>photos.has(k));
+      for (const [key,r] of records) if (key.startsWith('species-')) photoLink(r,key.slice(8));
+      showRecord();
+    } catch { /* The guide still works with site storage disabled. */ }
   }
-  async function run(task, success) {
-    say('Setting up…');
-    const r = await task();
-    if (r?.error) { say(r.error); toast?.(r.error); return; }
-    if (r?.animals?.length) selected = r.animals.find(a => a.speciesId === 'bear') ?? r.animals[0];
-    say(r?.warning ? `${success} ${r.warning}` : success); render();
-    return r;
+  function photoLink(r,k) {
+    const url = photos.get(k);
+    if (!url) return;
+    if (!r.photo) {
+      const wrap = document.createElement('div'), b = document.createElement('button');
+      wrap.className = 'guide-entry';
+      r.button.before(wrap);
+      b.type = 'button';
+      b.setAttribute('aria-label','Open '+guide.card(k).name+' in field notebook');
+      b.setAttribute('aria-haspopup','dialog');
+      b.dataset.record = k;
+      r.photo = document.createElement('img');
+      r.photo.alt = '';
+      b.append(r.photo);
+      wrap.append(b,r.button);
+    }
+    r.photo.src = url;
   }
-  async function spawnAhead() {
-    const o = getObserver(), id = speciesSelect.value, d = 14 + Math.random() * 6;
-    const x = o.x + Math.sin(o.heading) * d, z = o.z - Math.cos(o.heading) * d;
-    const provider = providerSelect.value || undefined;
-    // A chosen variant is passed straight to a procedural provider.
-    const base = fauna.providersFor(id)[provider];
-    const providerConfig = variantSelect.value && base?.type === 'procedural' ? { ...base, variant: variantSelect.value } : null;
-    const r = await fauna.spawn(id, { x, z, provider, providerConfig });
-    if (r.error) { say(r.error); return; }
-    selected = r.animal; say(`${profileFor(id).name} added ${d.toFixed(0)} m ahead.`); render();
-  }
-  async function applyLocalModel() {
-    const file = fileInput.files?.[0];
-    if (!selected || !file) { say('Select an animal and choose a .glb or .gltf file first.'); return; }
-    if (localUrl) URL.revokeObjectURL(localUrl);
-    localUrl = URL.createObjectURL(file);
-    const config = { type: 'gltf', label: `Local file: ${file.name}`, url: localUrl, scale: Number(scaleInput.value) || 1, forward: forwardSelect.value, temporary: true,
-      clips: {}, missing: {} };
-    // Guess clip names; anything unmatched is reported as missing.
-    const ok = await fauna.setProvider(selected, 'local', await guessClips(config));
-    say(ok ? `${file.name} loaded. Check its capabilities below.` : `${file.name} could not be used: ${selected.loadError}. The animal kept its current model.`);
+
+  function show(name,focus=false) {
+    page = name;
+    for (const b of tabs.children) {
+      const id = b.getAttribute('aria-controls'), active = id === 'guide-'+name;
+      b.setAttribute('aria-pressed',String(active));
+      $(id).hidden = !active;
+      if (active && focus) b.focus({preventScroll:true});
+    }
+    content.scrollTop = 0;
+    if (!loading) say('');
+    if (name==='species' && !photoVersion) void refreshPhotos();
     render();
   }
-  async function guessClips(config) {
-    try {
-      const { GLTFLoader } = await import('../../vendor/addons/loaders/GLTFLoader.js');
-      const gltf = await new GLTFLoader().loadAsync(config.url);
-      const names = gltf.animations.map(c => c.name), find = re => names.find(n => re.test(n));
-      config.clips = { idle: find(/idle|stand/i), walk: find(/walk(?!.*slow)/i) ?? find(/walk/i), walkSlow: find(/walk.*slow|slow.*walk/i), run: find(/run|gallop|trot/i), graze: find(/eat|graze|feed/i), rest: find(/lie|rest|sleep|sit/i) };
-      for (const k of Object.keys(config.clips)) if (!config.clips[k]) delete config.clips[k];
-      config.clipSpeeds = Object.fromEntries(Object.values(config.clips).map(n => [n, /run|gallop|trot/i.test(n) ? 3 : /slow/i.test(n) ? .5 : 1]));
-      config.missing = { note: `Clips found: ${names.join(', ') || 'none'}. Clip speeds are guesses; set clipSpeeds in models.json to stop foot sliding.` };
-    } catch {}
-    return config;
+  for (const b of tabs.children) b.onclick = ()=>show(b.getAttribute('aria-controls').slice(6));
+  $('guide-unavailable').querySelector('button').onclick = ()=>{ enable(); show(page,true); };
+  for (const b of panel.querySelectorAll('[data-study]')) b.onclick = ()=>study(b.dataset.study);
+  $('guide-calm').onchange = e=>{guide.setCalm(e.target.checked); render();};
+  function row(container,key,action) {
+    let record = records.get(key);
+    if (record) return record;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'guide-animal';
+    button.innerHTML = '<span><b></b><small></small></span><span class="guide-range"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1 16 18 10 14 4 18Z"/></svg><span></span></span>';
+    button.onclick = ()=>action(record);
+    container.append(button);
+    record = {button,name:button.querySelector('b'),meta:button.querySelector('small'),arrow:button.querySelector('svg'),value:button.querySelector('.guide-range span')};
+    records.set(key,record);
+    return record;
   }
-
-  async function refreshVariants() {
-    const id = speciesSelect.value;
-    providerSelect.replaceChildren(...Object.entries(fauna.providersFor(id)).map(([pid, c]) =>
-      el('option', { value: pid, selected: pid === fauna.defaultProvider(id) ? '' : null }, `${c.label ?? pid}${c.temporary ? ' · temporary' : ''}`)));
-    variantSelect.replaceChildren(el('option', { value: '' }, 'Seeded variety'));
-    const libId = FAUNA[id] ? fauna.providersFor(id).procedural?.species : id;
-    if (!libId) { variantSelect.disabled = true; return; }
-    variantSelect.disabled = false;
-    try { const info = await speciesInfo(libId); variantSelect.append(...info.variants.map(v => el('option', { value: v.id }, v.name))); } catch {}
+  function updateRow(item,t,name,meta,from,away=false) {
+    const following = !!t && t===current();
+    text(item.name,name);
+    text(item.meta,following ? 'Following · '+meta : meta);
+    const b = t && bearing(from,t);
+    item.target = t;
+    item.arrow.hidden = !t;
+    item.arrow.style.display = t ? '' : 'none';
+    if (t) item.arrow.style.transform = 'rotate('+b.angle+'deg)';
+    const label = b ? b.label : away ? 'Away' : 'Place';
+    text(item.value,label);
+    const verb = t ? 'Follow' : 'Place';
+    const spoken = (away ? name+', away' : verb+' '+name+(t ? ', '+label : ''))+', '+meta;
+    if (item.button.getAttribute('aria-label')!==spoken) item.button.setAttribute('aria-label',spoken);
+    item.button.classList.toggle('following',following);
+    if (following) item.button.setAttribute('aria-current','true');
+    else item.button.removeAttribute('aria-current');
   }
-  speciesSelect.addEventListener('change', refreshVariants);
-  fauna.ready.then(async () => {
-    refreshVariants();
-    try {
-      const all = await libraryCatalog();
-      catalogGroup.append(...all.filter(id => !MANDATORY.includes(id) && id !== 'spectacled-bear').map(id => el('option', { value: id }, `${id[0].toUpperCase()}${id.slice(1)}`)));
-    } catch (e) { catalogGroup.append(el('option', { disabled: '' }, 'Library unavailable')); }
-  });
-
-  function render() {
-    for (const b of timeButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === 0 ? fauna.paused : !fauna.paused && Number(b.dataset.speed) === fauna.timeScale));
-    calmButton.setAttribute('aria-pressed', String(fauna.calm));
-    const d = fauna.diagnostics();
-    list.replaceChildren(...fauna.animals.map(a => {
-      const info = d.animals.find(x => x.id === a.id);
-      return el('button', { type: 'button', class: 'lab-item', role: 'option', 'aria-selected': String(a === selected), onclick: () => { selected = a; render(); } },
-        el('span', {}, `${a.profile.name} · ${a.id}`), el('span', {}, a.source === 'roster' ? 'world' : ''),
-        el('small', {}, `${info.state}${info.loading ? ` · loading ${info.loading}` : ''} · ${info.provider}${info.plant ? ` · ${info.plant}` : ''}`));
-    }));
-    if (!fauna.animals.length) list.append(el('p', { class: 'lab-note', style: 'padding:8px' }, 'No animals yet. Start an encounter or spawn one.'));
-    if (selected && !fauna.animals.includes(selected)) selected = null;
-    selectedBox.replaceChildren();
-    if (selected) {
-      const a = selected, info = d.animals.find(x => x.id === a.id), cfg = a.providerConfig ?? a.visual.config ?? {};
-      const swap = el('select', { 'aria-label': 'Change model' }, Object.entries(fauna.providersFor(a.speciesId)).map(([pid, c]) => el('option', { value: pid, selected: pid === a.providerId ? '' : null }, c.label ?? pid)));
-      const caps = ACTIONS.map(act => {
-        const v = a.visual.capabilities[act] ?? 'missing';
-        return el('span', { class: `lab-cap ${v}`, title: a.visual.notes?.[act] ?? v }, act);
-      });
-      const notes = Object.entries(a.visual.notes ?? {}).map(([k, v]) => el('div', {}, el('b', {}, `${k}: `), v));
-      const plant = info.plant && d.plants.find(p => p.id === info.plant);
-      selectedBox.append(
-        el('h3', {}, `${a.profile.name}${a.profile.latin ? ` · ${a.profile.latin}` : ''}`),
-        el('p', { class: 'lab-note' }, `${info.state}, ${info.speed} m/s${info.observer !== null ? `, ${info.observer} m from you` : ''}${plant ? `. ${plant.id}: ${Math.round(plant.food * 100)}% food, ${plant.condition}${info.contactDistance !== null ? `, mouth ${info.contactDistance} m from the heart${info.contact ? ' (contact)' : ''}` : ''}` : ''}.`),
-        el('div', { class: 'lab-row' }, swap, button('Change model', async () => {
-          say('Loading the new model; the animal keeps going meanwhile…');
-          const ok = await fauna.setProvider(a, swap.value);
-          say(ok ? `Now shown as ${a.providerConfig.label}.` : `Kept the current model: ${a.loadError}`); render();
-        })),
-        el('p', { class: 'lab-note' }, el('b', {}, 'Model: '), `${cfg.label ?? a.providerId}${cfg.temporary ? ' (temporary artwork)' : ''}. ${cfg.note ?? ''} ${cfg.credit ? `Credit: ${cfg.credit}.` : ''}`),
-        info.error ? el('p', { class: 'lab-note lab-error' }, info.error) : null,
-        el('div', { class: 'lab-caps', 'aria-label': 'Supported actions' }, caps),
-        notes.length ? el('div', { class: 'lab-note lab-warn' }, notes) : null,
-        el('div', { class: 'lab-row' }, fauna.watch.behaviours(a).map(b => button(b.label, () => { if (!fauna.watch.trigger(a, b.id)) say(`${b.label}: not possible right now.`); render(); }))),
-        el('div', { class: 'lab-row' }, button('Follow', () => follow(a), { primary: true }), button('Remove', () => { fauna.remove(a); selected = null; render(); })),
-        info.log?.length ? el('p', { class: 'lab-note' }, `Feeding log: ${info.log.join(' · ')}`) : null);
+  function choose(k) {
+    species.value = k;
+    configure();
+    show('place');
+    species.focus({preventScroll:true});
+  }
+  // Number lookalikes within their own population in creation order.
+  // A nearby bird crossing another's path should never exchange its name.
+  function names(animals) {
+    const byName = new Map(), result = new Map();
+    for (const a of animals) {
+      const key = guide.origin(a)+'/'+guide.title(a);
+      if (!byName.has(key)) byName.set(key,[]);
+      byName.get(key).push(a);
     }
-    perf.textContent = `${d.animals.length} animals · ${(d.vertices / 1000).toFixed(0)}k vertices · ${(d.triangles / 1000).toFixed(0)}k triangles · animal update ${d.updateMs} ms/frame`;
+    for (const list of byName.values()) {
+      list.sort((a,b)=>guide.id(a)-guide.id(b));
+      list.forEach((a,i)=>result.set(a,guide.title(a)+(list.length>1 ? ' '+(i+1) : '')));
+    }
+    return result;
   }
-  const projected = new THREE.Vector3();
+  function renderList() {
+    const from = observer(), animals = guide.list(), watching = current();
+    // Keep a selected individual as the representative of its species,
+    // even when a flock mate overtakes it. Other rows use the nearest.
+    const index = watching ? animals.indexOf(watching) : -1;
+    if (index>0) animals.unshift(...animals.splice(index,1));
+    const local = animals.filter(t=>t.source!=='lab' && Math.hypot(t.x-from.x,t.z-from.z)<=500);
+    const active = new Set();
+    if (page==='nearby') {
+      const placed = animals.filter(t=>t.source==='lab');
+      const labels = names(placed);
+      $('guide-placed').hidden = !placed.length;
+      $('guide-empty').hidden = !!local.length;
+      text($('guide-count'),local.length + (local.length===1?' animal':' animals'));
+      for (const t of placed.concat(local)) {
+        const staged = t.source==='lab', k = guide.kind(t);
+        const key = staged ? 'placed-'+guide.id(t) : 'near-'+k;
+        if (active.has(key)) continue;
+        active.add(key);
+        const r = row($(staged ? 'placed-list':'nearby-list'),key,item=>follow(item.target));
+        const total = staged ? 1 : local.filter(a=>guide.kind(a)===k).length;
+        const {activity} = guide.source(t).describe(t);
+        const label = staged ? labels.get(t) : guide.card(k).name;
+        updateRow(r,t,label,[total>1 ? total+' nearby' : staged ? guide.origin(t) : t.member?.role,activity].filter(Boolean).join(' · '),from);
+      }
+      for (const [key,r] of records) if (!key.startsWith('species-') && !active.has(key)) {
+        if (r.button === document.activeElement) tabs.firstElementChild.focus({preventScroll:true});
+        r.button.remove();
+        records.delete(key);
+      }
+    } else {
+      for (const k of guide.roster) {
+        const t = animals.find(a=>guide.kind(a)===k);
+        const r = row($(FAUNA[k]?'guide-land':'guide-birds'),'species-'+k,item=>item.target ? follow(item.target) : choose(k));
+        if (!r.photo) photoLink(r,k);
+        const card = guide.card(k), habitat = k==='condor' ? 'Ridges' : habitatName[placementProfile(k).habitat];
+        r.button.disabled = k==='condor' && !t;
+        updateRow(r,t,card.name,card.local+' · '+habitat,from,r.button.disabled);
+      }
+    }
+  }
+
+  const mammals = group(species,'Cajas animals'), birds = group(species,'Cajas birds');
+  for (const k of guide.roster) if (k!=='condor') option(FAUNA[k]?mammals:birds,k,guide.card(k).name);
+  let revision = 0, loadedCatalog = false, siteKey = '';
+  async function loadCatalog() {
+    if (loadedCatalog) return;
+    loadedCatalog = true;
+    try {
+      const ids = await libraryCatalog();
+      const previews = group(species,'Library previews · outside Cajas');
+      for (const id of ids) if (!MANDATORY.includes(id) && id!=='spectacled-bear') option(previews,id,profileFor(id).name);
+    } catch { loadedCatalog = false; say('Model previews could not load. Try opening Place again.',true); }
+  }
+  async function variants() {
+    const request = ++revision;
+    variant.replaceChildren();
+    option(variant,'','Default coat');
+    variant.disabled = true;
+    const cfg = fauna.providersFor(species.value)[model.value];
+    if (cfg?.type!=='procedural' || cfg.baked) return;
+    try {
+      const info = await speciesInfo(cfg.species);
+      if (request!==revision) return;
+      for (const v of info.variants) option(variant,v.id,v.name);
+      variant.disabled = !info.variants.length;
+    } catch { /* The default coat is still available. */ }
+  }
+  function configure() {
+    const k = species.value, spec = placementProfile(k);
+    range(count,1,spec.max,spec.count);
+    count.disabled = spec.max===1;
+    const isBird = !!SPECIES[k];
+    $('place-appearance').hidden = isBird;
+    model.replaceChildren();
+    if (!isBird) {
+      for (const [id,cfg] of Object.entries(fauna.providersFor(k))) option(model,id,cfg.label ?? id);
+      model.value = fauna.defaultProvider(k);
+    }
+    void variants();
+    preview();
+  }
+  function preview() {
+    const k = species.value;
+    const result = guide.plan(k,Number(count.value),Number(distance.value));
+    const note = !SPECIES[k] && !FAUNA[k] ? 'Library preview outside Cajas. ' : '';
+    message($('place-site'),note+(result.error ?? result.habitat+' · '+result.location.label+' from you'),!!result.error);
+    $('place-start').disabled = !!result.error || loading;
+  }
+  species.onchange = configure;
+  model.onchange = variants;
+  count.onchange = distance.onchange = preview;
+  range(cap,1,16,fauna.cap);
+  cap.onchange = ()=>{
+    fauna.cap = Math.max(guide.placed().length,Number(cap.value));
+    cap.value = fauna.cap;
+    render();
+  };
+  $('lab-quality').value = fauna.quality;
+  $('lab-quality').onchange = e=>fauna.setQuality(e.target.value);
+  const debugNames = {labels:'State labels', targets:'Targets', contacts:'Mouth, paw, feet', bounds:'Body bounds', reservations:'Food reservations'};
+  for (const [key,label] of Object.entries(debugNames)) {
+    const input = document.createElement('input'), wrap = document.createElement('label');
+    input.type='checkbox';
+    input.onchange = ()=>fauna.debug[key]=input.checked;
+    wrap.append(input,label);
+    $('lab-checks').append(wrap);
+  }
+  fauna.ready.then(configure).catch(()=>say('Animal models failed to load. Reload the game to try again.',true));
+
+  async function run(task, direct=false, reset=false) {
+    if (loading) return;
+    const session = visit;
+    loading = true;
+    say(reset ? 'Resetting placed animals…' : 'Preparing the encounter…');
+    content.scrollTop = 0;
+    render();
+    let result;
+    try { result = await task(); }
+    finally { loading = false; siteKey = ''; render(); }
+    if (session!==visit || (!direct && panel.hidden)) {
+      // Finishing a load after the guide was closed must never steal the camera.
+      say('');
+      return;
+    }
+    if (result.error) {
+      say(result.error,true);
+      if (direct) toast(result.error);
+      return;
+    }
+    if (reset) { say('Placed animals returned to their starting positions.'); return; }
+    const t = result.animals[0];
+    if (guide.alive(t)) { say(''); follow(t); }
+    else say('That animal is no longer available. Try again.',true);
+  }
+  for (const b of panel.querySelectorAll('[data-visit]')) b.onclick = ()=>run(()=>guide.encounter(b.dataset.visit));
+  $('place-start').onclick = ()=>{
+    const k = species.value, provider = model.value || undefined;
+    const config = fauna.providersFor(k)[provider];
+    const providerConfig = variant.value && config?.type==='procedural' ? {...config,variant:variant.value} : null;
+    return run(()=>guide.place(k,Number(count.value),Number(distance.value),{provider,providerConfig}));
+  };
+  $('place-reset').onclick = ()=>{
+    if (current()?.source==='lab') stop();
+    return run(()=>guide.reset(),false,true);
+  };
+  $('place-clear').onclick = ()=>{
+    if (current()?.source==='lab') stop();
+    guide.clear();
+    say('Cleared the animals and puyas you placed.');
+    render();
+    $('place-species').focus({preventScroll:true});
+    content.scrollTop = 0;
+  };
+  function render() {
+    if (panel.hidden) return;
+    const problem = unavailable();
+    $('guide-unavailable').hidden = !problem;
+    tabs.hidden = content.hidden = !!problem;
+    if (problem) {
+      text($('guide-unavailable').querySelector('p'),problem.message);
+      text($('guide-unavailable').querySelector('button'),problem.label);
+      return;
+    }
+    $('guide-calm').checked = guide.calm;
+    for (const b of panel.querySelectorAll('[data-visit],#place-reset,#place-clear')) b.disabled = loading;
+    if (page!=='place') { renderList(); return; }
+    void loadCatalog();
+    const n = guide.placed().length;
+    cap.disabled = loading;
+    text($('guide-capacity'),n+' / '+fauna.cap+' placed');
+    $('placed-management').hidden = !n;
+    for (const opt of cap.options) opt.disabled = Number(opt.value)<n;
+    const key = [n,fauna.cap,loading,visit,observer().x,observer().z,observer().heading].join();
+    if (key!==siteKey) { siteKey=key; preview(); }
+    if ($('lab-settings').open) {
+      const d = fauna.diagnostics();
+      text($('lab-perf'),d.animals.length+' models · '+Math.round(d.triangles/1000)+'k triangles · '+d.updateMs+' ms per update');
+    }
+  }
+
+  // The watch controls operate directly on the selected rig. A bird taking
+  // off can change its actions, but never resets the model picker or speed.
+  let actionKey, pickKey, queue = [];
+  function request(action) {
+    const error = guide.command(selected,action);
+    message($('watch-feedback'),error,!!error);
+    if (error) {
+      if ($('watch-extra').hidden) toast(error);
+      else $('watch-feedback').scrollIntoView({block:'nearest'});
+    }
+    refreshWatch();
+  }
+  function refreshWatch() {
+    if (!guide.alive(selected)) return;
+    const t = selected, open = !$('watch-extra').hidden;
+    const info = guide.source(t).describe(t);
+    const loc = bearing(observer(),t);
+    text($('watch-name'),guide.title(t));
+    const activity = info.activity[0].toUpperCase()+info.activity.slice(1);
+    text($('watch-activity'),[guide.speed===0 ? 'Paused' : guide.speed!==1 ? guide.speed+'×' : '',activity,loc.label,guide.origin(t)].filter(Boolean).join(' · '));
+    const live = guide.cycle(t,queue);
+    queue = live;
+    $('watch-cycle').disabled = live.length<2;
+    if (!open) return;
+    const actions = guide.source(t).behaviours(t);
+    const key = actions.map(a=>a.id).join();
+    if (key!==actionKey) {
+      actionKey = key;
+      const lostFocus = $('watch-actions').contains(document.activeElement);
+      $('watch-actions').replaceChildren(...actions.map((a,i)=>{
+        const b = document.createElement('button');
+        b.type='button'; b.textContent=a.label; b.dataset.action=a.id;
+        if (i<9) {
+          const k = document.createElement('kbd');
+          k.textContent=String(i+1); k.setAttribute('aria-hidden','true');
+          b.append(k); b.setAttribute('aria-keyshortcuts',String(i+1));
+        }
+        b.onclick = ()=>request(a.id);
+        return b;
+      }));
+      if (!actions.length) text($('watch-actions'),'Actions return after landing.');
+      if (lostFocus) $('watch-more').focus({preventScroll:true});
+    }
+    const active = info.action ?? (t.state==='manual' ? t.manual?.action : t.act);
+    for (const b of $('watch-actions').children) b.classList.toggle('active',b.dataset.action===active);
+    for (const b of document.querySelectorAll('#watch-extra [data-speed]')) b.setAttribute('aria-pressed',String(Number(b.dataset.speed)===guide.speed));
+    text(document.querySelector('#watch-extra [data-speed="0"]'),guide.speed===0 ? 'Play' : 'Pause');
+    $('watch-calm').setAttribute('aria-pressed',String(guide.calm));
+    const all = guide.list();
+    if (!all.includes(t)) all.unshift(t);
+    const ids = all.map(guide.id).sort((a,b)=>a-b).join();
+    if ((pickKey===null || document.activeElement!==individual) && ids!==pickKey) {
+      pickKey = ids;
+      individual.replaceChildren();
+      const groups = new Map(), labels = names(all);
+      for (const a of all) {
+        const label = guide.origin(a);
+        if (!groups.has(label)) groups.set(label,group(individual,label));
+        option(groups.get(label),guide.id(a),labels.get(a));
+      }
+      individual.value = guide.id(t);
+    }
+    inspector.refresh();
+  }
+  function select(t,cycling=false) {
+    if (!cycling) queue=[];
+    selected = t;
+    showRecord();
+    if (!photoVersion) void refreshPhotos();
+    actionKey = null;
+    // Arrow and D-pad changes should keep the current order until focus
+    // leaves the picker, even as its subjects pass one another.
+    if (document.activeElement!==individual) pickKey=null;
+    else individual.value=guide.id(t);
+    const sp = guide.card(guide.kind(t));
+    text($('watch-local'),[sp.local,sp.latin].filter(Boolean).join(' · '));
+    text($('watch-notes'),sp.notes ?? '');
+    $('watch-remove').hidden = t.source!=='lab';
+    message($('watch-feedback'),'');
+    inspector.select(t);
+    refreshWatch();
+  }
+  function next() {
+    const list = guide.cycle(selected,queue);
+    if (list.length>1) follow(list[(list.indexOf(selected)+1)%list.length],true);
+  }
+  individual.onchange = ()=>{
+    const t = guide.list().find(a=>guide.id(a)===Number(individual.value));
+    if (t) follow(t);
+    else { individual.value=guide.id(selected); message($('watch-feedback'),'That animal moved away. Choose another.',true); }
+  };
+  $('watch-remove').onclick = ()=>{
+    if (selected.source!=='lab' || guide.busy) return;
+    const other = queue.find(a=>a!==selected && a.batch===selected.batch && guide.alive(a));
+    guide.remove(selected);
+    if (other) follow(other);
+    else {stop(); toast('Placed animal removed.');}
+  };
+  const projected = new Vector3();
   function frame(camera) {
-    if (!panel.hidden && (renderClock -= 1 / 60) <= 0) { renderClock = .4; render(); }
-    if (fauna.debug.labels) {
-      labels.hidden = false;
-      const w = innerWidth, h = innerHeight;
-      const nodes = fauna.animals.map(a => {
-        const v = { x: a.x, y: a.y + a.profile.body * 1.15, z: a.z };
-        const p = projected.set(v.x, v.y, v.z).project(camera);
-        if ( p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) return null;
-        const extra = a.contactDistance !== undefined && ['manipulate', 'feed'].includes(a.state) ? ` · ${a.contactDistance.toFixed(2)} m` : '';
-        return el('div', { class: 'lab-label', style: `left:${(p.x + 1) / 2 * w}px;top:${(1 - p.y) / 2 * h}px` }, el('b', {}, a.profile.name), ` ${a.state}${extra}`, a.plant ? ` · ${a.plant.id}` : '');
-      }).filter(Boolean);
-      labels.replaceChildren(...nodes);
-    } else labels.hidden = true;
+    const now=performance.now();
+    if (now>=nextUpdate) {
+      nextUpdate=now+350;
+      if (!panel.hidden) render();
+      else if (current()) refreshWatch();
+    }
+    const labels = $('lab-labels');
+    const hidden = !fauna.debug.labels || !fauna.enabled;
+    if (labels.hidden!==hidden) labels.hidden=hidden;
+    if (labels.hidden) return;
+    let i=0;
+    for (const a of fauna.animals) {
+      if (!a.visual.object.visible) continue;
+      const p = projected.set(a.x,a.y+a.profile.body*1.15,a.z).project(camera);
+      if (Math.abs(p.z)>1 || Math.abs(p.x)>1.1 || Math.abs(p.y)>1.1) continue;
+      const node = labels.children[i++] ?? labels.appendChild(document.createElement('span'));
+      node.style.transform = 'translate('+Math.round((p.x+1)*innerWidth/2)+'px,'+Math.round((1-p.y)*innerHeight/2)+'px) translate(-50%,-100%)';
+      text(node,[a.profile.name,a.state,a.plant?.id].filter(Boolean).join(' · '));
+    }
+    while (labels.children.length>i) labels.lastChild.remove();
   }
-  return { panel, toggle, frame, render, watchBear, get selected() { return selected; }, select: a => { selected = a; render(); } };
+  return {frame,select,next,request,refreshWatch,refreshPhotos,
+    open(name='nearby') {visit++; show(name);},
+    close() {
+      visit++;
+      for (const [key,r] of records) {
+        if (key.startsWith('species-')) r.target=null;
+        else {r.button.remove(); records.delete(key);}
+      }
+    },
+    deselect() {selected = null; queue = []; inspector.select(null);},
+    get page(){return page;},
+    watchBear:()=>run(()=>guide.encounter('bear'),true),
+  };
+}
+
+// Provider-only tools stay out of the main observation flow.
+function modelInspector(fauna,current) {
+  const section=$('watch-model'), picker=$('watch-provider'), status=$('model-status');
+  let shown = null;
+  function refresh() {
+    const t = current();
+    if (!section.open || !t?.profile) return;
+    const cfg = t.providerConfig;
+    if (shown!==cfg) {
+      shown = cfg;
+      picker.replaceChildren();
+      for (const [id,c] of Object.entries(fauna.providersFor(t.speciesId))) option(picker,id,c.label ?? id);
+      if (t.providerId==='local') option(picker,'local',cfg.label);
+      picker.value=t.providerId;
+      text($('model-credits'),[cfg.label,cfg.temporary?'Temporary model':'',cfg.note,cfg.credit].filter(Boolean).join(' · '));
+      const missing=Object.entries(t.visual.capabilities).filter(([,v])=>v==='missing').map(([k])=>k);
+      text($('model-actions'),[missing.length ? 'Unavailable actions include '+missing.join(', ')+'.' : '',
+        ...Object.values(t.visual.notes ?? {})].filter(Boolean).join(' '));
+    }
+    const food = t.plant && t.plant.id+' · '+Math.round(t.plant.food*100)+'% left';
+    const reach = Number.isFinite(t.contactDistance) && t.contactDistance.toFixed(2)+' m from plant';
+    text($('model-stats'),[t.id,t.speed.toFixed(1)+' m/s',food,reach,...(t.feedLog?.slice(-3) ?? [])].filter(Boolean).join(' · '));
+  }
+  section.ontoggle=refresh;
+  async function swap(provider,config=null) {
+    const t = current();
+    if (!t?.profile || t.removed || t.pending || (!config && provider===t.providerId)) return;
+    message(status,'Loading the new model…');
+    const ok = await fauna.setProvider(t,provider,config);
+    if (!ok && config) URL.revokeObjectURL(config.url);
+    if (current()!==t) return;
+    message(status,ok ? 'Model changed.' : t.loadError || 'The animal kept its current model.',!ok);
+    refresh();
+  }
+  $('watch-swap').onclick=()=>swap(picker.value);
+  $('model-apply').onclick=async()=>{
+    const t=current(), file=$('model-file').files[0], scale=$('model-scale').valueAsNumber;
+    if (!file || !(scale>0)) {message(status,'Choose a model and enter a positive scale.',true);return;}
+    if (!t?.profile || t.removed || t.pending) return;
+    const url=URL.createObjectURL(file);
+    await swap('local',{type:'gltf',label:file.name,url,scale,forward:$('model-axis').value,temporary:true,inferClips:true});
+  };
+  function select(t) {
+    shown=null;
+    section.hidden=!t?.profile;
+    section.open=false;
+    $('model-file').value='';
+    message(status,'');
+  }
+  return {select,refresh};
 }

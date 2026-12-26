@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const port = process.env.CAJAS_PORT || process.env.SVG_WORKBENCH_PORT || 8794;
@@ -280,7 +281,7 @@ test('the Canvas player keeps keyboard focus in play after the map and offers av
   assert.doesNotMatch(await page.locator('#shared-bindings').innerText(),/Watch birds/i);
   await key('Escape');
   await key('b');
-  assert.equal(await page.locator('#birds-panel').isVisible(),false);
+  assert.equal(await page.locator('#lab-panel').isVisible(),false);
   assert.match(await page.locator('#toast').innerText(),/graphics/i);
 });
 
@@ -1089,4 +1090,127 @@ test('software rendering keeps the WebGL scenery settings out of the graphics me
   assert.ok(await page.isVisible('#options-display'));
   assert.ok(await page.isDisabled('#quality-select'));
   assert.equal(await page.isVisible('#scenery-options'),false);
+});
+
+test('Wildlife keeps the same outing, animal, controls and photo across the guide and camera',async t=>{
+  const page=await player(t,'',{viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  await page.locator('#book-start').click();
+  const get=()=>page.evaluate(()=>{
+    const e=window.cajasExplorer,{x,z,mode}=e.getState();
+    return {pose:{x,z,mode},active:e.getExpedition().active,watch:e.getWildlife().watching};
+  });
+  const initial=await get();
+  assert.ok(initial.active);
+  await page.keyboard.press('b');
+  await page.locator('#lab-panel [data-visit=meadow]').click();
+  await page.locator('#watch-bar').waitFor();
+  assert.equal((await get()).watch.kind,'deer');
+  await page.locator('#watch-more').click();
+  await page.locator('#watch-extra [data-speed="0.5"]').click();
+  await page.locator('#watch-calm').click();
+  const doe=(await get()).watch;
+  assert.equal(doe.timeScale,.5);
+  assert.ok(doe.calm);
+  await page.keyboard.press('=');
+  assert.ok((await get()).watch.distance<doe.distance);
+  await page.keyboard.press('-');
+  await page.keyboard.press('r');
+  assert.equal((await get()).watch.id,doe.id);
+  await page.waitForFunction(()=>!document.querySelector('#watch-cycle').disabled);
+  await page.keyboard.press('n');
+  assert.notEqual((await get()).watch.id,doe.id);
+  await page.locator('#watch-guide').click();
+  await page.locator('#lab-panel [data-visit=teals]').click();
+  await page.locator('#lab-panel').waitFor({state:'hidden'});
+  const duck=(await get()).watch;
+  assert.equal(duck.kind,'teal');
+  assert.equal(duck.timeScale,.5);
+  assert.ok(duck.calm);
+  await page.locator('#watch-actions [data-action=drift]').tap();
+  assert.equal((await get()).watch.activity,'Drifting');
+  await page.locator('#watch-actions [data-action=swim]').tap();
+  assert.equal((await get()).watch.activity,'Paddling');
+  await page.locator('#watch-extra [data-speed="0"]').click();
+  await page.keyboard.press('p');
+  await page.locator('#photo-shutter').click();
+  await page.waitForFunction(()=>document.querySelector('#camera-notebook').dataset.species==='teal');
+  await page.keyboard.press('Escape');
+  assert.equal((await get()).watch.id,duck.id);
+  await page.locator('#watch-record').waitFor();
+  await page.locator('#watch-record img').evaluate(img=>img.decode());
+  await page.locator('#watch-guide').click();
+  await page.locator('[aria-controls=guide-species]').click();
+  assert.match(await page.locator('#guide-species [aria-current=true]').innerText(),/Following/);
+  await page.locator('[data-record=teal]').click();
+  await page.locator('#notebook-entry').waitFor();
+  assert.equal(await page.locator('#notebook-species').inputValue(),'teal');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-close=lab-panel]').click();
+  assert.equal((await get()).watch.id,duck.id);
+  await page.locator('#watch-actions [data-action=flush]').click();
+  assert.equal((await get()).watch.timeScale,1);
+  await page.locator('#watch-close').click();
+  assert.deepEqual(await get(),initial);
+});
+
+test('place and inspect a group, preserve a pending model selection, and clear staged animals only',async t=>{
+  const page=await player(t,'?watch=wildlife',{init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({wildlife:false}));
+  }});
+  assert.equal(await page.locator('#guide-unavailable button').innerText(),'Enable wildlife');
+  await page.locator('#guide-unavailable button').click();
+  await page.keyboard.press('l');
+  await page.locator('#place-species').selectOption('deer');
+  await page.locator('#place-count').selectOption('2');
+  await page.locator('#place-appearance summary').click();
+  await page.locator('#place-model').selectOption('articulated');
+  await page.locator('#place-start').click();
+  await page.locator('#watch-more').click();
+  await page.locator('#watch-model summary').first().click();
+  const choice=page.locator('#watch-provider');
+  await choice.selectOption('procedural');
+  await choice.focus();
+  await page.waitForTimeout(900);
+  assert.equal(await choice.inputValue(),'procedural');
+  assert.ok(await choice.evaluate(el=>document.activeElement===el));
+  await page.locator('#watch-swap').click();
+  await page.waitForFunction(()=>document.getElementById('model-status').innerText==='Model changed.');
+  const loaded=await page.evaluate(()=>window.cajasExplorer.getFauna().animals.filter(a=>a.source==='lab'));
+  assert.deepEqual(loaded.map(a=>a.provider),['procedural','articulated']);
+  await page.locator('#watch-model details summary').click();
+  const file=page.locator('#model-file');
+  const local=fileURLToPath(new URL('../data/andean-teal.glb',import.meta.url));
+  await file.setInputFiles(local);
+  await page.locator('#model-apply').click();
+  const providers=()=>window.cajasExplorer.getFauna().animals.filter(a=>a.source==='lab').map(a=>a.provider);
+  await page.waitForFunction(()=>cajasExplorer.getFauna().animals.some(a=>a.provider==='local'));
+  assert.deepEqual(await page.evaluate(providers),['local','articulated']);
+  await page.locator('#watch-guide').click();
+  assert.equal(await page.locator('#placed-list button').count(),2);
+  await page.locator('[aria-controls=guide-place]').click();
+  await page.locator('#place-reset').click();
+  await page.waitForFunction(()=>document.getElementById('guide-status').textContent.includes('returned'));
+  assert.deepEqual(await page.evaluate(providers),['local','articulated']);
+  await page.locator('#place-clear').click();
+  await page.locator('[aria-controls=guide-nearby]').click();
+  assert.equal(await page.locator('#placed-list button').count(),0);
+  assert.ok(await page.locator('#nearby-list button').count());
+});
+
+test('the Canvas shore camera temporarily shows teals and respects the saved wildlife setting on exit',async t=>{
+  const page=await player(t,'?watch=teals',{canvas:true,init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({wildlife:false}));
+  }});
+  await page.locator('#field-camera').waitFor();
+  await page.waitForFunction(()=>window.cajasExplorer.getWildlife().drawn>0);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!window.cajasExplorer.getWildlife().flock.length);
+  await page.locator('#pause-toggle').click();
+  await page.locator('#game-settings').click();
+  await page.locator('#settings-nav [data-group="wildlife"]').click();
+  const visible=page.locator('#wildlife-toggle');
+  assert.equal(await visible.isChecked(),false);
+  assert.ok(await visible.isEnabled());
+  await page.locator('label[for="wildlife-toggle"]').click();
+  assert.equal(await page.evaluate(()=>window.cajasExplorer.getWildlife().enabled),true);
 });

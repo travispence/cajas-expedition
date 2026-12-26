@@ -340,13 +340,15 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       l.setPosition(listener.x, listener.y, listener.z);
       l.setOrientation(forward.x, forward.y, forward.z, 0, 1, 0);
     }
-    birdBus.gain.setTargetAtTime(wildlife?.enabled ? 1 : 0, t, .3);
-    if (wildlife?.enabled) updateBirds(dt, listener, state.timeScale ?? 1);
+    const birdsPlaying = wildlife?.enabled && state.timeScale !== 0;
+    birdBus.gain.setTargetAtTime(birdsPlaying ? 1 : 0, t, .3);
+    if (birdsPlaying) updateBirds(dt, listener, state.timeScale ?? 1);
     updateAmbient(dt, { listener, speed: state.speed ?? 0, atmosphere: state.atmosphere });
     lastAtmosphere = state.atmosphere;
-    frogBus.gain.setTargetAtTime(state.frogs === false ? 0 : .9, t, .4);
-    if (chorus && manifest.frogs && state.frogs !== false) {
-      for (const caller of chorus.update(dt, { listener, observer: state.observer ?? listener, atmosphere: state.atmosphere })) playFrog(caller);
+    const frogsPlaying = state.frogs !== false && state.timeScale !== 0;
+    frogBus.gain.setTargetAtTime(frogsPlaying ? .9 : 0, t, .4);
+    if (chorus && manifest.frogs && frogsPlaying) {
+      for (const caller of chorus.update(dt*(state.timeScale ?? 1), { listener, observer: state.observer ?? listener, atmosphere: state.atmosphere })) playFrog(caller);
     }
   }
   function setEnabled(value) {

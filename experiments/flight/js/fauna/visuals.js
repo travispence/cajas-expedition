@@ -52,15 +52,27 @@ class ProceduralVisual {
     this.capabilities = {}; this.notes = {}; this.maxSpeed = Infinity;
     this.current = null; this.lastTarget = null; this.lastSpeed = -1; this.held = null;
     const pos = new THREE.Vector3(ctx.position.x, ctx.position.y, ctx.position.z);
+    // The fitted lakes supply a waterline, not bathymetry. Give the optional
+    // swimmer rigs room to steer below it, leaving dry banks intact.
+    const swimmer = ctx.plan === 'swimming';
+    const ground = swimmer ? (x,z)=>{
+      const surface = ctx.water(x,z);
+      return surface === null ? ctx.ground(x,z) : surface - (config.species==='shark' ? 5 : 1);
+    } : ctx.ground;
     this.ready = Promise.all([library(), config.baked ? loadBake(new URL(config.baked, ctx.base).href) : null])
       .then(([lib, baked]) => lib.createAnimal(config.species, { baked,
       seed: ctx.seed ?? 1, quality: ctx.meshQuality ?? ctx.quality ?? config.quality ?? 'low',
       variant: ctx.member?.variant ?? config.variant, sex: ctx.member?.sex, age: ctx.member?.age, overrides: config.overrides,
-      ground: ctx.ground, water: ctx.water, position: pos, heading: Math.PI - ctx.heading,
+      ground, water: ctx.water, position: pos, heading: Math.PI - ctx.heading,
     })).then(animal => {
       if (this.disposed) { animal.dispose(); throw new Error('disposed while loading'); }
       this.animal = animal;
       this.object.add(animal.object);
+      if (swimmer) {
+        this.length = animal.motion.cfg.L;
+        this.surfacePosition = new THREE.Vector3();
+        this.updateSurface();
+      }
       for (const name of ACTIONS) {
         if (LOCOMOTION.has(name)) { this.capabilities[name] = 'native'; continue; }
         const mapped = config.actions?.[name] ?? (animal.actions.includes(name) ? name : null);
@@ -68,17 +80,26 @@ class ProceduralVisual {
         if (mapped && mapped !== name && animal.actions.includes(mapped)) this.notes[name] = `Plays the library's "${mapped}" action.`;
       }
       this.gears = animal.gears;
-      this.maxSpeed = Math.max(...Object.values(animal.gears));
+      // Ground movement above this limit triggers an implicit takeoff.
+      this.maxSpeed = ctx.plan==='flying' ? animal.motion.cfg.ground.maxSpeed : Math.max(...Object.values(animal.gears));
     });
   }
   // The library's heading is 0 toward +Z; ours is 0 toward -Z (north).
-  get position() { return this.animal?.position; }
+  get position() { return this.surfacePosition ?? this.animal?.position; }
   get heading() { return this.animal ? Math.PI - this.animal.heading : 0; }
   steer({ target, speed = 0, heading = null, climb = null }) {
     const a = this.animal;
     if (!a) return;
     // Free flight: speed, heading and climb rate, no destination.
-    if (climb !== null) { this.lastTarget = null; a.move({ speed, heading: Math.PI - heading, climb }); return; }
+    if (climb !== null) {
+      this.inFlight = true;
+      this.lastTarget = null;
+      a.move({ speed, heading: Math.PI - heading, climb });
+      return;
+    }
+    // moveTo leaves the previous free-flight climb and speed intact. Clear
+    // them at touchdown or a grounded bird can immediately take off again.
+    if (this.inFlight) { this.inFlight = false; a.stop(); }
     if (target && speed > .02) {
       const changed = !this.lastTarget || this.lastTarget.distanceToSquared(target) > .0025 || Math.abs(speed - this.lastSpeed) > .2;
       if (changed) {
@@ -126,7 +147,17 @@ class ProceduralVisual {
     for (const leg of legs) if (leg?.foot?.isVector3) list.push(leg.foot.clone()); else if (leg?.position?.isVector3) list.push(leg.position.clone());
     return list;
   }
-  update(dt) { this.animal?.update(dt); }
+  // Show the back above the opaque lake. Leave the skeleton, horizontal
+  // steering and any leap under the rig's control.
+  updateSurface() {
+    const {depth} = this.animal.state;
+    this.object.position.y = Number.isFinite(depth) ? Math.max(0,depth) : 0;
+    this.surfacePosition.copy(this.animal.position).add(this.object.position);
+  }
+  update(dt) {
+    this.animal?.update(dt);
+    if (this.surfacePosition) this.updateSurface();
+  }
   setQuality(q) { if (this.animal && this.animal.quality !== q) this.animal.setQuality(q); }
   stats() { const s = this.animal?.stats; return s ? { vertices: s.vertices, triangles: s.triangles, updateMs: s.updateMs } : { vertices: 0, triangles: 0 }; }
   dispose() { this.disposed = true; this.animal?.dispose(); this.object.removeFromParent(); }
@@ -139,10 +170,22 @@ const loadTools = () => (gltfTools ??= Promise.all([
 ]).then(([loader, skeleton]) => ({ GLTFLoader: loader.GLTFLoader, clone: skeleton.clone })));
 // One parsed asset per URL, shared by every instance and freed with the last one.
 const assets = new Map();
+async function loadAsset(url) {
+  const { GLTFLoader } = await loadTools();
+  // Local previews are single files. Embedded buffers and textures can
+  // create more blob URLs, but their model must never fetch a remote file.
+  if (!url.startsWith('blob:')) return new GLTFLoader().loadAsync(url);
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier(resource=>{
+    if (/^(blob:|data:)/i.test(resource)) return resource;
+    throw new Error('Use a self-contained GLB or glTF with embedded textures and buffers.');
+  });
+  return new GLTFLoader(manager).loadAsync(url);
+}
 function acquire(url) {
   let entry = assets.get(url);
   if (!entry) {
-    entry = { refs: 0, promise: loadTools().then(({ GLTFLoader }) => new GLTFLoader().loadAsync(url)).then(gltf => {
+    entry = { refs: 0, promise: loadAsset(url).then(gltf => {
       // Lock any horizontal root translation: our code owns world movement.
       for (const clip of gltf.animations) for (const track of clip.tracks) {
         if (!/^root\.position$/i.test(track.name)) continue;
@@ -152,7 +195,7 @@ function acquire(url) {
       return gltf;
     }) };
     assets.set(url, entry);
-    entry.promise.catch(() => assets.delete(url));
+    entry.promise.catch(() => { if (assets.get(url)===entry) assets.delete(url); });
   }
   entry.refs++;
   return entry.promise;
@@ -169,6 +212,17 @@ function release(url) {
 }
 export function sharedAssetCount() { return assets.size; }
 
+// File previews share the same parse and disposal path as packaged assets.
+function inferClips(config,animations) {
+  const names = animations.map(c=>c.name), find = re=>names.find(n=>re.test(n));
+  const clips = { idle:find(/idle|stand/i), walk:find(/walk(?!.*slow)/i) ?? find(/walk/i),
+    walkSlow:find(/walk.*slow|slow.*walk/i), run:find(/run|gallop|trot/i), graze:find(/eat|graze|feed/i),
+    rest:find(/lie|rest|sleep|sit/i) };
+  config.clips = Object.fromEntries(Object.entries(clips).filter(([,name])=>name));
+  config.clipSpeeds = Object.fromEntries(Object.values(config.clips).map(n=>[n,/run|gallop|trot/i.test(n) ? 3 : /slow/i.test(n) ? .5 : 1]));
+  config.note = names.length ? 'Available clips include '+names.join(', ')+'. Movement speeds are estimated.' : 'Static model without animation clips.';
+}
+
 class GltfVisual {
   constructor(config, ctx) {
     this.kind = 'gltf'; this.config = config; this.ownsLocomotion = false;
@@ -176,11 +230,13 @@ class GltfVisual {
     this.url = new URL(config.url, ctx.base).href;
     this.capabilities = {}; this.notes = { ...(config.missing ?? {}) };
     this.poseWeight = 0; this.pose = null; this.semantic = 'idle'; this.speed = 0;
-    const speeds = Object.values(config.clipSpeeds ?? {});
-    this.maxSpeed = speeds.length ? Math.max(...speeds) * (config.maxTimeScale ?? 2.5) : Infinity;
+    this.maxSpeed = Infinity;
     this.ready = Promise.all([acquire(this.url), loadTools()]).then(([gltf, tools]) => {
       if (this.disposed) throw new Error('disposed while loading');
       this.owned = true;
+      if (config.inferClips) inferClips(config,gltf.animations);
+      const speeds = Object.values(config.clipSpeeds ?? {});
+      if (speeds.length) this.maxSpeed = Math.max(...speeds) * (config.maxTimeScale ?? 2.5);
       const model = tools.clone(gltf.scene);
       model.scale.setScalar(config.scale ?? 1);
       // Our forward is -Z; turn models authored facing +Z around.

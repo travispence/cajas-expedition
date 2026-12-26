@@ -48,22 +48,24 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
           : 'Drag to aim · Click to center · C to shoot';
   }
 
-  function open(position, subject, { zoom = 1, requireSubject = false } = {}) {
+  function open(position, subject, { zoom = 1, requireSubject = false, track, label } = {}) {
     if (view || busy) return;
     wasCruising = pause();
     invoker = document.activeElement;
-    const direction = subject
-      ? new Vector3(subject.x - position.x, subject.y - position.y, subject.z - position.z).normalize()
+    const anchor = track?.();
+    const aim = anchor ?? subject;
+    const direction = aim
+      ? new Vector3(aim.x - position.x, aim.y - position.y, aim.z - position.z).normalize()
       : camera.getWorldDirection(new Vector3());
     view = {
-      position: position.clone(),
+      position: position.clone(), track, anchor,
       heading: Math.atan2(direction.x, -direction.z),
       pitch: Math.asin(clamp(direction.y, -1, 1)),
       zoom: clamp(zoom, 1, MAX_ZOOM),
       subject,
       requireSubject,
     };
-    $('camera-subject').textContent = subject?.name || 'Field camera';
+    $('camera-subject').textContent = label || subject?.name || 'Field camera';
     view.opening = { heading: view.heading, pitch: view.pitch, zoom: view.zoom };
     delete $('camera-notebook').dataset.species;
     $('camera-count').textContent = '';
@@ -93,11 +95,24 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     apply();
   }
   function apply() {
+    // Translate with the same live individual. Panning and zooming remain
+    // relative to it and the shutter still identifies only visible pixels.
+    const next = view.track?.();
+    if (next && view.anchor) {
+      const p = view.position;
+      p.x += next.x - view.anchor.x;
+      p.z += next.z - view.anchor.z;
+      p.y += next.y - view.anchor.y;
+      view.anchor = next;
+    }
     camera.position.copy(view.position);
+    // Keep clearance local to this frame. A ridge should not permanently
+    // raise the camera as the animal returns to open ground.
+    if (view.track) camera.position.y = Math.max(camera.position.y,world.sampleHeight(camera.position.x,camera.position.z)+.15);
     camera.rotation.set(view.pitch, -view.heading, 0, 'YXZ');
     // Compensate for the crop so the displayed zoom describes the framed image.
     const fov = Math.atan(BASE_HALF_TANGENT / (view.zoom * view.frame.height)) * 360 / Math.PI;
-    if (camera.fov !== fov || camera.projectionMatrix.elements[9] !== 0) {
+    if (camera.fov !== fov || camera.projectionMatrix.elements[9] !== 0 || camera.projectionMatrix.elements[8] !== 0) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
@@ -121,7 +136,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
     const canvas = source.getBoundingClientRect();
     projected.set((clientX - canvas.left) / canvas.width * 2 - 1, 1 - (clientY - canvas.top) / canvas.height * 2, .5);
-    projected.unproject(camera).sub(view.position).normalize();
+    projected.unproject(camera).sub(camera.position).normalize();
     view.heading = Math.atan2(projected.x, -projected.z);
     view.pitch = clamp(Math.asin(projected.y), -1.42, 1.42);
     apply();

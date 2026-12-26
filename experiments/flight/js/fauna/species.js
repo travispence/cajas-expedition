@@ -67,11 +67,12 @@ export function catalogProfile(id) {
   return {
     name: id[0].toUpperCase() + id.slice(1), local: '', latin: '', catalog: true, plan,
     group: [1, 1], spacing: 2, cohesion: 0, speeds: { walk: 1, trot: 2.5, run: 5 }, turnRate: 2, accel: 2.5,
-    alert: { enter: 8, exit: 14 }, flee: { enter: 4, exit: 16 }, diet: { grass: 1 },
+    alert: { enter: 8, exit: 14 }, flee: { enter: 4, exit: 16 }, diet: plan==='ground' ? { grass: 1 } : {},
     activities: { graze: [5, 10], scan: [2, 4], wander: [6, 12], rest: [10, 20], fly: [20, 40] },
-    weights: plan === 'flying' ? { fly: .6, graze: .2, scan: .2 } : plan === 'swimming' ? { wander: .8, scan: .2 } : { graze: .3, wander: .5, rest: .1, scan: .1 },
+    weights: plan === 'flying' ? { fly: .6, wander: .2, scan: .2 } : plan === 'swimming' ? { wander: .8, scan: .2 } : { wander: .6, rest: .2, scan: .2 },
     maxSlope: .9, body: 1,
-    notes: 'A catalog preview from the procedural animal library. It does not live in Cajas.',
+    notes: plan==='swimming' ? 'Library preview at the surface. The lake model has no underwater view.' :
+      'A model from the animal library, outside the Cajas field guide.',
   };
 }
 export function profileFor(id) { return FAUNA[id] ?? catalogProfile(id); }

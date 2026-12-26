@@ -27,6 +27,7 @@ export const STATE_LABELS = {
 
 export function enter(a, state, ctx, extra = {}) {
   leave(a, ctx);
+  if (state==='fly') a.landing=false;
   a.state = state; a.stateT = 0; a.stateMin = (MIN_TIME[state] ?? 1) * a.vary.timing;
   a.duration = extra.duration ?? Infinity; a.target = extra.target ?? null;
   a.stuckT = 0; a.bestDist = Infinity;
@@ -60,7 +61,19 @@ export function think(a, ctx) {
   const dist = o ? Math.hypot(a.x - o.x, a.z - o.z) : Infinity;
   const closing = o ? ((o.vx ?? 0) * (a.x - o.x) + (o.vz ?? 0) * (a.z - o.z)) / Math.max(dist, .1) : 0;
   a.observerDistance = dist;
+  // A hiker passing under a bird cannot trigger a running gait in midair.
+  if (a.state==='fly') {
+    if (!a.landing && a.stateT>a.duration) beginLanding(a);
+    else if (a.landing && a.stateT>a.duration+.6 &&
+        (a.visual.animal?.state.grounded || a.stateT>a.duration+30))
+      enter(a,'scan',ctx,{duration:rand(2,4)});
+    return;
+  }
   const threat = !ctx.calm && dist < Infinity;
+  if (a.warningAt && now(ctx) >= a.warningAt) {
+    a.warningAt = 0;
+    if (!['alert','flee','thump'].includes(a.state)) goAlert(a, ctx);
+  }
   if (threat) {
     // Approaching fast makes an animal react sooner.
     const k = a.vary.wary * (closing > 1.2 ? 1.3 : 1);
@@ -109,9 +122,12 @@ export function think(a, ctx) {
   if (a.meal) { ctx.food.renew(a.plant, a.id); return; }
   if (FEEDING.has(a.state)) { thinkFeeding(a, ctx); return; }
   if (a.stateT < a.stateMin) return;
-  if (a.state === 'fly' && a.stateT > a.duration && !a.landing) { a.landing = true; a.acting = null; return; }
-  if (a.state === 'fly' && a.landing && a.stateT > a.duration + 6) { a.landing = false; chooseActivity(a, ctx); return; }
-  if (a.state !== 'fly' && (a.stateT > a.duration || a.state === 'idle' || (a.state === 'wander' && !a.target))) chooseActivity(a, ctx);
+  if (a.stateT > a.duration || a.state === 'idle' || (a.state === 'wander' && !a.target)) chooseActivity(a, ctx);
+}
+function beginLanding(a) {
+  a.duration = a.stateT;
+  a.landing = true;
+  a.acting = null;
 }
 const now = ctx => ctx.food.now;
 function resume(a, ctx) { enter(a, 'idle', ctx, { duration: rand(.5, 1.5) }); }
@@ -133,8 +149,8 @@ function followDoe(a, ctx) {
   return false;
 }
 
-function goAlert(a, ctx) {
-  if (FEEDING.has(a.state)) abandonFood(a, ctx, 'interrupted: alert');
+function goAlert(a, ctx, reason = 'interrupted: alert') {
+  if (FEEDING.has(a.state)) abandonFood(a, ctx, reason);
   if (a.speciesId === 'rabbit' && a.state !== 'flee') enter(a, 'thump', ctx, {duration:1.45});
   else enter(a, 'alert', ctx);
   a.calmT = 0;
@@ -186,16 +202,16 @@ function wanderTarget(a, ctx) {
 
 /* -------------------------------------------------------- bear and puya */
 // Choose an available, reachable Puya, reserve it, and head for it.
-export function seekFood(a, ctx, { nearest = false } = {}) {
+export function seekFood(a, ctx, { nearest = false, plants = ctx.food.plants } = {}) {
   const f = a.profile.feeding;
   if (!f) return false;
-  const options = ctx.food.plants
+  const options = plants
+    .filter(pl => !pl.origin || pl.origin === (a.source === 'roster' ? 'Field' : 'Wildlife Lab'))
     .filter(pl => ctx.food.available(pl, a.id, ctx.alive) && Math.hypot(pl.x - a.x, pl.z - a.z) < f.search)
     .map(pl => ({ pl, d: Math.hypot(pl.x - a.x, pl.z - a.z) + (nearest ? 0 : rand(0, 6)) }))
     .sort((p, q) => p.d - q.d);
   for (const { pl } of options) {
-    const spots = feedingApproaches(a, pl, ctx);
-    const spot = spots.find(s => ctx.pathClear(a.x, a.z, s.x, s.z, a.profile));
+    const spot = feedingApproach(a, pl, ctx);
     if (!spot) continue;
     ctx.food.reserve(pl, a.id);
     a.plant = pl; a.approach = spot; a.approachTries = 0; a.shuffles = 0; a.shuffle = null; a.feedLog = [`chose ${pl.id}`];
@@ -207,8 +223,11 @@ export function seekFood(a, ctx, { nearest = false } = {}) {
 function authoredMeal(a, plant) {
   return plant.flower && a.visual.animal?.species.id === 'spectacled-bear';
 }
-function feedingApproaches(a, plant, ctx) {
-  const authored = authoredMeal(a, plant);
+export function feedingApproach(a, plant, ctx, authored = authoredMeal(a, plant)) {
+  return feedingApproaches(a, plant, ctx, authored)
+    .find(s => ctx.pathClear(a.x, a.z, s.x, s.z, a.profile));
+}
+function feedingApproaches(a, plant, ctx, authored = authoredMeal(a, plant)) {
   return ctx.food.approaches(plant, authored ? 2.7 : a.profile.feeding.reach, a, (x, z) => ctx.walkable(x, z, a.profile))
     .filter(s => !authored || (Math.abs(s.y - plant.y) < .42 && ctx.pathClear(s.x, s.z, plant.x, plant.z, a.profile)));
 }
@@ -412,7 +431,7 @@ export function move(a, dt, ctx, target, speed, face) {
     // Local avoidance: steer around close neighbours.
     let ax = 0, az = 0;
     for (const m of ctx.animals) {
-      if (m === a || m.removed) continue;
+      if (m === a || m.removed || m.staging || m.providerId==='placeholder') continue;
       const dx = a.x - m.x, dz = a.z - m.z, d = Math.hypot(dx, dz), keep = Math.max(p.spacing, m.profile.spacing) * .6 + 1;
       if (d < keep && d > .01) { ax += dx / d * (keep - d); az += dz / d * (keep - d); }
     }
@@ -441,21 +460,36 @@ export function move(a, dt, ctx, target, speed, face) {
 // A requested action from the Lab panel. Runs for a while, then auto resumes.
 export function request(a, action, ctx) {
   const p = a.profile;
+  if (action==='takeoff' && p.plan==='flying') {
+    enter(a,'fly',ctx,{duration:rand(...p.activities.fly)});
+    return true;
+  }
+  if (action==='land' && a.state==='fly') { beginLanding(a); return true; }
+  if (action==='swim' && p.plan==='swimming') action='walk';
   if (action === 'feed' && p.feeding) { if (FEEDING.has(a.state)) return true; abandonFood(a, ctx, 'request'); return seekFood(a, ctx, { nearest: true }); }
-  if (FEEDING.has(a.state)) abandonFood(a, ctx, 'interrupted: request');
   const manual = { target: null, speed: 0, action, face: null };
   if (action === 'walk' || action === 'run') {
     manual.target = wanderTarget(a, ctx) ?? nudge(a, ctx, 6);
+    if (!manual.target || !ctx.pathClear(a.x, a.z, manual.target.x, manual.target.z, p)) return false;
     manual.speed = action === 'run' ? Math.min(p.speeds.run, a.visual.maxSpeed ?? Infinity) : p.speeds.walk;
   }
   if (action === 'sniff' || action === 'manipulate') manual.actionTarget = { x: a.x + Math.sin(a.heading) * (p.feeding?.reach ?? 1), y: a.y, z: a.z - Math.cos(a.heading) * (p.feeding?.reach ?? 1) };
-  enter(a, 'manual', ctx, { duration: action === 'rest' ? 20 : action === 'walk' || action === 'run' ? 8 : 7, set: { manual } });
+  if (FEEDING.has(a.state)) abandonFood(a, ctx, 'interrupted: request');
+  a.warningAt = 0;
+  const duration = {rest:20,walk:8,run:8,jump:4,burst:1.2}[action] ?? 7;
+  enter(a, 'manual', ctx, { duration, set: { manual } });
   return true;
 }
 export function disturb(a, ctx) {
   // A sudden disturbance: as if someone burst out right beside the animal.
-  if (FEEDING.has(a.state)) abandonFood(a, ctx, 'interrupted: disturbed');
-  goAlert(a, ctx);
+  goAlert(a, ctx, 'interrupted: disturbed');
   a.alertCooldownUntil = 0;
+  // A directed disturbance travels only to neighbours in this herd.
+  // It doesn't manufacture a hiker approach or start a repeated alarm.
+  if (!a.profile.cohesion) return;
+  for (const mate of a.herd ?? []) {
+    const d = Math.hypot(mate.x-a.x, mate.z-a.z);
+    if (mate !== a && !mate.removed && d < a.profile.cohesion*1.6) mate.warningAt = now(ctx)+.14+d*.034;
+  }
 }
 export { abandonFood, FEEDING };

@@ -364,11 +364,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(level!==undefined && (togllacocha?.heightAt(x,z)??-Infinity)<=level-BASE)return level-BASE;
   };
   const sampleWater = (x,z) => sampleWaterLevel(x,z)!==undefined;
-  const sampleLandCover = (x, z) => {
+  // Simulation rules use the numeric class. Display labels can change.
+  const sampleCoverClass = (x, z) => {
     const gx = Math.round((x + width / 2) / cell), gy = Math.round((depth / 2 - z) / cell);
-    if (gx < 0 || gy < 0 || gx >= nx || gy >= ny) return '';
-    return COVER_NAMES[coverClasses?.[gy * nx + gx] ?? COVER.unclassified];
+    if (gx < 0 || gy < 0 || gx >= nx || gy >= ny) return COVER.unclassified;
+    return coverClasses?.[gy * nx + gx] ?? COVER.unclassified;
   };
+  const sampleLandCover = (x,z) => COVER_NAMES[sampleCoverClass(x,z)];
   const gridToWorld = (gx, gy, altitude = sampleGrid(gx, gy)) => new THREE.Vector3(gx * cell - width / 2, altitude - BASE, depth / 2 - gy * cell);
   const worldToGeo = (x, z) => ({ lon: meta.bounds[0] + (x + width / 2) / meta.metresPerDegree[0], lat: meta.bounds[1] + (depth / 2 - z) / meta.metresPerDegree[1] });
 
@@ -2830,7 +2832,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   const world = {
     get windTime(){return wind.value;},
-    field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
+    field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleCoverClass,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     plantCuts,rockSmash,digging,shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},get localShadows(){return scenery.shadows;},
     llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,lightPlants,lightRocks,lightTrails,trackSurface,treesNear,canopyCover,setTreeShadows,

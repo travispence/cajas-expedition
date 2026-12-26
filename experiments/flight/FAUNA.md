@@ -1,4 +1,13 @@
-# Wildlife Lab: large animals in Flight World
+# Wildlife guide
+
+Run `npm start` and open [Wildlife](./?watch=wildlife). In a WebGL outing use **Tools → Wildlife** or **B**. On a phone, the guide and observation controls leave part of the landscape visible. In the Canvas preview use **Tools → Watch teals** for the shore camera.
+
+- **Nearby** shows the nearest member of each species within 500 m, along with its activity and compass bearing. Choose a row to follow. If you return to the guide, that individual represents its species while in range. The meadow and lagoon visits let you follow distant animals without moving your hiker.
+- Click or tap an animal in the landscape to follow it while watching or walking with a free pointer. Drag or use the arrow keys to orbit. Pinch, scroll or use **+** and **−** to zoom.
+- **Species** looks beyond 500 m, offers placement when a species is absent and links to hummingbird, dragonfly and frog studies. A thumbnail opens the photograph and notes kept in this browser for that species.
+- **Next** or **N** moves through the group. Open **Controls** to pick another individual, change the camera, pause or slow playback, or direct an action. Options follow the animal’s current activity and model. A successful action resumes paused wildlife. **Ignore me** suppresses reactions to your approach. It leaves interactions between animals active.
+- **Camera** or **P** follows the same individual. The field notebook still requires a recognizable subject in the photograph. Photos distinguish placed animals from field encounters. Close the camera to keep watching. **Esc** closes the topmost tool, then returns you to the outing.
+- **Nearby → Teal camera** opens a fixed view of the lagoon. In Free Explore, you move to the bank at Toreadora. During an expedition, only the camera moves and the guided photograph at Unidas stays a separate task.
 
 ## Toreadora meadow
 
@@ -9,16 +18,16 @@ The encounter uses the bundled MIT-licensed threejs-procedural-animals rigs. Fix
 Each group builds one member at a time, sharing its loading job with the journal. WebGL renders the closest animals with layered fur and simplifies distant coats. The software preview omits these mammals.
 
 
-## Wildlife Lab controls
+## Placing animals
 
-Launch with `npm start`, open `http://127.0.0.1:8794/experiments/flight/?explore`, choose **Walk**, then **Tools → Lab** (or press <kbd>L</kbd>).
+Choose **Place** or **L**. Select a species, group size and minimum distance. The preview shows the bearing and distance to the first spot. The search starts ahead of you, widens around you, and checks mapped lagoons for swimmers and shorebirds. It avoids obstacles, unsuitable slopes, dense reeds and crowded patches. **Place and follow** starts an encounter once the whole group fits. A loaded group stays available in **Nearby** until removed or the game reloads.
 
-- **Mixed grazing group:** two deer, two horses (one procedural, one glTF) and three llamas about 42 m ahead.
-- **Bear and Puya:** opens Follow on a spectacled bear approaching a flowering puya. It rises, grips the stem, snaps it, sits and eats the top in six bites. The stump and fallen scraps remain on the ground. Use the field camera to photograph either subject. The [direct encounter](./?watch=bear-puya) starts at Toreadora and uses WebGL.
-- **Two bears, one patch:** two bears competing for the patch.
-- **Spawn ahead** adds any species, including the procedural library's other 20 animals (flying ones circle and land; swimmers go to the nearest lake).
-- The selected animal's card offers **Change model**, its actions (Find a Puya, Walk, Run, Graze, Sniff, Paw at plant, Alert, Rest, Disturb), **Follow** and **Remove**. Time controls, a population cap, quality and debug markers (labels, targets, mouth/paw/feet, bounds, reservations) are below. **Reset encounter** returns animals to their start and restores eaten Puya.
-- The normal scene only gets animals listed in `data/fauna/roster.json` (deer and rabbits near Toreadora, deer and llamas near Luspa, a bear with Puya at Mamamag). Set `enabled` to false to turn them off.
+- **Mixed grazing group** places two deer, two horses and three llamas together. Each species keeps its own herd.
+- **[Bear and puya](./?watch=bear-puya)** follows a spectacled bear to a flowering puya. It rises, grips the stem, snaps it, sits and eats the top in six bites. The stump and fallen scraps remain. Use the field camera to photograph either subject.
+- **Two bears, one patch** gives each bear a chance to claim a different plant. **Disturb** interrupts feeding and releases the claim.
+- **Remove** affects the selected placed animal. **Reset placed** restores starting positions and the placed food supply. **Clear placed** leaves residents and their plants intact. Birds and land animals share a placement limit, initially eight.
+- **Appearance** selects a model or coat before placement. **Lab settings** controls the placement limit, coat detail and model overlays. **Controls → Model and diagnostics** changes a live model or previews a self-contained glTF or GLB from this device. Preview files stay local. Imported models cannot earn a species identification.
+- Resident land animals are configured in `data/fauna/roster.json`. These include deer and rabbits near Toreadora, deer and llamas near Luspa, and a bear with puyas at Mamamag. Setting `enabled` to false there omits those groups. Birds occupy suitable terrain cells. The lagoon flock uses its own shoreline tracks. Extra species in the model library are previews outside Cajas. The crow and eagle can take flight and land. Fish and sharks can swim, dart and leap. They appear at the surface because the lake model has no underwater view.
 
 ## Files
 
@@ -29,7 +38,10 @@ Launch with `npm start`, open `http://127.0.0.1:8794/experiments/flight/?explore
 | `js/fauna/visuals.js` | Visual adapters: procedural library, glTF, articulated placeholder |
 | `js/fauna/food.js` | Edible Puya: id, heart, approach points, food, reservation, visible condition |
 | `js/fauna/fauna.js` | Spawning, model swaps, presets, roster, debug markers, follow-camera interface |
-| `js/fauna/lab.js` | The Lab panel |
+| `js/fauna/placement.js` | Habitat, terrain, distance and spacing checks |
+| `js/fauna/encounters.js` | Selection, group membership, playback and placement across animals |
+| `js/wildlife.js`, `js/lagoon-wildlife.js` | Resident birds, staged flocks, lagoon tracks and individual reactions |
+| `js/fauna/lab.js`, `wildlife.css` | Field guide, observation controls and model inspector |
 | `data/fauna/models.json` | Model providers per species |
 | `validate-fauna.mjs` | Headless checks (`node experiments/flight/validate-fauna.mjs`) |
 | `vendor-fauna.mjs` | Re-vendors the library, three.js addons and models |
@@ -68,16 +80,11 @@ Add a provider under the species in `data/fauna/models.json` and point `default`
 
 - **Spectacled bear:** the default is the supplied adult male with its baked mesh, skeleton, cream face markings and shell fur. The articulated model remains available for comparison.
 - **glTF horse and llama:** no eat, run or lie clips. Grazing holds the head as low as the rig allows (muzzle about 0.8 m up), running is the walk sped up to 2.6× (about 1.6 m/s), and resting is standing with the head lowered. They cannot paw at plants.
-- **Edible puya:** the Lab and Mamamag use the supplied interactive flowering plant. Remaining food, damage and scraps belong to that plant. Wild scenery uses separate plant instances.
+- **Edible puya:** the bear encounters and Mamamag use the supplied interactive flowering plant. Remaining food, damage and scraps belong to that plant. Wild scenery uses separate plant instances.
 
-## Verified and not verified
+## Checking the guide
 
-- **Headless** (`validate-fauna.mjs`, passing): behaviour loops for all four animals, hiker approach → alert → flee → settle, the full bear sequence with mouth within 0.55 m of the heart and visible damage, interruption releasing the reservation, two bears never sharing a plant, stale reservations, remove and reset, model swaps keeping behaviour, a failed load keeping the model, and missing actions not offered.
-- **Browser, real terrain:**
-  - Library shaders compile after the patches.
-  - The earlier rosette interaction remains available with the articulated test provider.
-  - The grazing group spawned with correct providers and states.
-  - The glTF horse's graze pose works.
-  - One horse swapped glTF → procedural → articulated → glTF, keeping its state.
-  - Two bears reserved different plants.
-- **Not verified in the browser:** two bears finishing their feeding, a Disturb button press, flying and swimming catalog previews, the local-file preview, and frame-rate cost. The preview pane throttled to about 2 fps late in testing, so these ran only in the headless checks or not at all. On an M1 MacBook Air the cost is still unmeasured; in the pane, 12 animals added about 23 draw calls and about 2.5 ms of animal update per frame.
+- Run `node --test experiments/flight/tests/wildlife-guide.test.mjs experiments/flight/tests/lagoon-wildlife.test.mjs` for group placement, spacing, interrupted loads, bird and herd reactions, individual selection, playback and shoreline encounters. Run `npm run test:wildlife` for the longer behaviour loops, feeding and reservation checks, model swaps, bird calls and frog chorus.
+- The Wildlife cases in `tests/controls.browser.mjs` exercise a guided outing on a touch viewport, the camera and notebook, model changes, placement cleanup and the Canvas shore camera.
+- In Chrome on the game terrain, two bears claimed separate puyas, finished eating and released them. Disturb also released an active claim. Other checks covered mixed grazing, sampling a local GLB, rejecting an external glTF dependency without replacing the animal, and the flight and surface previews. Long actions were checked by advancing the simulation clock.
+- Touch testing used emulated viewports. Physical phones, hardware controllers and sustained frame rates on target devices remain unverified.

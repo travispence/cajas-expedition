@@ -4,7 +4,11 @@ import { notebookPlant } from '../botanical/plants.js';
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const $ = id => document.getElementById(id);
-const location = shot => [shot.origin !== 'Field' && shot.origin, shot.place].filter(Boolean).join(' · ');
+function location(shot) {
+  // Keep existing notebook entries and their stored provenance intact.
+  const source = shot.origin === 'Wildlife Lab' ? 'Placed' : shot.origin;
+  return [source !== 'Field' && source, shot.place].filter(Boolean).join(' · ');
+}
 
 export function makeWildlifeNotebook() {
   const dialog = $('wildlife-notebook'), picker = $('notebook-species'), choices = $('notebook-choices');

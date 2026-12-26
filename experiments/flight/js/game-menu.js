@@ -106,7 +106,7 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
     if(software && entry.id==='river')
       $('sim-description').textContent='Open these river banks in the Canvas landscape. Interactive storm crossings need WebGL.';
     if(!hasWildlife && entry.id==='fauna')
-      $('sim-description').textContent='Photograph Andean teals on the lake. The wildlife lab and land animals need WebGL.';
+      $('sim-description').textContent='Photograph Andean teals on the lake. The wildlife guide and land animals need WebGL.';
     $('simulations-panel').querySelector('.game-feature').scrollTop=0;
   }
   function buildList(list,items,display) {
@@ -125,7 +125,6 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
   compactPicker($('learn-choices'),'lesson');
   compactPicker($('settings-nav'),'settings category');
   $('game-lab').hidden=!hasWildlife;
-  $('game-birds').hidden=!hasWildlife;
   $('lesson-next').addEventListener('click',()=>{
     renderLesson((lesson+1)%lessons.length);
     focusChapter();
@@ -234,7 +233,7 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
     focus($('mouse-look').getClientRects().length ? $('mouse-look') : $('walk-pace-slider'));
   });
   $('game-weather').addEventListener('click',()=>{group='weather';go('settings');});
-  for(const [id,panel] of [['game-lab','lab-panel'],['game-birds','birds-panel'],['game-night','sky-panel'],['settings-sky','sky-panel']])
+  for(const [id,panel] of [['game-lab','lab-panel'],['game-night','sky-panel'],['settings-sky','sky-panel']])
     $(id).addEventListener('click',()=>{book.close();openPanel(panel);});
 
   function control(pressed) {

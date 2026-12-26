@@ -3,6 +3,9 @@
 // (boulder tops, Polylepis crowns, flowering Puya spikes). It implements the
 // same world interface that wildlife.js and sound.js use.
 
+import { COVER, COVER_NAMES } from './scenery.js';
+
+const sampleCoverClass = x=>x < -40 ? COVER.shrubAndHerb : COVER.paramo;
 export const POND = { x: 30, z: -14, r: 24, level: -.3 };
 export const SIZE = 300;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -51,6 +54,6 @@ export const world = {
   },
   sampleWater: inPond,
   sampleWaterLevel: (x, z) => inPond(x, z) ? POND.level : undefined,
-  sampleLandCover: x => x < -40 ? 'Shrub and herb cover' : 'Páramo',
+  sampleCoverClass, sampleLandCover: x=>COVER_NAMES[sampleCoverClass(x)],
   perchesNear: (x, z, range) => PERCHES.filter(p => Math.hypot(p.x - x, p.z - z) <= range),
 };

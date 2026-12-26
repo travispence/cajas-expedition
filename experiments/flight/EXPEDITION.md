@@ -130,7 +130,7 @@ In **Controls → Controller**, see all bindings or open the [controller check](
 
 ## Field notebook
 
-In Free Explore or during the guided expedition, frame a plant, bird or other animal clearly in the field camera and take a photograph. The first recognizable shot opens a page for its species. Later photographs appear as choices on that page. You can photograph multiple species in one frame. Wildlife Lab encounters are labelled on their photographs.
+In Free Explore or during the guided expedition, frame a plant, bird or other animal clearly in the field camera and take a photograph. The first recognizable shot opens a page for its species. Later photographs appear as choices on that page. You can photograph multiple species in one frame. Notebook captions mark staged encounters as **Placed** and models from outside the field guide as **Library preview**.
 
 All 18 modelled plants have a field mark, such as the orange flower heads on Chuquiraga or the crooked branches of Polylepis. To study a plant up close, open **Simulations → Field walks → Botanical walk**, choose a stop, then **Record plant**. **Open field notebook** takes you to its page. Walk photographs show the simulated Ruta 1 stop; photographs taken in the landscape show the field location.
 
@@ -138,9 +138,19 @@ Open **Notebook** in the camera or **Journal → Field notebook** to write a fie
 
 **Tools → Return to base** takes you to the Toreadora trailhead and opens the notebook. You can resume a guided outing from the journal. The notebook stays in this browser at this site address.
 
+## Follow wildlife
+
+Open **Tools → Wildlife** (**B**) or choose **Wildlife guide** under **Simulations → Wildlife**. **Nearby** groups residents by species within 500 metres and lists animals you placed separately. Choose a row to follow an individual, or try the meadow and lagoon visits. Your position on the trail stays put. **Species** includes birds and land animals farther away. A saved photograph beside a species opens its notebook page.
+
+On foot with a free pointer, or while following wildlife, click or tap a visible animal to follow it. Drag or use the arrows to orbit. Pinch, scroll or press **+** or **−** to zoom. Choose **Next** (**N**) to switch animals or **Camera** (**P**) to take a picture. Close the camera to keep watching, then close the viewer to return to your outing.
+
+**Controls** lets you choose an individual, slow or pause the action, and try behaviours. An action resumes paused wildlife. **Ignore me** lets you approach without startling the animals. Try **Paddle**, **Drift** or **Take flight** with a lagoon teal. Place a grebe and choose **Dive**, then **Surface** while it’s underwater.
+
+Use **Place** (**L**) to try a group size and minimum distance. The game checks for suitable habitat and space before placing the group. [More about the guide, encounters and model controls](FAUNA.md)
+
 ## Wildlife close-ups
 
-Open **Simulations → Close encounters**. Escape returns to your previous view. The journal has four new badges, including a field photograph of a metaltail and a Puya together. Try the [trail camera](./?watch=puya-field) or [reed bed](./?watch=reed-bed) with wildlife, plants and encounters enabled.
+Open **Wildlife → Species → Close encounters** or **Simulations → Close encounters**. Escape returns to your previous view. The journal has four new badges, including a field photograph of a metaltail and a Puya together. Try the [trail camera](./?watch=puya-field) or [reed bed](./?watch=reed-bed) with wildlife, plants and encounters enabled.
 
 - [Hummingbird watch](./?watch=puya) follows five visits on each of two flowering spikes. Capture a hover, then a bill touching a bloom during the same visit. Pause and scrub to check the moment. C takes a picture. The gallery and field notebook keep the photos.
 - [Reed patrol](./?watch=dragonfly) asks when to launch from the reed. Use Space to launch, then adjust your timing from the miss. Catch a midge on all three courses. Practice a different wind in Taller without changing those scores.
@@ -148,7 +158,7 @@ Open **Simulations → Close encounters**. Escape returns to your previous view.
 
 ## Lagoon wildlife
 
-Choose **Tools → Watch teals** for a close view at Toreadora. Choose **Back** to walk along the bank. Flocks paddle along the lagoons, and incoming birds approach and land in small groups. Walk within about 10 metres and nearby birds take off. When the water clears again they can return. Set **Teals per lagoon** to 2, 8, 16, or 32 in **Tools → Settings**. Use **Wildlife calls** to mute the recording.
+Choose **Wildlife → Nearby → Toreadora lagoon** to follow a teal on the water. Open **Controls** and try **Take flight**. For a fixed view from the bank, choose **Wildlife → Nearby → [Teal camera](./?watch=teals)**. It is also available in **Simulations → Wildlife** and under **Tools → Watch teals** in the software preview. Choose **Back** to walk along the bank. Incoming birds approach and land in small groups. Walk within about 10 metres and nearby birds take off. When the water clears again they can return. Set **Teals per lagoon** to 2, 8, 16, or 32 under **Settings → Wildlife**. Use **Wildlife calls** to mute the recording.
 
 ## Itinerary and data
 

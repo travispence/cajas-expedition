@@ -68,7 +68,7 @@ export function createFoodField(scene, world) {
     }
     group.add(root);
     const plant = {
-      id, x, z, y, scale, root, leaves, rosette, heart, hollow, fragments, food: 1, parted: 0, partSide: 0,
+      id, x, z, y, scale, origin:opts.origin ?? 'Wildlife Lab', root, leaves, rosette, heart, hollow, fragments, food: 1, parted: 0, partSide: 0,
       reservedBy: null, reservedAt: -Infinity, visits: 0,
       get condition() { return conditionOf(plant); },
       // The basal heart, where a bear bites.
@@ -170,8 +170,10 @@ export function createFoodField(scene, world) {
     });
   }
 
-  function reset() {
-    for (const p of plants.values()) { p.scraps?.dispose(); p.scraps = null; p.flower?.reset(); p.food = 1; p.parted = 0; p.reservedBy = null; p.reservedAt = -Infinity; p.visits = 0; refresh(p); }
+  function reset(origin) {
+    for (const p of plants.values()) {
+      if (origin && origin !== p.origin) continue;
+      p.scraps?.dispose(); p.scraps = null; p.flower?.reset(); p.food = 1; p.parted = 0; p.reservedBy = null; p.reservedAt = -Infinity; p.visits = 0; refresh(p); }
   }
   function remove(plant) {
     plant.scraps?.dispose();

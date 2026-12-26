@@ -6,7 +6,7 @@ From a condor’s low pass, look for short green strips interrupted by blue wate
 
 | Lake | From the air | On foot and with the field camera |
 | --- | --- | --- |
-| Toreadora | Compare the exposed northwest bank (2.777211° S, 79.226111° W) with the reed fringe across the lake (2.781022° S, 79.221299° W). | **Tools → Watch teals** opens the bank camera. Start at 3×. For a crowded flock choose **Settings → Wildlife & sound → Teals per lagoon → 32**. If the flock moves out of frame, widen to 1×, click a swimmer to center it, then use 6×. |
+| Toreadora | Compare the exposed northwest bank (2.777211° S, 79.226111° W) with the reed fringe across the lake (2.781022° S, 79.221299° W). | **Simulations → Wildlife → Teal camera** opens the bank camera. Start at 3×. For a crowded flock choose **Settings → Wildlife → Teals per lagoon → 32**. If the flock moves out of frame, widen to 1×, click a swimmer to center it, then use 6×. To follow one bird, open **Tools → Wildlife → Toreadora lagoon**. |
 | Unidas | The protected bend is at 2.771529° S, 79.217427° W. Fly about 50 m above the lake to see the gaps, then press **T** toward a dry bank to land and **T** again to walk. | From the Ruta 1 expedition overlook, enter Free Explore and walk about 59 m NNE (29°) to the bird observation bank. Face ENE (67°) and aim slightly down. A separate photograph through the guided **Photograph Unidas** objective advances the expedition. |
 | Luspa | On the northwest inlet (2.801639° S, 79.264268° W), the low pass shows three separated clusters. The 130 m view shows a subtle, broken fringe. | In walking mode choose **Places → Luspa**. Walk about 49 m WNW (279°), face west (276°), and aim toward the near water at 6×. |
 

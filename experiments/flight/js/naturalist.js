@@ -13,7 +13,7 @@ const skyNames=new Map(SKY_FIGURES.map(f=>[f.id,f.name]));
 const tracks=courses.map(c=>c.id);
 const stamp=(id,name,goal,hint,note,path)=>({id,name,goal,hint,note,path});
 export const missions=[
-  stamp('bear','The elusive bear','Photograph a spectacled bear.','Look around Mamamag or choose Bear and Puya in Tools → Wildlife Lab. Use Camera to frame the bear. WebGL required.',
+  stamp('bear','The elusive bear','Photograph a spectacled bear.','Look around Mamamag or choose Bear and puya in Tools → Wildlife → Place. Use Camera to frame the bear. WebGL required.',
     'Look for the pale markings around the eyes. At the puya patch the bear can break the stalk and eat its tender centre.',
     'M9 15Q3 9 8 7Q12 5 15 10Q20 8 25 10Q28 5 32 7Q37 9 31 15Q36 29 23 33H17Q4 29 9 15ZM12 17Q17 14 20 20Q23 14 28 17M14 20h2m8 0h2M17 25h6l-3 3Z'),
   stamp('lift','Above the clouds','Cross 5,000 m in rising air.','Choose Ride a thermal. Fly straight for five seconds, then hold a turn near the core. Gain at least 100 m in the thermal.',
@@ -49,7 +49,7 @@ export const missions=[
   stamp('portrait','Two in the frame','Photograph a metaltail and a woolly Puya together on the trail.','Open Field walks → Hummingbird watch → Field camera. Keep the bird and flower in the same picture with the ordinary field camera. Requires WebGL and wildlife.',
     'The pale spike is a staged planting beside Ruta 1. Its flower shapes come from a Taller study of a plant photographed near Estrellascocha.',
     'M5 14V6h8m14 0h8v8M5 26v8h8m14 0h8v-8M11 30V11m-4 5 4 4 4-4m-4 9 4-4m2-5 6 2q5-4 8-6l-3 8 4 5-8-4-2-3'),
-  stamp('wild','Wildlife photographer','Photograph ten different animal species.','Use Watch wildlife, the bird viewer and the field camera. Each animal species counts once, including earlier notebook photographs.',
+  stamp('wild','Wildlife photographer','Photograph ten different animal species.','Choose an animal in Tools → Wildlife and open Camera. Each animal species counts once, including earlier notebook photographs.',
     'Look at the activities recorded with your pictures. The same bird can look very different feeding, swimming and taking off.',
     'M5 14h8l3-5h8l3 5h8v17H5ZM14 22a6 6 0 1 0 12 0 6 6 0 1 0-12 0M29 18h2')
 ];

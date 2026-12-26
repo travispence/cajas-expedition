@@ -79,7 +79,7 @@ const shared = hasWildlife => [
   ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
   ['Field atlas in Free Explore', 'I · Pick a clue with 1–9', 'Map → Field atlas', 'Map → Field atlas'],
   ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
-  ...(hasWildlife ? [['Watch birds', 'B', 'Tools → Birds', 'Journal → Field tools → Birds']] : []),
+  ...(hasWildlife ? [['Watch wildlife', 'B · L to place animals', 'Tools → Wildlife', 'Journal → Field tools → Wildlife']] : []),
   ['Clean view', 'H', 'Tools → Clean view', 'Journal → Field tools → Clean view'],
   ['Controls', '?', 'Controls', 'Menu → Controls'],
 ];
