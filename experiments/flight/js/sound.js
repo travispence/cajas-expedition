@@ -7,6 +7,7 @@
 // flushes, flight calls in the air, alarm calls while it watches you, and
 // occasional songs and contact calls at rest. Slow motion lowers their pitch.
 
+import { createFootsteps } from './footsteps.js';
 import { createFrogChorus, FROG_SPECIES } from './frogs.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -30,7 +31,7 @@ const IDLE_ROLES = { song: .55, call: .45 };
 const MAX_VOICES = 10, BIRD_RANGE = 140, MAX_FROG_VOICES = 8;
 
 export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url), onStatus = () => {} } = {}) {
-  let ctx = null, master, birdBus, ambientBus, manifest = null, enabled = true, volume = .8, failed = null;
+  let ctx = null, footsteps, master, birdBus, ambientBus, manifest = null, enabled = true, volume = .8, failed = null;
   let ambientState = 'loading', resumeError = null, unsupported = false;
   const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = [];
   const chorus = world ? createFrogChorus(world) : null;
@@ -74,6 +75,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -10; limiter.knee.value = 8; limiter.ratio.value = 6;
       master.connect(limiter).connect(ctx.destination);
+      footsteps=createFootsteps(ctx,master,buffer);
       birdBus = ctx.createGain(); birdBus.connect(master);
       ambientBus = ctx.createGain(); ambientBus.gain.value = .7; ambientBus.connect(master);
       frogBus = ctx.createGain(); frogBus.gain.value = .9; frogBus.connect(master);
@@ -356,7 +358,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     enabled = !!value;
     if (ctx) {
       if (enabled) void resumeContext();
-      else { for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+      else { footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
     }
     onStatus();
   }
@@ -370,6 +372,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
   function diagnostics() {
     return {
+      footsteps:footsteps?.count ?? 0,bootsReady:!!footsteps?.ready,
       state: ctx?.state ?? 'locked', enabled, volume, failed, resumeError, ambientState, unsupported, voices: voices.length, loadedClips: buffers.size,
       waterDistance: Number.isFinite(waterDistance) ? waterDistance : null,
       frogs: chorus ? { ...chorus.diagnostics(lastAtmosphere), voices: frogVoices.length } : null,
@@ -510,5 +513,8 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       if(hit.kind==='reed'){brush(.12,1750,460,.32,.22);plink(1);}
     }
   }
-  return { chime, plink, fishing, useTool, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
+  function footstep(contact) {
+    if(enabled && ctx?.state==='running')footsteps.play(contact);
+  }
+  return { chime, plink, fishing, useTool, footstep, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
 }

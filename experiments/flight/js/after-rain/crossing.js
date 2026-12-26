@@ -163,7 +163,12 @@ export function makeCrossing(site,bytes) {
     const [tx,tz]=aligned?site.world(0,route(0)):site.world(.10,above?-.75:.10);
     return {x,z,heading:Math.atan2(tx-x,z-tz),pitch:above?-1.025:aligned?-.65:-.34,mode:above?'flight':'walk'};
   }
-  return {...site,field,peak,floor,blocks,view,setMinute,reference,
+  function stoneAt(x,z) {
+    if(Math.abs(x-cx)>5 || Math.abs(z-cz)>5) return false;
+    const p=local(x,z);
+    return onSteps(p) && p.x>=-2.25 && p.x<=2.45;
+  }
+  return {...site,field,peak,floor,blocks,stoneAt,view,setMinute,reference,
     float(){leaf=release(field);},
     clearLeaf(){leaf=null;},
     tick(dt){carry(field,leaf,dt);},

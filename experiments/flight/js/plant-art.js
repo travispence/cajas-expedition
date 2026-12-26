@@ -1,3 +1,4 @@
+import { addBrushContact } from './brush-contact.js';
 import {windGLSL} from './landscape-weather.js';
 import * as THREE from '../vendor/three.module.js';
 import { flora } from '../../../studio/dem-render.js';
@@ -754,7 +755,7 @@ export function fillTussocks(mesh,sources,eye){
 
 // Close to the boot line individual curved blades break up the silhouettes
 // of the larger painted tussocks. All clumps share one indexed mesh.
-export function createGrassBlades(wind,focus,form='meadow',sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},sunlight={value:1}) {
+export function createGrassBlades(wind,focus,form='meadow',sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},sunlight={value:1},brush) {
   const short=form==='short', tussock=form==='tussock';
   const positions=[], colors=[], indices=[], random=seeded(412);
   // Thin, tapered blades with a bent upper section and occasional
@@ -792,6 +793,7 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new THREE.
   const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,toneMapped:false});
   material.customProgramCacheKey=()=>form+'-grass';
   material.onBeforeCompile=shader=>{
+    addBrushContact(shader,brush);
     // Reuse the small woodland shadow map while keeping the painted
     // backlit colour on both faces, including at the hiker's feet.
     shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',
@@ -817,6 +819,7 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new THREE.
         float gust=windGust(root.xz,uBreeze);
         float tip=max(0.,position.y);
         transformed.xz+=tip*tip*bendInWind(root.xz,uBreeze,gust);
+        transformed=bendForHiker(transformed,root,mat3(modelMatrix*instanceMatrix),1.18);
         vec3 bladeVec=mat3(instanceMatrix)*vec3(position.x,.36,position.z);
         vec3 bladeDir=bladeVec/max(1e-4,length(bladeVec));
         float bladeSun=clamp(dot(bladeDir,uGrassSun)*.5+.5,0.,1.);

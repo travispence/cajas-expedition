@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./atlas.css">
   <link rel="stylesheet" href="./game-menu.css">
   <link rel="stylesheet" href="./wildlife.css">
+  <link rel="stylesheet" href="./trail-practice.css">
   <link rel="stylesheet" href="./js/close-up/close-up.css">
   <link rel="stylesheet" href="./js/fishing/fishing.css">
 </head>
@@ -519,6 +520,7 @@
       <p>Plant artwork and Andean teal models from <a href="https://github.com/travispence/taller-del-paramo" target="_blank" rel="noopener noreferrer">Taller del Páramo</a>. <a href="https://github.com/travispence/cajas-expedition/blob/main/experiments/flight/DATA-SOURCES.md" target="_blank" rel="noopener noreferrer">Full credits and data licenses</a>. Made for exploration and perspective. Use appropriate maps for a trip in the park.</p>
       <button id="guide-walks" class="tool-button" type="button">Open field walks</button>
       <details class="source-details" id="sound-credits"><summary>Sound credits</summary><div>
+        <p>Bootsteps, rustles and small splashes are original effects generated with OpenAI Sound and mixed for the game's ten walking surfaces.</p>
         <p>Bird calls are short clips from <a href="https://xeno-canto.org/" target="_blank" rel="noopener">xeno-canto</a> recordings, found through GBIF. Frog calls come from <a href="https://www.inaturalist.org/" target="_blank" rel="noopener">iNaturalist</a> observations. Wind, water, rain and thunder come from Wikimedia Commons. Clips were trimmed and loops crossfaded for the game; each source keeps its licence, and the share-alike (SA) licences apply to the trimmed clips. NC licences allow non-commercial use only.</p>
         <ul id="sound-credit-list"><li>Loading credits…</li></ul>
       </div></details>
@@ -538,6 +540,7 @@
         <button id="dig-touch" type="button" aria-keyshortcuts="Q">Dig</button>
         <button id="grass-cut" type="button" data-touch="cut" aria-label="Cut plants or chop trees" aria-keyshortcuts="C">Cut</button>
         <button type="button" data-touch="flap" class="touch-flap" aria-label="Hold to flap the condor’s wings">Flap</button>
+        <button id="jump-touch" type="button" data-touch="jump" aria-keyshortcuts="Space">Jump</button>
         <button type="button" data-touch="boost" class="touch-run" aria-label="Hold to run">Run</button>
         <button type="button" data-touch="up" aria-label="Climb">Climb</button>
         <button type="button" data-touch="down" aria-label="Descend">Descend</button>
@@ -742,6 +745,12 @@
                 <button type="button" id="game-night">Explore the night sky</button>
                 <button type="button" id="game-weather">Weather settings</button>
               </div>
+              <div class="sim-actions" id="sim-trail" hidden>
+                <a href="?practice=toreadora-rock">Boulder jump</a>
+                <a href="?practice=toreadora-step">Low step</a>
+                <a href="?practice=ruta-flat&amp;ground=wet">Wet trail</a>
+                <a href="?practice=stream-bank">Stream bank</a>
+              </div>
               <div class="sim-actions" id="sim-walks" hidden>
                 <button type="button" id="book-walks">Field walks</button>
                 <a href="./botanical/index.html">Botanical walk</a>
@@ -911,7 +920,7 @@
               <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
               <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
               <div><dt>Face buttons</dt><dd>Bottom selects, cuts plants on foot, takes a photo or flaps. Hold it facing a tree to chop or a rock to smash. Right goes back or opens the camera or a nearby field photograph. Top switches walk and flight. Left changes the flight view.</dd></div>
-              <div><dt>Shoulders</dt><dd>On foot, left digs on land or fishes at the water. Hold right to skip a stone. In flight, right climbs and left descends. In camera and orbit views they zoom.</dd></div>
+              <div><dt>Shoulders</dt><dd>On foot, left digs on land or fishes at the water. Press right to jump. Stand still facing a lake and hold right to skip a stone. In flight, right climbs and left descends. In camera and orbit views they zoom.</dd></div>
               <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes.</dd></div>
               <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open the game menu. In flight, click the left stick for the journal, then press Start for the menu.</dd></div>
               <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal and choose Field tools for wildlife, places, or settings.</dd></div>

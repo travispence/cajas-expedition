@@ -1,5 +1,12 @@
 {
  "note": "Recordings used by Flight World sound. Raw files download to dist/audio-sources/ (git-ignored); build-audio.py trims them into data/audio/.",
+ "originals": {
+  "footsteps": {
+   "file": "boots.mp3",
+   "source": "Original effects made with OpenAI Sound, mixed for Cajas Expedition",
+   "duration": 15
+  }
+ },
  "birds": [
   {
    "id": "XC238818",

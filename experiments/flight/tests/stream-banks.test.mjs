@@ -1,8 +1,9 @@
+import { createTrailContact } from '../js/trail-contact.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Vector3 } from '../vendor/three.module.js';
 import { makeStreams } from '../js/field-landscape.js';
-import { makeStreamBanks } from '../js/meadow-bank.js';
+import { makeStreamBanks, makeShallowsProbe } from '../js/meadow-bank.js';
 import { createStreamSurface } from '../js/after-rain/water.js';
 
 function build(){
@@ -24,7 +25,7 @@ function build(){
   }
   const eye=new Vector3(0,102,0);
   banks.update(eye,true);
-  return {banks,eye,sample,stones:terrainGroup.children[0],grass:vegetationGroup.children[0]};
+  return {banks,streams,ground,eye,sample,stones:terrainGroup.children[0],grass:vegetationGroup.children[0]};
 }
 
 test('the wet margin follows the joined water and leaves a tributary mouth open',()=>{
@@ -85,23 +86,42 @@ test('water contact follows the player and dries even with a stationary camera',
   const p={mode:'walk',x:5,y:101.85,z:0};
   assert.ok(banks.channel(5,0));
   assert.ok(!banks.channel(5,10));
-  banks.walk(p,4,0,.1,false);
+  const trail=createTrailContact({streamBanks:banks,sampleHeight:()=>100,sampleWater:()=>false},new Group());
+  const step=(side,reduced=false)=>trail.update(p,.1,{reduced,
+    landing:{x:p.x,y:100,z:p.z,side,heading:0,pitch:0,roll:0}});
+  step(1);
   assert.equal(banks.diagnostics().rings,1);
   p.z=3;
-  banks.walk(p,5,0,.1,false);
+  step(-1);
   p.z=5;
-  banks.walk(p,5,3,.1,false);
+  step(1);
   assert.ok(banks.diagnostics().prints>0);
   const right=banks.sound({x:5,y:101.85,z:-7},Math.PI/2);
   assert.ok(right.pan>0 && right.gain>0);
   banks.drift(.1,eye,false);
   for(let i=0;i<40;i++)banks.drift(.05,eye,false);
   assert.ok(banks.diagnostics().leaves>0 && banks.diagnostics().leaves<=30);
-  banks.walk(p,5,5,12,false);
+  trail.update(p,12);
   banks.drift(.1,eye,true);
   assert.deepEqual(banks.diagnostics(),{rings:0,prints:0,leaves:0});
   p.z=0;
-  banks.walk(p,4,0,.1,true);
+  step(-1,true);
   assert.equal(banks.diagnostics().rings,0);
+  trail.dispose();
+  banks.dispose();
+});
+
+test('the light stream probe reuses visible water triangles and refreshes after a relocation',()=>{
+  const {banks,streams,ground}=build();
+  const probe=makeShallowsProbe(streams,ground);
+  for(const x of [5,17,-14,5]){
+    nearBank(x);
+  }
+  function nearBank(x){
+    assert.ok(Math.abs(probe(x,0).y-banks.channel(x,0).base)<.005);
+    assert.equal(probe(x,10),undefined);
+  }
+  const buried=makeShallowsProbe(streams,()=>101);
+  assert.equal(buried(5,0),undefined);
   banks.dispose();
 });

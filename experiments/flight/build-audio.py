@@ -189,7 +189,8 @@ def best_loop(stereo, rate, length, crossfade=2.0):
 AMBIENT_LENGTH = {'wind': 28, 'lake': 24, 'stream': 20, 'rain': 22}
 
 def build():
-    manifest = {'birds': {}, 'ambient': {}, 'credits': []}
+    # Locally mixed effects ship with the game and need no remote source.
+    manifest = {'originals': SOURCES['originals'], 'birds': {}, 'ambient': {}, 'credits': []}
     for item in SOURCES['birds']:
         path = raw_path(item)
         species = item['species']

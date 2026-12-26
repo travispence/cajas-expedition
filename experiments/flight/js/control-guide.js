@@ -16,6 +16,7 @@ const modes = {
       ['Look with keys', '← ↑ ↓ →'],
       ['Face trail on guided walk', 'Double-click', null, 'Click right stick'],
       ['Run while moving', 'Hold Shift', 'Hold Run', 'Hold right trigger'],
+      ['Jump', 'Space', 'Jump', 'Right shoulder while moving'],
       ['Change pace', '− / +', 'Settings → Hiker pace', 'D-pad up / down'],
       ['Eye level / follow hiker', 'G', 'Settings → First-person walking', 'Left face button'],
       ['Follow distance', 'Scroll', 'Settings → Follow camera distance', 'Settings → Follow camera distance'],
@@ -26,7 +27,7 @@ const modes = {
       ['Dig for treasure', 'Q or click Dig', 'Tap Dig', 'Left shoulder on land'],
       ['Offer hand to butterflies', 'F while still', 'Offer hand', 'Bottom button while still'],
       ['Fish from a low bank', 'E facing water', 'Fish', 'Left shoulder'],
-      ['Skip a stone', 'Hold K · Release in gold', 'Tap water or hold Skip stone', 'Hold right shoulder · Release in gold'],
+      ['Skip a stone', 'Hold K · Release in gold', 'Tap water or hold Skip stone', 'Stand still · Hold right shoulder · Release in gold'],
     ],
   },
   flight: {

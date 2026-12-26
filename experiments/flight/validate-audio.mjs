@@ -5,6 +5,7 @@
 import { readFileSync, statSync, readdirSync } from 'node:fs';
 import { SPECIES_ORDER } from './js/birds.js';
 import { createFrogChorus } from './js/frogs.js';
+import { footstepBank } from './js/footsteps.js';
 import { POND, world } from './js/bird-valley.js';
 
 const root = new URL('./data/audio/', import.meta.url);
@@ -14,15 +15,19 @@ const failures = [];
 const listed = new Set();
 const credited = new Map(manifest.credits.map(c => [c.id, c]));
 
-function checkClip(clip, where) {
+function checkClip(clip, where, original=false) {
   listed.add(clip.file);
   try {
     const size = statSync(new URL(clip.file, root)).size;
     if (size < 1000) failures.push(`${where}: ${clip.file} is only ${size} bytes`);
   } catch { failures.push(`${where}: ${clip.file} is missing`); }
-  if (!credited.has(clip.source)) failures.push(`${where}: ${clip.file} has no credit for ${clip.source}`);
+  if (!clip.source || (!original && !credited.has(clip.source))) failures.push(`${where}: ${clip.file} has no credit for ${clip.source}`);
   if (!(clip.duration > .05)) failures.push(`${where}: ${clip.file} has no duration`);
 }
+const boots=manifest.originals?.footsteps;
+if (boots?.file !== footstepBank.file || boots?.duration !== footstepBank.duration ||
+    boots?.source !== sources.originals?.footsteps?.source) failures.push('Missing or outdated boot sounds');
+if (boots) checkClip(boots, 'footsteps', true);
 for (const kind of SPECIES_ORDER) {
   const roles = manifest.birds[kind];
   if (!roles) { failures.push(`${kind}: no clips`); continue; }

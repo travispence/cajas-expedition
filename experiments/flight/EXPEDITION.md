@@ -15,7 +15,7 @@ Open **Map** (M) for the route layers or **Tools** for places, sky, settings and
 If the mouse is locked, press **Esc** once to release it. With a free cursor, press **Esc** or choose **Menu** to pause while exploring. Choose **Resume game** or press **Esc** again to return. During a launch or landing, **Esc** cancels the approach first. Use **Menu** to pause the transition.
 
 - **[How to play](./?learn)** has eight illustrated lessons. Start an activity directly from its lesson. **Controls** (?) shows walking, flight, orbit and field camera controls. Choose keyboard, touch or controller. Use the left and right arrows to change views. **Movement settings** takes you directly to mouse, hiking and flight adjustments.
-- **[Simulations](./?simulations)** opens flight practice, storm replays, wildlife, sky and weather, field walks and lake discoveries. Under **Field walks**, search by place or activity. For example, enter “rio cajas” to find Río Cajas. Some activities load a new starting point.
+- **[Simulations](./?simulations)** opens trail and flight practice, storm replays, wildlife, sky and weather, field walks and lake discoveries. Under **Field walks**, search by place or activity. For example, enter “rio cajas” to find Río Cajas. Some activities load a new starting point.
 - **Settings → HUD & map** offers standard and compact layouts. In Free Explore on wide screens, a gold diamond on the compass points to the atlas destination you are tracking. A gold arrow at the edge means turn farther. **H** hides the interface.
 - **Field journal** holds expedition checkpoints, the notebook, the photo gallery and Naturalist Challenge progress.
 
@@ -30,6 +30,17 @@ Choose **Tools → Condor Vision** or press **X** to highlight birds and animals
 Choose **Fly** or press **T** on dry ground. The condor unfolds and launches along a clear path. In flight, release Flap to glide. Watch the compass readout for rising or sinking air and height above ground. Close to a dry bank or a broad rock, choose **Land** or press **T** again. The condor lines up, flares, touches down and folds its wings. **Walk** or **T** steps off the perch. **Take off** launches again. Space or the flight action pauses a moving transition. Escape or **Cancel** interrupts it. If there is too little room or you are too high, the player gives you a reason to try another spot.
 
 **Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** on the main menu restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.
+
+### Jump and step over rocks
+
+Hold **W** to approach a rock. Press **Space** just before it to jump. Hold **Shift** for a longer running jump. On a phone, hold the forward arrow and tap **Jump**. On a controller, move the left stick and press the right shoulder. Standing still beside open water keeps that shoulder available to skip a stone. Low edges with room for a boot are automatic steps. A lake, a closed crossing or a steep drop still stops you.
+
+Choose **Simulations → [Trail practice](./?practice=toreadora-rock)** to try this without moving your saved Free Explore start. Choose **Watch jump** for the timing or start walking to take over. The profile shows your last two metres and the next four. The gold dot follows your feet. After a jump, the panel shows the landing surface, distance across and change in height. The circular arrow restarts the same stretch.
+
+- [Low slab](./?practice=toreadora-step) shows a step up and a controlled descent.
+- [After rain](./?practice=ruta-flat&ground=wet) leaves fading tread marks on the trail. [Río Taitachugo](./?practice=stream-bank) lets you carry water onto the bank.
+- Open the row below **Jump** to change the pace, camera and weather. These practice settings are temporary. The address bar keeps your choices so you can replay the same walk.
+- On an Android TV remote, hold **Up** or **Down** and press **OK** to jump while walking. Stop and press **OK** to open field tools. Choose **Trail practice** to replay, change the settings or choose another spot.
 
 The [gameplay lab](gameplay-lab/index.html) opens fixed practice starts and offers temporary speed, pace and follow-camera settings. Its field observation section opens the Toreadora teal camera or a staged bear encounter.
 
@@ -111,7 +122,7 @@ The crossing and runoff are illustrative. [How the stream was made](DATA-SOURCES
 
 - **Look around** by clicking once on the landscape. You can keep turning in any direction without dragging. **Esc** or **Alt** (Option on Mac) releases the mouse. If the browser blocks mouse lock, drag to look around. On a touchscreen, swipe the landscape.
 - **Settings → Movement** adjusts mouse sensitivity. **Click to lock** is the default. **Follow cursor** turns as you move over the landscape. In this mode hold Alt to reach a button without moving the view. **Drag only** keeps the cursor free.
-- **Walk** with W/S to move forward or back and A/D to step sideways. Use the arrow keys to look around. Hold Shift to run. Press G to switch between eye level and following the hiker. Use the wheel for camera distance and the minus and plus keys for pace.
+- **Walk** with W/S to move forward or back and A/D to step sideways. Use the arrow keys to look around. Hold Shift to run and press Space to jump. Press G to switch between eye level and following the hiker. Use the wheel for camera distance and the minus and plus keys for pace.
 - **Enter** performs the action beside the current objective. Choose **Follow trail** or press Enter to walk automatically. The view follows the path until you turn to look around. The hiker then takes the bends while you keep looking in the same direction. Double-click or press the right stick to face the trail again. Use WASD, the direction pad or the left stick to take over. Press Enter again to stop.
 - **Photograph Unidas** from the marked overlook. Press **P** to open the field camera. Drag to aim, click or tap a subject to center it, or use the arrow keys for fine adjustments. **Reset framing** (R) restores the opening aim and zoom. Zoom from 1× to 12× with the slider, presets, +/− buttons or keys, mouse wheel, or a two-finger pinch. **Take photo** (C) saves the framed PNG to your browser gallery. A saved Unidas shot records its filename, position, light and scene time in the journal. While exploring freely, the camera stays open between shots. Press **?** to check the controls without losing your framing. **P**, Escape or **Back** leaves the camera.
 - **Take flight** and cross the ridge and eastern lookout markers in order. The objective button aims the condor toward the next marker. WASD steers, F flaps, Shift boosts, and Space pauses or resumes. Double-click the landscape to face forward again.

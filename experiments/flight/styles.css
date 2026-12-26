@@ -57,7 +57,7 @@
 .flight-motion-label{font-size:.75rem;font-weight:500;letter-spacing:.03em;text-transform:none;color:#d4dfca;padding-left:8px;border-left:1px solid #dfe5cc44;white-space:nowrap}
 body[data-mode="orbit"] .flight-motion-label{display:none}
 body:not([data-mode="walk"]) .hiker-pace-row,body[data-mode="walk"] .flight-speed-row,
-body:not([data-mode="walk"]) :is(#grass-cut,#dig-touch),body:not([data-mode="walk"]) .touch-run,body:not([data-mode="walk"]) .walk-hint,
+body:not([data-mode="walk"]) :is(#grass-cut,#dig-touch,#jump-touch),body:not([data-mode="walk"]) .touch-run,body:not([data-mode="walk"]) .walk-hint,
 body[data-mode="walk"] .fly-hint,body[data-mode="orbit"] .flight-hint{display:none}
 body[data-mode="walk"] .touch-flap,body[data-mode="orbit"] .touch-flap{display:none}
 @media(pointer:coarse){
@@ -66,7 +66,7 @@ body[data-mode="walk"] .touch-flap,body[data-mode="orbit"] .touch-flap{display:n
 }
 @media(pointer:coarse) and (max-height:500px){
   body[data-mode="walk"] .touch-height{display:flex}
-  body[data-mode="walk"] .touch-height button:not(.touch-run, #grass-cut, #dig-touch){display:none}
+  body[data-mode="walk"] .touch-height button:not(.touch-run, #jump-touch, #grass-cut, #dig-touch){display:none}
 }
 .touch-controls button.pressed{background:#e1cc92;color:#243c2a}
 @media(max-width:600px){.location-heading{flex-wrap:wrap;gap:6px;line-height:1.3}.flight-motion-label{font-size:.75rem}.setting-help{font-size:.8125rem}.setting-row.range-setting{margin:24px 0}}
@@ -466,7 +466,18 @@ body[data-stargazing="true"] .flight-command { display: none; }
   #touch-controls .touch-pad button { width: 44px; height: 44px; }
   #touch-controls .touch-height { display: flex; transform: none; }
   #touch-controls .touch-height button { min-width: 52px; min-height: 44px; }
-  body[data-mode="walk"] #touch-controls .touch-height button:not(.touch-run, #grass-cut, #dig-touch) { display: none; }
+  body[data-mode="walk"] #touch-controls .touch-height {
+    display: grid;
+    grid-template-columns: repeat(2,clamp(56px,17vw,72px));
+    gap: 5px;
+  }
+  body[data-mode="walk"] #touch-controls .touch-height button { width: 100%; }
+  #dig-touch { grid-row: 1; grid-column: 1; }
+  #grass-cut { grid-row: 2; grid-column: 1; }
+  #jump-touch { grid-row: 1; grid-column: 2; }
+  #jump-touch:not(.pressed) { color: #ffe2a5; border-color: #e2cc9466; }
+  body[data-mode="walk"] #touch-controls .touch-run { grid-row: 2; grid-column: 2; }
+  body[data-mode="walk"] #touch-controls .touch-height button:not(.touch-run, #jump-touch, #grass-cut, #dig-touch) { display: none; }
   body:has(.panel:not([hidden])) #touch-controls, #hud:has(#tools-toggle[aria-expanded="true"], #tools-popover:popover-open) #touch-controls { visibility: hidden; }
 }
 @media (max-height:500px) {

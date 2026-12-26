@@ -40,9 +40,11 @@ function shoreStart(world) {
 }
 
 function streamStart(world) {
-  const bank = { x: 5855.4, z: 2912.1 };
+  // Approach between the two loose stones on the bank. The first
+  // channel leaves a short dry stretch for wet footprints on the far side.
+  const bank = { x: 5856.36, z: 2905.5 };
   if (!world.streams?.contains(bank.x, bank.z - 4)) return null;
-  return { ...bank, heading: 0, pitch: -.14 };
+  return { ...bank, heading: 0, pitch: -.28 };
 }
 
 function lakeFlightStart(world) {
@@ -59,19 +61,29 @@ function landingStart(target) {
 
 const sites = [
   {
+    id:'toreadora-rock',group:'hiking',mode:'walk',label:'Toreadora · Boulder',
+    description:'Walk toward the boulder and jump onto it. Keep moving to step down into the grass.',
+    start:()=>({x:2937.8,z:-2416.18,heading:2*Math.PI/3,pitch:-.245}),
+  },
+  {
+    id:'toreadora-step',group:'hiking',mode:'walk',label:'Toreadora · Low slab',
+    description:'Walk straight ahead. The hiker steps onto the low edge without jumping.',
+    start:()=>({x:2939.05,z:-2407.95,heading:Math.PI/3,pitch:-.235}),
+  },
+  {
     id: 'ruta-flat', group: 'hiking', mode: 'walk', label: 'Ruta 1 · Flat trail',
     description: 'Build up speed, release the controls, then compare a walk and a run on the same stretch.',
-    start: (world, routes) => trailStart(routes, FLAT_STATION, FLAT_STATION + 12),
+    start: (world, routes) => trailStart(routes, FLAT_STATION, FLAT_STATION + 12, -.31),
   },
   {
     id: 'ruta-steep', group: 'hiking', mode: 'walk', label: 'Ruta 1 · Steep trail',
     description: 'Walk uphill along the trail, then turn around and compare the descent.',
-    start: (world, routes) => trailStart(routes, 390, 378),
+    start: (world, routes) => trailStart(routes, 390, 378, -.18),
   },
   {
     id: 'polylepis', group: 'hiking', mode: 'walk', label: 'Polylepis grove',
     description: 'Follow the woodland trail and switch between first and third person near the trees.',
-    start: (world, routes) => trailStart(routes, 600, 626, .04),
+    start: (world, routes) => trailStart(routes, 600, 626, -.16),
   },
   {
     id: 'toreadora-shore', group: 'hiking', mode: 'walk', label: 'Toreadora shore',
@@ -80,7 +92,7 @@ const sites = [
   },
   {
     id: 'stream-bank', group: 'hiking', mode: 'walk', label: 'Río Taitachugo · Gravel bar',
-    description: 'Approach the stream from the dry bar and watch the hiker follow the cut bank.',
+    description: 'Cross the shallow channel. Look for splashes and wet prints on the dry bank.',
     start: streamStart,
   },
   {
@@ -133,7 +145,8 @@ export function practicePose(id, world, rawRoutes) {
   if (Math.abs(x) >= world.width / 2 - FLIGHT_MARGIN || Math.abs(z) >= world.depth / 2 - FLIGHT_MARGIN) return null;
 
   const ground = world.sampleHeight(x, z);
-  if (!Number.isFinite(ground) || (mode === 'walk' && wet(world, start))) return null;
+  if (!Number.isFinite(ground) || (mode === 'walk' && world.sampleWater(x,z))) return null;
+  if (mode==='walk' && site.id!=='stream-bank' && world.streams?.contains(x,z)) return null;
   const surface = Math.max(ground, world.sampleWaterLevel?.(x, z) ?? -Infinity);
   const pose = { mode, x, z, y: surface + (clearance ?? WALK_HEIGHT), heading, pitch, cruising: false, label, description };
   if (landingSite) {

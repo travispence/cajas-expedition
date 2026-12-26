@@ -1,0 +1,112 @@
+/* Keep the practice readout beside the view of the boots. The collapsed
+   strip still identifies the surface and offers a one-tap restart. */
+#trail-practice {
+  position: absolute;
+  z-index: 6;
+  right: var(--hud-right);
+  top: calc(var(--hud-top) + 54px);
+  width: min(315px, calc(100vw - var(--hud-x) - var(--hud-right)));
+  max-height: calc(100dvh - var(--hud-top) - 72px);
+  overflow: auto;
+  color: var(--ink);
+  background: rgb(15 36 30 / 96%);
+  border-radius: 14px;
+  box-shadow: 0 10px 38px #06171145;
+  font-size: .9rem;
+  line-height: 1.4;
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+  scrollbar-color: #94a893 #20392f;
+  overscroll-behavior: contain;
+}
+#trail-practice :is(button,summary,a,select) { min-height: 44px; }
+#trail-practice :is(button,summary,a,select,input):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
+#trail-practice :is(header,button,summary,.trail-readout,.trail-measures,.trail-actions,label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#trail-practice header { gap: 0; position:sticky; top:0; background:#112820; z-index:1; }
+#trail-practice button { justify-content: center; font-weight: 600; border-radius: 8px; }
+#trail-practice header button { color: var(--ink); }
+#trail-practice svg:not(.trail-profile) { flex: none; }
+#trail-practice #trail-fold { flex: 1; justify-content: flex-start; padding: 0 6px 0 15px; font-size: .96rem; }
+#trail-fold span { white-space:nowrap; }
+#trail-fold svg:first-child { color: var(--accent); }
+#trail-fold svg:last-child, #trail-tuning svg:last-child { margin-left:auto; width:16px; }
+#trail-fold[aria-expanded=false] svg:last-child, #trail-tuning[open] summary svg:last-child { transform: rotate(180deg); }
+#trail-fold[aria-expanded=true] #trail-mini { display:none; }
+#trail-mini { font-size:.8rem; font-weight:500; color:var(--accent); white-space:nowrap; }
+#trail-restart { width:46px; flex:none; }
+#trail-work { padding: 4px 16px 0; }
+#trail-practice select {
+  width: 100%; min-width: 0; padding: 0 10px; background: #233f35; color: var(--ink);
+  border: 1px solid #d5e4cf47; border-radius: 8px; font-size: .91rem; cursor:pointer;
+}
+#trail-site { font-weight: 600; }
+#trail-practice .trail-readout, #trail-practice .trail-measures { justify-content:space-between; }
+.trail-readout { margin-top:14px; }
+.trail-readout strong { color: #f0d694; font-size: 1.06rem; }
+.trail-profile { display:block; width:100%; height:auto; margin:5px 0; }
+.trail-measures { color:var(--muted); font-size:.8rem; }
+#trail-grade { min-width:3ch; }
+#trail-cue { min-height: 2.8em; margin: 14px 0 10px; }
+.trail-actions button { flex:1; min-width:0; padding:0 6px; background: #2c493c; }
+#trail-play { background: var(--accent); color: var(--accent-ink); flex: 1.2; }
+#trail-practice #trail-play:is(:focus-visible,[data-pad-focus]) { outline: 3px solid var(--accent-ink); outline-offset:-5px; }
+.trail-actions kbd { border: 1px solid #e9eed351; border-radius:4px; padding:1px 4px; font:inherit; font-size:.75rem; }
+#trail-tuning { border-top: 1px solid var(--line); margin-top:14px; }
+#trail-tuning summary { color:#dee7cf; list-style:none; font-size:.83125rem; cursor:pointer; }
+#trail-tuning summary::-webkit-details-marker { display:none; }
+#trail-tuning label { justify-content:space-between; min-height:44px; margin-bottom:4px; }
+#trail-tuning select { width: 60%; }
+#trail-tuning input { flex:1; min-width:0; height:32px; accent-color:var(--accent); }
+#trail-tuning output { color:var(--accent); min-width:4ch; text-align:right; }
+#trail-practice footer { display:flex; align-items:center; color:var(--muted); font-size:.8rem; }
+#trail-practice footer span { flex:1; }
+#trail-practice:not([hidden]) ~ .compatibility-notice { display:none; }
+#trail-practice .trail-exit {
+  display:flex; flex:1; align-items:center; justify-content:center; color:var(--muted); font-size:.84rem;
+  text-decoration:underline; text-underline-offset:3px;
+}
+@media (hover:hover) {
+  #trail-practice :is(button,a,summary,select):hover { background-color:#375749; color:var(--ink); }
+  #trail-practice #trail-play:hover { background:#f4dd9f; color:var(--accent-ink); }
+}
+@media (pointer:coarse) {
+  #trail-practice { max-height:calc(100dvh - var(--hud-top) - var(--hud-bottom) - 218px); }
+  .trail-actions kbd { display:none; }
+}
+@media (max-width:660px) {
+  #trail-practice { right:auto; left:50%; transform:translateX(-50%); }
+}
+@media (max-width:380px) {
+  #trail-fold[aria-expanded=false] svg:first-child { display:none; }
+}
+@media (max-height:680px) {
+  .trail-profile { height:54px; }
+  .trail-readout { margin-top:6px; }
+  #trail-cue { margin:6px 0; }
+  #trail-tuning { margin-top:6px; }
+}
+@media (max-height:570px) and (orientation:landscape) {
+  #trail-practice { max-height:calc(100dvh - var(--hud-top) - 66px); right:var(--hud-right); left:auto; transform:none; }
+  #hud:has(#trail-practice:not([hidden]) #trail-work:not([hidden])) :is(.play-dock,.touch-height) { visibility:hidden; }
+}
+@media (max-height:414px) and (orientation:landscape), (max-width:380px) and (max-height:625px) {
+  #trail-work { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; }
+  #trail-work > * { grid-column:1/-1; min-width:0; }
+  #trail-work .trail-readout { grid-column:1; flex-direction:column; gap:0; align-items:flex-start; margin:0; }
+  #trail-work .trail-profile { grid-column:2; margin:0; height:44px; }
+  #trail-work .trail-measures { margin-top:-6px; }
+  #trail-cue { margin:0; font-size:.84rem; }
+  #trail-tuning { margin-top:0; }
+}
+@media (max-height:337px) and (orientation:landscape) {
+  #trail-cue { grid-row:5; }
+}
+#trail-practice[hidden], #trail-practice [hidden],
+body:not([data-mode=walk]) #trail-practice,
+body:has(dialog[open], #tools-popover:popover-open, .panel:not([hidden])) #trail-practice { display:none; }

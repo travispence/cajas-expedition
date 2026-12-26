@@ -125,7 +125,10 @@ test('reduced motion and steep footing keep a large look above planted boots', (
     for (let frame=0; frame<90; frame++) hiker.update(dt,frame*dt,{lookYaw:1.45,...context});
     assert.equal(hiker.group.userData.motionState,'Observing');
     assert.equal(hiker.group.rotation.y,0);
-    for (const foot of soles(hiker)) assert.ok(Math.abs(foot.y)<.001);
+    for (const foot of soles(hiker)) {
+      const floor=context.groundHeight?.(foot.x,foot.z) ?? 0;
+      assert.ok(Math.abs(foot.y-floor)<.001);
+    }
     hiker.dispose();
   }
 });

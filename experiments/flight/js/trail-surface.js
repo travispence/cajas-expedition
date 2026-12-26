@@ -125,7 +125,7 @@ export function makeTrailFootprint(groups, margin = 0) {
     tiles = new Map();
   const tileAt = value => Math.floor(value / tileSize);
   const key = (x, z) => `${x},${z}`;
-  for (const { lines, width } of groups) {
+  for (const { lines, width, surface } of groups) {
     const reach = width / 2 + 0.27 + margin;
     for (const line of lines)
       for (let i = 1; i < line.length; i++) {
@@ -135,7 +135,7 @@ export function makeTrailFootprint(groups, margin = 0) {
           dz = ez - z,
           lengthSq = dx * dx + dz * dz;
         if (!lengthSq) continue;
-        const segment = { x, z, dx, dz, lengthSq, halfWidth: width / 2 + 0.27, reachSq: reach * reach };
+        const segment = { x, z, dx, dz, lengthSq, surface, halfWidth: width / 2 + 0.27, reachSq: reach * reach };
         for (let tz = tileAt(Math.min(z, ez) - reach); tz <= tileAt(Math.max(z, ez) + reach); tz++) {
           for (let tx = tileAt(Math.min(x, ex) - reach); tx <= tileAt(Math.max(x, ex) + reach); tx++) {
             const id = key(tx, tz);
@@ -154,6 +154,10 @@ export function makeTrailFootprint(groups, margin = 0) {
   const footprint = (x, z) => {
     const segments = tiles.get(key(tileAt(x), tileAt(z)));
     return segments?.some(s => distanceSq(x, z, s) < s.reachSq) ?? false;
+  };
+  footprint.materialAt=(x,z)=>{
+    const segments=tiles.get(key(tileAt(x),tileAt(z)));
+    return segments?.find(s=>distanceSq(x,z,s)<s.reachSq)?.surface;
   };
   // The same indexed segments can taper an adjoining rock surface to the
   // edge of the tread. Beyond the search margin the clearance is unbounded.

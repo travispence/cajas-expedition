@@ -150,6 +150,7 @@ export function createLlaviucuBoulders({ground, dry, trailClearance, surface, ma
     const support = supportGeometry(geometry,model);
     const mesh = new THREE.Mesh(geometry,material);
     mesh.name = 'Llaviucu boulder ' + pose.id;
+    mesh.receiveShadow=true;
     mesh.position.set(pose.x,pose.y,pose.z);
     mesh.rotation.y = pose.yaw;
     freezeStatic(mesh);
@@ -260,6 +261,7 @@ export function createStreamBoulders(candidates,{ground,dry,trailClearance,surfa
     banks.push(bank);
     for (const p of poses) {
       p.mesh=new THREE.Mesh(p.shape.support,material);
+      p.mesh.receiveShadow=true;
       p.mesh.position.set(p.x,p.y,p.z);p.mesh.rotation.y=p.yaw;freezeStatic(p.mesh);
       group.add(p.mesh);
       p.stone={form:'moraine',mesh:p.mesh,setting:bank.kind,bankStone:true,seed:p.seed,wetTint:1,

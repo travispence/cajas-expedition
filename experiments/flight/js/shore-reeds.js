@@ -1,3 +1,4 @@
+import { addBrushContact } from './brush-contact.js';
 import {windGLSL} from './landscape-weather.js';
 import * as THREE from '../vendor/three.module.js';
 import { freezeStatic, shareGeometry } from './alpine-light.js';
@@ -153,10 +154,11 @@ function farGeometry() {
   });
 }
 
-function reedMaterial(uniforms, near) {
+function reedMaterial(uniforms, near, brush) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: near ? THREE.DoubleSide : THREE.FrontSide });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
+    if(near) addBrushContact(shader,brush);
     shader.vertexShader = windGLSL + 'uniform float uReedTime, uReedNear, uReedFar;\nvarying float vReedDistance;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
       bool reedCulled = false;
@@ -172,6 +174,7 @@ function reedMaterial(uniforms, near) {
         ${near ? `if (!reedCulled) {
           float bend = max(0.,transformed.y);
           transformed.xz += bendInWind(reedRoot.xz,uReedTime,windGust(reedRoot.xz,uReedTime))*bend*bend*.11;
+          transformed=bendForHiker(transformed,reedRoot,mat3(modelMatrix*instanceMatrix),.82);
         }` : ''}
       #endif
       #include <project_vertex>
@@ -195,7 +198,7 @@ function reedMaterial(uniforms, near) {
 }
 
 /** Resident distant tiles and a single capped detailed mesh around the camera. */
-export function createShoreReeds(parent, habitat, sitesFor, wind, light = material => material) {
+export function createShoreReeds(parent, habitat, sitesFor, wind, light = material => material, brush) {
   const uniforms = { uReedTime: wind, uReedNear: { value: 52 }, uReedFar: { value: 1450 } };
   const clumps = new Map(), tilesByKey = new Map();
   const tileKey = patch => Math.floor(patch.x / tileSize) + '/' + Math.floor(patch.z / tileSize);
@@ -231,7 +234,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind, light = materi
     farTiles.push(mesh);
     tilesByKey.set(key,mesh);
   }
-  const nearMesh = freezeStatic(new THREE.InstancedMesh(nearGeometry(), light(reedMaterial(uniforms, true)), maxNearClumps));
+  const nearMesh = freezeStatic(new THREE.InstancedMesh(nearGeometry(), light(reedMaterial(uniforms, true, brush)), maxNearClumps));
   nearMesh.name = 'Rooted shoreline reed stems';
   nearMesh.frustumCulled = false;
   nearMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

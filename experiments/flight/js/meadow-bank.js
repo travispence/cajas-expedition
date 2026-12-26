@@ -1,3 +1,4 @@
+import { addBrushContact } from './brush-contact.js';
 import {bar,barOffset} from './after-rain/reach-weather.js';
 import {barLimit} from './after-rain/memory.mjs';
 import * as THREE from '../vendor/three.module.js';
@@ -128,7 +129,7 @@ export function shadeStreamBanks(shader,uniforms){
 
 // Reuse the overlap when the window moves by a whole number of texels.
 // A single memmove also wraps the end of each row. Clear those columns.
-function shiftWindow(grid,dx,dz,empty){
+function shiftWindow(grid,dx,dz,empty,size){
   const offset=dz*size+dx;
   if(offset>0)grid.copyWithin(0,offset);
   if(offset<0)grid.copyWithin(-offset,0);
@@ -143,6 +144,7 @@ function shiftWindow(grid,dx,dz,empty){
 // Rasterize the final welded water triangles. The perimeter of their union
 // excludes old banks buried under the receiving river at a confluence.
 function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
+  const size=Math.sqrt(level.length),span=step*size;
   const {position,wetSide,margin,river,current,junction}=streams.mesh.geometry.attributes;
   const xyz=position.array,wet=wetSide.array,shore=margin.array;
   const xmax=x0+span,zmax=z0+span;
@@ -151,10 +153,10 @@ function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
   const reuse=Math.abs(moveX)<size && Math.abs(moveZ)<size;
   if(reuse){
     if(!moveX && !moveZ)return old.w>0;
-    shiftWindow(level,moveX,moveZ,-Infinity);
-    shiftWindow(rough,moveX,moveZ,0);
-    shiftWindow(source,moveX,moveZ,0);
-    shiftWindow(lift,moveX,moveZ,0);
+    shiftWindow(level,moveX,moveZ,-Infinity,size);
+    shiftWindow(rough,moveX,moveZ,0,size);
+    shiftWindow(source,moveX,moveZ,0,size);
+    shiftWindow(lift,moveX,moveZ,0,size);
   }else level.fill(-Infinity);
   for(const tile of streams.chunks.children){
     const {min,max}=tile.geometry.boundingBox;
@@ -175,7 +177,7 @@ function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
       const hi=Math.min(size-1,(Math.max(ax,bx,cx)-x0)/step);
       const bottom=Math.max(0,Math.ceil((Math.min(az,bz,cz)-z0)/step));
       const top=Math.min(size-1,(Math.max(az,bz,cz)-z0)/step);
-      const strength=Math.min(1,Math.max(current.getZ(a),river.getZ(a)*2));
+      const strength=rough ? Math.min(1,Math.max(current.getZ(a),river.getZ(a)*2)) : 0;
       for(let j=bottom;j<=top;j++)for(let i=lo;i<=hi;i++){
         const x=x0+i*step,z=z0+j*step;
         const u=((x-ax)*ez-(z-az)*ex)/det,v=((z-az)*dx-(x-ax)*dz)/det,w=1-u-v;
@@ -184,6 +186,7 @@ function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
         if(ground(x,z)>h+.003)continue;
         const n=j*size+i;
         level[n]=h;
+        if(!rough)continue;
         rough[n]=strength;
         lift[n]=Math.round(255*(w*(1-Math.abs(current.getX(a)))*(1-junction.getX(a))+
           u*(1-Math.abs(current.getX(b)))*(1-junction.getX(b))+v*(1-Math.abs(current.getX(c)))*(1-junction.getX(c))));
@@ -195,7 +198,27 @@ function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
   return false;
 }
 
-export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,hash,ford,terrainGroup,vegetationGroup}){
+// Canvas has the water mesh but no shader window. Reuse the same
+// occlusion test on a 12 m square, allocated only when near a stream.
+export function makeShallowsProbe(streams,ground) {
+  const width=64, radius=step*width/2, blank={x:Infinity,z:Infinity};
+  let level,centerX,centerZ;
+  return (x,z)=>{
+    if(!streams.contains(x,z))return;
+    if(!level || Math.abs(x-centerX)>radius-step || Math.abs(z-centerZ)>radius-step){
+      level??=new Float32Array(width*width);
+      centerX=Math.round(x/step)*step;
+      centerZ=Math.round(z/step)*step;
+      wetFootprint(streams,ground,level,null,null,null,
+        centerX-radius+.5*step,centerZ-radius+.5*step,blank);
+    }
+    const i=Math.floor((x-centerX+radius)/step),j=Math.floor((z-centerZ+radius)/step);
+    const y=level[i+width*j];
+    if(Number.isFinite(y))return {y};
+  };
+}
+
+export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,hash,ford,terrainGroup,vegetationGroup,brush}){
   const level=new Float32Array(size*size),rough=new Float32Array(size*size);
   const lift=new Uint8Array(size*size),edges=[];
   const source=new Uint32Array(size*size),classes=new Uint8Array(size*size);
@@ -216,7 +239,7 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
   const pixelX=x=>(x-center.x)/step+size*.5-.5;
   const pixelZ=z=>(z-center.z)/step+size*.5-.5;
   const flooded=(x,z)=>Number.isFinite(level[Math.round(pixelZ(z))*size+Math.round(pixelX(x))]);
-  const details=bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded});
+  const details=bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded,brush});
   // Stamp a compact distance kernel at each shoreline pixel. Two filtered
   // bytes carry the nearest local water elevation with millimetre precision.
   const radius=band/step,weights=new Uint8Array((2*radius+1)**2);
@@ -320,45 +343,23 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
     }
     if(weight)return {pan:pan/weight,energy:energy/weight,gain:(1-near/28)**2*(.2+.61*energy/weight)};
   }
-  const marks=[];
-  let sole=0,stride=0,left=false;
-  function walk(p,oldX,oldZ,dt,reduced){
-    const distance=Math.hypot(p.x-oldX,p.z-oldZ);
-    if(p.mode!=='walk' || distance>4){sole=stride=marks.length=0;}
-    sole=Math.max(0,sole-dt*.11);
-    for(let i=marks.length-1;i>=0;i--){
-      const foot=marks[i];
-      foot.age+=dt;
-      if(foot.age>=foot.life || (reduced && foot.ring))marks.splice(i,1);
-    }
-    if(p.mode==='walk' && distance>0 && distance<=4){
-      const dx=(p.x-oldX)/distance,dz=(p.z-oldZ)/distance;
-      stride+=distance;
-      while(stride>=.61){
-        stride-=.61;
-        const side=left?.102:-.102;
-        left=!left;
-        const x=p.x-stride*dx-side*dz,z=p.z-stride*dz+side*dx;
-        const cell=channel(x,z);
-        const ring=cell && !cell.shingle && p.y-1.85<cell.y+.14;
-        if(ring || (cell?.shingle && stages[1]>.2))sole=1;
-        else if(center.w && !cell){
-          const i=Math.round(pixelX(x)),j=Math.round(pixelZ(z)),k=i+j*size;
-          if(i>=0 && i<size && j>=0 && j<size && data[4*k]>194 && stages[4*classes[k]+1]>.54 &&
-            Math.abs(p.y-1.85-center.y-data[4*k+1]-data[4*k+2]/256)<.34)sole=Math.max(sole,.69);
-        }
-        if(sole>.05 && !(ring && reduced)){
-          marks.unshift({x,z,angle:Math.atan2(-dx,-dz),age:0,ring,life:ring?1.25:11*sole});
-          if(marks.length>12)marks.pop();
-        }
-        sole*=.89;
-      }
-    }
-    shared.uStepCount.value=marks.length;
-    for(let i=0;i<marks.length;i++){
-      const {x,z,angle,age,life,ring}=marks[i];
+  function dampAt(x,z,y) {
+    if(!center.w)return false;
+    const i=Math.round(pixelX(x)),j=Math.round(pixelZ(z)),k=i+j*size;
+    return i>=0 && i<size && j>=0 && j<size && data[4*k]>194 && stages[4*classes[k]+1]>.54 &&
+      Math.abs(y-center.y-data[4*k+1]-data[4*k+2]/256)<.34;
+  }
+  // Terrain and stream shaders consume the same contacts as sound and spray.
+  // Keep the ring budget fixed even at the fastest practice pace.
+  let marks=[];
+  function showTracks(contacts) {
+    marks=contacts;
+    shared.uStepCount.value=Math.min(12,marks.length);
+    for(let i=0;i<shared.uStepCount.value;i++){
+      const {x,z,heading,age,life,ring,strength}=marks[i];
       const v=shared.uSteps.value;
-      v[i*4]=x;v[i*4+1]=z;v[i*4+2]=angle;v[i*4+3]=ring?1-age/life:-(life-age)/6;
+      v[i*4]=x;v[i*4+1]=z;v[i*4+2]=Math.PI-heading;
+      v[i*4+3]=(ring?1:-strength)*(1-age/life);
     }
   }
 
@@ -423,7 +424,7 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
     }
     if(leaves.count)leaves.instanceMatrix.needsUpdate=leaves.instanceColor.needsUpdate=true;
   }
-  return {uniforms,update,channel,sound,walk,drift,sedges:details.grass,shingle:details.stones,
+  return {uniforms,update,channel,dampAt,sound,showTracks,drift,sedges:details.grass,shingle:details.stones,
     diagnostics:()=>({leaves:leaves.count,rings:marks.filter(f=>f.ring).length,prints:marks.filter(f=>!f.ring).length}),
     dispose(){map.dispose();reachMap.dispose();leaves.dispose();}};
 
@@ -456,13 +457,14 @@ function sedge(hash){
 
 // Cosmetic detail only. Keep the surveyed paths and the solid boulders as
 // the walking surface. Two reusable batches serve every nearby tributary.
-function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded}){
+function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded,brush}){
   function batch(group,name,geometry,material,limit,grass){
     const mesh=new THREE.InstancedMesh(geometry,material,limit);
     mesh.name=name;mesh.frustumCulled=false;mesh.count=0;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
     material.onBeforeCompile=shader=>{
+      if(grass) addBrushContact(shader,brush);
       shader.uniforms.uBankTime=u.time;
       shader.uniforms.uStages=u.uStages;
       shader.vertexShader=(grass?'attribute vec4 bend;':'attribute float shoal;')+'uniform vec4 uStages[5];\n'+shader.vertexShader;
@@ -473,6 +475,7 @@ function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetatio
         ${grass ? `transformed.x+=position.y*position.y*(.19+.09*sin(root.x*.92+root.z*.51-uBankTime*2.3));
         float push=bend.w*uStages[int(bend.z)].x;
         transformed.xz+=position.y*position.y*push*bend.xy*(.64+.21*sin(uBankTime*4.3+root.x));
+        transformed=bendForHiker(transformed,root,mat3(modelMatrix*instanceMatrix),1.04);
         vColor.rgb*=uBankSky*(.93-.19*push);` : `
         // Flatten one face, tip the crown and give each stone a different
         // fracture pattern, while leaving its foot buried in the ground.

@@ -8,6 +8,8 @@ Choose **Free Explore** to roam, **[Simulations](experiments/flight/?simulations
 
 **Click once on the landscape** to turn freely with the mouse, even past the edge of the screen. **Esc** or **Alt** (Option on Mac) releases the mouse. With the cursor free, **Esc** opens the menu. You can also drag to look around. Press **?** for your current controls and choose **Movement settings** to change sensitivity or switch to **Follow cursor** or **Drag only**.
 
+**[Try a jump at Toreadora](experiments/flight/?practice=toreadora-rock)** from **Simulations → Trail practice**. Hold **W** and press **Space** just before the rock, tap **Jump** on touch, or use the right shoulder while moving on a controller. Watch the hiker [step onto a low slab](experiments/flight/?practice=toreadora-step) or [leave tracks after rain](experiments/flight/?practice=ruta-flat&ground=wet). Use **T** to take flight.
+
 **Use tools on foot** with **C**, the right mouse button or the bottom face button on a controller. Walk and hold to cut a strip of grass. Face a trunk to use the axe or stand close to a loose rock to use the hammer. Hold through the last hit. On touch, **Cut** changes to **Smash** when a rock is in reach. Press **G** to switch between eye level and following the hiker.
 
 **[Dig for buried treasure](experiments/flight/?watch=dig)** with **Q**, the **Dig** button or the left shoulder on land. Your first dig uncovers a treasure chest. Take a few steps to try another patch. Some holes turn up only soil.
@@ -57,7 +59,7 @@ Choose **Free Explore** for an open-ended outing. Walk a trail, take flight from
 
 Look for short fringes of reeds around sheltered lake inlets. From the air, compare them with the open, steeper banks. Land on dry ground and watch Andean teal work the edges and swim out into the openings. The [Toreadora shore camera](experiments/flight/?watch=teals) frames the flock from the bank. [Three shores to explore and replay](docs/gameplay/shore-habitat/README.md)
 
-On **Android TV**, hold the remote D-pad up or down to walk or pitch, and left or right to steer. Press **OK** for quick actions such as your next objective, the camera or the journal. In Condor Slalom use left and right to steer, hold up to boost and press OK to pause. Back closes a menu.
+On **Android TV**, hold the remote D-pad up or down to walk or pitch, and left or right to steer. Press **OK** while walking to jump. Stop and press **OK** for quick actions such as your next objective, the camera or the journal. In Condor Slalom use left and right to steer, hold up to boost and press OK to pause. Back closes a menu.
 
 Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective or changes between walking, flight and perching in Free Explore. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
 
@@ -73,7 +75,7 @@ To check the controls in an isolated Chrome profile, keep the local player runni
 
 For repeatable landscape comparisons, run `CAJAS_BROWSER_CHANNEL=chrome node tools/replay-landscape.mjs --pan --frames 42` against the local player. Use `--help` for individual viewpoints, the phone layout, reduced motion, and Canvas. The replay writes matched PNGs and a JSON report to a temporary folder. Compare the same viewport, graphics setting, camera poses, and machine. The browser's frame interval includes pacing. GPU times come from WebGL timer queries when available. The landscape clock follows a fixed 30 Hz step and the replay uses an isolated browser profile.
 
-The [gameplay lab](experiments/flight/gameplay-lab/index.html) opens twelve repeatable starts in the ordinary player, including a windward ridge, a dry launch on Ruta 1, a stream bank and the eastern lookout. Two field observation links take you to the Toreadora teals and a staged bear feeding on puya. [Development handoff](docs/gameplay/STATE.md)
+The [gameplay lab](experiments/flight/gameplay-lab/index.html) opens fourteen repeatable starts in the ordinary player, including a windward ridge, a dry launch on Ruta 1, a stream bank and the eastern lookout. Two field observation links take you to the Toreadora teals and a staged bear feeding on puya. [Development handoff](docs/gameplay/STATE.md)
 
 GitHub Pages serves the static files from the root of `main`. The game uses WebGL when hardware acceleration is available and a Canvas terrain renderer on software graphics.
 

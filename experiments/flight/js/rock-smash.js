@@ -171,7 +171,18 @@ export function createRockSmash({surface,ground,loose,parent}){
     }
     effects?.update(dt);
   }
-  return {target,inReach,missingAt,looseAt,strike,update,refill,effects:effects?.group,dispose:()=>effects?.dispose(),
+  // Restarting a practice walk restores its obstacles, including a
+  // partially chipped rock or a hammer stroke still in progress.
+  function restoreNear({x,z},radius){
+    for(const [stone,state] of strikes){
+      if(Math.hypot(state.x-x,state.z-z)>radius)continue;
+      effects?.clear(stone);
+      if(stone.broken){setBroken(stone,false);revision++;}
+      strikes.delete(stone);
+    }
+    lastAim=null;
+  }
+  return {target,inReach,missingAt,looseAt,strike,update,refill,restoreNear,effects:effects?.group,dispose:()=>effects?.dispose(),
     get revision(){return revision;},
     stats:()=>({blows,smashed,broken:[...strikes.keys()].filter(s=>s.broken).length}),
   };

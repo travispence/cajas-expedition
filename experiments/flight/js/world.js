@@ -1,3 +1,4 @@
+import { addBrushContact, createBrushContact } from './brush-contact.js';
 import { createPlantCuts, reach } from './plant-cuts.js';
 import { createRockSmash } from './rock-smash.js';
 import { sceneryQuality } from './auto-quality.js';
@@ -12,7 +13,7 @@ import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js
 import {crustFinish} from './taller-boulders/growth.js';
 import {createLlaviucuBoulders, createStreamBoulders} from './llaviucu-boulders.js';
 import {osohuaycuField, osohuaycuBed} from './osohuaycu.js';
-import { cutCascadeBed, cutMeadowBank, makeBankFringe, makeStreamBanks, shadeStreamBanks, bankSampleGLSL } from './meadow-bank.js';
+import { cutCascadeBed, cutMeadowBank, makeBankFringe, makeStreamBanks, makeShallowsProbe, shadeStreamBanks, bankSampleGLSL } from './meadow-bank.js';
 import { ecosystemNames, geologyLabel, loadFieldLandscape, makeStreams, prefetchFieldLandscape, streamBoulderBanks } from './field-landscape.js';
 import { createWildFlora } from './wild-flora.js';
 import { bindNight, nightShader, nightUniforms } from './night-renderer.js';
@@ -424,9 +425,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     terrainGroup.add(patch.mat);
     vegetationGroup.add(patch.detail);
   }
+  const brush=createBrushContact();
   const streamBanks=streamSurface && makeStreamBanks(streams,streamSurface,{
-    ground:sampleBase,water:sampleWater,trail:onTrail,rocks:rockSurface,noise,hash,ford,terrainGroup,vegetationGroup,
+    ground:sampleBase,water:sampleWater,trail:onTrail,rocks:rockSurface,noise,hash,ford,terrainGroup,vegetationGroup,brush,
   });
+  const shallowsAt=streams && !streamBanks ? makeShallowsProbe(streams,sampleBase) : null;
   const lakeMargin = withPlantTextures && !previewTerrain ? makeLakeMargin(meta,
     shore.levels.map(h=>h-BASE),streams,{
       ground:sampleBase,water:sampleWater,trail:onTrail,rocks:rockSurface,hash,noise,stone:surfaces.stone,grain:streamSurface?.grain,wetland:togllacocha,
@@ -1016,6 +1019,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const originalCompile = material.onBeforeCompile;
     material.onBeforeCompile = shader => {
       originalCompile.call(material, shader);
+      if(grassLayer) addBrushContact(shader,brush);
       Object.assign(shader.uniforms, distanceUniforms);
       const canopy = layer==='tree-canopy';
       const modelTransition = views && (canopy || nativeModel);
@@ -1104,6 +1108,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
               abs(instMv.y) * projectionMatrix[1][1] > -instMv.z + instRad * (1.0 + projectionMatrix[1][1]);
             ${grassLayer ? `
               if (!instCulled) {
+                transformed=bendForHiker(transformed,instRoot,mat3(modelMatrix*instanceMatrix),${material.isMeshBasicMaterial ? 'plantKind<2.0 ? .95 : .5' : '.88'});
                 if (uWildlife.w > 0.) {
                   vec3 ray = uWildlife.xyz - cameraPosition;
                   float section = clamp(dot(instRoot-cameraPosition,ray)/max(.001,dot(ray,ray)),0.,1.);
@@ -1280,7 +1285,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     lightPlants(patch.detail.material);
   }
   const shoreReeds = withPlantTextures && shoreHabitat.patches.length
-    ? createShoreReeds(vegetationGroup, shoreHabitat, shoreReedSites, wind, lightPlants) : null;
+    ? createShoreReeds(vegetationGroup, shoreHabitat, shoreReedSites, wind, lightPlants, brush) : null;
   const crownMaterial = distanceMaterial(plants.material('woodland'), 'near');
   const farCrownMaterial = distanceMaterial(plants.material('distant'), 'far');
   function rockMaterial(layer) {
@@ -1393,6 +1398,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const bedrockMaterial = rockMaterial('bedrock');
   for (const geometry of crags.geometries) {
     const mesh=freezeStatic(new THREE.Mesh(geometry, bedrockMaterial));
+    mesh.receiveShadow=true;
     if (ridges) {
       geometry.computeBoundingBox();
       fixedTiles.push({mesh,box:geometry.boundingBox});
@@ -1631,6 +1637,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const nearGeometry = shareGeometry(sites[0].geometry);
     const mesh = freezeStatic(new THREE.InstancedMesh(nearGeometry, material, sites.length));
     mesh.name = 'Boulders: ' + form;
+    // The hiker's existing local shadow must follow a step onto stone.
+    // Distant copies are replaced by a separate close batch below.
+    mesh.receiveShadow=!(detailed && views);
     if (detailed) {
       mesh.userData.fieldForm = form;
       mesh.userData.nearGeometry = nearGeometry;
@@ -1730,6 +1739,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   const grassMesh = groundBatch(28000, 'grass');
   const localRocks = bufferedMesh(shareGeometry(shapes.block), rockMaterial('detail-rock'), 3600, 'Loose scree');
+  localRocks.receiveShadow=true;
   const rockSmash=createRockSmash({surface:rockSurface,ground:sampleBase,loose:localRocks,parent:terrainGroup});
   const detailGroup = freezeStatic(new THREE.Group());
   detailGroup.name = 'Buffered grass detail';
@@ -2319,7 +2329,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const grassDraws=[];
   function grassLayer(form,capacity,name){
     if(!withPlantTextures)return null;
-    const {geometry,material,blades}=createGrassBlades(wind,wildlifeFocus,form,sky.uniforms.uSun,weatherLight);
+    const {geometry,material,blades}=createGrassBlades(wind,wildlifeFocus,form,sky.uniforms.uSun,weatherLight,brush);
     lightPlants(material,{tips:true});
     const layer=bufferedMesh(geometry,material,capacity,name);
     layer.receiveShadow=true;
@@ -2722,6 +2732,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
           const close=drawBatch(tile,distanceUniforms.uRockEnd,{
             shape:tile.userData.nearGeometry,material:fieldRockMaterial,name:'Nearby '+form,
           });
+          close.receiveShadow=true;
           terrainGroup.add(close);
         }
       } else if (form) tile.geometry=distance<110 ? tile.userData.nearGeometry : tile.userData.farGeometry;
@@ -2832,6 +2843,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   const world = {
     get windTime(){return wind.value;},
+    onTrail,brush,shallowsAt,
     field,localZone,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleCoverClass,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     plantCuts,rockSmash,digging,shoreHabitat,shoreReedSites,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},get localShadows(){return scenery.shadows;},
     llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,

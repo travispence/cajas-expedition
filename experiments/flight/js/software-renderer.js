@@ -244,8 +244,9 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
       const cx = width / 2 + (m[0] * x + m[4] * y + m[8] * z + m[12]) * sx * inv;
       const base = height / 2 - (m[1] * x + m[5] * y + m[9] * z + m[13]) * sy * inv;
       const cut = target.world.plantCuts.cutAt(site);
+      const pressed=distance<24 ? (target.world.brush?.compression(x,y,z) ?? 1) : 1;
       const w = size * 1.45 * sx * inv * (cut?.width ?? 1),
-        h = size * sy * inv * (cut?.scale ?? 1);
+        h = size * sy * inv * (cut?.scale ?? 1) * pressed;
       const left = cx - w / 2,
         top = base - h * 0.93;
       const x0 = Math.max(0, Math.ceil(left)),
@@ -1182,6 +1183,7 @@ export class SoftwareRenderer {
     paintActors(scene.getObjectByName('Free Explore encounters'),true);
     paintActors(scene.getObjectByName('Cajas atlas wind rose'),true);
     paintActors(scene.getObjectByName('Condor slalom'));
+    paintActors(scene.getObjectByName('Trail contacts'));
     paintActors(scene.getObjectByName('Player characters'));
     paintActors(scene.getObjectByName('Lagoon wildlife'), true);
     paintActors(scene.getObjectByName('Botanical specimens'), true);

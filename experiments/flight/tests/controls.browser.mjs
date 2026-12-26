@@ -1214,3 +1214,136 @@ test('the Canvas shore camera temporarily shows teals and respects the saved wil
   await page.locator('label[for="wildlife-toggle"]').click();
   assert.equal(await page.evaluate(()=>window.cajasExplorer.getWildlife().enabled),true);
 });
+
+test('Free Explore resumes on solid ground after a first-person jump and an immediate pause',async t=>{
+  const page=await player(t,'',{init:()=>{
+    const pose={mode:'walk',x:2937.8,z:-2416.18,y:919.52,heading:2*Math.PI/3,pitch:-.245};
+    localStorage.setItem('cajas-free-roam',JSON.stringify({version:1,pose}));
+  }});
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-free-roam')).pose);
+  await page.locator('#book-free').click();
+  const start=await saved();
+  assert.equal(await page.evaluate(()=>cajasExplorer.getState().walkFirstPerson),true);
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>cajasExplorer.getFooting().barrier==='rock');
+  const hint=page.locator('#toast[data-kind="barrier"]');
+  await hint.waitFor();
+  await settle(page);
+  assert.ok(await hint.isVisible());
+  assert.match(await hint.innerText(),/Space to jump/);
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>cajasExplorer.getFooting().jump);
+  assert.equal((await saved()).y,start.y);
+  await page.waitForFunction(()=>cajasExplorer.getState().x>2941);
+  await page.keyboard.up('w');
+  await page.keyboard.up('Space');
+  assert.ok(await hint.isHidden());
+  await page.keyboard.press('Escape');
+  await page.locator('#journey-book[open]').waitFor();
+  const pose=await saved();
+  const current=await page.evaluate(()=>cajasExplorer.getState());
+  assert.ok(pose.x>2941);
+  assert.equal(pose.x,current.x);
+  assert.equal(pose.z,current.z);
+  assert.ok(Math.abs(current.clearance-1.85)<.01);
+  assert.equal(pose.y,current.y);
+});
+
+test('trail practice clears the fitted boulder, resets, and leaves wet tracks without changing the outing',async t=>{
+  const page=await player(t,'?practice=toreadora-rock',{reducedMotion:'no-preference',init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({walkPace:6,walkFirstPerson:true,sound:false}));
+  }});
+  const get=()=>page.evaluate(()=>({state:cajasExplorer.getState(),feet:cajasExplorer.getFooting()}));
+  const {state:start}=await get();
+  assert.equal(start.walkPace,1);
+  assert.equal(start.walkFirstPerson,false);
+  await page.locator('#trail-fold').press('Space');
+  assert.equal(await page.locator('#trail-fold').getAttribute('aria-expanded'),'false');
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>cajasExplorer.getFooting().barrier==='rock');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'world-canvas');
+  const distance=({state:s})=>Math.hypot(s.x-start.x,s.z-start.z);
+  assert.ok(distance(await get())<1.3);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(from=>{
+    const {x,z}=cajasExplorer.getState();
+    return Math.hypot(x-from.x,z-from.z)>2.7;
+  },start);
+  await page.keyboard.up('w');
+  await page.locator('#trail-fold').click();
+  await page.waitForFunction(()=>document.getElementById('trail-cue').textContent.includes('m across'));
+  assert.ok(await page.locator('#profile-arc').evaluate(arc=>arc.points.length>1));
+  await page.locator('#trail-restart').click();
+  await page.waitForFunction(()=>document.getElementById('trail-cue').textContent.includes('press Space'));
+  await page.keyboard.down('c');
+  await page.waitForFunction(()=>cajasExplorer.getRockSmash().broken>0);
+  await page.keyboard.up('c');
+  await page.locator('#trail-restart').click();
+  assert.equal(await page.evaluate(()=>cajasExplorer.getRockSmash().broken),0);
+  assert.ok(distance(await get())<.01);
+  await page.locator('#trail-play').click();
+  await page.waitForFunction(()=>!cajasExplorer.getFooting().playing && cajasExplorer.getFooting().steps>0);
+  const replay=await get();
+  assert.ok(distance(replay)>8.8,'the hiker jumped onto the rock, stepped off and kept walking');
+  assert.equal(replay.state.mode,'walk');
+  await page.locator('#trail-site').selectOption('ruta-flat');
+  await page.locator('#trail-tuning summary').click();
+  await page.locator('#trail-weather').selectOption('wet');
+  await page.waitForFunction(()=>cajasExplorer.getFooting().surface==='mud');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>cajasExplorer.getFooting().last?.impact);
+  const {feet,state}=await get();
+  assert.equal(feet.steps,1);
+  assert.equal(feet.prints,1);
+  assert.match(await page.locator('#trail-cue').innerText(),/Landed in place on mud/);
+  assert.ok(Math.abs(state.clearance-1.85)<.01);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getSound().footsteps),0);
+  await page.locator('#trail-pace').press('ArrowRight');
+  await page.locator('#trail-view').selectOption('eye');
+  assert.equal((await get()).state.walkPace,2);
+  assert.ok((await get()).state.walkFirstPerson);
+  await page.keyboard.press('g');
+  await page.keyboard.press('=');
+  await page.waitForFunction(()=>{
+    const saved=new URL(location.href).searchParams;
+    return saved.get('walkPace')==='3' && saved.get('walkView')==='follow' && saved.get('ground')==='wet';
+  });
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-explorer-preferences-v2')));
+  assert.equal(saved.walkPace,6);
+  assert.ok(saved.walkFirstPerson);
+});
+
+test('touch and controller jump once per press, including in the Canvas preview',async t=>{
+  const page=await player(t,'?practice=ruta-flat',{canvas:true,hasTouch:true,isMobile:true,viewport:{width:390,height:844},init:()=>{
+    const pad={index:0,id:'Test controller',mapping:'standard',connected:true,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+  }});
+  await page.waitForFunction(()=>cajasExplorer.getController().status==='ready');
+  await page.waitForFunction(()=>document.getElementById('trail-key').textContent==='RB');
+  assert.equal(await page.locator('#trail-fold').getAttribute('aria-expanded'),'false');
+  const jump=page.locator('#jump-touch');
+  await jump.tap();
+  await page.waitForFunction(()=>cajasExplorer.getFooting().last?.impact);
+  await page.waitForFunction(()=>cajasExplorer.getSound().bootsReady);
+  const sounds=await page.evaluate(()=>cajasExplorer.getSound().footsteps);
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[5]={value:1,pressed:true});
+  await page.waitForFunction(()=>cajasExplorer.getFooting().steps===2);
+  await page.waitForTimeout(900);
+  const feet=await page.evaluate(()=>cajasExplorer.getFooting());
+  assert.equal(feet.steps,2);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getSound().footsteps),sounds+1);
+  assert.equal(feet.jump,null);
+  assert.equal(feet.fragments,0);
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[5]={value:0,pressed:false});
+  for(const size of [{width:390,height:844},{width:640,height:360},{width:320,height:568}]){
+    await page.setViewportSize(size);
+    await settle(page);
+    const box=await jump.boundingBox();
+    assert.ok(box.width>=44 && box.height>=44);
+    assert.ok(await jump.evaluate(el=>{
+      const {x,y,width,height}=el.getBoundingClientRect();
+      return document.elementFromPoint(x+width/2,y+height/2)===el;
+    }));
+  }
+});

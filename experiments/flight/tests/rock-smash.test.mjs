@@ -73,6 +73,26 @@ test('a hammer opens the path on impact and a rock waits for the walker to leave
   assert.ok(hammer.strike(walker).smashed);
 });
 
+test('a practice reset restores its own boulders and cancels a pending strike',()=>{
+  const {place,surface,hammer}=hillside(new THREE.Group());
+  place(0,-2,.42);
+  place(15,-2,.42);
+  const top=x=>surface.heightAt(x,-2,100);
+  const before=top(0);
+  hammer.strike({...walker,x:15},true);
+  hammer.strike(walker,true);
+  assert.equal(top(0),100);
+  hammer.restoreNear(walker,12);
+  assert.equal(top(0),before);
+  assert.equal(top(15),100);
+  assert.ok(hammer.strike(walker));
+  hammer.restoreNear(walker,12);
+  hammer.update(.5,walker);
+  assert.equal(top(0),before);
+  assert.equal(hammer.stats().broken,1);
+  hammer.dispose();
+});
+
 test('the hammer focuses one boulder, leaves intact crossings and bedrock, and heals partial damage',()=>{
   const {place,surface,hammer}=hillside();
   const steps=place(0,-1,.35);
