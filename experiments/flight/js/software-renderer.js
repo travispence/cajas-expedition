@@ -339,6 +339,30 @@ function drawShoreReeds(target, camera, frustum, viewPoint, paintFace) {
   }
 }
 
+// Points are assembled one at a time when the landscape loads. Pack them
+// once so projection can reuse the same three offsets as the view buffers.
+function packPoints(points) {
+  const packed=new Float64Array(points.length*3);
+  for(let i=0;i<points.length;i++)packed.set(points[i],i*3);
+  return packed;
+}
+
+// The scan converter already rejects projected areas below this threshold.
+// Use twice the area throughout so no division is needed in the triangle loop.
+const minArea=.08;
+function surfaceAreas(points,faces) {
+  const areas=new Float32Array(faces.length);
+  const a=new THREE.Vector3(),u=new THREE.Vector3(),v=new THREE.Vector3();
+  for(let i=0;i<faces.length;i++){
+    const f=faces[i];
+    a.fromArray(points,3*f.a);
+    u.fromArray(points,3*f.b).sub(a);
+    v.fromArray(points,3*f.c).sub(a);
+    areas[i]=u.cross(v).length();
+  }
+  return areas;
+}
+
 // Each stone keeps its transformed corners and normals across frames. The same
 // projection, near-plane clipping and depth test draw both rocks and terrain.
 function boulderBatch(stone, geometry = stone.geometry) {
@@ -373,7 +397,7 @@ function boulderBatch(stone, geometry = stone.geometry) {
     faces.push({ a, b, c, normal, color });
   }
   return {
-    points,
+    points:packPoints(points),
     faces,
     first: 0,
     end: faces.length,
@@ -475,7 +499,7 @@ function rasterTriangle(target, vertices, a, b, c, color, water, coverage) {
   const bx = vertices[b], by = vertices[b + 1], bz = vertices[b + 2];
   const cx = vertices[c], cy = vertices[c + 1], cz = vertices[c + 2];
   const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-  if (Math.abs(area) < .08) return;
+  if (Math.abs(area) < minArea) return;
   const first = Math.max(0, Math.ceil(ay - .5));
   const last = Math.min(target.height - 1, Math.floor(cy - .5));
   if (last < first) return;
@@ -821,6 +845,8 @@ export class SoftwareRenderer {
     this.views = new Float64Array(this.points.length * 3);
     this.screen = new Float64Array(this.views.length);
     this.projectedAt = new Uint32Array(this.points.length);
+    this.points=packPoints(this.points);
+    this.areas=surfaceAreas(this.points,this.faces);
     this.frame = 0;
     this.lastRender = -Infinity;
   }
@@ -857,10 +883,10 @@ export class SoftwareRenderer {
     const project = index => {
       if (projectedAt[index] === frame) return;
       projectedAt[index] = frame;
-      const q = points[index], j = index * 3;
-      const x = m[0] * q[0] + m[4] * q[1] + m[8] * q[2] + m[12];
-      const y = m[1] * q[0] + m[5] * q[1] + m[9] * q[2] + m[13];
-      const z = m[2] * q[0] + m[6] * q[1] + m[10] * q[2] + m[14];
+      const j = index * 3, px=points[j], py=points[j+1], pz=points[j+2];
+      const x = m[0] * px + m[4] * py + m[8] * pz + m[12];
+      const y = m[1] * px + m[5] * py + m[9] * pz + m[13];
+      const z = m[2] * px + m[6] * py + m[10] * pz + m[14];
       view[j] = x; view[j + 1] = y; view[j + 2] = z;
       if (-z >= near) {
         const inv = -1 / z;
@@ -978,7 +1004,18 @@ export class SoftwareRenderer {
       const distance = batch.distance, faces = batch.faces ?? this.faces;
       const distant=distance>620 && batch.end<batch.farEnd;
       const start=distant?batch.end:batch.first, end=distant?batch.farEnd:batch.end;
+      // Perspective scales a face's projected area by at most
+      // focalX * focalY * farthestDistance / nearestDepth^3. Only skip
+      // faces that cannot reach the existing cutoff, even at the edge
+      // of the lens. Leave near-plane clipping and moving stones alone.
+      let cutoff=0;
+      if(batch.sphere && distance>0){
+        const {center:c,radius:r}=batch.sphere;
+        const d=-(m[2]*c.x+m[6]*c.y+m[10]*c.z+m[14])-r;
+        if(d>near)cutoff=.99*minArea*d*d*d/(scaleX*scaleY*(distance+2*r));
+      }
       for(let i=start;i<end;i++) {
+        if(cutoff && this.areas[i]<cutoff)continue;
         const face=faces[i];
         if(face.fringe && !this.world.vegetationEnabled)continue;
         project(face.a); project(face.b); project(face.c);
@@ -1002,8 +1039,12 @@ export class SoftwareRenderer {
           paintFace(corners, face.color, face.normal, surface);
           continue;
         }
-        if (Math.max(screen[a], screen[b], screen[c]) < 0 || Math.min(screen[a], screen[b], screen[c]) >= width ||
-            Math.max(screen[a + 1], screen[b + 1], screen[c + 1]) < 0 || Math.min(screen[a + 1], screen[b + 1], screen[c + 1]) >= height) continue;
+        // Shade only when the bounds span a row and a column of pixel
+        // centres. The scan converter excludes the lower edge.
+        const y0=Math.max(0,Math.ceil(Math.min(screen[a+1],screen[b+1],screen[c+1])-.5));
+        if(y0>=height || y0+.5>=Math.max(screen[a+1],screen[b+1],screen[c+1]))continue;
+        const x0=Math.max(0,Math.ceil(Math.min(screen[a],screen[b],screen[c])-.5));
+        if(x0>=width || x0+.5>Math.max(screen[a],screen[b],screen[c]))continue;
         const average = (da + db + dc) / 3;
         if (surface) {
           if (face.water) water.palette = paletteAt(average);
@@ -1173,7 +1214,7 @@ export class SoftwareRenderer {
   }
 
   dispose() {
-    this.points = []; this.faces = []; this.views = this.screen = this.projectedAt = null;
+    this.points = []; this.faces = []; this.views = this.screen = this.projectedAt = this.areas = null;
     this.batches = []; this.ranges = []; this.world = this.waterSurface = this.waterPalettes = null;
   }
 }

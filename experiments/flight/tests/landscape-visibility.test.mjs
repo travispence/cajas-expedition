@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
+import {SoftwareRenderer} from '../js/software-renderer.js';
 import {scaleContactDetail} from '../js/llaviucu-boulders.js';
 import {createRoutes} from '../js/routes.js';
 import {createViewBatches,createRidgeCuller,surfaceVisibility} from '../js/landscape-visibility.js';
@@ -55,6 +56,37 @@ test('turns, cut slots, colour and changing ranges reach the display without mov
   assert.equal(source.count,4);
   assert.equal(source.instanceMatrix.array[30],-9);
   assert.deepEqual([...source.geometry.attributes.plantKind.array],[1,2,3,4]);
+});
+
+test('Canvas skips subpixel faces before projection but keeps the same face when the lens resolves it',()=>{
+  const ctx={createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){}};
+  const renderer=new SoftwareRenderer({getContext:()=>ctx,style:{}});
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(90,1,.1,1500);
+  const summitGroup=new T.Group(), geometry=new T.BufferGeometry();
+  // A one-metre triangle at 500 m straddles the centre sample at both sizes.
+  geometry.setAttribute('position',new T.Float32BufferAttribute([-.5,-.5,-500,.5,-.5,-500,0,.5,-500],3));
+  geometry.setIndex([0,1,2]);
+  const summit=new T.Mesh(geometry);
+  summitGroup.add(summit);
+  renderer.setWorld({meta:{nx:1,ny:1,cell:40},summitGroup,waterGroup:new T.Group(),
+    windTime:0,sampleHeight:()=>-500,rockSmash:{},digging:{},plantCuts:{}});
+  function draw(size,zoom){
+    camera.zoom=zoom;
+    camera.updateProjectionMatrix();
+    renderer.setSize(size,size);
+    renderer.render(scene,camera,true);
+    return renderer.depth[(size*size-1)/2];
+  }
+  assert.equal(draw(65,1),0);
+  assert.ok(renderer.projectedAt.every(frame=>frame!==renderer.frame));
+  assert.ok(draw(65,5)>0);
+  assert.equal(draw(65,1),0);
+  assert.ok(draw(325,1)>0);
+  camera.position.z=-499;
+  assert.ok(draw(65,1)>0);
+  renderer.dispose();
+  geometry.dispose();
+  summit.material.dispose();
 });
 
 test('changing only the clipping range refreshes the visible instances',()=>{
