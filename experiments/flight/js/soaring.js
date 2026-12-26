@@ -44,28 +44,28 @@ export function thermalLift(column,pilot) {
   return 9*core*core*(3-2*core)*base*top;
 }
 
-// Canvas dithers vertex alpha by dropping whole faces. Keep a continuous
-// two-edge strip there and let WebGL interpolate alpha across a centre line.
+// Each wisp widens as it rises. Separating height from azimuth keeps the
+// thermal legible from any approach, including first person over Luspa.
 function makeColumn(software) {
-  const vertices=[], indices=[], colors=[], steps=software ? 6 : 12;
-  for(let i=0;i<62;i++){
-    const angle=i*2.4, y=(i*.618034%1)*320;
-    const radius=28+(i*47%62);
-    const start=vertices.length/3;
-    for(let j=0;j<=steps;j++){
-      const t=j/steps, a=angle+t*.44;
-      const envelope=Math.sin(t*Math.PI);
-      const width=.05+envelope*.76;
-      const x=Math.cos(a)*radius, z=Math.sin(a)*radius, cy=y+t*13;
-      const g=.88+.11*t, b=.62+.36*t;
-      if(software){
-        vertices.push(x,cy-width,z, x,cy+width,z);
-        colors.push(1,g,b, 1,g,b);
-        const v=start+j*2;
-        if(j)indices.push(v-2,v-1,v, v,v-1,v+1);
-      }else{
+  const vertices=[], indices=[], colors=[];
+  const count=16, steps=software ? 10 : 16;
+  for(let i=0;i<count;i++){
+    const angle=i*2.4+.27*Math.sin(i*3.75);
+    const y=(i+.5+.25*Math.sin(i*4.7))*320/count;
+    const radius=31+31*((i*Math.SQRT2+.31)%1);
+    const arc=1.92*(1+.18*Math.cos(i*1.7)), rise=24*(1+.25*Math.sin(i*2.1));
+    // A fine parallel thread falls below one pixel at Canvas resolutions.
+    for(let thread=0;thread<=(software?0:1);thread++){
+      const start=vertices.length/3;
+      for(let j=0;j<=steps;j++){
+        const t=j/steps, s=thread ? .29+.57*t : t;
+        const a=angle+s*arc, r=radius*(.85+.3*s)+thread*2.8;
+        const envelope=Math.sin(t*Math.PI);
+        const width=.03+envelope*(thread ? .64 : 1.65);
+        const x=Math.cos(a)*r,z=Math.sin(a)*r,cy=y+s*rise+(6-3*s)*thread;
+        const g=.78+.2*t, b=.39+.56*t;
         vertices.push(x,cy-width,z, x,cy,z, x,cy+width,z);
-        colors.push(1,g,b,0, 1,g,b,envelope**1.15, 1,g,b,0);
+        colors.push(1,g,b,0, 1,g,b,envelope*(thread ? .68 : 1), 1,g,b,0);
         const v=start+j*3;
         if(j)indices.push(v-3,v-2,v, v,v-2,v+1, v-2,v-1,v+1, v+1,v-1,v+2);
       }
@@ -73,7 +73,7 @@ function makeColumn(software) {
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,software ? 3 : 4));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
   geometry.setIndex(indices);
   const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
     vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.48,depthWrite:false,toneMapped:false,
@@ -155,7 +155,8 @@ export function createSoaring(scene,world,condor,reduced,{software=false}={}) {
       const sky=world.livingSky;
       const daylight=world.nightSky ? .12 : sky ? .14+.86*clamp(sky.day*(1-.42*sky.cover),0,1) : 1;
       plume.material.color.copy(nightTint).lerp(dayTint,world.nightSky ? 0 : sky ? sky.day : 1);
-      plume.material.opacity=(.09+.39*clamp((distance-40)/300,0,1))*daylight;
+      const fade=clamp((1200-distance)/300,0,1);
+      plume.material.opacity=(.09+.47*clamp((distance-40)/300,0,1))*daylight*fade;
     }
     if(!hud.hidden){
       const bearing=wrapAngle(Math.atan2(tower.x-pilot.x,pilot.z-tower.z)-pilot.heading);

@@ -451,9 +451,23 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
   }
 }
 
+// Air currents are unlit and translucent. Test against opaque scenery,
+// including the bird, but leave depth intact for overlapping wisps.
+function blendSpan(target,start,end,iz,dz,color,alpha,dAlpha) {
+  const {pixels,depth}=target;
+  const r=color&255,g=(color>>>8)&255,b=(color>>>16)&255;
+  for(let i=start;i<=end;i++,iz+=dz,alpha+=dAlpha){
+    if(iz<=depth[i])continue;
+    const opacity=clamp(alpha/iz,0,1), inv=1-opacity, old=pixels[i];
+    pixels[i]=(255<<24)|Math.round((old&255)*inv+r*opacity)|
+      (Math.round(((old>>>8)&255)*inv+g*opacity)<<8)|
+      (Math.round(((old>>>16)&255)*inv+b*opacity)<<16);
+  }
+}
+
 // Scan-convert into a reciprocal-depth buffer. Projected vertices are shared
 // by adjacent faces; the inner loops allocate nothing, even on a clipped row.
-function rasterTriangle(target, vertices, a, b, c, color, water) {
+function rasterTriangle(target, vertices, a, b, c, color, water, coverage) {
   if (vertices[a + 1] > vertices[b + 1]) [a, b] = [b, a];
   if (vertices[b + 1] > vertices[c + 1]) [b, c] = [c, b];
   if (vertices[a + 1] > vertices[b + 1]) [a, b] = [b, a];
@@ -471,15 +485,20 @@ function rasterTriangle(target, vertices, a, b, c, color, water) {
   const upperSlope = by > ay ? (bx - ax) / (by - ay) : 0;
   const lowerSlope = cy > by ? (cx - bx) / (cy - by) : 0;
   let ua, va, duX, duY, dvX, dvY;
-  if (water) {
-    const coords = water.coords, i = a - water.offset, j = b - water.offset, k = c - water.offset;
-    ua = coords[i] * az; va = coords[i + 1] * az;
+  // Project the ribbon opacity with the same perspective correction as UVs.
+  if (water || coverage) {
+    const coords=coverage || water.coords, offset=coverage ? 0 : water.offset;
+    const i=a-offset, j=b-offset, k=c-offset;
+    ua = coords[i] * az;
     const ub = coords[j] * bz - ua, uc = coords[k] * cz - ua;
-    const vb = coords[j + 1] * bz - va, vc = coords[k + 1] * cz - va;
     duX = (ub * (cy - ay) - uc * (by - ay)) / area;
     duY = ((bx - ax) * uc - (cx - ax) * ub) / area;
-    dvX = (vb * (cy - ay) - vc * (by - ay)) / area;
-    dvY = ((bx - ax) * vc - (cx - ax) * vb) / area;
+    if (water) {
+      va = coords[i + 1] * az;
+      const vb = coords[j + 1] * bz - va, vc = coords[k + 1] * cz - va;
+      dvX = (vb * (cy - ay) - vc * (by - ay)) / area;
+      dvY = ((bx - ax) * vc - (cx - ax) * vb) / area;
+    }
   }
   const { pixels, depth, width } = target;
   for (let y = first; y <= last; y++) {
@@ -491,10 +510,16 @@ function rasterTriangle(target, vertices, a, b, c, color, water) {
     const end = Math.min(width - 1, Math.floor(Math.max(outer, inner) - .5));
     let iz = az + dzX * (start + .5 - ax) + dzY * (sy - ay);
     let offset = y * width + start;
-    if (water) {
+    if (water || coverage) {
       const u = ua + duX * (start + .5 - ax) + duY * (sy - ay);
-      const v = va + dvX * (start + .5 - ax) + dvY * (sy - ay);
-      drawWaterSpan(target, water, offset, y * width + end, iz, dzX, u, duX, v, dvX);
+      if (coverage) {
+        // Include only the left edge so a shared sample blends once.
+        const right=Math.min(width,Math.ceil(Math.max(outer,inner)-.5));
+        blendSpan(target,offset,y*width+right-1,iz,dzX,color,u,duX);
+      } else {
+        const v = va + dvX * (start + .5 - ax) + dvY * (sy - ay);
+        drawWaterSpan(target, water, offset, y * width + end, iz, dzX, u, duX, v, dvX);
+      }
       continue;
     }
     for (let x = start; x <= end; x++, offset++, iz += dzX) {
@@ -906,12 +931,15 @@ export class SoftwareRenderer {
       if(stream)stream.shallow=Uint32Array.from({length:256},(_,i)=>
         shade(mix([72,76,65],[152,170,154],i/255),[0,1,0],true,60));
     }
-    const clippedScreen = new Float64Array(12);
+    // A five-corner reed silhouette can gain one corner on the near plane.
+    const clippedScreen = new Float64Array(18);
+    const clippedCoverage = new Float32Array(12);
     const clippedWater = { ...water, coords: new Float32Array(12), offset: 0 };
     // Only moving objects and faces crossing the near plane need fresh vertices.
-    const paintFace = (vertices, color, normal, surface = null) => {
+    const paintFace = (vertices, color, normal, surface = null, opacity) => {
       if (vertices.every(v => -v[2] < near) || vertices.every(v => -v[2] > far)) return;
       const clipped = vertices.some(v => -v[2] < near) ? clipNear(vertices, near) : vertices;
+      const coverage = opacity===undefined ? null : clippedCoverage;
       if (clipped.length < 3) return;
       let distance = 0;
       for (let i = 0; i < clipped.length; i++) {
@@ -920,10 +948,11 @@ export class SoftwareRenderer {
         clippedScreen[j] = halfW + x * scaleX * inv;
         clippedScreen[j + 1] = halfH - y * scaleY * inv;
         clippedScreen[j + 2] = inv;
+        if (coverage) coverage[j]=opacity*clipped[i][3];
         if (surface) { clippedWater.coords[j] = clipped[i][3]; clippedWater.coords[j + 1] = clipped[i][4]; }
       }
       const average = distance / clipped.length;
-      const fill = surface ? 0 : shade(color, normal, false, average);
+      const fill = surface ? 0 : coverage ? packed(color) : shade(color, normal, false, average);
       if (surface) {
         clippedWater.atlas=surface.atlas; clippedWater.width=surface.width;
         clippedWater.gravel=surface.gravel; clippedWater.wrap=surface.wrap; clippedWater.scroll=surface.scroll;
@@ -931,7 +960,7 @@ export class SoftwareRenderer {
         clippedWater.palette=surface.wrap ? surface.palette : paletteAt(average);
       }
       for (let i = 1; i < clipped.length - 1; i++) {
-        rasterTriangle(this, clippedScreen, 0, i * 3, (i + 1) * 3, fill, surface && clippedWater);
+        rasterTriangle(this, clippedScreen, 0, i * 3, (i + 1) * 3, fill, surface && clippedWater, coverage);
       }
     };
     this.info.render.triangles = 0;
@@ -1044,7 +1073,7 @@ export class SoftwareRenderer {
     }
     drawShoreReeds(this,camera,frustum,viewPoint,paintFace);
     const actorPoint = new THREE.Vector3();
-    function paintActors(actors, cacheColours = false) {
+    function paintActors(actors, cacheColours = false, translucent = false) {
       if (!actors) return;
       for (let ancestor = actors; ancestor; ancestor = ancestor.parent) {
         if (!ancestor.visible) return;
@@ -1053,20 +1082,23 @@ export class SoftwareRenderer {
       // traverseVisible skips hidden rigs, wings and accessories.
       actors.traverseVisible(mesh => {
         if (!mesh.isMesh || mesh.isInstancedMesh || !mesh.geometry?.attributes.position) return;
+        if(translucent && !frustum.intersectsObject(mesh))return;
         const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
+        const vertexColours = mesh.geometry.attributes.color;
         const points = [], views = [];
         for (let i = 0; i < attr.count; i++) {
           mesh.getVertexPosition(i, actorPoint).applyMatrix4(mesh.matrixWorld);
           const vertex = [actorPoint.x, actorPoint.y, actorPoint.z];
           points.push(vertex);
-          views.push(viewPoint(vertex));
+          const eye=viewPoint(vertex);
+          if(translucent)eye.push(vertexColours?.itemSize===4 ? vertexColours.getW(i) : 1);
+          views.push(eye);
         }
         const count = index ? index.count : attr.count;
         const start = Math.max(0, mesh.geometry.drawRange.start);
         const end = Math.min(count, Number.isFinite(mesh.geometry.drawRange.count) ? start + mesh.geometry.drawRange.count : count);
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         const groups = mesh.geometry.groups;
-        const vertexColours = mesh.geometry.attributes.color;
         // Teals share immutable materials and geometry. Cache their bind-pose colours
         // while still shading every face from its current animated surface normal.
         let colours;
@@ -1085,7 +1117,7 @@ export class SoftwareRenderer {
           const b = index ? index.getX(i + 1) : i + 1;
           const c = index ? index.getX(i + 2) : i + 2;
           // Leave the park floor visible through the thinner colony margins.
-          if(vertexColours?.itemSize===4 && material.transparent){
+          if(!translucent && vertexColours?.itemSize===4 && material.transparent){
             const opacity=(vertexColours.getW(a)+vertexColours.getW(b)+vertexColours.getW(c))/3;
             if(opacity < ((Math.imul(i+1,2654435761)>>>0)+.5)/4294967296)continue;
           }
@@ -1094,7 +1126,9 @@ export class SoftwareRenderer {
             colour = actorFaceColour(material, vertexColours, a, b, c);
             if (colours) colours[i] = colour;
           }
-          paintFace([views[a], views[b], views[c]], colour, triangleNormal(points[a], points[b], points[c]));
+          const face=[views[a],views[b],views[c]];
+          if(translucent)paintFace(face,colour,null,null,material.opacity);
+          else paintFace(face,colour,triangleNormal(points[a],points[b],points[c]));
         }
       });
     }
@@ -1104,7 +1138,6 @@ export class SoftwareRenderer {
     paintActors(this.world.plantCuts.stumps,true);
     paintActors(this.world.llaviucuBoulders?.fringe,true);
     paintActors(this.world.streamBoulders?.fringe,true);
-    paintActors(scene.getObjectByName('Thermal currents'));
     paintActors(scene.getObjectByName('Free Explore encounters'),true);
     paintActors(scene.getObjectByName('Cajas atlas wind rose'),true);
     paintActors(scene.getObjectByName('Condor slalom'));
@@ -1113,6 +1146,7 @@ export class SoftwareRenderer {
     paintActors(scene.getObjectByName('Botanical specimens'), true);
     if(night)paintSoftwareSky(this,camera,night);
     else daylightSky(this,camera,fogColor);
+    paintActors(scene.getObjectByName('Thermal currents'),false,true);
     ctx.putImageData(this.image, 0, 0);
     const weather=this.world.livingSky;
     if(weather){
