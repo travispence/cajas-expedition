@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { forestEdge, montaneStart } from '../experiments/flight/js/montane/trees.js';
 import { wetlandStart } from '../experiments/flight/js/montane/wetland.js';
+import { waterStops } from '../experiments/flight/js/hydrology/study.js';
 
 const { values } = parseArgs({ options: {
   url: {type:'string'}, out:{type:'string'}, views:{type:'string'}, frames:{type:'string',default:'24'},
@@ -41,6 +42,13 @@ const views = {
   dripping: {station:600,light:'living',front:'rain',hour:15.5},
   puddles: {station:138,lookAhead:5,pitch:-.268,light:'living',at:38,hour:16},
 };
+// Share the actual field stops for opt-in water comparisons. The
+// original suite keeps the same duration and list of camera poses.
+const defaultViews=Object.keys(views);
+for(const {id,pose} of waterStops){
+  const [x,z,y,heading,pitch]=pose;
+  views['water-'+id]=y ? {flight:pose} : {walk:[x,z,heading,pitch]};
+}
 if (values.help) {
   console.log('Run npm start, then node tools/replay-landscape.mjs [--url localURL] [--out directory]\n' +
     '  [--quality high|auto|low] [--phone] [--canvas] [--reduced] [--pan] [--seconds 10] [--frames 0–180] [--views id,id,...]\n' +
@@ -48,7 +56,7 @@ if (values.help) {
     '0 frames takes stills only. --pan turns through the landscape while measuring. Frame intervals include browser pacing. GPU times require EXT_disjoint_timer_query_webgl2.');
   process.exit(0);
 }
-const ids=values.views?.split(',') ?? Object.keys(views);
+const ids=values.views?.split(',') ?? defaultViews;
 const frames=Number(values.frames),seconds=Number(values.seconds);
 assert.ok(Number.isFinite(seconds)&&seconds>=0&&seconds<3600);
 assert.ok(ids.every(id=>Object.hasOwn(views,id)) && ['high','auto','low'].includes(values.quality));
