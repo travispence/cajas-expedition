@@ -113,6 +113,16 @@ const groups = [
           ['Luspa Chica', '?watch=outcrop&rock=39b87ffd38'],
         ],
       },
+      {
+        name: 'Mountain rock study',
+        note: 'Fly over the same valley with different amounts of invented rock. Each view keeps the traced ledges and the same 30 m elevation source.',
+        starts: [
+          ['Maximum rock', '?watch=mountains&rocks=extreme'],
+          ['Dense', '?watch=mountains&rocks=dense'],
+          ['Light', '?watch=mountains&rocks=light'],
+          ['Original', '?watch=mountains&rocks=off'],
+        ],
+      },
       { name: 'Llaviucu boulder bank', starts: [['Walk the boulder bank', '?watch=llaviucu-boulders']] },
       { name: 'Low stream bank', starts: [['Walk the low bank', '?watch=low-bank']] },
       { name: 'Inside bend', starts: [['Walk the inside bend', '?watch=inside-bend']] },

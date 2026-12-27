@@ -346,6 +346,12 @@ The optional fifth field for each new ledge stores shadow continuity sampled fro
 
 Fuente: [Portal de Datos Abiertos del Gobierno Autónomo Descentralizado Municipal del cantón Cuenca](https://cuencaendatos.cuenca.gob.ec/dataset/geoportal-catastro1). Ortofoto 2010, [CC BY-NC 2.0](https://creativecommons.org/licenses/by-nc/2.0/). Nuevas celdas obtenidas el 2026-10-09. Fecha de adquisición del mosaico anterior no registrada. Recurso del catálogo 2025-03-20. Actualización de metadatos 2026-01-26. Fecha de actualización del ráster no publicada. Producto derivado mediante recorte, reproyección, remuestreo e interpretación de sombras. El Gobierno Autónomo Descentralizado Municipal del cantón Cuenca no es responsable por la interpretación y aplicación de la información.
 
+### Generated mountain rock
+
+[Maximum](./?watch=mountains&rocks=extreme), [dense](./?watch=mountains&rocks=dense), [light](./?watch=mountains&rocks=light) and [original](./?watch=mountains&rocks=off) open the same western valley. Add `&site=high`, `&site=north`, `&site=diablo` or `&site=luspa` for another view. Full WebGL starts at Maximum on desktop and Dense on devices with a coarse primary pointer. Android TV and Low quality default to Light. Software and preview rendering omit this layer.
+
+These are invented formations. [Mountain rock](js/terrain/mountain-rock.js) uses slope, height above the surrounding hillsides and seeded variation to break up the 40 m game grid derived from Copernicus GLO-30. Larger slabs follow contours and smaller fragments collect downhill. The game checks land cover, trees, wet ground, water and trails, and reserves space for Togllacocha and the reviewed ledges. All densities share the same terrain elevations and reviewed traces. The new layer uses no additional imagery and supplies no geological observations. Walking uses the drawn rock triangles.
+
 ## Living habitats
 
 The field lens uses the same Toreadora terrain, trail, plant assets, reed roots and wildlife as the walk. The Puya is a staged planting with bloom coordinates from the study below. Other wildflower visits use three representative tips on a generated growth form, with estimated positions when only plant artwork is available. Butterfly colours denote game habitat types. They carry no species identification.

@@ -3718,9 +3718,14 @@ async function init(){
     const terrainDetail = androidTv ? (renderer.isSoftwareRenderer || webglPreview ? 'preview' : 'compact') : 'full';
     const fullScenery = !renderer.isSoftwareRenderer && !webglPreview;
     if(fullScenery)worldStyle=createWorldStyle(motionPref);
+    const requestedRocks=params.get('rocks');
+    const defaultRocks=androidTv || preferences.quality==='low' ? 'light' :
+      touchPointer.matches ? 'dense' : 'extreme';
+    const rockDensity=['off','light','dense','extreme'].includes(requestedRocks) ? requestedRocks : defaultRocks;
     const [loadedWorld, routeData] = await Promise.all([
       createWorld(scene,{trailData,withEastValley:true,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
-        terrainDetail,worldStyle,withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
+        terrainDetail,worldStyle,rockDensity:fullScenery ? rockDensity : 'off',
+        withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
         terrainTextureSize:fullScenery ? renderer.capabilities.maxTextureSize : 0,
         toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:terrainDetail!=='preview',withFieldSites:true,withGroundImagery:fullScenery,withPlantTextures:fullScenery,onProgress:(a,b)=>{
         if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
@@ -3960,9 +3965,23 @@ async function init(){
     const shoreWatch=params.get('watch');
     const outcrop=!skyControls.direct && !practice && shoreWatch==='outcrop' &&
       world.outcrops.find(r=>r.id===params.get('rock'));
-    if(outcrop){
+    const mountains=!skyControls.direct && !practice && shoreWatch==='mountains';
+    if(outcrop || mountains){
       chase=false;
-      placePilot(outcrop.pose);
+      if(outcrop)placePilot(outcrop.pose);
+      else {
+        // Fixed cameras keep the skyline aligned across rock densities.
+        const sites=new Map([
+          ['west',[-4380,-1900,4430,236,-15]],
+          ['high',[-4050,-5400,4480,66,-10]],
+          ['diablo',[-5164,4909,4190,320,-4]],
+          ['luspa',[-1108,786,3940,305,-4]],
+          ['north',[-3500,-3400,4460,330,-12]],
+        ]);
+        const [x,z,altitude,heading,pitch]=sites.get(params.get('site')) ?? sites.get('west');
+        placePilot({mode:'flight',x,z,y:Math.max(altitude-3000,world.sampleHeight(x,z)+65),
+          heading:heading*Math.PI/180,pitch:pitch*Math.PI/180});
+      }
     }
     const shoreView={'togllacocha':'walk','togllacocha-condor':'condor',
       'togllacocha-channel':'channel','togllacocha-margins':'margins',
@@ -3971,7 +3990,7 @@ async function init(){
     const stormTour=stormStart && !skyControls.direct && !practice;
     const habitatTour=habitatStart && !skyControls.direct && !practice;
     const plantTour=surveyStart && !skyControls.direct && !practice;
-    const watching = !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const watching = mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
@@ -4079,6 +4098,8 @@ async function init(){
       getGrassFinds:()=>fieldFinds.counts('grass'),
       getPlantFinds:()=>Object.fromEntries(['grass','bush','reed','tree'].map(kind=>[kind,fieldFinds.counts(kind)])),
       getState:()=>({ready,practice:trailPractice?.id ?? practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getMountainRock:()=>({density:world.stats.mountainGroups?rockDensity:'off',
+        groups:world.stats.mountainGroups,blocks:world.stats.mountainBlocks}),
       getView:()=>({yaw:-camera.rotation.y,pitch:camera.rotation.x,mouseLook:preferences.mouseMode!=='drag',mouseMode:preferences.mouseMode,sensitivity:preferences.mouseSensitivity}),
       getDescent:()=>descent.status(),
       getWorldStyle:()=>worldStyle?.status()??null,
