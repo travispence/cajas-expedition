@@ -1,0 +1,19 @@
+{
+  "name": "llaviucu-asset-tools",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "bake": "node tools/bake.mjs",
+    "compare": "node tools/compare.mjs",
+    "benchmark": "node tools/benchmark.mjs",
+    "report": "node tools/report.mjs",
+    "verify:report": "node tools/check-report.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.100",
+    "playwright-core": "1.56"
+  }
+}

@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Llaviucu and Mamamag · Cajas Expedition</title>
+<style>
+/* Use the same survey mark, green-black ink, warm paper, type and gold as
+   the native valley. The first screen is for inspecting the actual renders. */
+:root{--ink:#102527;--dark:#091b1e;--light:#183639;--paper:#f9f5e6;--mint:#b0dfcb;--gold:#ffd384;--muted:#b5c9c3;--line:#3b5453;--gap:clamp(16px,1.4vw,24px);--rim:clamp(16px,1.4vw,24px);--serif:Georgia,'Times New Roman',serif;--sans:Arial,Helvetica,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--dark);color:var(--paper);font:16px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+main,header{width:min(100%,1740px);margin:auto}
+header,.pair,.barhead,.subject,.headrow,.stagefoot,.pager,.chooser{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:0 var(--rim);height:68px;border-bottom:1px solid var(--line)}
+header svg{width:38px;color:var(--gold)}
+header h1{font:bold 13px var(--sans);letter-spacing:1.9px;text-transform:uppercase;margin:0}
+header small{color:var(--muted);font-size:14px}
+header span{font:italic 19px var(--serif);padding-left:16px;margin-left:4px;border-left:1px solid var(--line)}
+button,select{font:inherit;color:inherit;background:var(--light);cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:3px}
+button:hover,select:hover{background:#224b4d}
+button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+a{color:var(--mint);text-decoration-color:#80aa9c;text-underline-offset:4px}
+a:hover{color:var(--gold)}
+h2,h3,p,figure{margin:0;font-weight:400}
+h2{font:clamp(30px,2.65vw,44px)/1.12 var(--serif);text-wrap:balance}
+h3{font:23px/1.23 var(--serif)}
+.review{display:grid;grid-template-columns:minmax(0,1fr) clamp(264px,19.25vw,326px);gap:var(--gap);padding:var(--gap) var(--rim) 0}
+figure,aside{min-width:0}
+.stage{position:relative;width:100%;aspect-ratio:var(--ratio,14/9);overflow:hidden;isolation:isolate;background:var(--light);--cut:50%}
+.stage img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#rustImage{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+.stage input{opacity:0;position:absolute;left:-22px;top:0;margin:0;width:calc(100% + 44px);height:100%;appearance:none;cursor:ew-resize;z-index:4;touch-action:pan-y}
+.stage input::-webkit-slider-thumb{appearance:none;width:44px;height:44px}
+.stage input::-moz-range-thumb{width:44px;height:44px;border:0}
+.stage:has(input:focus-visible){outline:3px solid var(--gold);outline-offset:4px}
+.rule{position:absolute;left:var(--cut);top:0;bottom:0;transform:translateX(-50%);width:2px;box-shadow:0 0 3px #102527b3;background:var(--paper)}
+.rule svg{width:46px;height:46px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 5px #0006)}
+.stage:hover .rule svg circle,.stage:focus-within circle{fill:var(--gold)}
+.tag{position:absolute;top:16px;left:16px;padding:7px 12px;line-height:1.3;background:#0a2024ee;color:var(--gold);font-weight:700;font-size:14px}
+.tag.web{left:auto;right:16px;color:var(--mint)}
+.stagefoot{height:52px;color:var(--muted);font-size:14px}
+.stagefoot a,.links a{display:inline-flex;min-height:44px;align-items:center}
+.stagefoot div{display:flex;gap:20px}
+[hidden]{display:none!important}
+#missing{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:var(--ink);z-index:5}
+.chooser{gap:8px}
+.pager{gap:4px}
+.pager button{display:grid;place-items:center;width:44px;font:28px var(--serif)}
+select{min-width:0;flex:1;appearance:none;padding:0 30px 0 13px;font-weight:700;font-size:14px;background-image:linear-gradient(45deg,transparent 50%,var(--gold) 50%),linear-gradient(135deg,var(--gold) 50%,transparent 50%);background-position:calc(100% - 17px) 19px,calc(100% - 12px) 19px;background-size:5px 5px;background-repeat:no-repeat}
+select:hover{background-color:#224b4d}
+.intro{margin:clamp(16px,1.75vw,30px) 0 18px}
+.intro p{font-size:14px;color:var(--muted);margin-top:8px}
+.plot{border-block:1px solid var(--line);padding:20px 0 22px}
+.barhead{margin-bottom:4px;color:var(--muted);font-size:14px}
+.barhead h3{font:700 15px var(--sans);color:var(--paper)}
+.meter{color:var(--gold);margin-top:12px}
+.meter.browser{color:var(--mint)}
+.meter strong{font-size:17px}
+.meter .pair{margin-bottom:5px;font-size:15px}
+.track{height:8px;background:var(--light)}
+.fill{background:currentColor;height:100%}
+#takeaway{font-size:15px;line-height:1.45;margin-top:16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{font-weight:400;text-align:right;white-space:nowrap;padding:12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+.compact{margin-top:10px;font-size:14px}
+.compact td,.compact th{padding:8px 3px}
+.compact td:first-child{color:var(--muted)}
+.compact th:nth-child(2),.rust{color:var(--gold)}
+.compact th:nth-child(3),.browser{color:var(--mint)}
+aside>p{font-size:14px;color:var(--muted);margin:18px 0}
+#comparison{margin:var(--gap) var(--rim) 0;border-top:1px solid var(--line);padding:32px 0 48px}
+.headrow{align-items:baseline;margin-bottom:8px}
+.headrow a{font-size:15px;min-height:44px;display:inline-flex;align-items:center}
+.caption{color:var(--muted);font-size:15px;max-width:75ch;margin:6px 0 20px}
+#rows button{background:transparent;border:0;text-align:left;margin:0;padding:0 8px 0 0;line-height:1.3;font-size:16px;white-space:normal}
+#rows button:hover{color:var(--gold);text-decoration:underline;text-underline-offset:4px}
+#rows th{font-size:14px}
+#rows tbody tr:hover{background:var(--ink)}
+#rows td{padding-block:6px}
+#rows tr[aria-current=true] td:first-child{box-shadow:inset 3px 0 var(--gold)}
+#rows tbody td:first-child,#rows thead th:first-child{padding-left:13px;white-space:normal}
+#rows small{display:block;color:var(--muted);font-size:12px;padding-top:2px}
+#tablewrap{overflow-x:auto}
+#tablewrap:focus-visible{outline:2px solid var(--gold)}
+.long{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rim);margin:32px 0}
+.long p{color:var(--muted);margin:12px 0 0;max-width:68ch}
+#plants{margin-top:26px}
+.links{display:flex;align-items:center;flex-wrap:wrap;column-gap:24px;font-size:14px}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:bold;line-height:44px}
+.sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+@media(min-width:1650px){aside{padding-top:10px}.compact td,.compact th{padding-block:11px}}
+@media(max-width:1180px){.intro h2{font-size:30px}.intro{margin:16px 0}.plot{padding:14px 0}.meter{margin-top:8px}.compact td,.compact th{padding-block:6px}.extra{display:none}}
+@media(max-width:1110px){
+  .review{display:block}
+  aside{display:grid;grid-template-columns:1fr 1fr;gap:16px 30px}
+  .chooser{grid-column:1 / -1;grid-row:1}
+  .intro{grid-column:1;grid-row:2;margin:4px 0}
+  .plot{grid-column:1;grid-row:3;align-self:start}
+  .compact{grid-column:2;grid-row:2 / span 2;margin:0}
+  aside>p{grid-column:1 / -1;margin:0}
+  #comparison{padding-top:24px}
+  .long{display:block}.long article+article{margin-top:24px}
+  td,th{padding-inline:8px}
+  header span,.wide{display:none}
+}
+@media(max-width:640px){
+  header{height:54px}header h1{font-size:11px;letter-spacing:1px}header svg{width:28px}header .subject{gap:8px}
+  header small{font-size:13px}
+  .review{padding:0}
+  .plot{align-self:stretch}
+  .stagefoot,aside{margin:0 var(--rim)}
+  .stagefoot{font-size:13px;height:46px}.stagefoot div{gap:12px}
+  .tag{top:10px;left:10px;padding:5px 8px;font-size:12px}.tag.web{right:10px}
+  .rule svg{height:40px;width:40px}
+  .stage:has(input:focus-visible){outline-offset:-3px}
+  aside{display:flex;flex-direction:column;gap:15px}
+  .intro{margin:2px 0 1px}
+  .intro p{margin-top:5px}
+  .compact td,.compact th{padding-block:7px}
+  .headrow{flex-wrap:wrap;gap:2px}.headrow h2{font-size:28px}.headrow a{display:inline-flex;align-items:center;height:44px}
+  #comparison{margin-top:28px}
+  #rows tbody td,#rows thead th{padding-inline:5px;font-size:14px}
+  #rows tbody td:first-child,#rows thead th:first-child{padding-left:8px}
+  #rows button{font-size:15px;padding-right:0}
+  .caption{font-size:14px}
+  .long p{font-size:15px}
+  .optional{display:none}
+}
+@media(max-width:360px){.stagefoot span{max-width:115px;line-height:1.25}.pager button{width:44px}.pair{gap:6px}}
+</style>
+<header>
+  <div class="subject">
+    <svg viewBox="0 0 38 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1 23 14 2 28 23M20 11 25 5 37 23M8 23 14 13 21 23"/></svg>
+    <h1>Cajas Expedition</h1><span>Llaviucu &amp; Mamamag</span>
+  </div>
+  <small id="hardware"></small>
+</header>
+<main>
+<div class="review">
+  <figure>
+    <div class="stage" id="stage">
+      <img id="webImage" alt=""><img id="rustImage" alt="">
+      <div class="tag" id="rustTag">Rust · Metal</div><div class="tag web" id="webTag">Game · WebGL</div>
+      <div class="rule" aria-hidden="true"><svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" fill="#f9f5e6"/><path d="M17 17l-6 6 6 6m12-12 6 6-6 6" fill="none" stroke="#102527" stroke-width="2.3"/></svg></div>
+      <input type="range" id="wipe" min="0" max="100" value="50" aria-label="How much of the Rust image is visible">
+      <p id="missing" hidden>One of the matched images is missing. Keep the image folders beside this page.</p>
+    </div>
+    <figcaption class="stagefoot"><span>Drag to compare<span class="optional"> the same camera view</span></span>
+      <div><a href="#" id="openRust">Rust PNG</a><a href="#" id="openWeb">Game PNG</a></div>
+    </figcaption>
+  </figure>
+  <aside aria-label="Station comparison">
+    <div class="chooser">
+      <label class="sr" for="choice">Choose a station</label>
+      <select id="choice"></select>
+      <div class="pager"><button aria-label="Previous station" id="prev">‹</button><button aria-label="Next station" id="next">›</button></div>
+    </div>
+    <div class="intro" aria-live="polite" aria-atomic="true"><h2 id="station"></h2><p id="location"></p></div>
+    <div class="plot">
+      <div class="barhead"><h3>Median GPU time</h3><span>Lower is better</span></div>
+      <div class="meter">
+        <div class="pair">Rust<span id="nativeMs"></span></div><div class="track"><div class="fill" id="nativeBar"></div></div>
+      </div>
+      <div class="meter browser">
+        <div class="pair" id="webPair"><span id="player"></span><span id="webMs"></span></div><div class="track"><div class="fill" id="webBar"></div></div>
+      </div>
+      <p id="takeaway"></p>
+    </div>
+    <table class="compact" aria-label="Selected station statistics">
+      <thead><tr><th>Per frame</th><th>Rust</th><th>Game</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table>
+    <p id="note"></p>
+  </aside>
+</div>
+<section id="comparison">
+  <div class="headrow"><h2>Seven views of the valley</h2><a href="data/frames.csv" download>Download measurements ↓</a></div>
+  <p id="overall"></p>
+  <p class="caption" id="caption"></p>
+  <div id="tablewrap">
+    <table id="rows" aria-label="GPU time in milliseconds by camera view">
+      <thead><tr><th>View</th><th class="wide">Web scene</th><th class="rust">Rust <span class="optional">median</span></th><th class="browser">Game <span class="optional">median</span></th><th class="optional">Rust Δ</th><th class="wide">Rust p90</th><th class="wide">Game p90</th><th class="extra">Rust faster</th></tr></thead>
+      <tbody id="stationRows"></tbody>
+    </table>
+  </div>
+  <div class="long">
+    <article><h3>What the cameras show</h3>
+      <p>Views 1–4 use the main Expedition on High in daylight. The original terrain ends partway down the valley. For views 5–7, the comparison moves to the separate Llaviucu field walk. Rust joins both grids so you can travel between the two lakes.</p>
+      <p id="vegetation"></p>
+      <p>The banks, lake surfaces, mountain mist and plant detail differ. The lower lake surface in Rust uses the terrain elevation at its interior. The placement of extra forest beyond the field walk is illustrative.</p>
+      <div id="plants" hidden>
+        <h3>Forest with and without vegetation</h3>
+        <p id="experiment"></p>
+        <div class="links"><a href="data/forest-on.png">Plants on</a><a href="data/forest-off.png">Plants off</a><a href="data/plant-cost.json">Plant test data</a></div>
+      </div>
+    </article>
+    <article><h3>How to read the timings</h3>
+      <p id="method"></p>
+      <p>GPU time spans the Metal render passes or the WebGL draw. The GPU range shows the lowest and highest trial medians. The 90th percentile shows a slower frame within each run. CPU submission includes updates, visibility and draw commands. Completion includes a wait for the Metal queue or a single-pixel WebGL readback. These timings overlap.</p>
+      <p>Rust measures the scene offscreen. The upper game runs its regular updates with wildlife, encounters and sound disabled. The lower walk draws its scene with a free camera, bypassing scripted focus effects. The two versions use different rendering methods and draw distances. These figures compare the scenes on this Mac and cannot predict an entire rewrite’s frame rate.</p>
+    </article>
+  </div>
+  <details><summary>Trial data and source records</summary>
+    <p class="caption" id="version"></p>
+    <div class="links"><a href="data/summary.json">Summary</a><a href="data/poses.json">Camera positions</a><a href="data/sources.json">Input hashes</a><a href="data/build.json">Build hashes</a><a href="data/credits.md">Data credits</a></div>
+    <div class="links" id="raw"></div>
+  </details>
+</section>
+</main>
+<script>
+'use strict';
+const d=/*MEASUREMENTS*/null;
+const $=id=>document.getElementById(id);
+const write=(id,v)=>$(id).textContent=v;
+const n=x=>x.toLocaleString('en-US'),ms=x=>x.toFixed(2)+' ms',pct=v=>(100*v).toFixed(0)+'%';
+const stops=d.stops, limit=Math.max(...stops.flatMap(s=>[s.native.gpu.median,s.web.gpu.median]));
+let current=0;
+const source=s=>s.source==='field'?'Field walk':'Expedition';
+const notes=[
+  'Compare the far ridge, the tree line and the reflected sky over Mamamag.',
+  'The reed locations come from the same patches. The density and wind motion of the surrounding grasses differ.',
+  'The two views share the original upper outlet camera. Compare the tree shapes, rocks and width of the visible stream.',
+  'The main Expedition grid ends in this view. Rust continues east through the field walk’s terrain.',
+  'The forest shares tree and flower sites. Rust uses its own lighting and ground cover and omits the perched bird.',
+  'The gravel positions use the field walk’s seed. The water, stone detail and bank profile differ.',
+  'The field walk shows the lake in the ground image. Rust adds a water surface and reflections inside its mapped outline.'
+];
+function hardware(){
+  write('hardware',d.adapter+(innerWidth>640?'   ·   '+d.size.join(' × ')+'   ·   '+d.samples+'× MSAA':''));
+}
+function wipe(){
+  const v=Number($('wipe').value);
+  $('stage').style.setProperty('--cut',v+'%');
+  $('wipe').setAttribute('aria-valuetext',v+'% Rust, '+(100-v)+'% game');
+  $('rustTag').hidden=$('stage').clientWidth*v/100<132;
+  $('webTag').hidden=$('stage').clientWidth*(100-v)/100<148;
+}
+function update(i){
+  current=(i+stops.length)%stops.length;
+  const s=stops[current];
+  $('choice').selectedIndex=current;
+  $('missing').hidden=true;
+  for(const [side,id] of [['rust','Rust'],['web','Game']]){
+    const img=$(side+'Image');
+    img.src=side+'/'+s.id+'.png';
+    img.alt=s.title+' in '+(side==='rust'?'the Rust prototype':'the '+source(s));
+    $(side==='rust'?'openRust':'openWeb').href=img.src;
+  }
+  write('station',s.title);
+  write('location',s.subtitle+'  ·  '+'View at '+n(Math.round(3000+s.camera.eye[1]))+' m');
+  write('player',source(s)+' · WebGL');
+  for(const k of ['native','web']){
+    $(k+'Bar').style.width=(100*s[k].gpu.median/limit)+'%';
+    write(k+'Ms',ms(s[k].gpu.median));
+  }
+  const diff=Math.abs(s.fraction);
+  const paired=s.paired.filter(Boolean).length;
+  const delta=diff<.005?'Median GPU times are within 0.5%.':'Rust used '+pct(diff)+(s.fraction>0?' less':' more')+' GPU time at the median.';
+  const agreement=paired>0&&paired<d.runs?' Rust led in '+paired+' of '+d.runs+' runs.':'';
+  write('takeaway',delta+agreement);
+  const stats=[['GPU range',v=>v.gpu.min.toFixed(1)+'–'+v.gpu.max.toFixed(1)+' ms'],
+    ['GPU p90',v=>ms(v.gpu.p90)],['CPU submit',v=>ms(v.submission.median)],
+    ['Completion',v=>ms(v.completion.median)],['Triangles',v=>(v.triangles/1e6).toFixed(2)+' M'],['Draw calls',v=>n(v.calls)]];
+  $('metrics').replaceChildren();
+  for(const [name,fn] of stats){
+    const row=$('metrics').insertRow();
+    for(const val of [name,fn(s.native),fn(s.web)])row.insertCell().textContent=val;
+  }
+  write('note',notes[current]);
+  for(const [j,tr] of [...$('stationRows').rows].entries())tr.setAttribute('aria-current',j===current?'true':'false');
+  wipe();
+}
+$('stage').style.setProperty('--ratio',d.size.join(' / '));
+for(const key of ['webImage','rustImage'])$(key).onerror=()=>$('missing').hidden=false;
+for(const [i,s] of stops.entries()){
+  const option=document.createElement('option');
+  option.textContent='0'+(i+1)+'   '+['Mamamag','Reed beds','Upper outlet','Descent','Forest','Gravel bend','Llaviucu'][i];
+  $('choice').append(option);
+  const row=$('stationRows').insertRow();
+  const btn=document.createElement('button');
+  btn.textContent=s.title;
+  btn.onclick=()=>{update(i);$('choice').focus({preventScroll:true});$('stage').scrollIntoView({block:'start'});};
+  row.insertCell().append(btn);
+  const delta=s.fraction;
+  for(const [value,cls] of [[source(s),'wide'],[ms(s.native.gpu.median),'rust'],[ms(s.web.gpu.median),'browser'],
+    [(delta>0?'−':'+')+pct(Math.abs(delta)),'optional'],[ms(s.native.gpu.p90),'wide'],[ms(s.web.gpu.p90),'wide'],
+    [s.paired.filter(Boolean).length+' / '+d.runs,'extra']]){
+    const c=row.insertCell();c.textContent=value;c.className=cls;
+  }
+}
+$('prev').onclick=()=>update(current-1);
+$('next').onclick=()=>update(current+1);
+$('choice').onchange=e=>update(e.target.selectedIndex);
+$('wipe').oninput=wipe;
+addEventListener('resize',()=>{hardware();wipe()});
+addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||e.target.tagName==='SELECT')return;
+  if(/^[1-7]$/.test(e.key))update(Number(e.key)-1);
+});
+const groupTime=(source,key)=>{
+  const views=stops.filter(s=>s.source===source);
+  return ms(views.reduce((sum,s)=>sum+s[key].gpu.median,0)/views.length);
+};
+write('overall','Across four upper views, Rust averaged '+groupTime('expedition','native')+' of GPU time per frame and Expedition averaged '+groupTime('expedition','web')+'. Across three lower views, Rust averaged '+groupTime('field','native')+' and the field walk averaged '+groupTime('field','web')+'.');
+write('caption','These averages give each view equal weight. '+(d.runs===1?'One trial.':'The table shows the median of '+d.runs+' trials per view.')+' Select a view to inspect it above.');
+if(d.plantCheck){
+  const p=d.plantCheck;
+  $('plants').hidden=false;
+  write('experiment','In '+p.runs+' separate Rust trials, median GPU time at the forest path went from '+ms(p.on)+' with vegetation to '+ms(p.off)+' without it. The median reduction within each pair was '+pct(p.fraction)+' (range '+pct(p.low)+'–'+pct(p.high)+'). This switch also turns off nearby plant shadows and contact shading. Try V at stop 5.');
+}else $('plants').remove();
+write('method',d.adapter+' ran both scenes at '+d.size.join(' × ')+' with '+d.samples+'× MSAA. Each run pans through the same 26° arc for '+d.frames+' measured frames per view after warmup. Both central images use the same position, orientation and vertical field of view. Counts describe the central pose. The renderers account for extra passes differently. Other work was running on this Mac, so small differences may reflect system load.');
+write('vegetation','Both versions draw from the same local files. The Rust import includes '+n(d.counts.trees)+' permanent tree positions, '+n(d.counts.near)+' additional woodland sites near the camera, '+n(d.counts.reeds)+' reed sites and '+n(d.counts.lower)+' field walk plant locations. Terrain, visibility and distance determine what appears.');
+write('version','Snapshot '+d.id.slice(0,12)+' · Chrome '+d.browser+' · '+d.webAdapter);
+for(let i=1;i<=d.runs;i++)for(const key of (d.trialRecords?['native','web','trial']:['native','web'])){
+  const a=document.createElement('a');
+  a.href='data/'+key+'-'+i+'.json';a.textContent=(key==='trial'?'System load':key==='web'?'Game run':'Rust run')+' '+i;
+  $('raw').append(a);
+}
+hardware();update(0);
+</script>
+</html>
