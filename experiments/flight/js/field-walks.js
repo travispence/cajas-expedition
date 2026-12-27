@@ -102,6 +102,17 @@ const groups = [
         note: 'Follow six stops from the forest edge in Llaviucu (Llaviuco) across the meadow to the river and moss seam.',
         starts: [['Walk from the forest', './llaviucu/index.html'], ['Turquoise Jay', './llaviucu/index.html?stop=jay'], ['Bromeliad close-up', './llaviucu/index.html?stop=bromeliad'], ['Across the moraine', './llaviucu/index.html?stop=moraine']],
       },
+      {
+        name: 'Rock outcrops of Cajas',
+        note: 'Fly along broken ledges traced from aerial photographs. The shapes and heights are estimates.',
+        starts: [
+          ['Toreadora', '?watch=outcrop&rock=b52f2c27de'],
+          ['Manga Cocha', '?watch=outcrop&rock=bf97b8dfc8'],
+          ['Del Diablo', '?watch=outcrop&rock=effc7f6aec'],
+          ['Potro Muerto', '?watch=outcrop&rock=d5933ccc61'],
+          ['Luspa Chica', '?watch=outcrop&rock=39b87ffd38'],
+        ],
+      },
       { name: 'Llaviucu boulder bank', starts: [['Walk the boulder bank', '?watch=llaviucu-boulders']] },
       { name: 'Low stream bank', starts: [['Walk the low bank', '?watch=low-bank']] },
       { name: 'Inside bend', starts: [['Walk the inside bend', '?watch=inside-bend']] },

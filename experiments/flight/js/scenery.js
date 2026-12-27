@@ -436,7 +436,7 @@ export function createRockSurface(meta) {
 
 // Select two-sided crests at two scales. A high point on a uniformly inclined
 // hillside still has an uphill neighbour, while a genuine ridge drops both ways.
-export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded, trailClearance, hash, surface }) {
+export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded, trailClearance, hash, surface, regional }) {
   const { nx, ny, cell } = meta,
     halfX = (meta.originX ?? (nx-1)/2)*cell,
     halfZ = ((ny - 1) * cell) / 2;
@@ -500,6 +500,18 @@ export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded,
     }
   candidates.sort((a, b) => b.rank - a.rank);
   const identity = new THREE.Matrix4();
+  // One contact mesh per ledge, batched by terrain tile for rendering.
+  function appendLedge(key,{positions,colors,indices}){
+    const geometry = stoneGeometry(positions,colors,null,indices);
+    surface.add(geometry,identity);
+    if(!tiles.has(key))tiles.set(key,{positions:[],colors:[],normals:[],indices:[]});
+    const tile=tiles.get(key),offset=tile.positions.length/3;
+    tile.positions.push(...positions);
+    tile.normals.push(...geometry.attributes.normal.array);
+    tile.colors.push(...colors);
+    for(const index of indices)tile.indices.push(index+offset);
+    geometry.dispose();
+  }
   for (const c of candidates) {
     const { x, z, dx, dz, seed, prominence, gx, gy } = c;
     const gap = 230 + 130 * seed;
@@ -637,8 +649,17 @@ export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded,
       }
     summits.push({ ...c, length, breadth });
   }
+  const outcrops=[];
+  if(regional){
+    for(const {mesh,...record} of regional(sampleBase,excluded,trailClearance)){
+      const gx=(record.x+halfX)/cell,gy=(halfZ-record.z)/cell;
+      const key=Math.floor(gx/64)+Math.floor(gy/64)*Math.ceil(nx/64);
+      appendLedge(key,mesh);
+      outcrops.push(record);
+    }
+  }
   return {
-    summits,
+    summits,outcrops,
     geometries: Array.from(tiles.values(), t => stoneGeometry(t.positions, t.colors, t.normals, t.indices)),
   };
 }

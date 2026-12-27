@@ -3947,13 +3947,19 @@ async function init(){
     const bearVisit = !skyControls.direct && params.get('watch') === 'bear-puya';
     if (bearVisit) expedition.preview();
     const shoreWatch=params.get('watch');
+    const outcrop=!skyControls.direct && !practice && shoreWatch==='outcrop' &&
+      world.outcrops.find(r=>r.id===params.get('rock'));
+    if(outcrop){
+      chase=false;
+      placePilot(outcrop.pose);
+    }
     const shoreView={'togllacocha':'walk','togllacocha-condor':'condor',
       'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'}[shoreWatch];
     const atTogllacocha=!skyControls.direct && ['walk','condor'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
     const stormTour=stormStart && !skyControls.direct && !practice;
     const habitatTour=habitatStart && !skyControls.direct && !practice;
     const plantTour=surveyStart && !skyControls.direct && !practice;
-    const watching = atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const watching = !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);

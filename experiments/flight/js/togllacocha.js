@@ -19,6 +19,77 @@ function cell(nodes,x){
 }
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
+// Across-strike coordinates as fractions of width and exposed relief.
+// A broken cap, two steep steps and a low foot share the same contact mesh.
+const section=[[-.68,-.4],[-.49,.10],[-.26,.72],[-.1,.9],[.04,1],
+  [.10,.78],[.13,.48],[.24,.44],[.28,.19],[.47,.05],[.58,-.45]];
+export function buildLedge(width,rise,line,ground,excluded,clearance,regional=false,support){
+  const positions=[],colors=[],indices=[],stations=[];
+  let length=0;
+  for(let i=2;i<line.length;i+=2){
+    const x=line[i-2],z=line[i-1],dx=line[i]-x,dz=line[i+1]-z;
+    const l=Math.hypot(dx,dz),count=Math.ceil(l/3);
+    for(let k=0;k<count;k++)stations.push([x+dx*k/count,z+dz*k/count,length+l*k/count]);
+    length+=l;
+  }
+  stations.push([line.at(-2),line.at(-1),length]);
+  // The steep steps face the positive cross axis. Use a common transverse
+  // direction for each run to avoid folding the strip around sharp bends.
+  const dx=line.at(-2)-line[0],dz=line.at(-1)-line[1],span=Math.hypot(dx,dz);
+  // Separate the shelf edges so the sloping caps and vertical faces have
+  // distinct normals, while sharing positions along each joint.
+  const columns=regional ? [0,1,2,3,4,4,5,6,6,7,7,8,8,9,10] : section.map((_,j)=>j);
+  const stride=columns.length;
+  for(const [x,z,d] of stations){
+    const end=smooth(Math.min(d,length-d)/Math.min(20,length*.28));
+    // Recess sections into turf between exposures. Vary the joint spacing
+    // with position so adjacent shelves don't break at the same intervals.
+    const joint=Math.abs(Math.sin(d*.096+noise(x*.034,z*.034)*2.3));
+    // Vary the depth and spacing of breaks along regional seams. Retain
+    // the original profile of the hand-authored east bank.
+    const fracture=regional ? .74*noise(x*.046,z*.046)+.26*noise(z*.15,x*.15) : 1;
+    let strength=smooth((fracture-.22)/.34);
+    if(support){
+      // Sample the observed shadow along the arc. It guides gaps in the
+      // modeled face, without translating shadow length into a cliff height.
+      const t=d/length*(support.length-1),i=Math.min(Math.floor(t),support.length-2);
+      const signal=(support[i]+(support[i+1]-support[i])*(t-i))/9;
+      // On longer runs, taper some joints into turf to keep sustained
+      // shadows from creating uninterrupted walls across the hillside.
+      const split=smooth((length-45)/35)*smooth((.34-joint)/.26);
+      strength=smooth(signal)*(.72+.28*strength)*(1-.96*split);
+    }
+    const exposure=end*(regional ? strength*(.57+.43*smooth(joint/.35)) : smooth((joint-.12)/.48));
+    // The lower shelf pinches out along strike. Its foot can emerge where
+    // the crown recedes, instead of forming two continuous parallel rails.
+    const shelf=regional ? smooth((noise(z*.067,x*.067)-.27)/.49) : 1;
+    const lip=regional ? noise(z*.19,x*.19) : .5;
+    const height=rise*(.52+.58*noise(x*.073,z*.073));
+    const bend=.23*(noise(x*.15,z*.15)-.5);
+    const breadth=.49+.41*noise(x*.04,z*.04);
+    for(let k=0;k<stride;k++){
+      const j=columns[k], [cross,lift]=section[j];
+      const lateral=regional && j>=7 ? (shelf-.65)*(j===7||j===8 ? .15 : .09) : 0;
+      const across=width*((cross+lateral)*breadth+bend);
+      const px=x+across*dz/span,pz=z-across*dx/span;
+      if(excluded(px,pz) || clearance(px,pz)<9)return;
+      const chip=regional ? .74+.36*noise(x*.31+j*.34,z*.29) : 1;
+      const relief=regional && j>=6 && j<=9 ? .06+.92*shelf+.33*lip : 1;
+      const offset=exposure*(height*lift*chip*relief+2.5)-2.5;
+      const edge=regional ? (k<=4 ? 1.3 : k===8||k===9 ? 1+.24*shelf : k===7||k===11 ? .78 : 1) : 1;
+      const tone=edge*(.90+.55*noise(d*.2,j*.36))*(j===6 || j===8 ? .76 : 1);
+      const n=positions.length/3;
+      positions.push(px,ground(px,pz)+offset,pz);
+      colors.push(tone,tone*.99,tone*.94);
+      if(n>=stride && k && columns[k-1]!==j){
+        const a=n-stride-1;
+        indices.push(a,n-1,a+1, a+1,n-1,n);
+      }
+    }
+  }
+  return {positions,colors,indices};
+}
+
 function world(u,v){return [cx+cs*u-sn*v,cz+sn*u+cs*v]}
 function hash(x,z){
   let n=Math.imul(x,374761393)+Math.imul(z,668265263);

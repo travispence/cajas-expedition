@@ -1,3 +1,4 @@
+import { reviewedOutcrops } from './terrain/outcrops.js';
 import { extendTerrain, loadValley, valleySkyline } from './terrain/east.js';
 import { hillsideField } from './vegetation/hillside.js';
 import { meadowShade } from './vegetation/root-shade.js';
@@ -1639,8 +1640,23 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       land = coverClasses?.[gy * nx + gx];
     return land === COVER.water || land === COVER.built || wetBed(x, z);
   };
+  // Keep the regional pilot outside wetlands, trees, existing bedrock,
+  // watercourses and built areas. Apply only on the registered Cajas grid.
+  const registeredGrid=cell===40 && origin===10000 && ny===498 && meta.lakes?.some(l=>l.sourceId===5048);
+  const regional = registeredGrid && coverClasses ? (ground,excluded,clearance)=>
+    reviewedOutcrops(ground,(x,z)=>{
+      // An unextended survey may stop west of some reviewed sites.
+      if(x < -origin || x > (nx-1)*cell-origin || Math.abs(z)>depth/2)return true;
+      const i=Math.round((depth/2-z)/cell)*nx+Math.round((x+origin)/cell);
+      const land=coverClasses[i];
+      if(land!==COVER.paramo && land!==COVER.bare && land!==COVER.shrubAndHerb)return true;
+      const h=ground(x,z);
+      return excluded(x,z) || wetlands?.field[i]>93 || banks.peat[i]>.49 ||
+        rockSurface.heightAt(x,z,h)>h+.1;
+    },clearance) : null;
   const crags = previewTerrain ? { summits: [], geometries: [] } : buildSummitCrags({
     meta,
+    regional,
     heights,
     habitat,
     sampleBase,
@@ -3543,7 +3559,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     onTrail,canGraze,brush,shallowsAt,disturbances,
     field,localZone,wetlands,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,centerX,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleCoverClass,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     vegetation,plantCuts,rockSmash,digging,shoreHabitat,shoreReedSites,wetlandFringe,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},get localShadows(){return scenery.shadows;},
-    llaviucuBoulders,streamBoulders,summitGroup,fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
+    llaviucuBoulders,streamBoulders,summitGroup,outcrops:crags.outcrops??[],fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
     terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,lightPlants,lightRocks,lightTrails,trackSurface,treesNear,canopyCover,setTreeShadows,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
