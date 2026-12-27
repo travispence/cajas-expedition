@@ -103,6 +103,11 @@ const groups = [
     lesson: fieldLessons.wetland,
     walks: [
       {
+        name: 'Living habitats · Toreadora',
+        note: 'Follow pollen between flowers, watch a dragonfly hunt or revisit a grazed patch. Try a shower and see what grows back.',
+        starts: [['Puya flowers', '?watch=habitats'], ['Reed bed', '?watch=habitats&site=reeds'], ['Deer meadow', '?watch=habitats&site=meadow']],
+      },
+      {
         name: 'Hummingbird watch · Ruta 1',
         note: 'Start at the first botanical stop. Capture the hover and the visit to a woolly Puya in a staged close-up.',
         lesson: fieldLessons.puya,

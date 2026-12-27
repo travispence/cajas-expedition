@@ -11,7 +11,8 @@ export const autoLevels = [
 export function sceneryQuality(detail,preferences={}) {
   const level=value=>value==='high' || value==='low' ? value : detail;
   return {
-    vegetation:level(preferences.vegetationDetail),
+    vegetation:preferences.vegetationDetail==='balanced'?'medium':
+      ['ultra','photo'].includes(preferences.vegetationDetail)?'high':level(preferences.vegetationDetail),
     water:level(preferences.waterDetail),
     shadows:level(preferences.shadowDetail)!=='low',
   };

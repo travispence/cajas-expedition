@@ -37,6 +37,9 @@ Choose **Place** or **L**. Select a species, group size and minimum distance. Th
 | `js/fauna/brain.js` | State machine (idle, wander, graze, scan, forage, rest, approach, align, investigate, manipulate, feed, alert, flee, fly, manual) and terrain-following movement |
 | `js/fauna/visuals.js` | Visual adapters: procedural library, glTF, articulated placeholder |
 | `js/fauna/food.js` | Edible Puya: id, heart, approach points, food, reservation, visible condition |
+| `js/habitat-cycle.js`, `js/plant-cuts.js` | Shared nectar, pollen, forage, midges, food and local moisture, plus cut roots and their recovery |
+| `js/close-up/visits.js`, `js/flower-visitors.js` | Flower visits and reed patrols in the walking landscape |
+| `js/habitat-lens.js`, `js/habitat-optics.js` | Camera framing, temporary showers, field readings and the last changed patch |
 | `js/fauna/fauna.js` | Spawning, model swaps, presets, roster, debug markers, follow-camera interface |
 | `js/fauna/placement.js` | Habitat, terrain, distance and spacing checks |
 | `js/fauna/encounters.js` | Selection, group membership, playback and placement across animals |

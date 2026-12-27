@@ -1,3 +1,4 @@
+import {packSward} from './vegetation/hillside.js';
 import * as THREE from '../vendor/three.module.js';
 
 export const COVER = Object.freeze({
@@ -81,7 +82,7 @@ export async function loadGroundTexture(style) {
 // Tileable hand-built surface studies. The aerial photograph has no blade or
 // stone detail at walking distance, so a few metres of material repeat there.
 export function createSurfaceTextures() {
-  function paint(size, seed, base, draw) {
+  function paint(size, seed, base, draw, seedLayer=false) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
@@ -134,7 +135,17 @@ export function createSurfaceTextures() {
       }
     ctx.putImageData(pixels, 0, 0);
     draw(ctx, random, wrap, size);
-    const texture = new THREE.CanvasTexture(canvas);
+    let texture;
+    if(seedLayer){
+      const pixels=ctx.getImageData(0,0,size,size);
+      const data=packSward(new Uint8Array(pixels.data.buffer),size);
+      texture=new THREE.DataTexture(data,size,size);
+      texture.flipY=true;
+      texture.generateMipmaps=true;
+      texture.magFilter=THREE.LinearFilter;
+      texture.minFilter=THREE.LinearMipmapLinearFilter;
+      texture.needsUpdate=true;
+    }else texture=new THREE.CanvasTexture(canvas);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
@@ -158,7 +169,7 @@ export function createSurfaceTextures() {
         ctx.stroke();
       });
     }
-  });
+  },true);
   const stone = paint(384, 2145, '#736f66', (ctx, r, wrap, size) => {
     ctx.globalAlpha = 0.6;
     for (let i = 0; i < 3900; i++) {

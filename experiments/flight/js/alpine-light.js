@@ -348,7 +348,8 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
             vec3 pigment=diffuseColor.rgb/max(vec3(.02),diffuse);
             float thin=${leaf.toFixed(2)}${tips ? '*vTip' : ''}*smoothstep(.34,.62,pigment.g/max(.004,pigment.r));
             ${facets ? 'thin*=.1+abs(dot(normalize(blade),mat3(viewMatrix)*uLandSun));' : ''}
-            lit+=vAir.w*(body*(.62*thin-.48)+sqrt(body)*vec3(.40,.40,.11)*thin);
+            // MSAA edge samples can extrapolate a pigment below zero.
+            lit+=vAir.w*(body*(.62*thin-.48)+sqrt(max(vec3(0.),body))*vec3(.40,.40,.11)*thin);
           }
           ` : 'vec3 lit=body*(1.-.48*vAir.w);'}
           lit*=mix(vec3(1.),vec3(.36,.51,.74),vAir.z);

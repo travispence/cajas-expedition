@@ -29,7 +29,7 @@ export function makeWildlifeNotebook() {
     printUrl = URL.createObjectURL(shot.blob);
     const image = $('notebook-image');
     image.src = printUrl; image.alt = page.name + ' · ' + location(shot);
-    $('notebook-caption').textContent = [location(shot), shot.activity, date.format(shot.takenAt)].filter(Boolean).join(' · ');
+    $('notebook-caption').textContent = [location(shot), shot.activity, shot.habitat, date.format(shot.takenAt)].filter(Boolean).join(' · ');
     keep.hidden = shot.id === page.featured.id;
     $('notebook-choice-state').textContent = keep.hidden ? 'Notebook photograph' : 'Preview';
     for (const button of choices.children) button.setAttribute('aria-pressed', String(Number(button.dataset.photo) === shot.id));

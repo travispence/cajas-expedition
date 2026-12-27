@@ -859,6 +859,19 @@ test('on foot one swing cuts bushes and shore reeds, leaving each patch spent', 
     const bag=await page.evaluate(()=>window.cajasExplorer.getPlantFinds());
     assert.ok(bag[kind].reduce((a,b)=>a+b)<=1);
     assert.deepEqual(bag.grass,[0,0,0,0]);
+    // The field lens must return to that exact plant without another
+    // tool strike, movement or collection roll.
+    const before=await pilotLocation(page);
+    await page.keyboard.press('o');
+    await page.locator('#habitat-panel').waitFor();
+    const plot=await lensState(page);
+    assert.equal(plot.kind,'plot');
+    assert.equal(plot.patch.kind,kind);
+    assert.ok(plot.patch.cover<.3);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await pilotLocation(page),before);
+    assert.deepEqual(await page.evaluate(()=>cajasExplorer.getPlantFinds()),bag);
+    assert.equal(await page.evaluate(()=>cajasExplorer.getGrassCuts().swings),2);
   };
   await swing('bush');
   await page.goto(url+'?watch=cut-reeds',{timeout:120000});
@@ -1526,4 +1539,368 @@ test('Canvas weather opens from Simulations and remembers the lightning opt-out 
   assert.equal(await page.locator('#weather-lightning').isChecked(),false);
   await page.locator('[data-moment=hail]').click();
   await page.waitForFunction(()=>cajasExplorer.getWeather().hailHere>.9);
+});
+
+const lensState=page=>page.evaluate(()=>cajasExplorer.getHabitat());
+const pilotLocation=page=>page.evaluate(()=>{
+  const {x,y,z,mode}=cajasExplorer.getState();
+  return {x,y,z,mode};
+});
+const lensFits=page=>page.evaluate(()=>['panel','dock','actions'].every(id=>{
+  const el=document.getElementById('habitat-'+id);
+  return el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1;
+}));
+
+test('living habitats hold a real contact for the shutter, then return to the same trail',async t=>{
+  const page=await player(t,'?watch=habitats',{reducedMotion:'no-preference'});
+  const before=await pilotLocation(page);
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.action==='sip');
+  await page.keyboard.press('p');
+  await page.locator('#photo-shutter').waitFor();
+  const held=await lensState(page);
+  assert.ok(held.patch.visits>=1);
+  assert.ok(held.patch.nectar.some(n=>n<.2));
+  await page.locator('#photo-shutter').click();
+  await page.waitForFunction(()=>document.getElementById('camera-count').textContent.startsWith('1/'));
+  const shot=await page.evaluate(async()=>{
+    const {listPhotos,listNotebookPages}=await import('./js/photo-storage.js');
+    const [p]=await listPhotos();
+    return {bytes:p.blob.size,subjects:p.subjects.map(s=>s.speciesId),caption:p.habitat,
+      pages:(await listNotebookPages()).map(s=>[s.id,s.featured.habitat])};
+  });
+  assert.ok(shot.bytes>5000);
+  assert.ok(shot.subjects.includes('metaltail'),JSON.stringify(shot));
+  assert.ok(shot.subjects.includes('plant:puya-clava-herculis'),JSON.stringify(shot));
+  assert.match(shot.caption,/Puya flowers · \d+% nectar/);
+  assert.ok(shot.pages.every(([,note])=>note===shot.caption));
+  await page.locator('#camera-gallery').click();
+  await page.locator('#gallery-grid button').click();
+  assert.equal(await page.locator('.gallery-habitat').innerText(),shot.caption);
+  await page.locator('#gallery-close').click();
+  assert.deepEqual((await lensState(page)).patch,held.patch);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.patch.transfers>0);
+  await page.locator('#habitat-rain').click();
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.action==='shelter');
+  const sheltered=await lensState(page);
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.patch.moisture>.65);
+  assert.equal((await lensState(page)).patch.visits,sheltered.patch.visits);
+  await page.keyboard.press('Escape');
+  await settle(page);
+  assert.equal(await lensState(page),null);
+  assert.deepEqual(await pilotLocation(page),before);
+  assert.ok(!await page.evaluate(()=>document.body.classList.contains('studying')));
+});
+
+test('living habitats on touch follow local butterflies, a marked meadow and a regrowing reed across reload',async t=>{
+  const page=await player(t,'?watch=habitats&site=nearby',{isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+  const go=async site=>{await page.selectOption('#habitat-site',site);await settle(page);};
+  const tap=id=>page.locator('#habitat-'+id).tap();
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.kind==='flower' && cajasExplorer.getHabitat().patch.visits);
+  assert.ok(await lensFits(page));
+  const session=await page.context().newCDPSession(page);
+  const touch=(type,points)=>session.send('Input.dispatchTouchEvent',{type,
+    touchPoints:points.map((x,id)=>({x,y:284,id}))});
+  await touch('touchStart',[130,260]);
+  await touch('touchMove',[90,300]);
+  await touch('touchEnd',[]);
+  await settle(page);
+  assert.ok((await lensState(page)).zoom>1.25);
+  await session.detach();
+  await go('meadow');
+  await page.waitForFunction(()=>!cajasExplorer.getHabitat()?.waiting);
+  assert.ok(!(await lensState(page)).problem);
+  await tap('act');
+  await page.waitForFunction(()=>!document.querySelector('#habitat-site option[value=plot]').disabled);
+  await go('plot');
+  const spot=(await lensState(page)).patch;
+  assert.equal(spot.kind,'grazed');
+  assert.ok(spot.cover<1);
+  await go('reeds');
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.patch.visits>0);
+  const reed=(await lensState(page)).patch;
+  await tap('act');
+  assert.equal((await lensState(page)).cut,.22);
+  assert.ok(await lensFits(page));
+  await page.reload({timeout:120000});
+  await page.waitForFunction(()=>window.cajasExplorer?.getState().ready,null,{timeout:180000});
+  await go('plot');
+  const revisit=(await lensState(page)).patch;
+  assert.deepEqual([revisit.x,revisit.z],[spot.x,spot.z]);
+  await go('reeds');
+  const again=await lensState(page);
+  assert.equal(again.cut,.22);
+  assert.deepEqual([again.patch.x,again.patch.z],[reed.x,reed.z]);
+  await tap('grow');
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.cut>.25);
+  assert.ok((await lensState(page)).fast);
+  await page.waitForFunction(()=>!cajasExplorer.getHabitat()?.cut);
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.action==='hunt');
+  await page.setViewportSize({width:568,height:320});
+  await settle(page);
+  assert.ok(await lensFits(page));
+  const dock=await page.locator('#habitat-dock').boundingBox();
+  assert.ok(dock.x+dock.width<310,'the landscape view leaves room beside the controls');
+  await tap('walk');
+  assert.equal(await lensState(page),null);
+  const at=await pilotLocation(page);
+  assert.equal(at.mode,'walk');
+  assert.ok(Math.hypot(at.x-reed.x,at.z-reed.z)<6);
+  await page.keyboard.press('o');
+  assert.equal((await lensState(page)).kind,'reeds');
+  assert.ok(!(await lensState(page)).fast);
+});
+
+test('living habitats in the Canvas guide respect the route, controller, preferences and storage limits',async t=>{
+  const page=await player(t,'',{canvas:true,viewport:{width:320,height:568},init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({wildlife:false,vegetation:false,atmosphere:'mist'}));
+    const pad={index:0,id:'Test controller',mapping:'standard',connected:true,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+    const save=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){
+      if(k==='cajas-habitats-v1')throw new Error('Storage unavailable');
+      save.call(this,k,v);
+    };
+  }});
+  await page.locator('#book-start').click();
+  await page.locator('#journey-book').waitFor({state:'hidden'});
+  const before=await pilotLocation(page);
+  await page.locator('#tools-toggle').click();
+  await page.locator('#habitat-toggle').click();
+  await page.locator('#habitat-panel').waitFor();
+  assert.ok(await page.locator('#habitat-walk').isHidden());
+  await page.selectOption('#habitat-site','reeds');
+  await settle(page);
+  assert.ok(await lensFits(page));
+  assert.equal((await lensState(page)).focused,false);
+  const button=async n=>{
+    await page.evaluate(i=>navigator.getGamepads()[0].buttons[i]={pressed:true,value:1},n);
+    await settle(page);
+    await page.evaluate(i=>navigator.getGamepads()[0].buttons[i]={pressed:false,value:0},n);
+    await settle(page);
+  };
+  const initial=(await lensState(page)).zoom;
+  await button(5);
+  assert.notEqual((await lensState(page)).zoom,initial);
+  await page.locator('#habitat-act').click();
+  assert.equal((await lensState(page)).cut,.22);
+  await button(1);
+  assert.equal(await lensState(page),null);
+  assert.deepEqual(await pilotLocation(page),before);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'habitat-toggle');
+  await button(0);
+  await page.locator('#habitat-storage').filter({hasText:'Session only'}).waitFor();
+  await page.selectOption('#habitat-site','meadow');
+  await page.locator('#habitat-act').click();
+  await page.waitForFunction(()=>cajasExplorer.getHabitat()?.patch.visits>0);
+  await page.keyboard.press('o');
+  const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-explorer-preferences-v2')));
+  assert.equal(prefs.vegetation,false);
+  assert.equal(prefs.wildlife,false);
+  assert.equal(prefs.atmosphere,'mist');
+});
+
+const plantSurvey=page=>page.evaluate(()=>cajasExplorer.getPlantSurvey());
+const plantsFit=page=>page.evaluate(()=>['panel','dock','scroll','rails','pages'].every(id=>{
+  const el=document.getElementById('plant-'+id);
+  return el.scrollWidth<=el.clientWidth+1;
+}));
+
+test('plant survey measures a fixed flight, restores a saved view and releases the original outing',async t=>{
+  const page=await player(t,'?watch=vegetation');
+  if((await page.evaluate(()=>cajasExplorer.getState().renderer))!=='webgl')return t.skip('Needs the WebGL meter');
+  const initial=await pilotLocation(page);
+  const settings=()=>page.evaluate(()=>localStorage.getItem('cajas-explorer-preferences-v2'));
+  const before=await settings();
+  await page.waitForFunction(()=>cajasExplorer.getPlantSurvey().selected);
+  const first=await plantSurvey(page);
+  assert.equal(first.held,true);
+  const facts=await page.locator('#plant-facts').innerText();
+  assert.match(facts,/Site moisture/);
+  assert.match(facts,/Wind shelter/);
+  assert.doesNotMatch(facts,/% canopy|Rain wetness/);
+  await page.locator('#plant-next').click();
+  const next=(await plantSurvey(page)).selected;
+  assert.notEqual(first.selected,next);
+  await page.selectOption('#plant-map','cost');
+  await settle(page);
+  assert.equal((await plantSurvey(page)).selected,next);
+  await page.waitForFunction(()=>cajasExplorer.getPlantSurvey().plot?.triangles);
+  const squares=page.locator('#plant-square');
+  const heaviest=(await plantSurvey(page)).plot;
+  const available=await squares.locator('option').count();
+  assert.ok(available>1);
+  await squares.selectOption({index:1});
+  assert.ok((await plantSurvey(page)).plot.triangles<=heaviest.triangles);
+  assert.notEqual((await plantSurvey(page)).plot.key,heaviest.key);
+  const chart=page.locator('#plant-chart');
+  const hit=await chart.evaluate((el,{px,py})=>({
+    x:px*el.clientWidth/el.width,y:py*el.clientHeight/el.height
+  }),heaviest);
+  await chart.click({position:hit});
+  assert.equal((await plantSurvey(page)).plot.key,heaviest.key);
+  for(let i=1;i<Math.min(available,32)&&await page.locator('#plant-locate').isDisabled();i++){
+    await squares.selectOption({index:i});
+  }
+  const plot=(await plantSurvey(page)).plot;
+  assert.ok(plot.root);
+  await page.locator('#plant-locate').click();
+  await page.waitForFunction(id=>cajasExplorer.getPlantSurvey().selected===id,plot.root);
+  assert.equal(await page.locator('#plant-batch').inputValue(),plot.batch);
+  assert.equal(await page.locator('#plant-pin').isVisible(),true);
+  await page.selectOption('#plant-batch','');
+  await page.selectOption('#plant-map','cells');
+  await page.locator('#plant-square-row').waitFor({state:'hidden'});
+  const named=page.locator('#plant-batch optgroup[label="Species and genera"] option').first();
+  await named.waitFor({state:'attached'});
+  const key=await named.getAttribute('value');
+  const title=(await named.textContent()).split(' · ')[0];
+  assert.ok(key.startsWith('plant:'));
+  await page.selectOption('#plant-batch',key);
+  await page.waitForFunction(name=>document.querySelector('#plant-name').textContent===name,title);
+  assert.ok(await page.locator('#plant-help').innerText());
+  assert.ok(await page.locator('#plant-batch optgroup[label="Rendering batches"] option').count()>1);
+  await page.selectOption('#plant-batch','');
+  // Validate the trim against the actual Canvas artwork. Every nonempty
+  // texel on a cropped edge needs room for filtering at smaller mip levels.
+  const clipped=await page.evaluate(async()=>{
+    const {createLandscapePlants}=await import('./js/plant-art.js');
+    const atlas=createLandscapePlants(true).texture,ctx=atlas.image.getContext('2d');
+    const {data,width}=ctx.getImageData(0,0,1280,768);
+    let misses=0;
+    for(let kind=0;kind<5;kind++)for(let row=0;row<3;row++){
+      for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+        if(!data[((row*256+y)*width+kind*256+x)*4+3])continue;
+        if(row===2){
+          if(kind===4 || (kind<2 && Math.hypot(x-127.5,y-127.5)>64))misses++;
+          continue;
+        }
+        if(kind===2){misses++;continue}
+        const upper=Math.min(1,(253.952-y-.5)/251.904);
+        const left=kind===4?12:(kind===3?114:row===0?118:98)*upper;
+        const right=kind===4?18:kind===3||row!==0?50*upper:0;
+        if(left>0&&x<left+6||right>0&&255-x<right+6)misses++;
+      }
+    }
+    atlas.dispose();
+    return misses;
+  });
+  assert.equal(clipped,0,'the cutout envelope must leave a margin around every painted texel');
+  await page.locator('[data-plant-view=layers]').click();
+  await page.selectOption('#plant-profile','high');
+  await page.locator('#plant-enable-tussock').click();
+  assert.equal((await plantSurvey(page)).settings.density.tussock,0);
+  await page.locator('#plant-enable-tussock').click();
+  await page.locator('#plant-art').check();
+  await page.waitForFunction(()=>cajasExplorer.getPlantSurvey().art);
+  assert.ok(await page.locator('#plant-scale-taller').isVisible());
+  await page.locator('#plant-art').uncheck();
+  await page.waitForFunction(()=>!cajasExplorer.getPlantSurvey().art);
+  await page.locator('[data-plant-view=compare]').click();
+  await page.selectOption('#plant-route','glide');
+  await page.locator('#plant-distance').press('End');
+  await settle(page);
+  const stopped=await plantSurvey(page);
+  assert.equal(stopped.position,1);
+  await page.locator('#plant-title').fill('Glide over the ridge');
+  await page.locator('#plant-save').click();
+  await page.selectOption('#plant-route','walk');
+  await page.locator('#plant-restore').click();
+  await settle(page);
+  assert.deepEqual((await plantSurvey(page)).camera,stopped.camera);
+  await page.locator('#plant-measure').click();
+  await page.waitForFunction(()=>cajasExplorer.getPlantSurvey().passes===1,null,{timeout:180000});
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#plant-export').click()]);
+  const {readFile}=await import('node:fs/promises');
+  const file=JSON.parse(await readFile(await download.path(),'utf8'));
+  const pass=file.runs[0];
+  assert.equal(pass.frames.length,180);
+  assert.ok(pass.frames.every(frame=>frame.interval>0&&frame.cpu>=0&&frame.calls>0));
+  assert.equal(pass.frames.filter(f=>Number.isFinite(f.gpu)).length,pass.summary.gpuSamples);
+  assert.ok(pass.batches.some(b=>b.instances&&b.faces));
+  assert.equal(pass.setup.route,'glide');
+  assert.equal((await plantSurvey(page)).position,1);
+  await page.selectOption('#plant-route','top');
+  assert.equal(await page.locator('#plant-speed').innerText(),'450 m/s');
+  await page.locator('#plant-pair').check();
+  await page.locator('#plant-measure').click();
+  await page.waitForFunction(()=>cajasExplorer.getPlantSurvey().passes===3,null,{timeout:180000});
+  assert.match(await page.locator('#plant-difference').innerText(),/Compared with base/);
+  const [pairFile]=await Promise.all([page.waitForEvent('download'),page.locator('#plant-export').click()]);
+  const {runs}=JSON.parse(await readFile(await pairFile.path(),'utf8'));
+  const [base,layers]=runs.slice(-2);
+  assert.ok(layers.pair&&base.pair===layers.pair);
+  for(const crossing of [base,layers]){
+    assert.equal(crossing.frames.length,120);
+    assert.equal(crossing.target,120);
+    assert.equal(crossing.speedMps,450);
+    assert.equal(crossing.setup.route,'top');
+  }
+  assert.equal(base.renderer.plantTechnique,'original');
+  assert.equal(layers.renderer.plantTechnique,'layered');
+  assert.deepEqual(base.setup.camera,layers.setup.camera);
+  assert.deepEqual(base.setup.sky,layers.setup.sky);
+  assert.equal(base.setup.clock,layers.setup.clock);
+  assert.equal((await plantSurvey(page)).settings.method,'layered');
+  assert.ok(await plantsFit(page));
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await pilotLocation(page),initial);
+  assert.equal(await settings(),before);
+  await page.keyboard.press('Shift+v');
+  assert.deepEqual((await plantSurvey(page)).settings,first.settings);
+  await page.locator('#plant-panel [data-close]').click();
+  assert.equal((await plantSurvey(page)).active,false);
+});
+
+test('plant survey fits touch, switches from a rail to manual aim and cancels a resized measurement',async t=>{
+  const page=await player(t,'?watch=vegetation',{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await page.waitForFunction(()=>cajasExplorer.getPlantSurvey().selected);
+  assert.ok(await plantsFit(page));
+  await page.locator('#plant-fold').tap();
+  assert.equal((await plantSurvey(page)).folded,true);
+  assert.equal(await page.locator('#plant-pin').isVisible(),false);
+  await page.locator('#plant-fold').tap();
+  await page.locator('#plant-pin').waitFor();
+  await page.selectOption('#plant-route','sprint');
+  const start=await plantSurvey(page);
+  await page.mouse.move(180,200);
+  await page.mouse.down();
+  await page.mouse.move(112,166,{steps:4});
+  await page.mouse.up();
+  assert.equal((await plantSurvey(page)).route,'here');
+  assert.notEqual((await plantSurvey(page)).camera.yaw,start.camera.yaw);
+  await page.locator('[data-plant-view=layers]').tap();
+  await page.locator('#plant-enable-meadow').tap();
+  await page.locator('#plant-apply').tap();
+  assert.ok(await plantsFit(page));
+  await page.locator('[data-plant-view=compare]').tap();
+  if(await page.locator('#plant-pair').isVisible())await page.locator('#plant-pair').check();
+  await page.locator('#plant-measure').tap();
+  assert.ok((await plantSurvey(page)).measuring);
+  await page.setViewportSize({width:844,height:390});
+  await page.waitForFunction(()=>!cajasExplorer.getPlantSurvey().measuring);
+  assert.equal((await plantSurvey(page)).passes,0);
+  assert.equal((await plantSurvey(page)).settings.method,'layered');
+  assert.ok(await plantsFit(page));
+  await page.keyboard.press('Escape');
+  assert.equal((await plantSurvey(page)).settings.density.meadow,0);
+});
+
+test('plant survey on Canvas selects a stamp without changing the saved vegetation switch',async t=>{
+  const page=await player(t,'?watch=vegetation',{canvas:true,viewport:{width:360,height:690},init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({vegetation:false,atmosphere:'mist'}));
+  }});
+  await page.waitForFunction(()=>cajasExplorer.getPlantSurvey().selected);
+  assert.ok(await page.locator('#plant-plots').isHidden());
+  assert.ok(await plantsFit(page));
+  await page.locator('[data-plant-view=layers]').click();
+  assert.ok(await page.locator('#plant-art').isHidden());
+  await page.locator('#plant-enable-tussock').click();
+  await page.locator('#plant-apply').click();
+  await page.keyboard.press('Escape');
+  assert.equal((await plantSurvey(page)).active,false);
+  const now=await page.evaluate(()=>({enabled:cajasExplorer.getState().renderSettings.vegetationEnabled,
+    saved:JSON.parse(localStorage.getItem('cajas-explorer-preferences-v2')).vegetation}));
+  assert.deepEqual(now,{enabled:false,saved:false});
 });

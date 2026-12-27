@@ -1,5 +1,5 @@
 import { addBrushContact } from './brush-contact.js';
-import {windGLSL} from './landscape-weather.js';
+import {plantWind} from './landscape-weather.js';
 import * as THREE from '../vendor/three.module.js';
 import { freezeStatic, shareGeometry } from './alpine-light.js';
 
@@ -60,6 +60,33 @@ export function createReedSites(sampleWaterLevel) {
     }
     cache.set(patch, sites);
     return sites;
+  };
+}
+
+// New emergence is decorative habitat, never a bathymetry measurement.
+// A second random stream leaves all original perch and photo anchors intact.
+export function createWetlandFringe(level,reedSites){
+  const cache=new WeakMap();
+  return function fringe(patch){
+    if(cache.has(patch))return cache.get(patch);
+    const young=[],random=randomFor(patch.seed^0x0c8f612f);
+    for(const root of reedSites(patch)){
+      const phase=random()*TAU;
+      if(random()<.16)continue;
+      for(let i=0;i<4;i++){
+        const turn=phase+.8*random()+i*.81;
+        const lateral=.27+.37*random()+.14*i;
+        const x=root.x+Math.sin(turn)*lateral,z=root.z+Math.cos(turn)*lateral;
+        const water=level(x,z);
+        if(!Number.isFinite(water) || Math.abs(water-patch.y)>.08 ||
+          rootFootprint.some(([dx,dz])=>!Number.isFinite(level(x+.8*dx,z+.8*dz))))continue;
+        const colour=random();
+        young.push({x,y:water-.028,z,turn,colour,height:.19+.27*colour,
+          width:.22+.17*random(),depth:.19+.16*random(),rank:1+i+random(),young:true});
+      }
+    }
+    cache.set(patch,young);
+    return young;
   };
 }
 
@@ -129,6 +156,26 @@ function nearGeometry() {
   });
 }
 
+function emergentGeometry(){
+  const random=randomFor(23784);
+  const wet=new THREE.Color('#435437'),stem=new THREE.Color('#799339'),light=new THREE.Color('#ced38a');
+  return createGeometry(triangle=>{
+    // Folded leaves spread above the surface, with a tuft in the middle.
+    for(let j=0;j<9;j++){
+      const a=j*2.399963+random()*.45,dx=Math.sin(a),dz=Math.cos(a);
+      const r=.085+.15*random(),wide=.016+.022*random();
+      const h=j%3===0?.68+.38*random():.15+.14*random();
+      const seed=[dx*.028,.015,dz*.028],peak=[dx*r*.48,h*.86,dz*r*.48];
+      const tip=[dx*r,h,dz*r];
+      for(const side of [-1,1]){
+        const edge=[peak[0]+dz*side*wide,h*.57,peak[2]-dx*side*wide];
+        triangle(seed,peak,edge,wet,light,stem);
+        triangle(peak,tip,edge,light,stem,wet);
+      }
+    }
+  });
+}
+
 function farGeometry() {
   const random = randomFor(44179);
   const dark = new THREE.Color('#625e37');
@@ -159,7 +206,7 @@ function reedMaterial(uniforms, near, brush) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     if(near) addBrushContact(shader,brush);
-    shader.vertexShader = windGLSL + 'uniform float uReedTime, uReedNear, uReedFar;\nvarying float vReedDistance;\n' + shader.vertexShader;
+    shader.vertexShader = plantWind(shader,uniforms.uReedTime) + 'uniform float uReedTime, uReedNear, uReedFar;\nvarying float vReedDistance;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
       bool reedCulled = false;
       #ifdef USE_INSTANCING
@@ -198,7 +245,12 @@ function reedMaterial(uniforms, near, brush) {
 }
 
 /** Resident distant tiles and a single capped detailed mesh around the camera. */
-export function createShoreReeds(parent, habitat, sitesFor, wind, light = material => material, brush) {
+export function createShoreReeds(parent, habitat, sitesFor, wind, light = material => material, brush, {fringe,views,qualityState}={}) {
+  function display(mesh,end,travel){
+    const visible=views?.add(mesh,{end,travel,layer:'shore'})??mesh;
+    parent.add(visible);
+    return visible;
+  }
   const uniforms = { uReedTime: wind, uWindGain:wind.gain??{value:1}, uReedNear: { value: 52 }, uReedFar: { value: 1450 } };
   const clumps = new Map(), tilesByKey = new Map();
   const tileKey = patch => Math.floor(patch.x / tileSize) + '/' + Math.floor(patch.z / tileSize);
@@ -230,7 +282,7 @@ export function createShoreReeds(parent, habitat, sitesFor, wind, light = materi
     mesh.visible = false;
     sites.forEach((site, i) => place(mesh, i, site, false));
     mesh.computeBoundingSphere();
-    parent.add(mesh);
+    display(mesh,uniforms.uReedFar,26);
     farTiles.push(mesh);
     tilesByKey.set(key,mesh);
   }
@@ -239,20 +291,34 @@ export function createShoreReeds(parent, habitat, sitesFor, wind, light = materi
   nearMesh.frustumCulled = false;
   nearMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   nearMesh.count = 0;
-  parent.add(nearMesh);
+  display(nearMesh,uniforms.uReedNear,3);
+  const youngRange={value:49};
+  const youngMesh=fringe && freezeStatic(new THREE.InstancedMesh(emergentGeometry(),
+    light(reedMaterial({...uniforms,uReedNear:youngRange},true,brush)),1900));
+  if(youngMesh){
+    youngMesh.count=0;
+    youngMesh.name='Aquatic shoots';
+    youngMesh.frustumCulled=false;
+    youngMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    display(youngMesh,youngRange,3);
+  }
   const nearEye = new THREE.Vector3(Infinity, Infinity, Infinity);
   const farEye = new THREE.Vector3(Infinity, Infinity, Infinity);
   const candidates = [];
-  let lastQuality = null, visibleTiles = 0;
+  let lastQuality = null, visibleTiles = 0, lastVersion=-1;
   const farCount = farTiles.reduce((sum, tile) => sum + tile.count, 0);
 
   function update(eye, quality, viewDistance) {
-    const [near, range] = qualityRanges[quality];
-    const far = Math.min(range, viewDistance);
-    const changed = quality !== lastQuality || uniforms.uReedFar.value !== far;
+    const [detail,range]=qualityRanges[quality];
+    const near=Math.min(100,detail*(qualityState?.lod??1));
+    const far=Math.min(range*(qualityState?.reach??1)*(qualityState?.budget??1),viewDistance);
+    const changed=quality!==lastQuality || lastVersion!==qualityState?.version;
+    const shifted=uniforms.uReedFar.value!==far;
+    lastVersion=qualityState?.version;
+    youngRange.value=Math.min(near,49*(qualityState?.lod??1));
     lastQuality = quality;
     uniforms.uReedFar.value = far;
-    if (changed || farEye.distanceToSquared(eye) > 72 ** 2) {
+    if (changed || shifted || farEye.distanceToSquared(eye) > 72 ** 2) {
       farEye.copy(eye);
       visibleTiles = 0;
       for (const tile of farTiles) {
@@ -263,8 +329,17 @@ export function createShoreReeds(parent, habitat, sitesFor, wind, light = materi
     if (!changed && nearEye.distanceToSquared(eye) <= 14 ** 2) return;
     nearEye.copy(eye);
     candidates.length = 0;
+    if(youngMesh)youngMesh.count=0;
+    const density=qualityState?.extra?qualityState.density.shore:0;
     for (const patch of habitat.patchesNear(eye.x, eye.z, near + bufferRadius)) {
       if (Math.abs(patch.y - eye.y) > near + bufferRadius) continue;
+      if(youngMesh && density>1){
+        for(const site of fringe(patch)){
+          if(site.rank>=density || youngMesh.count>=youngMesh.instanceMatrix.count)continue;
+          if((site.x-eye.x)**2+(site.y-eye.y)**2+(site.z-eye.z)**2>(youngRange.value+16)**2)continue;
+          place(youngMesh,youngMesh.count++,site,true);
+        }
+      }
       for (const site of sitesFor(patch)) {
         const distance = Math.hypot(site.x - eye.x, site.y - eye.y, site.z - eye.z);
         if (distance <= near + bufferRadius) candidates.push({ site, distance });
@@ -276,12 +351,14 @@ export function createShoreReeds(parent, habitat, sitesFor, wind, light = materi
     // the fully represented radius even as the camera moves inside its buffer.
     uniforms.uReedNear.value = Math.max(1, Math.min(near, (candidates[maxNearClumps]?.distance ?? Infinity) - 16));
     for (let i = 0; i < nearMesh.count; i++) place(nearMesh, i, candidates[i].site, true);
-    if (nearMesh.count) {
-      nearMesh.instanceMatrix.clearUpdateRanges();
-      nearMesh.instanceMatrix.addUpdateRange(0,nearMesh.count*16);
-      nearMesh.instanceMatrix.needsUpdate = true;
-      nearMesh.instanceColor.needsUpdate = true;
+    for(const mesh of [nearMesh,youngMesh]){
+      if(!mesh?.count)continue;
+      for(const a of [mesh.instanceMatrix,mesh.instanceColor]){
+        a.clearUpdateRanges();
+        a.addUpdateRange(0,mesh.count*a.itemSize);
+        a.needsUpdate=true;
+      }
     }
   }
-  return { update, nearMesh, tileFor:patch=>tilesByKey.get(tileKey(patch)), stats: () => ({ nearClumps: nearMesh.count, farClumps: farCount, farTiles: farTiles.length, visibleTiles }) };
+  return { update, nearMesh, youngMesh, tileFor:patch=>tilesByKey.get(tileKey(patch)), stats: () => ({ shoots:youngMesh?.count??0, nearClumps: nearMesh.count, farClumps: farCount, farTiles: farTiles.length, visibleTiles }) };
 }

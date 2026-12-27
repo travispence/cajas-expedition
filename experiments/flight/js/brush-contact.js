@@ -4,10 +4,47 @@ import * as THREE from '../vendor/three.module.js';
 // uniforms let every patch, including new detail tiles, respond identically.
 const points=()=>Array.from({length:4},()=>new THREE.Vector4(0,0,0,0));
 const dormant={value:points()};
+const herdPoints=()=>Array.from({length:8},()=>new THREE.Vector4());
+const emptyHerd={value:herdPoints()};
+const noRange={value:new THREE.Vector4()};
 
 export function createBrushContact() {
   const pressure=points();
-  let next=1;
+  let next=1,echo=4,clock=0;
+  const herd=herdPoints(),region=new THREE.Vector4(),near=[];
+  // Four nearby bodies and a bounded, decaying wake. Updating these uniforms
+  // costs the same in a meadow of a hundred plants as in a meadow of 50,000.
+  function animals(list,eye,dt,reduced=false){
+    for(let i=4;i<8;i++)herd[i].w=Math.max(0,herd[i].w-1.14*dt);
+    near.length=0;
+    if(reduced){
+      for(const p of herd)p.w=0;
+      region.w=0;
+      return;
+    }
+    for(const a of list??[]){
+      if(a.removed||a.staging||a.providerId==='placeholder'||a.profile.plan==='flying')continue;
+      const d2=(a.x-eye.x)**2+(a.z-eye.z)**2+(a.y-eye.y)**2;
+      if(d2>18**2)continue;
+      let i=0;
+      while(i<near.length && near[i].d2<d2)i++;
+      if(i<4){near.splice(i,0,{a,d2});if(near.length>4)near.pop()}
+    }
+    clock+=dt;
+    const leave=clock>=.21;
+    if(leave)clock=0;
+    for(let i=0;i<4;i++){
+      const p=herd[i],a=near[i]?.a;
+      if(!a){p.w=0;continue}
+      const body=Math.min(1,Math.max(.24,a.profile.body*.59))*(a.member?.role==='Fawn'?.74:1);
+      p.set(a.x,a.y,a.z,body);
+      if(leave && a.speed>.1){
+        herd[echo].set(a.x-Math.sin(a.heading)*body*.54,a.y,a.z+Math.cos(a.heading)*body*.54,body*.83);
+        echo=4+(echo-3)%4;
+      }
+    }
+    region.set(eye.x,eye.y,eye.z,herd.some(p=>p.w>.001)?1:0);
+  }
   function clear() {
     for(const p of pressure) p.w=0;
     next=1;
@@ -30,29 +67,46 @@ export function createBrushContact() {
       const d=(x-p.x)**2+(z-p.z)**2;
       weight=Math.max(weight,p.w*(1-d/.47));
     }
+    for(const p of herd){
+      if(!p.w || Math.abs(p.y-y)>.7)continue;
+      weight=Math.max(weight,p.w*(1-((x-p.x)**2+(z-p.z)**2)/(.09+p.w*p.w*.72)));
+    }
     return 1-.61*weight;
   }
-  return {uniform:{value:pressure},clear,update,compression};
+  return {uniform:{value:pressure},herd:{value:herd},region:{value:region},clear,update,animals,compression};
 }
 
 export function addBrushContact(shader,brush) {
   shader.uniforms.uFootpath=brush?.uniform ?? dormant;
+  shader.uniforms.uHerd=brush?.herd??emptyHerd;
+  shader.uniforms.uHerdRegion=brush?.region??noRange;
   shader.vertexShader=`
-    uniform vec4 uFootpath[4];
+    uniform vec4 uFootpath[4],uHerd[8],uHerdRegion;
     vec3 bendForHiker(vec3 p, vec3 root, mat3 axes, float flex) {
       vec2 offset=root.xz-uFootpath[0].xz;
-      if (uFootpath[0].w==0. || dot(offset,offset)>12.25) return p;
+      bool boot=uFootpath[0].w>0. && dot(offset,offset)<=12.25;
+      bool hoof=uHerdRegion.w>0. && distance(root.xz,uHerdRegion.xz)<20.;
+      if(!boot && !hoof)return p;
       vec3 blade=axes*p;
       float tip=max(0.,blade.y);
       vec2 push=vec2(0.);
       float pressure=0.;
-      for(int i=0;i<4;i++){
+      if(boot)for(int i=0;i<4;i++){
         vec4 foot=uFootpath[i];
         vec2 d=root.xz+blade.xz*.44-foot.xz;
         float r2=dot(d,d);
         float weight=foot.w*(1.-smoothstep(.0,i==0?.49:.26,r2))*
           (1.-smoothstep(.32,.86,abs(foot.y-root.y)));
         push+=d*(weight*inversesqrt(.01+r2));
+        pressure=max(pressure,weight);
+      }
+      if(hoof)for(int i=0;i<8;i++){
+        vec4 body=uHerd[i];
+        vec2 d=root.xz+blade.xz*.36-body.xz;
+        float r2=dot(d,d);
+        float weight=body.w*(1.-smoothstep(.0,.09+.72*body.w*body.w,r2))*
+          (1.-smoothstep(.25,.81,abs(body.y-root.y)));
+        push+=d*(weight*inversesqrt(.018+r2));
         pressure=max(pressure,weight);
       }
       // Deflect the exposed tips in world space. Keep roots buried and

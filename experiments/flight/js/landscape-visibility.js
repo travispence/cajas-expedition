@@ -1,118 +1,281 @@
+import {enlargeView} from './vegetation/buffers.js';
+import {rootRank} from './vegetation/quality.js';
 import * as T from '../vendor/three.module.js';
 import { freezeStatic, shareGeometry } from './alpine-light.js';
+
+// Upright plants only need the origin, height and two horizontal basis
+// terms. Keep all six floats lossless, including the scale of a recovering
+// blade. Trees, rocks and plants with tilted axes keep normal Three matrices.
+const uprightMaterials=new WeakSet();
+function uprightBatch(shape,material,capacity,tint){
+  const geometry=new T.InstancedBufferGeometry();
+  for(const [key,a] of Object.entries(shape.attributes))geometry.setAttribute(key,a);
+  if(shape.index)geometry.setIndex(shape.index);
+  geometry.instanceCount=0;
+  const attr=n=>new T.InstancedBufferAttribute(new Float32Array(n*capacity),n).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('stemRoot',attr(4));
+  geometry.setAttribute('stemAxis',attr(2));
+  if(!uprightMaterials.has(material)){
+    uprightMaterials.add(material);
+    const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+'-upright-'+Boolean(tint);
+    material.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer);
+      shader.vertexShader=`
+        #define USE_INSTANCING
+        attribute vec4 stemRoot;
+        attribute vec2 stemAxis;
+        ${tint?'#define USE_INSTANCING_COLOR\nattribute vec3 instanceColor;':''}
+        mat4 instanceMatrix;
+      `+shader.vertexShader.replace(/void\s+main\s*\(\s*\)\s*\{/,`
+        void main(){
+          instanceMatrix=mat4(
+            vec4(stemAxis.x,0.,stemAxis.y,0.),
+            vec4(0.,stemRoot.w,0.,0.),
+            vec4(-stemAxis.y,0.,stemAxis.x,0.),
+            vec4(stemRoot.xyz,1.));
+      `);
+    };
+  }
+  return new T.Mesh(geometry,material);
+}
+
+// A conservative upper bound on the world-anchored fade in world.js and
+// vegetation/blades.js. Cache one byte per source root. This skips vertices
+// that the shader would otherwise project off screen after their last pixel.
+// Match the shader's float products, retain the full range at the wrap seam,
+// and round outwards to include drift in the dot product and sine terms.
+function lastPixel(x,z,card){
+  const u=Math.fround(x*Math.fround(.371)),v=Math.fround(z*Math.fround(.163));
+  const n=(u-Math.floor(u))*31.85+(v-Math.floor(v))*19.74;
+  const site=n-Math.floor(n);
+  if(site<.005 || site>.995)return 255;
+  const band=card ? .5+.28*Math.sin(.069*x+.083*z)+.22*Math.sin(-.211*x+.137*z):0;
+  const edge=card ? .67+.33*(.64*site+.36*band):.78+.22*site;
+  return Math.min(255,Math.ceil(255*edge)+1);
+}
 
 // Keep the simulation's stable slot numbers (chopping, regrowth and digging
 // all address them). Render a compact prefix of a separate instance buffer.
 // Instances in these batches are rooted in world space, under identity parents.
-export function createViewBatches() {
+export function createViewBatches(quality) {
   const batches = [];
   const frustum = new T.Frustum(), matrix = new T.Matrix4();
   const eye = new T.Vector3(Infinity, Infinity, Infinity), orientation = new T.Quaternion();
   const projection=new T.Matrix4();
 
-  function add(source, { end, start, focus, shape=source.geometry, material=source.material, name=source.name } = {}) {
+  function add(source, { end, start, focus, layer, mixed=false, upright=false, fade=false, attribute, travel=.65, shape=source.geometry, material=source.material, name=source.name } = {}) {
     const kinds = source.geometry.attributes.plantKind;
     const capacity = source.instanceMatrix.count;
-    const geometry = shareGeometry(shape);
-    if (kinds) geometry.setAttribute('plantKind', new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage));
-    const mesh = freezeStatic(new T.InstancedMesh(geometry, material, capacity));
+    let geometry = shareGeometry(shape);
+    const extra=attribute && source.geometry.attributes[attribute];
+    if(extra){
+      const values=new extra.array.constructor(extra.array.length);
+      geometry.setAttribute(attribute,new T.InstancedBufferAttribute(values,extra.itemSize,extra.normalized).setUsage(T.DynamicDrawUsage));
+    }
+    if (kinds) geometry.setAttribute('plantKind', new T.InstancedBufferAttribute(new Uint8Array(capacity), 1).setUsage(T.DynamicDrawUsage));
+    const mesh=freezeStatic(upright ? uprightBatch(geometry,material,capacity,upright==='tinted') :
+      new T.InstancedMesh(geometry,material,capacity));
+    geometry=mesh.geometry;
     mesh.name = name;
+    if(layer)mesh.userData.vegetationLayer=layer;
     mesh.receiveShadow=source.receiveShadow;
     mesh.frustumCulled = false;
     mesh.count = 0;
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    const batch = {source, mesh, end, start, focus, lastFocus:new T.Vector3(Infinity,Infinity,Infinity)};
+    mesh.instanceMatrix?.setUsage(T.DynamicDrawUsage);
+    const batch = {source, mesh, end, start, focus, travel, layer,mixed,extra,target:geometry.attributes[attribute],
+      eye:new T.Vector3(Infinity,Infinity,Infinity), orientation:new T.Quaternion(),
+      edge:fade ? new Uint8Array(capacity) : null,
+      slots:new Uint32Array(capacity), blocks:[], skipped:0, lastFocus:new T.Vector3(Infinity,Infinity,Infinity)};
     if (focus) {
       mesh.customDepthMaterial = source.customDepthMaterial;
       // The nearby casters come first, including trees behind the player.
-      mesh.onBeforeShadow = () => { mesh.count = batch.casters; };
-      mesh.onAfterShadow = () => { mesh.count = batch.total; };
+      const shadowCount=shape.userData.shadowCount;
+      mesh.onBeforeShadow = () => {
+        mesh.count=batch.casters;
+        if(shadowCount){
+          batch.range=geometry.drawRange.count;
+          geometry.drawRange.count=Math.min(batch.range,shadowCount);
+        }
+      };
+      mesh.onAfterShadow = () => {
+        mesh.count=batch.total;
+        if(shadowCount)geometry.drawRange.count=batch.range;
+      };
     }
     batches.push(batch);
     return mesh;
   }
 
-  function upload(attr, count) {
+  // Adjacent slots come from adjacent terrain cells. Reject a run of 32
+  // roots at once before testing the individual bounds along the edge.
+  const stride=32;
+  function index(batch,edit) {
+    const {source,mesh,blocks,edge}=batch;
+    const card=Boolean(source.geometry.attributes.plantKind);
+    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+    const sphere=mesh.geometry.boundingSphere;
+    const extent=sphere.radius+sphere.center.length()+.28;
+    const a=source.instanceMatrix.array;
+    const radii=batch.radii??=new Float32Array(source.instanceMatrix.count);
+    // A bite or regrowth changes only scale and orientation. Update
+    // the affected blocks and leave position-dependent fades untouched.
+    let n=edit?Math.floor(edit.first/(16*stride)):0;
+    const limit=edit?Math.min(source.count,Math.ceil(edit.limit/16)):source.count;
+    for(let first=n*stride;first<limit;first+=stride){
+      const end=Math.min(source.count,first+stride);
+      let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+      for(let i=first;i<end;i++){
+        const k=16*i,x=a[k+12],y=a[k+13],z=a[k+14];
+        const radius=extent*Math.sqrt(Math.max(
+          a[k]**2+a[k+1]**2+a[k+2]**2,a[k+4]**2+a[k+5]**2+a[k+6]**2,a[k+8]**2+a[k+9]**2+a[k+10]**2));
+        radii[i]=radius;
+        if(edge&&!edit)edge[i]=lastPixel(x,z,card);
+        minX=Math.min(minX,x-radius);minY=Math.min(minY,y-radius);minZ=Math.min(minZ,z-radius);
+        maxX=Math.max(maxX,x+radius);maxY=Math.max(maxY,y+radius);maxZ=Math.max(maxZ,z+radius);
+      }
+      const b=blocks[n++]??={};
+      b.x=(minX+maxX)*.5;b.y=(minY+maxY)*.5;b.z=(minZ+maxZ)*.5;
+      b.radius=Math.sqrt((maxX-minX)**2+(maxY-minY)**2+(maxZ-minZ)**2)*.5;
+    }
+    if(!edit)blocks.length=n;
+  }
+
+  function upload(attr,first,end) {
+    let offset=first*attr.itemSize,limit=end*attr.itemSize;
+    for(const r of attr.updateRanges){
+      offset=Math.min(offset,r.start);
+      limit=Math.max(limit,r.start+r.count);
+    }
     attr.clearUpdateRanges();
-    attr.addUpdateRange(0, count * attr.itemSize);
-    attr.needsUpdate = true;
+    attr.addUpdateRange(offset,limit-offset);
+    attr.needsUpdate=true;
   }
 
   function fill(batch, near, far) {
-    const {source, mesh, focus} = batch;
-    const from = source.instanceMatrix.array, to = mesh.instanceMatrix.array;
-    const colors = source.instanceColor?.array, kinds = source.geometry.attributes.plantKind?.array;
-    if (colors && !mesh.instanceColor) mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(colors.length),3).setUsage(T.DynamicDrawUsage);
-    const targetColors = mesh.instanceColor?.array, targetKinds = mesh.geometry.attributes.plantKind?.array;
-    const planes = frustum.planes;
-    // The root-to-tip bound includes lateral wind and the rotating trunk.
-    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
-    const bounds = mesh.geometry.boundingSphere;
-    const extent = bounds.radius + bounds.center.length() + .28;
-    let count = 0;
+    if(batch.source.userData.plantLimit && batch.source.count>batch.slots.length)enlargeView(batch);
+    const {source,mesh,focus,travel,slots,blocks,extra,target}=batch;
+    const selection=batch.mixed&&quality?.filterGround?quality.ground:null;
+    const share=quality?.share?.[batch.layer]??1;
+    const from=source.instanceMatrix.array;
+    const {stemRoot,stemAxis}=mesh.geometry.attributes;
+    const to=mesh.instanceMatrix?.array??stemRoot.array,axis=stemAxis?.array;
+    const colors=source.instanceColor?.array,kinds=source.geometry.attributes.plantKind?.array;
+    let tint=stemRoot?mesh.geometry.attributes.instanceColor:mesh.instanceColor;
+    if(colors&&!tint){
+      tint=new T.InstancedBufferAttribute(new colors.constructor(colors.length),3,source.instanceColor.normalized).setUsage(T.DynamicDrawUsage);
+      if(stemRoot)mesh.geometry.setAttribute('instanceColor',tint);
+      else mesh.instanceColor=tint;
+    }
+    const targetColors=tint?.array,targetKinds=mesh.geometry.attributes.plantKind?.array;
+    const repositioned=batch.count!==source.count || batch.version!==source.instanceMatrix.version;
+    // A cut changes the scale of a few roots, not the order of a whole
+    // landscape. Preserve the untouched prefix and suffix in GPU storage.
+    const edit=source.userData.plantEdit;
+    const local=edit?.from===batch.version && edit?.to===source.instanceMatrix.version && batch.count===source.count;
+    const changed=(repositioned && !local) || batch.kinds!==source.geometry.attributes.plantKind?.version ||
+      batch.colors!==source.instanceColor?.version || batch.extraVersion!==extra?.version;
+    if(repositioned)index(batch,local ? edit : null);
+    batch.skipped=0;
+    batch.eye.copy(eye);
+    batch.orientation.copy(orientation);
+    const planes=frustum.planes, r=batch.radii,edge=batch.edge;
+    const scale=far/255;
+    // Include travel before the next refresh and two degrees of rotation.
+    const slack=travel+.05;
+    function intersects(x,y,z,radius,limit){
+      const d=Math.sqrt((x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2);
+      if(d>limit+slack || d<near-radius-slack)return false;
+      const padding=radius+slack+d*.036;
+      for(let j=0;j<6;j++){
+        const p=planes[j],a=p.normal;
+        if(a.x*x+a.y*y+a.z*z+p.constant < -padding)return false;
+      }
+      return true;
+    }
+    let count=0,first=Infinity,last=0;
     const shadows = focus && mesh.castShadow;
     batch.casters = 0;
     if (shadows) batch.lastFocus.copy(focus.value);
     for (let pass = shadows ? 0 : 1; pass <= 1; pass++) {
-      for (let i=0; i<source.count; i++) {
-        const k=i*16, x=from[k+12], y=from[k+13], z=from[k+14];
-        if (shadows) {
-          const caster = (x-focus.value.x)**2 + (z-focus.value.z)**2 <= 16**2;
-          if (caster !== (pass===0)) continue;
-        }
-        if (pass===1) {
-          const d = Math.sqrt((x-eye.x)**2 + (y-eye.y)**2 + (z-eye.z)**2);
-          // Permit 0.65 m of travel and a 2° turn between refreshes.
-          const radius = .7 + extent * Math.sqrt(Math.max(
-            from[k]**2+from[k+1]**2+from[k+2]**2,
-            from[k+4]**2+from[k+5]**2+from[k+6]**2,
-            from[k+8]**2+from[k+9]**2+from[k+10]**2));
-          if (d>far+radius || d<near-radius) continue;
-          const padding = radius + d*.036;
-          let visible = true;
-          for (let j=0; j<6; j++) {
-            const p=planes[j], n=p.normal;
-            if (n.x*x+n.y*y+n.z*z+p.constant < -padding) { visible=false; break; }
+      for(let i=0; i<source.count; i++){
+        if(pass===1 && !(i%stride) && source.count>=128){
+          const b=blocks[i/stride];
+          if(!intersects(b.x,b.y,b.z,b.radius,far+b.radius)){
+            batch.skipped+=Math.min(stride,source.count-i);
+            i+=stride-1;
+            continue;
           }
-          if (!visible) continue;
         }
-        for(let j=0;j<16;j++) to[count*16+j]=from[k+j];
-        if (colors) for(let j=0;j<3;j++) targetColors[count*3+j]=colors[i*3+j];
-        if (kinds) targetKinds[count]=kinds[i];
+        const k=i*16,x=from[k+12],y=from[k+13],z=from[k+14];
+        if(shadows){
+          const caster=(x-focus.value.x)**2+(z-focus.value.z)**2<=16**2;
+          if(caster!==(pass===0))continue;
+        }
+        if(pass===1&&!intersects(x,y,z,r[i],edge?edge[i]*scale:far+r[i]))continue;
+        if(selection || share<1){
+          // A shore tile has both a habitat switch and individual species.
+          // Intersect the two masks using the same rank at every distance.
+          const probability=selection?Math.min(share,selection[kinds[i]]):share;
+          if(probability<=0 || (probability<1 && rootRank(x,z)>=probability))continue;
+        }
+        if(changed || slots[count]!==i+1 || (local && k>=edit.first && k<edit.limit)){
+          first=Math.min(first,count);
+          last=count+1;
+          slots[count]=i+1;
+          if(stemRoot){
+            const r=count*4;
+            to[r]=x;to[r+1]=y;to[r+2]=z;to[r+3]=from[k+5];
+            axis[count*2]=from[k];axis[count*2+1]=from[k+2];
+          }else for(let j=0;j<16;j++)to[count*16+j]=from[k+j];
+          if(colors)for(let j=0;j<3;j++)targetColors[count*3+j]=colors[i*3+j];
+          if(kinds)targetKinds[count]=kinds[i];
+          if(extra){
+            const n=extra.itemSize;
+            for(let j=0;j<n;j++)target.array[count*n+j]=extra.array[i*n+j];
+          }
+        }
         count++;
       }
       if (pass===0) batch.casters = count;
     }
     mesh.count = batch.total = count;
-    if (!count) return;
-    upload(mesh.instanceMatrix,count);
-    if (colors) upload(mesh.instanceColor,count);
-    if (kinds) upload(mesh.geometry.attributes.plantKind,count);
+    if(stemRoot)mesh.geometry.instanceCount=count;
+    // Invalidate the dormant suffix too on a new source revision.
+    if((changed || local) && batch.high>count)slots.fill(0,count,batch.high);
+    batch.high=(changed || local)?count:Math.max(batch.high??0,count);
+    if(!last)return;
+    upload(stemRoot??mesh.instanceMatrix,first,last);
+    if(stemAxis)upload(stemAxis,first,last);
+    if(colors)upload(tint,first,last);
+    if(kinds)upload(mesh.geometry.attributes.plantKind,first,last);
+    if(extra)upload(target,first,last);
   }
 
   function update(camera) {
-    const moved = eye.distanceToSquared(camera.position)>.65**2 ||
-      Math.abs(orientation.dot(camera.quaternion))<Math.cos(Math.PI/180) ||
-      !projection.equals(camera.projectionMatrix);
-    if (moved) {
-      eye.copy(camera.position);
-      orientation.copy(camera.quaternion);
-      projection.copy(camera.projectionMatrix);
-      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    }
+    const projectionChanged=!projection.equals(camera.projectionMatrix);
+    eye.copy(camera.position);
+    orientation.copy(camera.quaternion);
+    projection.copy(camera.projectionMatrix);
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for (const batch of batches) {
       const {mesh,source,focus} = batch;
-      const visible = source.visible && mesh.parent?.visible!==false && mesh.parent?.parent?.visible!==false;
-      if (!visible) { mesh.visible=false; batch.dirty=true; continue; }
+      const included=!batch.layer || quality?.share?.[batch.layer]!==0;
+      const visible = included && source.visible && mesh.parent?.visible!==false && mesh.parent?.parent?.visible!==false;
       const near=batch.start?.value??0, far=batch.end?.value??Infinity;
-      if (moved || batch.dirty || batch.version!==source.instanceMatrix.version ||
+      if (!visible || far<=0) { mesh.visible=false; batch.dirty=true; continue; }
+      const moved=projectionChanged || batch.eye.distanceToSquared(eye)>batch.travel**2 ||
+        Math.abs(batch.orientation.dot(orientation))<Math.cos(Math.PI/180);
+      if (moved || batch.dirty || batch.policy!==quality?.version || batch.version!==source.instanceMatrix.version ||
           batch.colors!==source.instanceColor?.version || batch.kinds!==source.geometry.attributes.plantKind?.version ||
-          batch.count!==source.count || batch.near!==near || batch.far!==far ||
+          batch.count!==source.count || batch.near!==near || batch.far!==far || batch.extraVersion!==batch.extra?.version ||
           batch.cast!==mesh.castShadow || (focus && mesh.castShadow && batch.lastFocus.distanceToSquared(focus.value)>.6**2)) {
         fill(batch,near,far);
         batch.dirty=false;
+        batch.policy=quality?.version;
         batch.version=source.instanceMatrix.version;
         batch.colors=source.instanceColor?.version;
+        batch.extraVersion=batch.extra?.version;
         batch.kinds=source.geometry.attributes.plantKind?.version;
         batch.count=source.count;
         batch.near=near; batch.far=far; batch.cast=mesh.castShadow;
@@ -120,7 +283,13 @@ export function createViewBatches() {
       mesh.visible = mesh.count>0;
     }
   }
-  return {add,update};
+  function summary(){
+    return batches.filter(b=>b.source.visible && b.mesh.parent?.visible!==false).map(b=>({
+      name:b.mesh.name,layer:b.layer??b.mesh.userData.vegetationLayer,start:b.near||0,end:b.far,source:b.source.count,submitted:b.mesh.visible?b.mesh.count:0,
+      blocks:b.blocks.length,skipped:b.skipped,casters:b.casters||0
+    }));
+  }
+  return {add,update,summary};
 }
 
 // Keep a single draw for a map-wide lake or trail surface. Only the index

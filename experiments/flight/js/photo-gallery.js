@@ -58,6 +58,12 @@ export function makePhotoGallery() {
       conditions.textContent = condition + ' at ' + hour + ' in game';
       caption.append(conditions, 'SW ' + wind + ' km/h · ' + zoom);
     } else caption.append(' · ' + zoom);
+    if(photo.habitat){
+      const note=document.createElement('span');
+      note.className='gallery-habitat';
+      note.textContent=photo.habitat;
+      caption.append(note);
+    }
     $('gallery-position').textContent = (index + 1) + ' / ' + photos.length;
     $('gallery-previous').disabled = index === 0;
     $('gallery-next').disabled = index === photos.length - 1;

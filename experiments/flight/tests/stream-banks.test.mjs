@@ -125,3 +125,46 @@ test('the light stream probe reuses visible water triangles and refreshes after 
   assert.equal(buried(5,0),undefined);
   banks.dispose();
 });
+
+test('sedges occupy dry pockets without reseeding the shoreline or disturbing paths, flooded ground or bedrock', () => {
+  const { banks, streams, eye, grass } = build();
+  const list = () => Array.from({length:grass.count},(_,i)=>Array.from(grass.instanceMatrix.array.subarray(16*i+12,16*i+15)));
+  const original = list();
+  const blocked = (x,z) => x<13 && x>8;
+  const permitted = (x,z) => !blocked(x,z);
+  banks.update(eye,true,3,permitted);
+  const dense = list();
+  const newcomers=dense.slice(original.length);
+  assert.deepEqual(dense.slice(0,original.length),original);
+  assert.ok(newcomers.length>20);
+  for(const [x,y,z] of newcomers){
+    assert.ok(x>=-14 && permitted(x,z));
+    assert.ok(streams.contains(x,z));
+    assert.equal(banks.channel(x,z),undefined);
+    assert.ok(y<=100 && y>99.95);
+  }
+  // Each new blade uses the local downstream axis, even after yaw.
+  const {bend}=grass.geometry.attributes;
+  let checked=0;
+  for(let i=original.length;i<dense.length;i++){
+    const [x,,z]=dense[i];
+    const [tx,tz]=[bend.getX(i),bend.getY(i)];
+    if(tx===0 && tz===0){
+      assert.equal(bend.getW(i),0,'dry outer shelf does not follow a flood');
+      continue;
+    }
+    assert.ok(Math.hypot(tx,tz)>.9 && Math.hypot(tx,tz)<1.1);
+    if(x>14 && x<18 && z<0){
+      const m=grass.instanceMatrix.array,offset=16*i;
+      assert.ok(m[offset]*tx+m[offset+8]*tz>0);
+      checked++;
+    }
+  }
+  assert.ok(checked>0);
+  banks.update(eye.setX(24),true,3,permitted);
+  banks.update(eye.setX(0),true,3,permitted);
+  assert.deepEqual(list(),dense);
+  banks.update(eye,true);
+  assert.deepEqual(list(),original);
+  banks.dispose();
+});

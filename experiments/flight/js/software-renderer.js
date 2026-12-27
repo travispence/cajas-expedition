@@ -1,6 +1,8 @@
 import { boltSegments } from './lightning.js';
 import { drawWildFlora } from './wild-flora.js';
 import { paintSoftwareSky } from './night-renderer.js';
+import {rootRank} from './vegetation/quality.js';
+import {windAt} from './landscape-weather.js';
 import { PLANT } from './plant-art.js';
 import * as THREE from '../vendor/three.module.js';
 
@@ -333,20 +335,30 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
   for (const tile of target.world.trailPlantTiles) {
     if (Math.abs(pos.x - tile.x) > 139 || Math.abs(pos.z - tile.z) > 139) continue;
     for (const site of tile.sites) {
-      const { x, y, z, kind, size, turn } = site;
+      const { x, y, z, kind, turn } = site;
       const distance = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
-      if (distance < 1 || distance > 90) continue;
+      if (distance < Math.max(1,camera.near,target.fieldFocus-.65) || distance > 90) continue;
+      const size=tile.meadow?site.size*(1-THREE.MathUtils.smoothstep(
+        Math.hypot(pos.x-x,pos.z-z),28+15*site.seed,57+16*site.seed)):site.size;
+      if(size*sy<distance)continue;
       const inv = 1 / distance;
-      const cx = width / 2 + (m[0] * x + m[4] * y + m[8] * z + m[12]) * sx * inv;
-      const base = height / 2 - (m[1] * x + m[5] * y + m[9] * z + m[13]) * sy * inv;
+      const cx = target.centerX + (m[0] * x + m[4] * y + m[8] * z + m[12]) * sx * inv;
+      const base = target.centerY - (m[1] * x + m[5] * y + m[9] * z + m[13]) * sy * inv;
+      const keep=target.world.vegetation.current.ground[kind];
+      if(keep<1&&rootRank(x,z)>=keep)continue;
       const cut = target.world.plantCuts.cutAt(site);
       const pressed=distance<24 ? (target.world.brush?.compression(x,y,z) ?? 1) : 1;
       const w = size * 1.45 * sx * inv * (cut?.width ?? 1),
         h = size * sy * inv * (cut?.scale ?? 1) * pressed;
       const left = cx - w / 2,
         top = base - h * 0.93;
-      const x0 = Math.max(0, Math.ceil(left)),
-        x1 = Math.min(width, Math.ceil(left + w));
+      if(cx+w<0||cx-w>width||base<0||top>height)continue;
+      const world=target.world;
+      const sway=world.windTime && distance<38 && kind<2 &&
+        windAt(x,z,world.windTime,world.livingSky?.wind.gain??1,world.vegetation.canopy(x,z));
+      const drift=sway?(m[0]*sway.x+m[8]*sway.z)*h*.31:0;
+      const x0 = Math.max(0, Math.ceil(left+Math.min(0,drift))),
+        x1 = Math.min(width, Math.ceil(left+w+Math.max(0,drift)));
       const y0 = Math.max(0, Math.ceil(top)),
         y1 = Math.min(height, Math.ceil(top + h));
       if (x0 >= x1 || y0 >= y1) continue;
@@ -359,8 +371,9 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
       for (let row = y0; row < y1; row++) {
         const v = Math.floor(((row - top) * stampSize) / h) * stampSize;
         let at = row * width + x0,
-          u = u0;
+          u = u0-step*drift*(1-(row-top)/h)**2;
         for (let col = x0; col < x1; col++, at++, u += step) {
+          if(u<0||u>=stampSize)continue;
           const ink = stamp[v + (flip ? stampSize - 1 - Math.floor(u) : Math.floor(u))];
           if (ink && inv > depth[at]) {
             pixels[at] = palette[ink - 1];
@@ -382,9 +395,36 @@ const reedPalette = [
   [[129, 120, 69], [179, 155, 94]],
 ];
 
+// A few short blades in the same grazing cells used by the WebGL meadow.
+// Keep them anchored to the slope so moving the lens cannot shuffle them.
+function drawBrowse(target,at,viewPoint,paintFace){
+  const {world}=target;
+  const x0=Math.round(at.x),z0=Math.round(at.z);
+  if(target.browse?.x!==x0 || target.browse.z!==z0){
+    const blades=[];
+    for(let i=0;i<470;i++){
+      const a=i*2.39996,r=2.6*Math.sqrt(i/470);
+      const x=x0+r*Math.cos(a),z=z0+r*Math.sin(a);
+      if(world.sampleWater(x,z))continue;
+      const y=world.sampleHeight(x,z);
+      blades.push({x,y,z,height:.09+.13*Math.sin(i*17)**2,dx:.04*Math.cos(a),dz:.04*Math.sin(a)});
+    }
+    target.browse={x:x0,z:z0,blades};
+  }
+  const inks=[[112,137,59],[193,171,78],[179,176,90],[116,127,45]];
+  for(const [i,b] of target.browse.blades.entries()){
+    const {x,y,z,dx,dz}=b;
+    const h=b.height*(.15+.85*world.habitats.forage(x,z));
+    const base=viewPoint([x,y,z]),side=viewPoint([x+dx,y,z+dz]);
+    paintFace([base,side,viewPoint([x+dx*1.6,y+h,z+dz*2])],inks[i%4],reedLight);
+    paintFace([side,base,viewPoint([x-dz,y+h*.84,z-dx])],inks[(i+1)%4],reedLight);
+  }
+}
 function drawShoreReeds(target, camera, frustum, viewPoint, paintFace) {
   const { world } = target;
   if (!world.vegetationEnabled || !world.shoreHabitat) return;
+  const policy=world.vegetation.current;
+  if(!policy.share.shore)return;
   const narrow = target.displayWidth < 540;
   const range = narrow ? 860 : 1450;
   const patchLimit = narrow ? 100 : 190;
@@ -403,23 +443,28 @@ function drawShoreReeds(target, camera, frustum, viewPoint, paintFace) {
   const perPatch = Math.floor(clumpLimit / Math.max(count, 1));
   for (let index = 0; index < count; index++) {
     const { patch, distance } = chosen[index];
-    const sites = world.shoreReedSites(patch);
+    const roots=world.shoreReedSites(patch);
+    const sites=distance<26 && policy.extra && policy.density.shore>1 ?
+      roots.concat(world.wetlandFringe(patch).filter(s=>s.rank<policy.density.shore)):roots;
     const close = distance < (narrow ? 30 : 43);
     const drawn = distance < 12 ? sites.length : Math.min(sites.length, perPatch);
     for (let i = 0; i < drawn; i++) {
       const site = sites[Math.floor((i + .5) * sites.length / drawn)];
+      if(policy.share.shore<1 && rootRank(site.x,site.z)>=policy.share.shore)continue;
       const turn = close ? site.turn + 6.2831853 * site.colour : site.turn;
       const c = Math.cos(turn), s = Math.sin(turn);
-      const spread = .75 + .44 * site.colour;
+      const spread = (.75 + .44 * site.colour)*(site.young?.51:1);
       const cut=world.plantCuts.cutAt(site);
       const width = (close ? .61 * spread : site.width) * (cut?.width ?? 1);
       const depth = (close ? .47 * spread : site.depth) * (cut?.width ?? 1);
-      const extent = (site.height + (close ? 0 : .12)) * (cut?.scale ?? 1);
+      const pressure=close?world.brush.compression(site.x,site.y,site.z):1;
+      const extent = (site.height + (close ? 0 : .12)) * (cut?.scale ?? 1)*pressure;
+      const bend=close&&world.windTime ? windAt(site.x,site.z,world.windTime,world.livingSky?.wind.gain??1,world.vegetation.canopy(site.x,site.z)):null;
       const [leaf, tip] = reedPalette[Math.min(3, Math.floor(site.colour * 4))];
       const point = (along, height, across) => viewPoint([
-        site.x + c * width * along + s * depth * across,
+        site.x + c * width * along + s * depth * across + (bend?.x??0)*height*height*extent*.28,
         site.y + height * extent,
-        site.z - s * width * along + c * depth * across,
+        site.z - s * width * along + c * depth * across + (bend?.z??0)*height*height*extent*.28,
       ]);
       if (close) {
         paintFace([point(.10, 0, .04), point(.16, 0, .09), point(.25, 1.08, .15)], leaf, reedLight);
@@ -678,14 +723,14 @@ class DepthTiles {
     }
   }
 
-  hides(sphere, viewMatrix, scaleX, scaleY) {
+  hides(sphere, viewMatrix, scaleX, scaleY, centerX, centerY) {
     const { x, y, z } = sphere.center, m = viewMatrix, r = sphere.radius;
     const distance = -(m[2]*x + m[6]*y + m[10]*z + m[14]);
     if (distance <= r) return false;
     const invNear = 1 / (distance - r);
     const u = (m[0]*x + m[4]*y + m[8]*z + m[12]) / distance;
     const v = (m[1]*x + m[5]*y + m[9]*z + m[13]) / distance;
-    const sx = this.width / 2 + u * scaleX, sy = this.height / 2 - v * scaleY;
+    const sx = centerX + u * scaleX, sy = centerY - v * scaleY;
     const rx = scaleX * r * (1 + Math.abs(u)) * invNear;
     const ry = scaleY * r * (1 + Math.abs(v)) * invNear;
     const left = Math.max(0, Math.floor((sx - rx) / 8)), right = Math.min(this.columns - 1, Math.floor((sx + rx) / 8));
@@ -948,12 +993,36 @@ export class SoftwareRenderer {
     this.lastRender = -Infinity;
   }
 
-  render(scene, camera, force = false) {
+  // Reuse reciprocal depth from the rasterizer. A single small background
+  // image is enough to separate a near flower from distant landscape tiles.
+  focusBackground(focus,band){
+    const {width,height,image,depth,context}=this;
+    const background=this.background??=document.createElement('canvas');
+    const subject=this.subject??=document.createElement('canvas');
+    if(subject.width!==width || subject.height!==height || !this.focusReady){
+      subject.width=width;subject.height=height;
+      background.width=Math.max(1,Math.round(width/6));
+      background.height=Math.max(1,Math.round(height/6));
+      this.focusReady=true;
+    }
+    const small=background.getContext('2d');
+    small.imageSmoothingQuality='medium';
+    small.drawImage(this.domElement,0,0,background.width,background.height);
+    context.drawImage(background,0,0,width,height);
+    // Uint8ClampedArray saturates outside the transition band.
+    const scale=510/band;
+    for(let i=0;i<depth.length;i++)image.data[i*4+3]=510-Math.abs(depth[i]*focus-1)*scale;
+    subject.getContext('2d').putImageData(image,0,0);
+    context.drawImage(subject,0,0);
+  }
+
+  render(scene, camera, force = false, focus = 0, band = .36, browse = null) {
     const now = performance.now();
     if (!force && now - this.lastRender < 1000 / 60 - 1) return false;
     // A shutter press always receives the full image even on a slower device.
     this.resizeBuffer(force ? 1 : this.renderScale);
     this.lastRender = now;
+    this.fieldFocus=focus;
     const ctx = this.context, width = this.width, height = this.height;
     const fogColor = scene.fog?.color ? rgb(scene.fog.color) : [181, 205, 210];
     const night=this.world?.nightSky,weather=this.world?.livingSky;
@@ -964,7 +1033,9 @@ export class SoftwareRenderer {
     const m = camera.matrixWorldInverse.elements, p = camera.projectionMatrix.elements;
     const viewDistance = this.world.getRenderSettings?.().viewDistance ?? scene.fog?.far ?? 28000;
     const near = Math.max(camera.near, .1), far = Math.min(camera.far, viewDistance);
-    const halfW = width / 2, halfH = height / 2;
+    // An off-axis lens composes above the field controls or beside them.
+    // Apply the same principal point to terrain, occlusion, actors and cards.
+    const halfW = this.centerX = width/2*(1-p[8]), halfH = this.centerY = height/2*(1+p[9]);
     const lightObject = scene.children.find(object => object.isDirectionalLight);
     const light = lightObject ? lightObject.position.clone().normalize() : new THREE.Vector3(-.5, .7, -.5).normalize();
     const viewPoint = point => [
@@ -976,7 +1047,7 @@ export class SoftwareRenderer {
     this.frame = (this.frame + 1) >>> 0;
     if (!this.frame) { projectedAt.fill(0); this.frame = 1; }
     const frame = this.frame;
-    const scaleX = halfW * p[0], scaleY = halfH * p[5];
+    const scaleX = width/2 * p[0], scaleY = height/2 * p[5];
     const project = index => {
       if (projectedAt[index] === frame) return;
       projectedAt[index] = frame;
@@ -1164,7 +1235,7 @@ export class SoftwareRenderer {
       }
       for (const batch of range) {
         if(close && batch.ground)continue;
-        if (!hasGeometry || !this.depthTiles.hides(batch.sphere, m, scaleX, scaleY)) paintBatch(batch);
+        if (!hasGeometry || !this.depthTiles.hides(batch.sphere, m, scaleX, scaleY,halfW,halfH)) paintBatch(batch);
       }
       hasGeometry = true;
     }
@@ -1211,6 +1282,7 @@ export class SoftwareRenderer {
       if (heightAboveGround<90 && this.world.vegetationEnabled) drawTrailGrass(this,camera,m,scaleX,scaleY,shade);
     }
     drawShoreReeds(this,camera,frustum,viewPoint,paintFace);
+    if(browse)drawBrowse(this,browse,viewPoint,paintFace);
     const actorPoint = new THREE.Vector3();
     function paintActors(actors, cacheColours = false, translucent = false) {
       if (!actors) return;
@@ -1278,6 +1350,9 @@ export class SoftwareRenderer {
     paintActors(this.world.llaviucuBoulders?.fringe,true);
     paintActors(this.world.streamBoulders?.fringe,true);
     paintActors(scene.getObjectByName('Free Explore encounters'),true);
+    paintActors(scene.getObjectByName('Puya and reed encounters'),true);
+    paintActors(scene.getObjectByName('Flower visitors'),true);
+    paintActors(scene.getObjectByName('Meadow grazer'));
     paintActors(scene.getObjectByName('Cajas atlas wind rose'),true);
     paintActors(scene.getObjectByName('Condor slalom'));
     paintActors(scene.getObjectByName('Trail contacts'));
@@ -1289,12 +1364,14 @@ export class SoftwareRenderer {
     else daylightSky(this,camera,fogColor);
     paintActors(scene.getObjectByName('Thermal currents'),false,true);
     ctx.putImageData(this.image, 0, 0);
+    if(focus>0)this.focusBackground(focus,band);
     if(weather)weatherOverlay(this,camera,weather);
     this.info.render.calls = 1;
     return true;
   }
 
   dispose() {
+    this.subject=this.background=null;
     this.points = []; this.faces = []; this.views = this.screen = this.projectedAt = this.areas = null;
     this.batches = []; this.ranges = []; this.world = this.waterSurface = this.waterPalettes = null;
   }

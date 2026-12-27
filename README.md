@@ -25,9 +25,13 @@ Choose **Free Explore** to roam, **[Simulations](experiments/flight/?simulations
 
 Finds collect automatically. Open **Tools → Field guide → Free Explore · Discoveries & records** to see your collection. Counts stay in this browser. The 18 keepsakes are fictional game rewards.
 
-The last chop leaves a stump. Broken rocks clear the path and wait to reappear until you step away. Cliffs, bedrock shelves and crossing stones stay in place. Timers use playing time. Reloading restores the plants, rocks and soil.
+The last chop leaves a stump. Broken rocks clear the path and wait to reappear until you step away. Cliffs, bedrock shelves and crossing stones stay in place. Times above are for dry daylight. Reloading restores rocks and soil. Recent plant cuts and grazing persist in this browser and recover during play.
 
 A swing stops **Follow trail**. Press **Enter** to resume. In the field camera, **C** still takes a photo.
+
+**[Living habitats](experiments/flight/?watch=habitats)** is under **Simulations → Wildlife**. Press **O** or choose **Tools → Field lens** during an outing. Follow pollen from flower to flower, watch a dragonfly catch a midge, or choose **Graze** in the deer meadow. **Revisit** brings the last grazed patch or trail cut back into view. Try a shower or speed up growth. [Field lens controls and simulation limits](experiments/flight/EXPEDITION.md#living-habitats)
+
+**[Plant survey](experiments/flight/?watch=vegetation)** opens with **Shift + V** or **Tools → Plant survey**. Pick a flower, follow the ground as you fly, or try a denser meadow before changing your graphics settings. Choose **Low flight** and press **Play** to check how the grass blends into the hillside. [Survey controls and rendering notes](experiments/flight/VEGETATION.md) · [Repeatable benchmark](tools/vegetation/README.md)
 
 Under **Simulations → Close encounters**, photograph a hover and a flower visit in [Hummingbird watch](experiments/flight/?watch=puya), time an interception in [Reed patrol](experiments/flight/?watch=dragonfly), or match six recordings in [Frog chorus](experiments/flight/?watch=frogs). Start with the regular camera at the [Puya](experiments/flight/?watch=puya-field) or [reed bed](experiments/flight/?watch=reed-bed) to find these subjects while exploring.
 

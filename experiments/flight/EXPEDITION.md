@@ -65,7 +65,7 @@ To [dig at Toreadora](./?watch=dig), face a patch of dry ground. Press **Q**, ch
 
 The first dig uncovers a chest. After that you might find a brass compass, a painted pot, a jeweled ring, another chest or just soil. Each patch can be dug once until it fills in after 50 seconds of play. Grass and trees grow back, and broken rocks return when the hiker is clear.
 
-Open **Tools → Field guide → Free Explore · Discoveries & records** to see all 18 keepsakes and how many of each you’ve found. These imaginary rewards save in this browser. Reloading restores the landscape.
+Open **Tools → Field guide → Free Explore · Discoveries & records** to see all 18 keepsakes and how many of each you’ve found. These imaginary rewards save in this browser. Reloading restores broken rocks and fills holes. Cut plants can still be growing back on your next visit.
 
 ### Field atlas
 
@@ -171,6 +171,21 @@ On foot with a free pointer, or while following wildlife, click or tap a visible
 **Controls** lets you choose an individual, slow or pause the action, and try behaviours. An action resumes paused wildlife. **Ignore me** lets you approach without startling the animals. Try **Paddle**, **Drift** or **Take flight** with a lagoon teal. Place a grebe and choose **Dive**, then **Surface** while it’s underwater.
 
 Use **Place** (**L**) to try a group size and minimum distance. The game checks for suitable habitat and space before placing the group. [More about the guide, encounters and model controls](FAUNA.md)
+
+## Living habitats
+
+Press **O** or open **Tools → Field lens**. The lens leaves you where you are. **Back** or **Escape** returns to your outing. In Free Explore, **Walk here** takes you to a viewing spot on foot. [Start at Toreadora](./?watch=habitats) for a repeatable first visit.
+
+- **Puya flowers**. Watch the metaltail touch a blue flower. Each cup shows how much nectar remains. The gold outline follows the next destination. Gold grains above a cup show where pollen arrived from another flower. Watch a second visit.
+- **Wildflowers**. Where flowers grow nearby, look for a butterfly working its way across the plant. You can also find these visitors while walking with plants, wildlife and encounters enabled.
+- **[Reed bed](./?watch=habitats&site=reeds)**. A dragonfly launches after a midge. Watch the number of midges change. Choose **Cut reed** to remove the perch, then **8× growth** to bring it back. This demonstration leaves the hiker’s tool and keepsakes alone.
+- **[Deer meadow](./?watch=habitats&site=meadow)**. Choose **Graze**. After a bite, choose **Revisit** to check the grass there even if the deer has moved. The last place you cut plants on foot or asked a deer to graze becomes your return point.
+
+Drag or use the arrows to look around. Pinch, scroll, press **+** or **−**, or choose **Widen** to change the framing. On a controller, use the right stick and shoulders. **Photo** or **P** holds a moment while you frame it. Press **C** or use the shutter to keep it. Habitat readings stay with the photo. Visible species can earn a notebook entry.
+
+Try **Shower**. Small visitors shelter, then return as the air clears. A wet bank produces midges faster and wet ground helps new growth. In poor light or rain, **Clear sky** gives a break in the weather. **End** restores the previous sky. **8× growth** speeds recovery across the landscape. Leaving the lens ends both effects.
+
+The plants, visits and recovery times are simulated. Growth uses playing time. Recent changes stay in this browser separately from your expedition and Free Explore saves. With storage blocked, changes last for this session. Practice starts have their own temporary landscape. Canvas uses simpler plants and a single deer.
 
 ## Wildlife close-ups
 

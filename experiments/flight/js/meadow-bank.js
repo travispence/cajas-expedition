@@ -1,4 +1,5 @@
 import { addBrushContact } from './brush-contact.js';
+import { plantWind } from './landscape-weather.js';
 import {bar,barOffset} from './after-rain/reach-weather.js';
 import {barLimit} from './after-rain/memory.mjs';
 import * as THREE from '../vendor/three.module.js';
@@ -218,7 +219,7 @@ export function makeShallowsProbe(streams,ground) {
   };
 }
 
-export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,hash,ford,terrainGroup,vegetationGroup,brush}){
+export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,hash,ford,terrainGroup,vegetationGroup,brush,wind}){
   const level=new Float32Array(size*size),rough=new Float32Array(size*size);
   const lift=new Uint8Array(size*size),edges=[];
   const source=new Uint32Array(size*size),classes=new Uint8Array(size*size);
@@ -239,20 +240,24 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
   const pixelX=x=>(x-center.x)/step+size*.5-.5;
   const pixelZ=z=>(z-center.z)/step+size*.5-.5;
   const flooded=(x,z)=>Number.isFinite(level[Math.round(pixelZ(z))*size+Math.round(pixelX(x))]);
-  const details=bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded,brush});
+  const details=bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded,brush,wind});
   // Stamp a compact distance kernel at each shoreline pixel. Two filtered
   // bytes carry the nearest local water elevation with millimetre precision.
   const radius=band/step,weights=new Uint8Array((2*radius+1)**2);
   let sample=0;
   for(let j=-radius;j<=radius;j++)for(let i=-radius;i<=radius;i++)
     weights[sample++]=Math.round(255*Math.max(0,1-Math.hypot(i,j)/radius));
-  function paint(i,j,y,type){
+  function paint(i,j,y,type,id){
     const h=Math.round((y-center.y)*256);
     for(let v=Math.max(-j,-radius);v<=Math.min(size-1-j,radius);v++){
       const k=4*((j+v)*size+i),q=(v+radius)*(2*radius+1)+radius;
       for(let s=Math.max(-i,-radius);s<=Math.min(size-1-i,radius);s++){
         const p=k+4*s,strength=weights[q+s];
         if(strength<=data[p])continue;
+        // Wet texels own their exact flow samples. Dry texels in this
+        // same cache may borrow the nearest shore sample for the sedges.
+        // Channel tests always consult the water level first.
+        if(!Number.isFinite(level[p>>2]))source[p>>2]=id;
         classes[p>>2]=type;
         data[p]=strength;data[p+1]=h>>8;data[p+2]=h&255;
       }
@@ -266,8 +271,9 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
         if(f>0)data[k]=Math.max(data[k],Math.round(255*weight*f*f));
       }
   }
-  let plants;
-  function update(eye,vegetation){
+  let plants,lastRim=0;
+  function update(eye,vegetation,shore=1,supports=()=>true){
+    const rim=vegetation?Math.min(1,Math.max(0,shore-1)*.42):0;
     if(eye.y-ground(eye.x,eye.z)>75){
       if(center.x!==Infinity){
         center.set(Infinity,0,Infinity,0);
@@ -275,7 +281,8 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
       }
       return;
     }
-    if(Math.abs(eye.x-center.x)<=7 && Math.abs(eye.z-center.z)<=7 && plants===vegetation)return;
+    if(Math.abs(eye.x-center.x)<=7 && Math.abs(eye.z-center.z)<=7 && plants===vegetation && lastRim===rim)return;
+    lastRim=rim;
     const x=Math.round(eye.x/12)*12,z=Math.round(eye.z/12)*12;
     plants=vegetation;
     const x0=x-span/2+step/2,z0=z-span/2+step/2;
@@ -295,11 +302,12 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
         if(ford && ford.distance(px,pz)<11)continue;
         edges.push(k);
         const id=source[k],type=response.getX(id);
-        paint(i,j,y,type);
+        paint(i,j,y,type,id);
         if((px-x)**2+(pz-z)**2>35*35)continue;
         const length=Math.hypot(dx,dz);
         details.scatter(px,pz,y,dx/length,dz/length,rough[k],vegetation,type,river.getX(id),river.getY(id));
       }
+      if(rim && streams.contains)details.bankTufts(x,z,streams.contains,rim,supports,source,river,ford);
       for(const {box,boulder} of rocks.itemsNear(x,z,44)){
         if(!boulder?.bankStone)continue;
         const {min,max}=box;
@@ -434,18 +442,27 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
 function sedge(hash){
   const points=[],colors=[],triangles=[];
   for(let i=0;i<21;i++){
-    const a=i*2.39996,c=Math.cos(a),s=Math.sin(a);
-    const reach=.33+.79*hash(i,26),h=(1.39-.71*reach)*(.68+.51*hash(i,78));
-    const width=.014+.014*hash(i,36),straw=hash(i,99);
-    for(let j=0;j<4;j++){
-      const t=j/3,k=points.length/3,w=width*(1-.99*t*t);
-      const r=reach*(.07+t*t*.77),lift=h*Math.sin(t*(1.36+reach*1.12));
-      const light=(.18+.82*t)*(.69+.31*hash(i,38));
-      for(const dir of [-1,1]){
-        points.push(r*c-dir*w*s,lift-.078,r*s+dir*w*c);
-        colors.push(light*(.24+.55*straw),light*(.34+.31*straw),light*(.078+.19*straw));
+    const a=i*2.39996+(hash(i,47)-.5)*.46,c=Math.cos(a),s=Math.sin(a);
+    const bleached=hash(i,99),age=hash(i,26);
+    const reach=.21+.83*age,h=(1.29-.56*reach)*(.68+.56*hash(i,78));
+    const width=.009+.018*hash(i,36),twist=hash(i,188)-.5;
+    // Long outer leaves have an extra joint. One tip per blade
+    // saves a triangle, so a more curved fan needs no larger batch.
+    const n=i%3===1?4:3;
+    for(let j=0;j<=n;j++){
+      const u=j/n,t=u*(1.17-.17*u),k=points.length/3;
+      const w=width*(1-.82*t*t);
+      const r=reach*(.06+.83*t*t),lift=h*Math.sin(t*(1.46+reach*1.13));
+      const light=(.13+1.07*t)*(.66+.44*hash(i,38));
+      for(const dir of j===n?[0]:[-1,1]){
+        const side=dir*w+twist*(t*t*.26);
+        const out=r+dir*w*twist*t;
+        points.push(out*c-side*s,lift-.065,out*s+side*c);
+        const v=light*(1+dir*.29);
+        colors.push(v*(.23+.64*bleached),v*(.33+.39*bleached),v*(.084+.24*bleached));
       }
-      if(j)triangles.push(k-2,k-1,k,k,k-1,k+1);
+      if(j)triangles.push(k-2,k-1,k);
+      if(j && j<n)triangles.push(k,k-1,k+1);
     }
   }
   const g=new THREE.BufferGeometry();
@@ -457,14 +474,18 @@ function sedge(hash){
 
 // Cosmetic detail only. Keep the surveyed paths and the solid boulders as
 // the walking surface. Two reusable batches serve every nearby tributary.
-function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded,brush}){
+function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetationGroup,shade,u,flooded,brush,wind}){
   function batch(group,name,geometry,material,limit,grass){
     const mesh=new THREE.InstancedMesh(geometry,material,limit);
     mesh.name=name;mesh.frustumCulled=false;mesh.count=0;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
     material.onBeforeCompile=shader=>{
-      if(grass) addBrushContact(shader,brush);
+      if(grass){
+        addBrushContact(shader,brush);
+        shader.uniforms.uWindGain=wind?.gain??{value:1};
+        shader.vertexShader=plantWind(shader,wind)+shader.vertexShader;
+      }
       shader.uniforms.uBankTime=u.time;
       shader.uniforms.uStages=u.uStages;
       shader.vertexShader=(grass?'attribute vec4 bend;':'attribute float shoal;')+'uniform vec4 uStages[5];\n'+shader.vertexShader;
@@ -472,7 +493,7 @@ function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetatio
       shader.vertexShader='uniform float uBankTime;uniform vec3 uBankSky;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vec3 root=instanceMatrix[3].xyz;
-        ${grass ? `transformed.x+=position.y*position.y*(.19+.09*sin(root.x*.92+root.z*.51-uBankTime*2.3));
+        ${grass ? `transformed.xz+=position.y*position.y*.78*bendInWind(root.xz,uBankTime,windGust(root.xz,uBankTime));
         float push=bend.w*uStages[int(bend.z)].x;
         transformed.xz+=position.y*position.y*push*bend.xy*(.64+.21*sin(uBankTime*4.3+root.x));
         transformed=bendForHiker(transformed,root,mat3(modelMatrix*instanceMatrix),1.04);
@@ -511,7 +532,7 @@ function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetatio
   const stones=batch(terrainGroup,'Stream shingle',new THREE.IcosahedronGeometry(1,1),
     new THREE.MeshLambertMaterial({emissive:0x1a1916}),3200,false);
   const grass=batch(vegetationGroup,'Bank sedges',sedge(hash),
-    new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),2300,true);
+    new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),6144,true);
   const shoal=new THREE.InstancedBufferAttribute(new Float32Array(stones.instanceMatrix.count),1);
   stones.geometry.setAttribute('shoal',shoal);
   const bends=new THREE.InstancedBufferAttribute(new Float32Array(4*grass.instanceMatrix.count),4);
@@ -586,7 +607,55 @@ function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetatio
       shade(px,pz,height*1.17,.63);
     }
   }
+  // Fields leave room for a wet channel plus any overhanging blades.
+  // The local water mask knows where the bank is actually above water.
+  // Cluster the second tier inside this dry strip. A fixed lattice keeps
+  // the same roots when the bank map scrolls across the river.
+  function bankTufts(x,z,common,amplitude,valid,source,river,ford) {
+    const stepSize=step*2;
+    const reach=35;
+    const x0=Math.floor((x-reach)/stepSize),z0=Math.floor((z-reach)/stepSize);
+    const endX=Math.floor((x+reach)/stepSize),endZ=Math.floor((z+reach)/stepSize);
+    const {data}=u.uBankMap.value.image;
+    const cells=u.uReachMap.value.image.data;
+    const center=u.uBankCenter.value;
+    for(let j=z0;j<=endZ;j++){
+      for(let i=x0;i<=endX;i++){
+        const col=i*2+size/2-x/step;
+        const row=j*2+size/2-z/step;
+        const k0=row*size+col;
+        // The top of a cut can sit beyond the 3.75 m shading kernel.
+        // A few exposed crowns bridge that shelf. Thin it before sampling
+        // the channel mask or the ground, keeping the denser waterline.
+        const rank=hash(i+523,j-211);
+        if(rank>=amplitude*(data[4*k0]?1:.72))continue;
+        const px=(i+.1+.8*hash(i+511,j))*stepSize,pz=(j+.1+.8*hash(i,j+338))*stepSize;
+        const k=k0+Math.floor((pz-j*stepSize)/step)*size+Math.floor((px-i*stepSize)/step);
+        if((px-x)**2+(pz-z)**2>reach*reach || flooded(px,pz) || !common(px,pz))continue;
+        if(ford && ford.distance(px,pz)<11)continue;
+        const peat=noise(px*.4,pz*.4),pocket=.45*noise(px*1.9,pz*1.9)+.55*peat;
+        const covered=Math.max(0,Math.min(1,(pocket-.24)*2.55));
+        const edge=data[4*k]/255;
+        if(rank>=amplitude*(.71+.29*edge)*covered || water(px,pz) || trail(px,pz))continue;
+        const groundY=ground(px,pz),h=edge ? groundY-(center.y+data[4*k+1]+data[4*k+2]/256):1;
+        if(h<-.16 || rocks.heightAt(px,pz,groundY)>groundY+.06 || !valid(px,pz,groundY))continue;
+        const hue=hash(i-761,j+313),tilt=hash(i-671,j-15)*6.28;
+        const moist=Math.max(0,Math.min(1,edge-.84*h));
+        const blade=(.14+.34*covered+.17*peat)*(.58+.86*hue)*(1-.41*moist);
+        const r=(.5*blade+.22*covered)*(.84+.76*hash(i+44,j-118));
+        const straw=1-Math.min(1,moist*.91+.27*peat);
+        color.setRGB(.45+straw*(.47+.8*hue),.73+.43*straw+.16*hue,.54+straw*hue*.55);
+        if(grass.count===grass.instanceMatrix.count)return;
+        const id=edge?source[k]:0,tx=edge?river.getX(id):0,tz=edge?river.getY(id):0;
+        const c=Math.cos(tilt),s=Math.sin(tilt);
+        bends.setXYZW(grass.count,c*tx-s*tz,s*tx+c*tz,cells[k],moist);
+        put(grass,px,groundY,pz,tilt,r,blade,r*(.65+.54*hue));
+        if(edge)shade(px,pz,blade*1.26,.53);
+      }
+    }
+  }
   return {
+    bankTufts,
     reset(){stones.count=grass.count=0;shoal.array.fill(1);},
     scatter,shingle,grass,stones,
     finish(){

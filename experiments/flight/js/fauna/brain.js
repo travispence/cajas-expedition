@@ -118,11 +118,30 @@ export function think(a, ctx) {
     if (a.stateT > a.duration) enter(a, 'alert', ctx);
     return;
   }
-  if (a.state === 'manual') { if (a.stateT > a.duration) resume(a, ctx); return; }
+  if (a.state === 'manual') {
+    if(a.manual?.action==='graze'){
+      if(shelterFromRain(a,ctx))return;
+      const spot=a.manual.target;
+      if(spot && Math.hypot(spot.x-a.x,spot.z-a.z)<.42){
+        a.manual.target=null;
+        a.manual.speed=0;
+        a.stateT=0;
+      }
+      const bite=a.lastBite;
+      if(!spot && bite && bite!==a.manual.before && Math.hypot(a.x-bite.x,a.z-bite.z)<1.7 && ctx.world.habitats?.forage(bite.x,bite.z)<.16){
+        resume(a,ctx);
+        return;
+      }
+    }
+    if (a.stateT > a.duration) resume(a, ctx);
+    return;
+  }
   if (a.member?.role === 'Fawn' && followDoe(a, ctx)) return;
   if (a.meal) { ctx.food.renew(a.plant, a.id); return; }
   if (FEEDING.has(a.state)) { thinkFeeding(a, ctx); return; }
   if (p.plan==='ground' && shelterFromRain(a,ctx)) return;
+  if (a.state==='graze' && a.lastBite && ctx.world.habitats?.forage(a.lastBite.x,a.lastBite.z)<.21)
+    a.duration=Math.min(a.duration,a.stateMin);
   if (a.stateT < a.stateMin) return;
   if (a.stateT > a.duration || a.state === 'idle' || (a.state === 'wander' && !a.target)) chooseActivity(a, ctx);
 }
@@ -205,10 +224,34 @@ function goFlee(a, ctx) {
   enter(a, 'flee', ctx, { target });
 }
 
+// Pick a stance for a bite, turning first and taking a short walk only
+// if the muzzle can't reach any grass here. Probe both sides of the bite
+// so a small change in pose won't put the nose back over the path.
+function grassAhead(world,x,z,heading,reach){
+  const px=x+Math.sin(heading)*reach, pz=z-Math.cos(heading)*reach;
+  return world.canGraze(px,pz) && world.habitats.forage(px,pz)>=.25;
+}
+function grazingStance(a,ctx){
+  const reach=a.profile.body*.52;
+  for(const step of [0,1.35,2.7,4]){
+    for(let i=0;i<16;i++){
+      const face=a.heading+Math.ceil(i/2)*(i%2 ? 1 : -1)*Math.PI/8;
+      const x=a.x+Math.sin(face)*step,z=a.z-Math.cos(face)*step;
+      if(!grassAhead(ctx.world,x,z,face,reach) ||
+         !grassAhead(ctx.world,x,z,face,.6*reach) ||
+         !grassAhead(ctx.world,x,z,face,1.35*reach))continue;
+      if(step && (!ctx.walkable(x,z,a.profile) || !ctx.pathClear(a.x,a.z,x,z,a.profile)))continue;
+      return {face,target:step ? {x,z}:null};
+    }
+  }
+}
 function chooseActivity(a, ctx) {
   const p = a.profile, w = p.weights, roll = Math.random();
   const pick = list => { let r = roll * list.reduce((s, [, v]) => s + v, 0); for (const [k, v] of list) if ((r -= v) <= 0) return k; return list[0][0]; };
   let next = pick(Object.entries(w).filter(([k]) => k !== 'food' || p.feeding));
+  if(next==='graze' && ctx.world.habitats && p.diet?.grass &&
+     (ctx.world.canGraze ? !grassAhead(ctx.world,a.x,a.z,a.heading,p.body*.52) :
+       ctx.world.habitats.forage(a.x,a.z)<.32))next='wander';
   if (next === 'food' && now(ctx) < (a.foodCooldownUntil ?? 0)) next = 'wander';
   if (next === 'food') { if (seekFood(a, ctx)) return; next = 'forage'; }
   if (next === 'wander') {
@@ -229,6 +272,7 @@ function wanderTarget(a, ctx) {
     const x = cx + Math.sin(h) * d, z = cz - Math.cos(h) * d;
     if (Math.hypot(x - a.x, z - a.z) < (a.speciesId === 'rabbit' ? .6 : 2)) continue;
     if (mates?.some(m => Math.hypot(m.x-x,m.z-z) < p.spacing*.72)) continue;
+    if (p.diet?.grass && ctx.world.habitats?.forage(x,z)<.45 && i<9) continue;
     if (a.member && Math.hypot(x-a.home.x,z-a.home.z) > a.home.r && Math.hypot(x-a.home.x,z-a.home.z) >= Math.hypot(a.x-a.home.x,a.z-a.home.z)) continue;
     if (ctx.walkable(x, z, p) && ctx.pathClear(a.x, a.z, x, z, p)) return { x, z };
   }
@@ -402,7 +446,11 @@ export function step(a, dt, ctx) {
       face = a.approach.heading; action = 'sniff'; actionTarget = a.plant?.edible(); break;
     case 'manipulate': face = a.approach.heading; action = 'manipulate'; actionTarget = a.plant?.edible(); break;
     case 'feed': face = a.approach.heading; action = 'feed'; actionTarget = a.plant?.edible(); break;
-    case 'manual': ({ target, speed, action, face } = a.manual); actionTarget = a.manual.actionTarget ?? null; break;
+    case 'manual':
+      ({ target, speed, action, face } = a.manual);
+      if(action==='graze' && target)action='walk';
+      actionTarget = a.manual.actionTarget ?? null;
+      break;
   }
   // Semantic action: restart only when it changes (or a one-shot ended).
   if (a.acting !== action || (!v.actionActive?.(action) && ['feed', 'sniff', 'manipulate', 'graze'].includes(action) && a.actRetry <= 0)) {
@@ -415,6 +463,18 @@ export function step(a, dt, ctx) {
   if (target && Math.hypot(target.x - a.x, target.z - a.z) < .3 && a.state !== 'approach' && !a.shuffle) { target = null; speed = 0; if (a.state === 'wander') a.target = null; }
   drive(a, dt, ctx, target, speed, face);
   feedProgress(a, dt, ctx);
+  if(action==='graze' && p.diet?.grass && ctx.world.habitats && a.speed<.16 && a.stateT>.85 &&
+    a.stateT - dt <= .85 + Math.floor((a.stateT-.85)/2.7)*2.7) {
+    const mouth=v.attachment?.('mouth',ctx.tmp);
+    const reach=p.body*.52;
+    const x=mouth?.x ?? a.x+Math.sin(a.heading)*reach, z=mouth?.z ?? a.z-Math.cos(a.heading)*reach;
+    if(ctx.world.canGraze ? ctx.world.canGraze(x,z) : !ctx.world.sampleWater(x,z)){
+      const bite={x,y:ctx.world.sampleHeight(x,z),z};
+      if(ctx.world.habitats.graze(bite,a.speciesId==='rabbit'?.15:.34))a.lastBite=bite;
+    }else if(a.state==='graze'){
+      resume(a,ctx);
+    }
+  }
 }
 function nudge(a, ctx, r) {
   for (let i = 0; i < 6; i++) {
@@ -505,6 +565,11 @@ export function request(a, action, ctx) {
   if (action==='swim' && p.plan==='swimming') action='walk';
   if (action === 'feed' && p.feeding) { if (FEEDING.has(a.state)) return true; abandonFood(a, ctx, 'request'); return seekFood(a, ctx, { nearest: true }); }
   const manual = { target: null, speed: 0, action, face: null };
+  if(action==='graze' && p.diet?.grass && ctx.world.habitats && ctx.world.canGraze){
+    const stance=grazingStance(a,ctx);
+    if(!stance)return false;
+    Object.assign(manual,stance,{before:a.lastBite,speed:stance.target ? p.speeds.walk : 0});
+  }
   if (action === 'walk' || action === 'run') {
     manual.target = wanderTarget(a, ctx) ?? nudge(a, ctx, 6);
     if (!manual.target || !ctx.pathClear(a.x, a.z, manual.target.x, manual.target.z, p)) return false;

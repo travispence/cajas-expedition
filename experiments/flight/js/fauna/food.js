@@ -6,12 +6,12 @@ import * as THREE from '../../vendor/three.module.js';
 // remaining food, a reservation owner and a visible condition. The feeding patch
 // uses flowering models with detachable stalks. Articulated fixtures use a rosette.
 //
-// Depleted plants stay depleted for the session; reset() restores them. There
-// is no regrowth cycle.
+// Placed fixtures stay depleted until reset. The resident patch regrows on
+// the field clock, including while the player is elsewhere in the massif.
 
 const STALE = 5;           // seconds without a renewal before a reservation lapses
 const TAU = Math.PI * 2;
-const conditionOf = p => p.food <= .08 ? 'depleted' : p.food < .6 ? 'partly eaten' : p.parted > .05 ? 'disturbed' : 'intact';
+const conditionOf = p => p.recovering && !p.reservedBy ? 'regrowing' : p.food <= .08 ? 'depleted' : p.food < .6 ? 'partly eaten' : p.parted > .05 ? 'disturbed' : 'intact';
 
 let shared = null;
 function sharedAssets() {
@@ -75,6 +75,7 @@ export function createFoodField(scene, world) {
       edible(out = new THREE.Vector3()) { return out.set(x, y + .1 * scale, z); },
     };
     plants.set(id, plant);
+    restoreHeart(plant);
     refresh(plant);
     return plant;
   }
@@ -91,7 +92,41 @@ export function createFoodField(scene, world) {
       edible(out = new THREE.Vector3()) { return flower.getBitePoint(out); },
     };
     plants.set(id, plant);
+    restoreHeart(plant);
     return plant;
+  }
+
+  function restoreHeart(p){
+    if(p.origin!=='Field' || !world.habitats)return;
+    const memory=world.habitats.site('heart',p);
+    if(memory.growth<1){
+      p.recovering=true;
+      p.food=0;
+      if(p.flower)p.flower.setBroken(true);
+      grow(p,memory.growth);
+    }
+  }
+  function grow(p,growth){
+    if(growth>=1){
+      p.recovering=false;
+      p.scraps?.dispose();
+      p.scraps=null;
+      p.food=1;p.parted=0;
+      p.flower?.reset();
+      refresh(p);
+    }else if(p.flower){
+      // Leave the fallen stem and scraps to settle before a new spike rises.
+      if(growth<.36 && p.flower.detached)return;
+      if(p.flower.detached)p.flower.reset();
+      const t=THREE.MathUtils.smoothstep(growth,.36,1);
+      p.flower.top.visible=t>0;
+      p.flower.top.scale.set(.52+.48*t,t,.52+.48*t);
+      p.flower.setBroken(!t);
+    }else{
+      p.food=growth;
+      p.parted=1-growth;
+      refresh(p);
+    }
   }
 
   // Approach positions: around the plant at the animal's feeding reach, on
@@ -108,7 +143,7 @@ export function createFoodField(scene, world) {
   }
 
   function available(plant, owner, ownerAlive = () => true) {
-    if (plant.food <= .08 || plant.flower?.detached) return false;
+    if (plant.recovering || plant.food <= .08 || plant.flower?.detached) return false;
     if (!plant.reservedBy || plant.reservedBy === owner) return true;
     // Stale reservations: the owner vanished or stopped renewing.
     return now - plant.reservedAt > STALE || !ownerAlive(plant.reservedBy);
@@ -173,6 +208,8 @@ export function createFoodField(scene, world) {
   function reset(origin) {
     for (const p of plants.values()) {
       if (origin && origin !== p.origin) continue;
+      if(p.recovering && world.habitats)world.habitats.site('heart',p).growth=1;
+      p.recovering=false;
       p.scraps?.dispose(); p.scraps = null; p.flower?.reset(); p.food = 1; p.parted = 0; p.reservedBy = null; p.reservedAt = -Infinity; p.visits = 0; refresh(p); }
   }
   function remove(plant) {
@@ -186,8 +223,18 @@ export function createFoodField(scene, world) {
   }
   function update(dt) {
     now += dt;
-    for (const p of plants.values()) if (p.scraps && p.scrapTime < 23) {
-      p.scrapTime += dt; p.scraps.update(p.scrapTime);
+    for (const p of plants.values()) {
+      if (p.scraps && p.scrapTime < 23) {
+        p.scrapTime += dt; p.scraps.update(p.scrapTime);
+      }
+      if (p.origin!=='Field' || !world.habitats || !dt)continue;
+      if (!p.recovering && p.food>.08 && !p.flower?.detached)continue;
+      const memory=world.habitats.site('heart',p);
+      if (!p.recovering || p.reservedBy) {
+        if(!p.recovering)memory.visits++;
+        p.recovering=true;
+        memory.growth=0;
+      } else grow(p,memory.growth);
     }
   }
   function dispose() { clear(); group.removeFromParent(); }

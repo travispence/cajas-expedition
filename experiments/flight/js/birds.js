@@ -121,14 +121,14 @@ export const SPECIES = {
   metaltail: {
     name: 'Violet-throated metaltail', local: 'Metalura gorjivioleta', latin: 'Metallura baroni',
     length: .105, halfSpan: .072, body: [.015, .016, .03], legHeight: .012, legWidth: .0018,
-    head: { r: .0115, up: .009, forward: .01 }, beak: { length: .016, r: .0018, color: '#141414' },
+    head: { r: .0115, up: .009, forward: .01, neck:.0098 }, beak: { length: .016, r: .0018, color: '#141414' },
     wing: { rootChord: .016, tipChord: .012, sweep: .025, round: .7, inner: .22, camber: .002 },
     tail: { length: .038, root: .009, tip: .02, curve: -.15 },
     eye: '#060606', legColor: '#141414',
-    bodyColor(x, y) { return y > -.15 ? c('#3d5a2c') : c('#334127'); },
-    headColor(x, y, z) { return z < -.1 && y < .05 ? c('#6c2f97') : c('#3a5a2a'); },
-    wingColor() { return c('#29282c'); },
-    tailColor(u) { return u > .5 ? c('#5c2f63') : c('#7a4a38'); },
+    bodyColor(x, y, z) { return c(y>.54?'#63873b':y>-.19?'#346145':z<-.28?'#52753e':'#36422d'); },
+    headColor(x, y, z) { return c(z<-.09 && y<.08 ? (y<-.34?'#a04ab6':'#552487') : y>.5?'#587f38':'#255534'); },
+    wingColor(u,v) { return c(v>.75?'#827069':u<.3?'#374837':v<.26?'#37313c':'#584951'); },
+    tailColor(u,v) { return c(u>.82?'#482453':v<.24 || v>.76?'#8e395d':'#ac6442'); },
     variants: [{}, { headColor(x, y, z) { return z < -.1 && y < .05 ? c('#9c8f6a') : c('#3f5b2e'); } }],
     stance: 0.55,
     flight: 'dart', speed: 9, clearance: [.6, 2], wingbeat: 26, blurWings: true,
@@ -319,6 +319,10 @@ function speciesGeometry(id, variant = 0) {
   headParts.push({ geometry: beakGeometry, matrix: at(0, h.up - h.r * .12, beakZ, beak.flat ? 1.6 : 1, beak.flat ? .55 : 1, 1, beak.flat ? -.05 : .04), paint: (x, y, z) => beak.tip && z < -beakLength * .75 ? c(beak.tip) : c(beak.color) });
   if (beak.hook) headParts.push({ geometry: new THREE.ConeGeometry(beak.r * .55, beak.hook * 1.6, 6, 1).rotateX(Math.PI), matrix: at(0, h.up - h.r * .2, beakZ - beakLength * .82, 1, 1, 1, .5), paint: solid(beak.color) });
   for (const side of [-1, 1]) headParts.push({ geometry: sphere(6, 5), matrix: at(side * h.r * .78, h.up + h.r * .22, -h.forward - h.r * .48, h.r * .2), paint: solid(sp.eye) });
+  if(id==='metaltail')for(const sign of [-1,1]){
+    headParts.push({geometry:sphere(6,4),matrix:at(sign*h.r*.96,h.up+h.r*.28,-h.forward-h.r*.49,h.r*.065),paint:solid('#fff1c2')});
+    headParts.push({geometry:sphere(7,4),matrix:at(sign*h.r*.9,h.up+h.r*.15,-h.forward-h.r*.03,.0008,.0012,.0022),paint:solid('#e6dab7')});
+  }
   const head = mergeParts(headParts);
 
   const tail = tailPanel(sp, sp.tailColor);
