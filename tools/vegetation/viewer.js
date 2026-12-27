@@ -603,14 +603,14 @@ function points() {
   say(
     'limit-title',
     unit === 'density'
-      ? 'Last sustained load'
+      ? 'Last passing load'
       : unit === 'visible4'
         ? 'Visible at that limit'
         : 'Submitted at that limit',
   );
   table(
     'limits',
-    'Sustainable loads',
+    'Last passing loads in this test',
     ['Build', '60 FPS', '45 FPS', '30 FPS'],
     capRows,
     unit !== 'density',
@@ -634,6 +634,7 @@ function points() {
   }
   const bank = ['sedge', 'rush'].includes(f.layer);
   const singleLayer = f.layer !== 'all';
+  const measuredRoots = d.every(r => Number.isFinite(r.visible4));
   table(
     'trials',
     'Load trials for ' + runs[key].title,
@@ -646,8 +647,7 @@ function points() {
       'GPU p90',
       'Workload entries',
       ...(singleLayer ? [bank ? 'Lit sedge entries' : 'Layer ≥1 px'] : []),
-      'View ≥4 px',
-      'Coverage',
+      ...(measuredRoots ? ['View ≥4 px', 'Coverage'] : []),
       'Likely limit',
     ],
     d.map(r => [
@@ -659,8 +659,7 @@ function points() {
       fixed(r.gpu_p90),
       fmt(r.instances),
       ...(singleLayer ? [fmt(bank ? r.bankLitEntries : r.layerVisible)] : []),
-      fmt(r.visible4),
-      percent(r.coverage),
+      ...(measuredRoots ? [fmt(r.visible4), percent(r.coverage)] : []),
       r.limiter,
     ]),
     true,
@@ -742,6 +741,11 @@ function setup() {
     hide('capacity-link');
   }
   for (const button of document.querySelectorAll('[data-unit]')) {
+    // Standalone timing reports may have no matching stressed depth pass.
+    if (!Object.values(runs).every(r => r.sweep.every(s => Number.isFinite(s[button.dataset.unit])))) {
+      button.remove();
+      continue;
+    }
     button.onclick = () => {
       unit = button.dataset.unit;
       for (const choice of document.querySelectorAll('[data-unit]'))

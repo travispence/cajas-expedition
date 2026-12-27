@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { observeSource, watchGL } from '../../../tools/vegetation/counters.mjs';
+import { loadCeiling, observeBlock, validateObservation } from '../../../tools/vegetation/host-load.mjs';
 
 test('bank profiling separates the water mask and the dry planting pass without changing timed runs', () => {
   const file = 'js/meadow-bank.js';
@@ -476,6 +477,39 @@ test('the offline plant map only compares complete layers with reconciled pixel 
   assert.match(build().stderr, /Plant mask area differs/);
 });
 
+test('host-load controls preserve slow results and reject busy blocks without judging FPS', async () => {
+  assert.equal(loadCeiling(), undefined);
+  for (const value of ['0', 'foo', -1, 'Infinity']) assert.throws(() => loadCeiling(value), /positive/);
+  const values = [15, 11, 6, 8, 5, 11];
+  const read = () => [values.shift(), 4, 3];
+  const waits = [];
+  const slow = await observeBlock(8, () => ({ fps: 22 }), read, ms => waits.push(ms));
+  assert.deepEqual(waits, [10000, 10000]);
+  assert.deepEqual(slow.waiting, [15, 11]);
+  assert.equal(slow.loadBefore[0], 6);
+  assert.equal(slow.peak, 8);
+  validateObservation(slow, 8);
+  assert.throws(() => validateObservation({ ...slow, peak: 7 }, 8), /peak differs/);
+  assert.throws(() => validateObservation(undefined, 8), /Missing/);
+  const busy = await observeBlock(8, () => ({ fps: 60 }), read);
+  assert.equal(busy.accepted, false);
+  assert.throws(() => validateObservation(busy, 8), /exceeded/);
+  await assert.rejects(observeBlock(8, () => Promise.reject(new Error('driver error')), () => [3]), /driver error/);
+});
+
+test('a chosen host load applies only to serial timing blocks', { skip: process.platform === 'win32' }, () => {
+  const original = 'http://127.0.0.1:8796/experiments/flight/';
+  for (const scope of ['quick', 'routes', 'full', 'extended']) {
+    const jobs = study({ original, scope, 'max-load': '8.5' });
+    const control = study({ original, scope });
+    for (const [i, job] of jobs.entries()) {
+      if (job.command === 'serial') assert.equal(job.options['max-load'], 8.5);
+      else assert.deepEqual(job, control[i]);
+      assert.equal(control[i].options['max-load'], undefined);
+    }
+  }
+});
+
 test('serial comparisons rebuild from complete blocks and reject changed requests and mismatched captures', t => {
   const root = mkdtempSync(join(tmpdir(), 'cajas-series-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -519,6 +553,19 @@ test('serial comparisons rebuild from complete blocks and reject changed request
   const load = name => JSON.parse(readFileSync(join(root, name + '.json'), 'utf8'));
   assert.equal(load('high/grass').runs[0].source, jobs[0].folder);
   assert.match(execute(['--seed', '100']).stderr, /comparison request changed/);
+  if (process.platform !== 'win32') {
+    const args = ['--max-load', '8'];
+    assert.match(execute(args).stderr, /comparison request changed/);
+    const normal = load('request');
+    save('request', { ...normal, maxLoad: 8 });
+    assert.match(execute(args).stderr, /Missing host load/);
+    const host = { loadBefore: [5], loadAfter: [6], samples: [[1000, 6]], peak: 6, accepted: true };
+    save('order', jobs.map(row => ({ ...row, host })));
+    const resume = execute(args);
+    assert.equal(resume.status, 0, resume.stderr);
+    save('request', normal);
+    save('order', jobs);
+  }
   const name = join(jobs[1].folder, 'grass');
   const changed = load(name);
   changed.snapshot.pose.fov++;

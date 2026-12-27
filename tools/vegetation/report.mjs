@@ -89,12 +89,12 @@ if (v.paired) {
   }
 }
 if (v.route) {
-  if (v.audit) data.images = relative(out, resolve(v.audit));
   data.poses = {};
   const allRuns = [],
     classic = [];
   const colors = v.audit ? ok(v.audit, 'audit') : null,
     probe = v.probe ? ok(v.probe, 'probe') : null;
+  if (colors && colors.imagesSaved !== false) data.images = relative(out, resolve(v.audit));
   for (const pass of [colors, probe]) if (pass) matches(data.about, pass, 'Incompatible diagnostic pass');
   for (const id of data.about.config.routes) {
     const d = get(v.route, id),

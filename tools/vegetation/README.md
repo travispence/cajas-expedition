@@ -34,6 +34,7 @@ Open `run/quick/viewer/index.html`. The quick check compares grassland and low f
 | `--scope extended` | The complete comparison with eight moving repeats and four interleaved trials at every load. Each mixed trial measures 450 frames and each individual layer measures 120. Budget several hours. |
 | `--dry-run` | Show every step and parameter without launching a browser |
 | `--resume` | Verify the recorded plan and keep completed steps. Use the exact same source trees, output folder and options. |
+| `--max-load 8` | Optional on macOS and Linux. Repeat a serial block when the one-minute system load exceeds the chosen ceiling. This covers the moving study and the extended pressure runs. |
 | `--referencePolicy high` | Compare the next revision against this renderer on High. The default `stock` also works with the pre-overhaul game. |
 | `--machine "model and OS"` | Add a hardware description to the offline report |
 
@@ -99,6 +100,10 @@ Only `original` uses the first server. `stock` selects the original seed density
 
 If a serial run stops, repeat the same command with `--resume`. The runner verifies `request.json` and the finished blocks, then restarts an incomplete block in a new folder. A completed comparison can be rebuilt from those blocks without launching Chrome. Keep both source trees unchanged. The runner checks server addresses and measurement settings but cannot verify the contents behind a URL.
 
+For a shared computer, decide on a ceiling **before** measuring. Add `--max-load N` to `serial.mjs` or `study.mjs`. The number is the host's one-minute load average, which includes the browser itself. Use the normal load during a trial and the number of logical CPU cores as guides. The value 8 is an example. There is no ceiling by default.
+
+The runner waits in 10-second steps before starting a block if the load is too high. It samples the load every five seconds and at the end. A block that crosses the ceiling is preserved under `parts/` with its samples in `order.json` under `rejected`. Its replacement uses the same browser settings, camera, warm-up, density order and build order. The choice uses only host load, independent of the measured frame times. If the ceiling is too low, stop with Ctrl+C and use a new output directory for a different ceiling. Averages can miss brief interruptions and cannot distinguish browser work from other activity.
+
 ### Moving results
 
 The camera travels a measured distance over a set number of steps in `routes.mjs`. It crosses the same ground at different refresh rates. Each timed step advances the game clock by 1/60 s. The separate distance readback can use a different simulation rate. Normal rendering, terrain, water, plant interactions, material loads, animation and culling still run. Adaptive quality is disabled. Use the fixed default 1280 × 720, device pixel ratio 1, seed 2611, high graphics, 28 km view and 2 km forest for comparisons. Larger resolutions require separate results. A midway PNG and camera transform accompany each route.
@@ -135,7 +140,9 @@ For each branch use a separate local port with `--url http://127.0.0.1:8794/expe
 
 ### Side-by-side viewer
 
-Add `--transition run/distance` to `report.mjs` for the distance graph. Supply several directories, separated by commas, to compare rates and speeds on the same hillside. Keep the order and camera plans identical for both players. For example, use `--transition run/distance,run/fast` with the two readback passes above. For a moving run and its audit, always keep the JSON and audit PNGs together. With `--metrics-only`, timing steps skip the duplicate image files on disk. This option keeps the same timing protocol. It is unavailable for the capture and audit steps.
+Add `--transition run/distance` to `report.mjs` for the distance graph. Supply several directories, separated by commas, to compare rates and speeds on the same hillside. Keep the order and camera plans identical for both players. For example, use `--transition run/distance,run/fast` with the two readback passes above. For a viewer, keep the matching JSON and audit PNGs together. With `--metrics-only`, timing steps skip duplicate image files. The same flag on a supplementary audit keeps all visibility data but discards both PNGs and marks the result as numeric only. Capture always needs its recorded frames.
+
+To check whether the view at the midpoint represents the whole route, repeat `--mode audit --metrics-only` with `--shot 0`, `--shot 0.125` and the other eighths through `--shot 1` in separate output folders. Use identical camera fractions on each player. Keep the original midpoint PNGs for the viewer. These are settled views, separate from moving frame-time measurements.
 
 Run `report.mjs` separately on each version, giving each a separate output directory. The viewer needs at least two reports with the same route identifiers in the same order, the same timings and matched audit frames. Supply optional `--base` and `--max` directories to include the density control and capture preset. The motion panel uses the before and after builds.
 

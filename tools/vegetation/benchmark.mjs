@@ -70,7 +70,7 @@ const builds = v.reference
     ]
   : [{ url: localGame(v.url), out: root, config }];
 const tracked = ['audit', 'probe', 'count'].includes(mode);
-if (v['metrics-only']) assert.ok(!['capture', 'audit'].includes(mode), 'Keep the matched images for capture and audit');
+if (v['metrics-only']) assert.notEqual(mode, 'capture', 'Capture requires the recorded frames');
 const { chromium } = createRequire(import.meta.url)(
   process.env.PLAYWRIGHT_MODULE ? resolve(process.env.PLAYWRIGHT_MODULE) : 'playwright',
 );
@@ -81,6 +81,7 @@ async function open({ url, out, config }) {
   const policy = planting(config);
   const output = {
     version: 2,
+    ...(mode === 'audit' && v['metrics-only'] ? { imagesSaved: false } : {}),
     start: started,
     browser: browser.version(),
     url: url.href,
@@ -260,7 +261,7 @@ async function write({ out, base, output }, { key, id, density, layer }, sample)
     delete sample.image;
   }
   if (sample.ids) {
-    await writeFile(join(out, id + '-ids.png'), Buffer.from(sample.ids, 'base64'));
+    if (!v['metrics-only']) await writeFile(join(out, id + '-ids.png'), Buffer.from(sample.ids, 'base64'));
     delete sample.ids;
   }
   await save(out, key, { id, p: base, layer, density, ...sample });

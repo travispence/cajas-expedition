@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { localGame, settings, plan } from './plan.mjs';
 import { paths, survey } from './routes.mjs';
+import { loadCeiling } from './host-load.mjs';
 
 const roles = {
   original: 'before',
@@ -72,7 +73,8 @@ function pressureSeries(original, url, referencePolicy) {
   });
 }
 
-export function study({ original, url, scope = 'quick', referencePolicy = 'stock', machine }) {
+export function study({ original, url, scope = 'quick', referencePolicy = 'stock', machine, 'max-load': ceiling }) {
+  const maxLoad = loadCeiling(ceiling);
   assert.ok(['quick', 'routes', 'full', 'extended'].includes(scope), 'Use quick, routes, full or extended');
   assert.ok(original, 'Use --original with a second local game');
   const reference = localGame(original).href,
@@ -107,6 +109,7 @@ export function study({ original, url, scope = 'quick', referencePolicy = 'stock
   });
   const series = extended ? pressureSeries(reference, current, referencePolicy) : [];
   jobs.push(...series);
+  if (maxLoad) for (const job of jobs) job.options['max-load'] = maxLoad;
   const compare = { out: 'viewer' };
   if (machine) compare.machine = machine;
   for (const build of builds) {
@@ -191,6 +194,7 @@ function main() {
       referencePolicy: { type: 'string' },
       scope: { type: 'string' },
       machine: { type: 'string' },
+      'max-load': { type: 'string' },
       resume: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
     },
