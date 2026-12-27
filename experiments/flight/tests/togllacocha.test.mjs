@@ -70,3 +70,81 @@ test('shore cushions follow both banks, thin on steep ground and respect open co
     }
   }
 });
+
+test('photo-guided rises taper out at water, the inlet and distant ground',async()=>{
+  const {togllacochaRise:rise}=await import('../js/terrain/ground.js');
+  assert.ok(rise(-137.7,-188.6,159)>12);
+  assert.ok(rise(18,-299.2,147)>10);
+  for(const x of [-155,24])for(const d of [0,20,34,215,300])
+    assert.equal(rise(x,-210,d),0);
+  for(const z of [-280,-225,-195,-130])assert.equal(rise(-60,z,100),0);
+  for(let x=-320;x<=200;x+=5)for(let z=-400;z<=0;z+=5){
+    const delta=rise(x,z,115);
+    assert.ok(delta>=0 && delta<=17);
+  }
+});
+
+test('Togllacocha low turf and ridge rock stay in their own habitats',async()=>{
+  const {meadowCover,eastFace}=await import('../js/togllacocha.js');
+  assert.equal(meadowCover(-114,-155),1);
+  assert.equal(meadowCover(10,-182),1);
+  assert.equal(meadowCover(18,-299),0);
+  assert.equal(meadowCover(-300,-160),0);
+  assert.equal(eastFace(665,55,4150,35,.5),1);
+  assert.equal(eastFace(665,55,4150,3,.5),0);
+  assert.equal(eastFace(665,55,3860,35,.5),0);
+  assert.equal(eastFace(-225,55,4150,35,.5),0);
+});
+
+const region={nx:501,ny:498,cell:40,lakes:[{sourceId:5048}]};
+test('east ridge registration preserves the lake and agrees at shared terrain nodes',async()=>{
+  const {eastRidge}=await import('../js/togllacocha.js');
+  const {nx,ny}=region, size=nx*ny;
+  const base=new Float32Array(size).fill(3900),distance=new Uint8Array(size).fill(4);
+  const half=new Float32Array((nx*2-1)*(ny*2-1)).fill(3900);
+  assert.equal(eastRidge({...region,lakes:[]},base),undefined);
+  const model=eastRidge(region,base);
+  const index=(x,z)=>(ny-1-z/20)*(nx*2-1)+nx-1+x/20;
+  const protectedNode=248*nx+264;
+  distance[protectedNode]=0;
+  model.fit(half,distance);
+  assert.equal(base[protectedNode],3900);
+  assert.equal(half[index(560,20)],3900);
+  for(const [x,z] of [[0,0],[280,60],[1120,60],[640,-360],[640,440]])
+    assert.equal(half[index(x,z)],3900);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)
+    assert.equal(base[j*nx+i],half[2*j*(2*nx-1)+2*i]);
+  assert.equal(half[index(900,20)],4210);
+  assert.equal(half[index(680,200)],4143);
+  assert.ok(half[index(680,180)]>half[index(580,180)]);
+});
+
+test('aerial ledges face upward, share one draw and carry the walker on the visible facets',async()=>{
+  const {eastRidge}=await import('../js/togllacocha.js');
+  const {createRockSurface,buildSummitCrags}=await import('../js/scenery.js');
+  const n=region.nx*region.ny, heights=new Float32Array(n).fill(3800);
+  const localRidge=eastRidge(region,heights),surface=createRockSurface(region);
+  const sampleBase=()=>800,excluded=()=>false,trailClearance=()=>Infinity;
+  assert.equal([...localRidge.ledges(sampleBase,()=>true,trailClearance)].length,0);
+  assert.equal([...localRidge.ledges(sampleBase,excluded,()=>5)].length,0);
+  const {geometries}=buildSummitCrags({meta:region,heights,localRidge,surface,
+    habitat:new Uint8Array(n*4),sampleBase,excluded,trailClearance});
+  assert.equal(geometries.length,1);
+  const mesh=new THREE.Mesh(geometries[0]), ray=new THREE.Raycaster();
+  const {position,normal}=mesh.geometry.attributes;
+  for(let i=0;i<normal.count;i++)assert.ok(normal.getY(i)>0);
+  const ledges=surface.itemsNear(700,0,500);
+  assert.equal(ledges.length,20);
+  let checked=0;
+  for(let i=0;i<position.count;i+=19){
+    if(position.getY(i)<802)continue;
+    const x=position.getX(i)+.02,z=position.getZ(i)+.02;
+    ray.set(new THREE.Vector3(x,830,z),new THREE.Vector3(0,-1,0));
+    const hit=ray.intersectObject(mesh)[0];
+    assert.ok(hit && Math.abs(hit.point.y-surface.heightAt(x,z,800))<.001);
+    checked++;
+  }
+  assert.ok(checked>25);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});

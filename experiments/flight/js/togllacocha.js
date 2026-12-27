@@ -1,3 +1,5 @@
+import {ridge} from './terrain/togllacocha-relief.js';
+
 // Metres in the expedition's X/Z frame. The local v axis points out into the lake.
 const cx=29, cz=-133, angle=-.32, cs=Math.cos(angle), sn=Math.sin(angle);
 // Tight sampling around the winding waterline; a wider spacing suits the meadow.
@@ -19,6 +21,35 @@ function cell(nodes,x){
 }
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
+
+// Replace the softened source and seeded folds together. A four-sample
+// transition returns to the original terrain before the patch boundary.
+export function eastRidge(meta,heights){
+  const {nx,ny,cell,originX=(nx-1)/2}=meta;
+  const {step,cols,metres,bands}=ridge, rows=metres.length/cols;
+  if(cell!==2*step || originX!==250 || ny!==498 || nx<280 ||
+      !meta.lakes?.some(l=>l.sourceId===5048))return;
+  const fade=(i,j)=>smooth(Math.min(i,j,cols-1-i,rows-1-j)/4);
+  function fit(samples,distance){
+    for(let j=1;j<rows-1;j++)for(let i=1;i<cols-1;i++){
+      const u=2*originX+ridge.x/step+i,v=ny-1-ridge.z/step-j;
+      const k=v*(nx*2-1)+u, n=(v>>1)*nx+(u>>1);
+      const a=n+((u&1)&&(v&1)?1:0), b=n+((v&1)?nx:u&1);
+      const amount=fade(i,j)*smooth(Math.min(distance[a],distance[b])/2);
+      const h=metres[j*cols+i];
+      samples[k]+=(h-samples[k])*amount;
+      if(!(u&1) && !(v&1))heights[n]+=(h-heights[n])*amount;
+    }
+  }
+  return {fit,contains:(x,z)=>fade((x-ridge.x)/step,(z-ridge.z)/step)>.5,
+    *ledges(ground,excluded,clearance){
+      for(const [width,rise,line] of bands){
+        const mesh=buildLedge(width,rise,line,ground,excluded,clearance);
+        if(mesh)yield mesh;
+      }
+    }};
+}
+
 // Across-strike coordinates as fractions of width and exposed relief.
 // A broken cap, two steep steps and a low foot share the same contact mesh.
 const section=[[-.68,-.4],[-.49,.10],[-.26,.72],[-.1,.9],[.04,1],
@@ -90,6 +121,23 @@ export function buildLedge(width,rise,line,ground,excluded,clearance,regional=fa
   return {positions,colors,indices};
 }
 
+// The green-margin view shows broken, dark rock bands above the east bank.
+// Use steep, high ground within that facing slope, not the whole horizon.
+export function eastFace(x,z,altitude,slope,patch){
+  const radius=Math.hypot((x-665)/490,(z-55)/495);
+  return (1-smooth((radius-.56)/.44))*smooth((altitude-3910)/140)
+    *smooth((slope+14*(patch-.5)-10)/15);
+}
+
+// Low, interlocking turf in front of the tall upland tussocks. The two
+// wet fingers are estimates. Leave stream and trail exclusion to the player.
+export function meadowCover(x,z){
+  const a=Math.hypot((x+63)/94,(z+146+.33*(x+63))/64);
+  const b=Math.hypot((x-10)/94,(z+182)/60);
+  const west=Math.hypot((x+114)/52,(z+155)/57);
+  const d=Math.min(a,b,west);
+  return d>1.15 ? 0 : 1-smooth((d-.49+.24*(noise(x*.055,z*.074)-.5))/.53);
+}
 function world(u,v){return [cx+cs*u-sn*v,cz+sn*u+cs*v]}
 function hash(x,z){
   let n=Math.imul(x,374761393)+Math.imul(z,668265263);

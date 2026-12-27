@@ -171,6 +171,18 @@ function gradeBank(h, level, distance, grade, spread, mappedLevel = level) {
   return amount * (1 - smooth(52, spread, distance));
 }
 
+// The two Togllacocha field views look down across the lake. The smoothed
+// terrain puts one station below the water plane. Model the two shoulders
+// separately, leaving a low corridor for the tributaries between them.
+// These are illustrative rises in metres, never applied to a water vertex.
+export function togllacochaRise(x,z,distance) {
+  const west = 17 * smooth(-300,-170,x) * (1-smooth(-155,-82,x))
+    * smooth(-350,-230,z) * (1-smooth(-205,-85,z));
+  const north = 12 * smooth(-32,24,x) * (1-smooth(56,175,x))
+    * smooth(-370,-300,z) * (1-smooth(-300,-210,z));
+  return (west+north)*smooth(34,87,distance)*(1-smooth(165,215,distance));
+}
+
 export function shapeBasins({ meta, heights, water, shore, shoreData, hills, lowland }, weight = new Float32Array(hills.samples.length),
   neighbors = nearestBasins(meta,220)) {
   const { nx, ny, cell } = meta;
@@ -210,6 +222,7 @@ export function shapeBasins({ meta, heights, water, shore, shoreData, hills, low
     // Keep the existing fillets at the confluence on their original
     // ground. The meadow reach is more than a hundred metres inland.
     const east = (x-(meta.originX ?? (nx-1)/2))*cell, south = ((ny-1)/2-y)*cell;
+    if (meta.lakes[id].sourceId===5048) lift += togllacochaRise(east,south,d);
     if (Math.abs(east-5773)<100) lift *= smooth(64,100,Math.hypot(east-5773,south-2841));
     if (Math.abs(lift) <= .0005) continue;
     weight[i] = lift;

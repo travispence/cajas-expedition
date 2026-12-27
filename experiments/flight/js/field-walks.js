@@ -160,6 +160,8 @@ const groups = [
         starts: [
           ['Walk the original bend', '?watch=togllacocha'],
           ['Condor view', '?watch=togllacocha-condor'],
+          ['Channel photo viewpoint', '?watch=togllacocha-channel'],
+          ['Green margin photo viewpoint', '?watch=togllacocha-margins'],
         ],
       },
       {

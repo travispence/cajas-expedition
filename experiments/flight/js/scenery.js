@@ -436,7 +436,7 @@ export function createRockSurface(meta) {
 
 // Select two-sided crests at two scales. A high point on a uniformly inclined
 // hillside still has an uphill neighbour, while a genuine ridge drops both ways.
-export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded, trailClearance, hash, surface, regional }) {
+export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded, trailClearance, hash, surface, localRidge, regional }) {
   const { nx, ny, cell } = meta,
     halfX = (meta.originX ?? (nx-1)/2)*cell,
     halfZ = ((ny - 1) * cell) / 2;
@@ -458,7 +458,7 @@ export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded,
     for (let gx = 8; gx < nx - 8; gx++) {
       const i = gy * nx + gx,
         h = heights[i];
-      if (h < 3890 || habitat[i * 4 + 1] > 115) continue;
+      if (h < 3890 || habitat[i * 4 + 1] > 115 || localRidge?.contains(gx*cell-halfX,halfZ-gy*cell)) continue;
       const top =
         h >=
         Math.max(
@@ -511,6 +511,9 @@ export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded,
     tile.colors.push(...colors);
     for(const index of indices)tile.indices.push(index+offset);
     geometry.dispose();
+  }
+  if(localRidge){
+    for(const mesh of localRidge.ledges(sampleBase,excluded,trailClearance))appendLedge('east-ridge',mesh);
   }
   for (const c of candidates) {
     const { x, z, dx, dz, seed, prominence, gx, gy } = c;
@@ -722,7 +725,7 @@ const hillEase = t => {
 };
 
 export function buildHillRelief({ nx, ny, cell, originX }, heights, water, shore, cover, tolerance = 1.25,
-  { broad = 46, fold = 17, shoulder = 6 } = {}) {
+  { broad = 46, fold = 17, shoulder = 6 } = {}, refine) {
   const halfWidth = 2 * nx - 1,
     halfHeight = 2 * ny - 1,
     cellColumns = nx - 1;
@@ -805,6 +808,9 @@ export function buildHillRelief({ nx, ny, cell, originX }, heights, water, shore
       samples[hy * halfWidth + hx] =
         source + displacement((hx / 2 - (originX ?? (nx-1)/2)) * cell, (hy / 2 - (ny - 1) / 2) * cell, weight);
     }
+  // Refine before deciding which edges to split. Workers and footing then
+  // consume the same corrected samples, flags and mesh diagonals.
+  refine?.(samples, distance);
   const split = new Uint8Array(samples.length);
   // Retain a midpoint when linear interpolation misses the displaced height.
   // The tolerance limits triangle count on almost planar grass and rock.

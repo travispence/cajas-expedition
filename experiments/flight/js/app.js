@@ -2834,6 +2834,17 @@ function visitBoulderBank(view, lesson = fieldLessons.boulders) {
 function visitTogllacocha(view,shoreline=false) {
   const bend=world.togllacocha;
   if(!bend)return false;
+  if(view==='channel'||view==='margins'){
+    // Estimated bearings from Taller's skyline comparison. Keep the regular walking lens.
+    const [id,bearing,tilt]=view==='channel' ? ['f5b254e93aed',221,-16] : ['7369b408174b',113,0];
+    const photo=world.field?.photos?.find(p=>p.file==='cuenca-photo-'+id+'.webp');
+    if(!photo || world.sampleWater(photo.x,photo.z))return false;
+    const {x,z}=photo;
+    preferences.walkFirstPerson=true;
+    placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,
+      heading:bearing*Math.PI/180,pitch:tilt*Math.PI/180},fieldLessons.wetland);
+    return true;
+  }
   const {eye:[x,z],look:[tx,tz],lookHeight,above}= (shoreline?bend.shorelineViews:bend.views)[view];
   const walking=view==='walk',ground=world.sampleHeight(x,z),y=ground+above;
   if(walking)preferences.walkFirstPerson=true;
@@ -3954,8 +3965,9 @@ async function init(){
       placePilot(outcrop.pose);
     }
     const shoreView={'togllacocha':'walk','togllacocha-condor':'condor',
+      'togllacocha-channel':'channel','togllacocha-margins':'margins',
       'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'}[shoreWatch];
-    const atTogllacocha=!skyControls.direct && ['walk','condor'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
+    const atTogllacocha=!skyControls.direct && ['walk','condor','channel','margins'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
     const stormTour=stormStart && !skyControls.direct && !practice;
     const habitatTour=habitatStart && !skyControls.direct && !practice;
     const plantTour=surveyStart && !skyControls.direct && !practice;

@@ -17,7 +17,7 @@ import { cloudFogGLSL, createCloudVolume, volumeGLSL, volumeUniforms } from './w
 import { canopyRain } from './canopy-rain.js';
 import { cloudGLSL, windGLSL, crownWindGLSL, rainRippleGLSL, wetTreadGLSL } from './landscape-weather.js';
 import { createViewBatches, createRidgeCuller, surfaceVisibility } from './landscape-visibility.js';
-import { makeShoreline } from './togllacocha.js';
+import { makeShoreline, meadowCover, eastFace, eastRidge } from './togllacocha.js';
 import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js';
 import {crustFinish} from './taller-boulders/growth.js';
 import {createLlaviucuBoulders, createStreamBoulders} from './llaviucu-boulders.js';
@@ -327,7 +327,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   // Terrain Studio can vary the generated folds. Physics, trails and mesh workers
   // all consume the same fitted samples, including the unchanged shoreline mask.
-  const hills = buildHillRelief(meta, heights, water, shore, coverClasses, previewTerrain ? 5 : undefined, hillRelief);
+  const localRidge = eastRidge(meta,heights);
+  const hills = buildHillRelief(meta, heights, water, shore, coverClasses, previewTerrain ? 5 : undefined, hillRelief,localRidge?.fit);
   await yieldFrame();
   groundFit?.basins({meta, heights, water, shore, shoreData, hills, lowland, field:previewTerrain ? null : flowingField});
   const relief=new Map(field?.drainage?.bedCuts);
@@ -506,6 +507,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const grassLow = new THREE.Color('#777450'), grassHigh = new THREE.Color('#a08d66'), wetColor = new THREE.Color('#747e4f');
   const strawColor=new THREE.Color('#a69362'), peatColor=new THREE.Color('#51483c');
   const sedgeColor=new THREE.Color('#788345');
+  const togllaStone=new THREE.Color('#484b48');
   const rockColor = new THREE.Color('#716e69'), woodColor = new THREE.Color('#41513b'), color = new THREE.Color();
   function groundAtIndex(x, y) { return heights[clamp(y, 0, ny - 1) * nx + clamp(x, 0, nx - 1)]; }
   function hillNormal(hx, hy, out, index) {
@@ -549,7 +551,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       score -= meadow * 1.66;
       forests[i] = score; slopes[i] = slope;
       const bare = land === COVER.bare ? .68 : 0;
-      const exposure = Math.max(bare, banks.rock[i]*.80, smoothstep(19, 47, slope + (patch-.5)*23 + smoothstep(4070,4420,h)*8));
+      const east=(gx*cell-origin), south=depth/2-gy*cell;
+      const face=togllacocha && east>175 && east<1155 && Math.abs(south-55)<495
+        ? eastFace(east,south,h,slope,patch) : 0;
+      const exposure = Math.max(face, bare, banks.rock[i]*.80, smoothstep(19, 47, slope + (patch-.5)*23 + smoothstep(4070,4420,h)*8));
       const woodland = smoothstep(.72,1.54,score) * (1-smoothstep(37,50,slope));
       const damp = Math.max(bog, shore ? .72 : 0, (1-smoothstep(3,15,slope))*(.48+.52*patch));
       habitat.set([Math.round(exposure*255), Math.round(woodland*255), Math.round(damp*255), 0],i*4);
@@ -565,6 +570,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         color.lerp(peatColor,bog*bog*(.37-.27*patch));
       }
       color.lerp(woodColor, smoothstep(.65, 1.45, score) * .86);
+      if(face)color.lerp(togllaStone,face*.84);
+      if(togllacocha && Math.abs(east)<180 && Math.abs(south+150)<125 && !water[i])
+        color.lerp(sedgeColor,meadowCover(east,south)*.77);
       color.multiplyScalar(.87 + patch * .2 + hash(gx, gy) * .045);
       if (water[i]) color.copy(wetColor).multiplyScalar(.57);
       colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b;
@@ -1656,7 +1664,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     },clearance) : null;
   const crags = previewTerrain ? { summits: [], geometries: [] } : buildSummitCrags({
     meta,
-    regional,
+    localRidge,regional,
     heights,
     habitat,
     sampleBase,
@@ -2229,6 +2237,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(wetlands?.field[i]>28) {
       const wet=wetlands.at(x,z)*(.63+.73*hollowAt(x,z,noise));
       fen=1-.91*smoothstep(.43,1.03,wet);
+    }
+    if(togllacocha && Math.abs(x)<180 && Math.abs(z+150)<125){
+      const turf=meadowCover(x,z);
+      if(turf>0)return Math.min(1-.79*turf,fen);
     }
     if(!cushionPatch(i))return fen;
     const r=2.15,step=floraSpacing;
