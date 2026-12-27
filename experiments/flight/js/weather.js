@@ -1,33 +1,8 @@
 import * as THREE from '../vendor/three.module.js';
 
-const {smoothstep,lerp,euclideanModulo:wrap}=THREE.MathUtils;
-// A short, repeatable afternoon squall. The clock and storm track can be
-// explored independently, so scrubbing time never jumps between storms.
-const fronts={
-  clear:[0,0,0,0], rain:[.55,.72,0,0], storm:[1,1,0,0],
-  hail:[.88,.32,1,0], clearing:[.13,0,0,1]
-};
-const sequence=[[0,'clear'],[12,'clear'],[27,'rain'],[38,'storm'],[46,'hail'],[52,'rain'],
-  [65,'clearing'],[80,'clearing'],[104,'clear'],[135,'clear']];
-
-export function sampleWeather(hour,seconds,override='auto'){
-  hour=wrap(hour,24);
-  const t=wrap(seconds,135);
-  const i=sequence.findIndex(([end])=>end>t);
-  const [start,from]=sequence[i-1], [end,to]=sequence[i];
-  const f=smoothstep(t,start,end);
-  const [cover,rain,hail,bow]=Object.hasOwn(fronts,override)?fronts[override]:
-    fronts[from].map((v,j)=>lerp(v,fronts[to][j],f));
-  const angle=(hour-6)*Math.PI/12, height=Math.sin(angle);
-  const day=smoothstep(height,-.20,.12);
-  const gold=(1-smoothstep(Math.abs(height),.04,.46))*day;
-  const rainbow=bow*smoothstep(height,0,.08)*(1-smoothstep(height,.47,.66));
-  // The clearing part of the weather cycle stays wet even at noon or in
-  // darkness, when its rainbow cannot be seen. Scrubbing is deterministic.
-  const wetness=Math.min(1,rain*1.23+hail*.83+bow*.66);
-  return {hour,seconds,front:override,cover,rain,hail,rainbow,wetness,day,gold,angle,
-    sunset:hour>12 && height>0 && height<.35 && cover<.4};
-}
+import { FLOW, PERIOD, START_HOUR, SECONDS_PER_HOUR, clockMinutes, strikesFor, weatherAt, wrap } from './weather-field.js';
+import { createLightning } from './lightning.js';
+export { sampleWeather } from './weather-field.js';
 
 // World-space drops wrap around the eye in a 36 m cube. Depth testing lets
 // nearby trees and animals occlude the precipitation. No per-drop CPU updates.
@@ -46,14 +21,20 @@ function precipitation(hail){
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.BufferAttribute(points,3));
   const material=new THREE.ShaderMaterial({
-    uniforms:{clock:{value:0},strength:{value:0}},transparent:true,depthWrite:false,
+    uniforms:{clock:{value:0},strength:{value:0},gust:{value:1}},transparent:true,depthWrite:false,
     vertexShader:`
-      uniform float clock;
+      uniform float clock,gust;
       varying float fade;
       void main(){
-        vec3 speed=vec3(3.8,${hail?'-14.':'-10.'},-2.28);
-        vec3 p=mod(position+speed*clock-cameraPosition+18.,36.)-18.;
-        ${hail?'':'p+=speed*.024*float(gl_VertexID%2);'}
+        vec2 flow=vec2(${FLOW.x},${FLOW.z});
+        float fall=${hail?'14.':'10.'};
+        // Shear each falling column over its short descent. Applying gust to
+        // the entire elapsed time would teleport drops whenever wind changes.
+        float y=mod(position.y-fall*clock-cameraPosition.y+18.,36.)-18.;
+        float drift=5.83*(clock-(gust-1.)*y/fall);
+        vec3 p=vec3(0.,y,0.);
+        p.xz=mod(position.xz+flow*drift-cameraPosition.xz+18.,36.)-18.;
+        ${hail?'':'p+=vec3(flow.x*5.83*gust,-fall,flow.y*5.83*gust)*.024*float(gl_VertexID%2);'}
         float d=length(p);
         fade=smoothstep(1.,3.,d)*(1.-smoothstep(11.,18.,d));
         gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
@@ -77,69 +58,115 @@ function precipitation(hail){
 const tint=new THREE.Color();
 export function paintWeatherColours(frame,out={}){
   const {day,gold,cover}=frame;
-  function paint(key,night,noon,dusk,storm){
+  function paint(key,night,noon,dusk,storm,amount=cover){
     const color=out[key]??=new THREE.Color();
-    return color.setHex(night).lerp(tint.setHex(noon),day).lerp(tint.setHex(dusk),gold).lerp(tint.setHex(storm),cover*day);
+    return color.setHex(night).lerp(tint.setHex(noon),day).lerp(tint.setHex(dusk),gold).lerp(tint.setHex(storm),amount*day);
   }
-  paint('top',0x07132b,0x205886,0x48406e,0x354555);
-  paint('horizon',0x273451,0xc4dce3,0xffb377,0x819199);
-  paint('cloud',0x293655,0xfff6e4,0xfda777,0x84919f);
+  const skyCover=cover*(1-(frame.aloft??0));
+  paint('top',0x07132b,0x1e588c,0x283a74,0x203449,skyCover);
+  paint('horizon',0x273451,0xc4dce3,0xff955e,0x4c6277,skyCover);
+  paint('cloud',0x293655,0xfff6e4,0xffac75,0x95a9bf);
   paint('water',0x091528,0x164b4e,0x473746,0x203c46);
-  paint('plants',0x28364d,0xffffff,0xffdfaf,0xbecdd3);
-  paint('sun',0x97bcff,0xffedcf,0xffa05e,0xcedae6);
+  paint('plants',0x28364d,0xffffff,0xffdfaf,0xa7bac4);
+  paint('sun',0x97bcff,0xffedcf,0xffa05e,0xb4d1e6);
   paint('ground',0x141824,0x665a43,0x5c4734,0x454949);
   return out;
 }
 
-export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,software}){
+export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,software,observer}){
   const $=id=>document.getElementById(id);
-  const range=$('weather-clock'), label=$('weather-hour'), pause=$('weather-pause');
-  let hour=15.25, seconds=0, frame=null, drops=[];
-  const duration=32;
+  const range=$('weather-clock'), label=$('weather-hour'), pause=$('weather-pause'), front=$('weather-front');
+  let hour=START_HOUR, time=0, frame=null, drops=[], bolt=null, origin=null, strikes=null;
+  let revision=0, lightning=!reduced;
   const sunRay=new THREE.Vector3(), palette={
     top:new THREE.Color(),horizon:new THREE.Color(),cloud:new THREE.Color(),
     water:new THREE.Color(),plants:new THREE.Color(),sun:sun.color,ground:hemi.groundColor,
   };
   pause.checked=reduced;
-  range.oninput=()=>{hour=+range.value/60;pause.checked=true;};
+  range.oninput=()=>{hour=+range.value/60;pause.checked=true;revision++;};
+  front.onchange=()=>{revision++;};
   function reset(){
     for(const d of drops)d.visible=false;
-    frame=null;
+    bolt?.update(null);
+    frame=origin=strikes=null;
+    revision++;
+  }
+  function anchor({x,z}){
+    origin={x,z};
+    strikes=null;
+  }
+  // The strip runs on the storm's clock, so its strike marks stay accurate
+  // even as the observer flies downwind into a different local phase.
+  function seek(second,{sunHour,play=false,recenter=false}={}){
+    // Capture the eye on the input event. Another viewpoint can be chosen
+    // before the next paint, even when the storm itself has been paused.
+    if(recenter)anchor(observer());
+    time=second;
+    if(sunHour!==undefined)hour=wrap(sunHour,24);
+    front.value='auto';
+    pause.checked=!play;
+    revision++;
   }
   function update(world,dt,distance,replay){
-    if(!pause.checked && !replay){seconds+=dt;hour=wrap(hour+dt/duration,24);}
-    const minutes=Math.floor(hour*60);
+    if(!pause.checked && !replay){time+=dt;hour=wrap(hour+dt/SECONDS_PER_HOUR,24);}
+    const minutes=clockMinutes(hour);
     if(+range.value!==minutes)range.value=minutes;
     const clock=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     if(label.textContent!==clock)label.textContent=clock;
-    // Field walks can replay the squall without changing the player's clock.
-    frame=replay ? sampleWeather(replay.hour,replay.seconds) : sampleWeather(hour,seconds,$('weather-front').value);
-    const {day,cover,rain,hail,angle}=frame;
-    const strength=day*(1-.86*cover);
+    const eye=observer();
+    if(!origin)anchor(eye);
+    strikes??=strikesFor(origin,(x,z)=>world.sampleHeight(x,z));
+    // The ford and river lessons author their own gauge times. They can
+    // borrow the sky without moving the storm or sun in the player's session.
+    frame=weatherAt(replay
+      ? {hour:replay.hour,time:replay.seconds,origin:{x:eye.x,z:eye.z},eye,clock:replay.clock,lightning:false}
+      : {hour,time,origin,eye,front:front.value,strikes,lightning});
+    if(!replay)frame.seconds=wrap(frame.seconds,PERIOD);
+    frame.revision=revision;
+    frame.playing=!pause.checked && !replay && dt>0;
+    frame.replay=Boolean(replay);
+    const canopy=world.canopyCover?.(eye.x,eye.z)??0;
+    frame.shelter=canopy ? canopy*(1-THREE.MathUtils.smoothstep(eye.y-world.sampleHeight(eye.x,eye.z),3,10)) : 0;
+    const {day,cover,rain,hail,angle,flash}=frame;
+    const strength=day*(1-.91*cover);
     const {top,horizon,cloud,water,plants}=paintWeatherColours(frame,palette);
     sunRay.set(Math.cos(angle),Math.sin(angle),-.14).normalize();
     sunDirection.copy(sunRay).multiplyScalar(sunRay.y<0?-9000:9000);
     sun.position.copy(sunDirection);
     sun.intensity=2.85*strength+.32*(1-day);
-    hemi.color.copy(horizon);
-    hemi.intensity=.48+1.26*day;
-    ambient.intensity=.045+.105*day;
-    scene.fog.far=distance*(1-.78*cover);
+    // Diffuse cloud light keeps a sheltered animal readable as the direct
+    // sun disappears behind the storm.
+    hemi.color.copy(horizon).lerp(cloud,.36*cover*day);
+    hemi.intensity=.48+1.26*day+flash*.61;
+    ambient.intensity=.045+.105*day+flash*.085;
+    scene.fog.far=distance*(1-.675*cover);
     scene.fog.near=scene.fog.far*(.34-.28*cover);
     scene.fog.color.copy(horizon);
     scene.background.copy(horizon);
     world.setLivingSky(frame,{top,horizon,cloud,water,plants,sunRay,strength});
-    if(reduced || software)return;
+    if(software)return;
+    if(!bolt && frame.strike){
+      bolt=createLightning();
+      scene.add(bolt.mesh);
+    }
+    bolt?.update(frame.strike,frame.aloft);
+    if(reduced)return;
     if(!drops.length && rain+hail>0){
       drops=[precipitation(false),precipitation(true)];
       scene.add(...drops);
     }
     drops.forEach((d,i)=>{
-      const level=i?hail:rain;
+      const level=i?frame.hailHere:frame.rainHere;
       d.visible=level>.015;
-      d.material.uniforms.clock.value=replay?.clock??seconds;
-      d.material.uniforms.strength.value=level*(i ? .87 : .39)*(.35+.65*day);
+      const u=d.material.uniforms;
+      u.clock.value=frame.clock;
+      u.gust.value=frame.wind.gain;
+      u.strength.value=level*(i ? .93 : .32)*(.35+.65*day)*(1-.68*frame.shelter);
     });
   }
-  return {update,reset,get frame(){return frame;}};
+  return {
+    update,reset,seek,
+    get frame(){return frame;},
+    get lightning(){return lightning;},set lightning(value){lightning=value;revision++;},
+  };
 }

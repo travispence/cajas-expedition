@@ -126,6 +126,10 @@ function wingTrails(root){
 // the condor. After that the flock crosses on its own course. Turning away
 // really does leave it behind.
 export function planCrossing(world,p,side,joined,input={}){
+  // Keep earned wingmates and allow a crossing in progress to finish. Hold
+  // back new swallows until the heaviest rain and hail have passed.
+  const sky=world.livingSky;
+  if(sky && (sky.rainHere>.56 || sky.hailHere>.18 || sky.day<.25))return null;
   const ghost={...p,flight:{...p.flight}},duration=3.8;
   const controls={thermalLift:p.flight.thermalLift,boost:input.boost,flap:input.flap};
   for(let i=0;i<38;i++){

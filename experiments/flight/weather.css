@@ -1,0 +1,183 @@
+/* A small playback desk in the same field-green as the wildlife guide. */
+#hud #weather-panel, #weather-mini {
+  position: absolute;
+  z-index: 15;
+  inset: calc(var(--hud-top) + 54px) var(--hud-right) auto auto;
+  color: var(--ink);
+  background: rgb(15 36 31 / 97%);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 10px 38px #06171145;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-size: .9rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  scrollbar-color: #94aa9a #20392f;
+  overscroll-behavior: contain;
+}
+#hud #weather-panel {
+  width: min(408px,calc(100vw - var(--hud-x) - var(--hud-right)));
+  padding: 10px 18px 15px;
+  max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 70px);
+  overflow: auto;
+}
+#weather-panel :is(header,.weather-reading,.weather-caption,.weather-actions,.weather-moments,button),
+#weather-vantage-row, #weather-mini {
+  display: flex;
+  align-items: center;
+}
+#weather-panel header {margin: 0 -9px 0 0;}
+body:has(#weather-panel:not([hidden])) #crosshair {visibility: hidden;}
+#weather-panel h2 {margin: 0 auto 0 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.2;}
+#weather-panel button, #weather-mini {
+  min-height: 44px;
+  gap: 7px;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: inherit;
+  font-weight: 560;
+  color: inherit;
+}
+#weather-panel header button, #weather-adjust {width: 44px; flex: none;}
+#weather-panel svg, #weather-mini svg {
+  width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#weather-panel .weather-reading {gap: 6px; color: #cddbcc; font-size: .84rem; margin: 0 0 13px;}
+#weather-panel .weather-reading svg {color: #99c7bb; margin-left: 8px; width: 17px;}
+#weather-panel .weather-reading span:last-child {margin-left: auto; color: #adbeaf; font-size: .795rem;}
+#weather-vantage-row {margin: -6px 0 7px; gap: 7px; color: var(--accent);}
+#weather-vantage {flex: 1; min-width: 0; height: 44px; background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer;}
+#weather-vantage option {background: #12352a; color: var(--ink);}
+.weather-track {height: 68px; position: relative; isolation: isolate;}
+#weather-profile {display: block; width: 100%; height: 100%; border-radius: 8px;}
+#weather-seek {
+  position: absolute;
+  inset: 0 -8px;
+  width: calc(100% + 16px);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: pan-y;
+}
+#weather-playhead {
+  position: absolute;
+  inset-block: -3px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 3px;
+  background: #fff7de;
+  box-shadow: 0 1px 4px #0c221fcc;
+  pointer-events: none;
+}
+#weather-playhead::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -1px;
+  width: 11px;
+  height: 10px;
+  background: inherit;
+  clip-path: polygon(0 0,100% 0,100% 50%,50% 100%,0 50%);
+}
+#weather-panel .weather-caption {margin-top: 8px; gap: 8px; justify-content: space-between; color: #c2d4c9; font-size: .795rem;}
+#weather-panel .weather-caption > span:last-child {white-space: nowrap;}
+#weather-event {color: var(--ink);}
+#weather-panel .weather-moments {justify-content: space-between; margin: 4px -7px;}
+#weather-panel .weather-moments button {padding: 0 7px; font-size: .835rem; color: #c3ddd4; font-weight: 530;}
+#weather-panel .weather-moments [aria-pressed=true] {color: #ffe5a3; background: #e5c88417;}
+#weather-panel .weather-actions {gap: 6px; margin-top: 4px;}
+#weather-panel .weather-actions button {flex: 1; background: #d7f1de12;}
+#weather-panel #weather-adjust {flex: none;}
+#weather-panel:has(#weather-adjust[aria-expanded=true]) :is(.weather-track,.weather-caption,.weather-moments,#weather-vantage-row),
+#weather-panel label[for=weather-pause] {display:none;}
+#weather-panel #weather-play, #weather-panel #weather-adjust[aria-expanded=true] {background: var(--accent); color: var(--accent-ink);}
+#weather-play svg {fill: currentColor; width: 17px;}
+#weather-panel .setting-row {margin: 14px 0; display: grid; grid-template-columns: 1fr auto; align-items: center;}
+#weather-panel .range-setting {gap: 2px;}
+#weather-panel .range-setting input {grid-column: 1/-1; width: 100%; min-height: 34px;}
+#weather-panel #weather-hour {color: var(--accent);}
+#weather-panel .toggle-row {padding-block: 12px;}
+#weather-panel label small {color: #bdcfc2;}
+#weather-panel #weather-restore {width: 100%; color: var(--accent); background: #d7f1de10;}
+#weather-mini {padding: 0 14px; font-size: .88rem; gap: 10px; z-index: 5;}
+#weather-mini svg:first-child {color: var(--accent);}
+/* Give the whole bow and both sides of the lake room in a landscape photo.
+   In portrait, keep the taller frame for a bolt or one end of the bow. */
+@media (orientation: landscape) {
+  #field-camera[data-panorama] {--frame-aspect: 2;}
+}
+#gallery-date .gallery-weather {display: block; color: var(--ink);}
+@media (orientation: landscape) and (max-height: 540px) {
+  #photo-gallery:has(#gallery-detail:not([hidden]) .gallery-weather) .gallery-header {
+    padding-bottom: 6px;
+  }
+  #photo-gallery:has(#gallery-detail:not([hidden]) .gallery-weather) .gallery-header > div {
+    display: flex; align-items: baseline; gap: 0 12px; flex-wrap: wrap;
+  }
+  #gallery-detail:not([hidden]):has(.gallery-weather) {
+    grid-template-columns: minmax(0,1fr) clamp(207px,36vw,300px);
+    gap: 7px 12px;
+  }
+  #gallery-detail:has(.gallery-weather) :is(.gallery-actions,.gallery-caption) {gap: 6px;}
+  #gallery-detail:has(.gallery-weather) .gallery-actions button {padding-inline: 8px;}
+}
+#weather-panel :is(button,select):focus-visible, #weather-panel [data-pad-focus]:is(button,select), #weather-mini:focus-visible {
+  outline: 2px solid #ffe6a7;
+  outline-offset: -2px;
+}
+.weather-track:has(#weather-seek:is(:focus-visible,[data-pad-focus])) {
+  outline: 2px solid #ffe6a7; outline-offset: 4px; border-radius: 8px;
+}
+#weather-panel ::selection {color: #172e26; background: #f4e1ac;}
+@media (hover:hover) {
+  #weather-panel button:not(:disabled):hover, #weather-mini:hover {background-color: #37564b; color: #fffef1;}
+  #weather-panel #weather-play:hover, #weather-panel #weather-adjust[aria-expanded=true]:hover {background: #fae6af; color: var(--accent-ink);}
+}
+@media (max-width: 700px) and (orientation:portrait) {
+  #hud #weather-panel {
+    inset: auto var(--hud-right) var(--hud-bottom) var(--hud-x);
+    width: auto;
+    max-width: 440px;
+    margin-inline: auto;
+    max-height: 53dvh;
+  }
+}
+@media (max-width: 1120px), (max-height: 530px) {
+  body:has(#weather-panel:not([hidden])) :is(.play-dock,#touch-controls,#jump-button,#watch-bar) {visibility: hidden;}
+}
+@media (max-width: 440px), (max-height: 530px) {
+  #hud #weather-panel {padding: 6px 13px 12px;}
+  #weather-panel h2 {font-size: 1.27rem;}
+  #weather-panel .weather-reading {font-size: .795rem; margin-bottom: 10px;}
+  #weather-panel .weather-moments {margin: 1px -4px 3px;}
+  #weather-panel .weather-moments button {font-size: .8rem; padding: 0 4px;}
+  #weather-panel .weather-actions button {font-size: .84rem; gap: 4px;}
+  #weather-panel .weather-track {height: 55px;}
+}
+@media (max-width: 374px) {
+  #weather-panel .weather-track {height: 44px;}
+  #weather-panel .weather-moments {flex-wrap: wrap;}
+  #weather-panel .weather-moments button {flex: auto;}
+  #weather-panel .weather-actions :is(#weather-photo,#weather-replay) svg {display:none;}
+}
+@media (max-height: 530px) and (orientation:landscape) {
+  #hud #weather-panel {width: min(354px,51vw); max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 56px);}
+  #weather-panel .weather-moments {flex-wrap:wrap;}
+  #weather-panel .weather-track {height: 44px;}
+  #weather-panel .weather-caption {margin-top: 5px;}
+  #weather-panel .weather-reading {margin-bottom: 3px;}
+  #weather-vantage-row {margin-bottom: 3px;}
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud #weather-panel, #weather-panel *, #weather-mini {animation: none; transition: none;}
+}
+@media (forced-colors: active) {
+  #hud #weather-panel, #weather-mini {border: 1px solid CanvasText;}
+  #weather-playhead {background: Highlight;}
+  #weather-seek {opacity: 1;}
+}

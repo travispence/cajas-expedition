@@ -73,6 +73,7 @@ export function riverWalk(world,pilot,visit,restoreSky){
     get('fold').setAttribute('aria-expanded',String(!main.hidden));
   };
   return {
+    resumeSky:resume,
     start(key,initial){
       if(initial!==null && initial!=='' && Number.isFinite(+initial))hold(Math.min(end,Math.max(0,+initial)));
       else if(key==='bar')hold(21);

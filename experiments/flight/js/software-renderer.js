@@ -1,3 +1,4 @@
+import { boltSegments } from './lightning.js';
 import { drawWildFlora } from './wild-flora.js';
 import { paintSoftwareSky } from './night-renderer.js';
 import { PLANT } from './plant-art.js';
@@ -154,6 +155,101 @@ function daylightSky(target,camera,fogColor){
       pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
     }
   }
+}
+
+// The Canvas path uses two moving noise layers and the existing depth
+// buffer. It needs no 3D textures, post-processing buffers or WebGL context.
+function weatherSky(target,camera,fog,weather){
+  const {width,height,pixels,depth,clouds}=target;
+  const view=camera.matrixWorld.elements,lens=camera.projectionMatrix.elements;
+  const {cover,clock,day,gold,angle,mist,rainbow,flash}=weather;
+  const dx=2/(width*lens[0]),sx=Math.cos(angle)*.99034,sy=Math.sin(angle)*.99034;
+  const driftX=(view[12]-10*clock)*.021,driftZ=(view[14]+6*clock)*.021;
+  const blueR=17+day*(31-6*gold),blueG=24+day*(76-43*gold),blueB=47+day*(106-36*gold);
+  for(let y=0;y<height;y++){
+    const v=(1-(2*y+1)/height+lens[9])/lens[5];
+    let u=(1/width-1+lens[8])/lens[0];
+    for(let i=y*width,end=i+width;i<end;i++,u+=dx){
+      const iz=depth[i];
+      if(iz>1/220)continue;
+      const rx=u*view[0]+v*view[4]-view[8],ry=u*view[1]+v*view[5]-view[9],rz=u*view[2]+v*view[6]-view[10];
+      if(iz){
+        const d=1/iz;
+        const h=view[13]+ry*d;
+        const density=sampleTile(clouds,rx*d*.035+driftX,rz*d*.035+driftZ);
+        const veil=clamp((d-220)/1720,0,1)*clamp((density-67)/112,0,1)*
+          clamp(1-Math.abs(h-994)/370,0,1)*Math.min(.72,.65*mist);
+        const c=pixels[i],inv=1-veil;
+        pixels[i]=(255<<24)|(((c>>16&255)*inv+fog[2]*veil)<<16)|(((c>>8&255)*inv+fog[1]*veil)<<8)|((c&255)*inv+fog[0]*veil);
+        continue;
+      }
+      const up=Math.max(.001,ry),scale=19/(up+.13);
+      const x=rx*scale+driftX,z=rz*scale+driftZ;
+      const density=sampleTile(clouds,x,z)+.33*(sampleTile(clouds,2.1*x,2.1*z)-127);
+      const veil=clamp((density-113+cover*67)/47,0,1)*Math.min(1,up*8+cover);
+      const blue=Math.min(1,up*1.65)*(1-veil);
+      const facing=(rx*sx+ry*sy-rz*.13865)/Math.sqrt(1+u*u+v*v);
+      const sun=clamp((facing-.71)*3.45,0,1);
+      const glow=day*sun**4*(1-.88*cover)*(1-.76*veil)*(87+142*sun**64);
+      const cloud=(35+day*(177+(density-136)*.55))*(1-.61*cover)+flash*71;
+      const air=1-veil-blue;
+      let r=fog[0]*air+blueR*blue+cloud*veil+glow;
+      let g=fog[1]*air+blueG*blue+cloud*veil*(1-.18*gold)+glow*(.9-.39*gold);
+      let b=fog[2]*air+blueB*blue+cloud*veil*(1.04+.21*cover-.26*gold)+glow*(.74-.5*gold);
+      if(rainbow && facing<-.738 && facing>-.77){
+        const a=(-facing-.738)/.032;
+        const bow=rainbow*Math.sin(Math.PI*a)*Math.min(1,up*8);
+        r+=bow*(14+39*Math.cos(6.28*(a*.78-.12)));
+        g+=bow*(14+39*Math.cos(6.28*(a*.78-.40)));
+        b+=bow*(14+39*Math.cos(6.28*(a*.78-.68)));
+      }
+      pixels[i]=(255<<24)|(clamp(b,0,255)<<16)|(clamp(g,0,255)<<8)|clamp(r,0,255);
+    }
+  }
+}
+
+function weatherOverlay(target,camera,weather){
+  const {width,height,context:ctx,depth}=target;
+  const {rainHere:rain,hailHere:hail,clock,strike,wind}=weather;
+  ctx.save();
+  if(strike && weather.aloft<1){
+    const view=camera.matrixWorldInverse,lens=camera.projectionMatrix;
+    const project=p=>{
+      const v=p.clone().applyMatrix4(view),inv=-1/v.z;
+      v.applyMatrix4(lens);
+      return {x:(1+v.x)*width*.5,y:(1-v.y)*height*.5,inv};
+    };
+    ctx.globalAlpha=Math.min(1,strike.flash*2)*(1-weather.aloft);
+    ctx.shadowColor='#c4deff';ctx.shadowBlur=6;
+    ctx.lineCap='round';ctx.strokeStyle='#f5fbff';
+    const segments=boltSegments(strike);
+    for(const trunk of [true,false]){
+      ctx.lineWidth=trunk?1.4:.55;
+      ctx.beginPath();
+      for(const {a,b,size} of segments){
+        if(trunk!==(size===1))continue;
+        const p=project(a),q=project(b);
+        const x=Math.floor((p.x+q.x)/2),y=Math.floor((p.y+q.y)/2);
+        if(x<0||x>=width||y<0||y>=height||p.inv<0||q.inv<0||depth[y*width+x]>(p.inv+q.inv)/2)continue;
+        ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
+      }
+      ctx.stroke();
+    }
+    ctx.shadowBlur=0;ctx.globalAlpha=1;
+  }
+  if((rain || hail) && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const e=camera.matrixWorld.elements;
+    const cross=wind.speed*(wind.x*e[0]+wind.z*e[2]);
+    ctx.strokeStyle='rgba(218,235,255,'+(.39*rain+.61*hail)+')';
+    ctx.beginPath();
+    for(let i=0;i<240;i++){
+      const x=((i*137+clock*Math.sign(cross)*81)%width+width)%width,y=(i*i*13+clock*(241+i%53))%height;
+      ctx.moveTo(x,y);
+      ctx.lineTo(x+cross*.23*rain+.95*hail,y+1.3+rain*5);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function clipNear(points, near) {
@@ -860,7 +956,7 @@ export class SoftwareRenderer {
     this.lastRender = now;
     const ctx = this.context, width = this.width, height = this.height;
     const fogColor = scene.fog?.color ? rgb(scene.fog.color) : [181, 205, 210];
-    const night=this.world?.nightSky;
+    const night=this.world?.nightSky,weather=this.world?.livingSky;
     const key = fogColor.join(',');
     this.depth.fill(0);
     if (!this.world) return;
@@ -897,10 +993,11 @@ export class SoftwareRenderer {
       }
     };
     const fogNear = scene.fog?.near ?? 6000, fogFar = scene.fog?.far ?? 24000;
-    const daylight = night?.frame.day ?? 1;
-    const brightness = night ? .20 + .10 * night.frame.moonlight + .80 * daylight : 1;
-    const redLight = brightness * (1 - .22 * (1 - daylight));
-    const blueLight = brightness * (1 + .22 * (1 - daylight));
+    const daylight = night?.frame.day ?? weather?.day ?? 1;
+    const brightness = night ? .20 + .10 * night.frame.moonlight + .80 * daylight :
+      weather ? .21+.79*daylight*(1-.49*weather.cover)+.13*weather.flash : 1;
+    const redLight = brightness * (1 - .22 * (1 - daylight) + .18*(weather?.gold??0));
+    const blueLight = brightness * (1 + .22 * (1 - daylight) + .18*(weather?.cover??0) - .29*(weather?.gold??0));
     const shade = (color, normal, water, distance) => {
       const sunlight = water ? 1 : .57 + .55 * clamp(normal[0] * light.x + normal[1] * light.y + normal[2] * light.z, 0, 1);
       let fog = clamp((distance - fogNear) / (fogFar - fogNear), 0, 1);
@@ -1188,29 +1285,11 @@ export class SoftwareRenderer {
     paintActors(scene.getObjectByName('Lagoon wildlife'), true);
     paintActors(scene.getObjectByName('Botanical specimens'), true);
     if(night)paintSoftwareSky(this,camera,night);
+    else if(weather)weatherSky(this,camera,fogColor,weather);
     else daylightSky(this,camera,fogColor);
     paintActors(scene.getObjectByName('Thermal currents'),false,true);
     ctx.putImageData(this.image, 0, 0);
-    const weather=this.world.livingSky;
-    if(weather){
-      const {day,gold,cover,rain,hail,seconds}=weather;
-      ctx.save();
-      ctx.fillStyle='rgba(235,131,60,'+gold*.18+')';
-      ctx.fillRect(0,0,this.width,this.height);
-      ctx.fillStyle='rgba(5,16,43,'+Math.min(.76,.71*(1-day)+.23*cover)+')';
-      ctx.fillRect(0,0,this.width,this.height);
-      if((rain || hail) && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-        ctx.strokeStyle='rgba(218,235,255,'+(.42*rain+.64*hail)+')';
-        ctx.beginPath();
-        for(let i=0;i<250;i++){
-          const x=(i*137+seconds*67)%this.width,y=(i*i*13+seconds*(220+i%53))%this.height;
-          ctx.moveTo(x,y);
-          ctx.lineTo(x+1,y+1+rain*5);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    if(weather)weatherOverlay(this,camera,weather);
     this.info.render.calls = 1;
     return true;
   }

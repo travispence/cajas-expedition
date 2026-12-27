@@ -7,6 +7,7 @@
 // flushes, flight calls in the air, alarm calls while it watches you, and
 // occasional songs and contact calls at rest. Slow motion lowers their pitch.
 
+import { thunderTrack } from './weather-field.js';
 import { createFootsteps } from './footsteps.js';
 import { createFrogChorus, FROG_SPECIES } from './frogs.js';
 
@@ -37,7 +38,9 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   const chorus = world ? createFrogChorus(world) : null;
   let frogBus = null, lastAtmosphere = 'daylight';
   const layers = {};
-  let forwardVector = null, waterDistance = Infinity, streamFactor = 0, probeClock = 0, thunderClock = rand(40, 90), hum = null;
+  let forwardVector = null, waterDistance = Infinity, streamFactor = 0, probeClock = 0, hum = null;
+  const thunder=thunderTrack(), rolls=new Set();
+  let thunderBuffer, thunderRevision, thunderCount=0, lastThunder=null, pellets=null;
   const manifestReady = fetch(new URL('manifest.json', base)).then(r => {
     if (!r.ok) throw new Error(`Sound manifest: ${r.status}`);
     return r.json();
@@ -278,35 +281,99 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     }
     streamFactor = clamp((drop - 4) / 10, 0, 1);
   }
+  // Clip starts are distinct attacks in the credited 32-second field take.
+  // Schedule only at wave arrival. Pausing, scrubbing or muting cannot leave
+  // browser timers or late buffer callbacks playing a previous storm.
+  function playThunder(wave,listener){
+    if(!thunderBuffer)return;
+    const t=ctx.currentTime;
+    const offset=[1.19,18.65,12.19,14.9,27.9][wave.id];
+    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+    const near=1/(1+wave.distance/1900);
+    source.buffer=thunderBuffer;
+    source.playbackRate.value=.76+.25*near;
+    filter.type='lowpass';filter.frequency.value=310+near*2450;
+    const length=Math.min(6.4,(thunderBuffer.duration-offset)/source.playbackRate.value);
+    const level=wave.energy*.95*near;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(level,t+.07);
+    gain.gain.exponentialRampToValueAtTime(level*.55,t+length*.5);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+length);
+    source.connect(filter).connect(gain);
+    if(ctx.createStereoPanner){
+      const pan=ctx.createStereoPanner();
+      const side=(wave.z-listener.z)*forwardVector.x-(wave.x-listener.x)*forwardVector.z;
+      pan.pan.value=.72*clamp(side/Math.max(wave.distance,1),-1,1);
+      gain.connect(pan).connect(ambientBus);
+    }else gain.connect(ambientBus);
+    source.onended=()=>rolls.delete(source);
+    rolls.add(source);
+    source.start(t,offset);source.stop(t+length);
+    thunderCount++;
+    lastThunder={strike:wave.id,delay:wave.delay,distance:wave.distance};
+  }
+  function silenceStorm(){
+    for(const source of rolls)source.stop();
+    rolls.clear();
+    if(pellets)pellets.gain.gain.setTargetAtTime(0,ctx.currentTime,.03);
+  }
+  // A small, reusable granular bed adds hard, scattered impacts to the
+  // recorded shower. No per-frame nodes or scheduling one node per pellet.
+  function hailBed(){
+    const clip=ctx.createBuffer(2,ctx.sampleRate*3,ctx.sampleRate);
+    let seed=461;
+    function random(){seed=seed*16807%2147483647;return seed/2147483647;}
+    for(let c=0;c<2;c++){
+      const data=clip.getChannelData(c);
+      for(let i=0;i<225;i++){
+        const start=Math.floor(random()*(data.length-ctx.sampleRate*.035));
+        const weight=random()**3*.56+.04, pitch=1800+random()*5900;
+        for(let j=0;j<ctx.sampleRate*.028;j++){
+          const t=j/ctx.sampleRate;
+          data[start+j]+=weight*Math.exp(-t*240)*(.52*Math.sin(t*pitch)+random()-.5);
+        }
+      }
+    }
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=clip;source.loop=true;gain.gain.value=0;
+    source.connect(gain).connect(ambientBus);source.start();
+    return {source,gain};
+  }
+  function updateStorm(sky,listener,shelter){
+    if(sky?.storm && thunderBuffer===undefined && manifest.ambient.thunder?.length){
+      thunderBuffer=null;
+      buffer(manifest.ambient.thunder[0].file).then(audio=>{thunderBuffer=audio;});
+    }
+    if(thunderRevision!==sky?.revision || (rolls.size && (!sky?.playing || !sky.storm)))silenceStorm();
+    thunderRevision=sky?.revision;
+    const wave=thunder.advance(sky,listener);
+    if(wave)playThunder(wave,listener);
+    const hail=sky?.playing ? sky.hailHere : 0;
+    if(hail>.015 && !pellets)pellets=hailBed();
+    if(pellets)pellets.gain.gain.setTargetAtTime(hail*(.57-.23*shelter),ctx.currentTime,.12);
+  }
   function updateAmbient(dt, s) {
     probeClock -= dt;
     if (probeClock <= 0) { probeClock = .5; probeWater(s.listener); }
     const clearance = Math.max(0, s.listener.y - world.sampleHeight(s.listener.x, s.listener.z));
-    const night = s.atmosphere === 'sky', mist = s.atmosphere === 'mist';
+    const sky=world.livingSky;
+    const night = s.atmosphere === 'sky' || sky?.day<.25, mist = s.atmosphere === 'mist';
     const height = clamp(clearance / 250, 0, 1), rush = clamp(s.speed / 45, 0, 1);
     const near = Number.isFinite(waterDistance) ? (1 - clamp(waterDistance / 80, 0, 1)) ** 1.6 : 0;
     const grounded = 1 - clamp((clearance - 4) / 60, 0, 1);
+    const shelter=sky?.shelter??0;
+    const blow=sky ? .085+sky.wind.speed*.03 : (night ? .25 : .3)+(mist ? .12 : 0);
+    const shower=sky ? Math.max(sky.rainHere,sky.hailHere*.8) : 0;
     const targets = {
-      wind: (night ? .25 : .3) + height * .35 + rush * .45 + (mist ? .12 : 0),
+      wind: (blow + height * .35 + rush * .45)*(1-.54*shelter),
       lake: near * .75 * grounded,
       stream: near * streamFactor * .55 * grounded,
-      rain: mist ? .5 : 0,
+      rain: (shower*.74+(sky?.wetness??0)*.052*(1-(sky?.aloft??0)))*(1-.26*shelter),
     };
     const t = ctx.currentTime;
-    for (const [name, layer] of Object.entries(layers)) layer.gain.gain.setTargetAtTime(targets[name] ?? 0, t, .6);
-    if (layers.wind?.filter) layers.wind.filter.frequency.setTargetAtTime(700 + (height + rush) * 1600, t, .8);
-    // Distant thunder now and then in the mist.
-    thunderClock -= dt;
-    if (mist && thunderClock <= 0 && manifest.ambient.thunder?.length) {
-      thunderClock = rand(70, 180);
-      buffer(pick(manifest.ambient.thunder).file).then(audio => {
-        if (!audio) return;
-        const source = ctx.createBufferSource(); source.buffer = audio; source.playbackRate.value = rand(.75, .95);
-        const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 650;
-        const gain = ctx.createGain(); gain.gain.value = .5;
-        source.connect(filter).connect(gain).connect(ambientBus); source.start();
-      });
-    }
+    for (const [name, layer] of Object.entries(layers)) layer.gain.gain.setTargetAtTime(targets[name] ?? 0, t, .38);
+    layers.wind?.filter.frequency.setTargetAtTime((420+blow*1030+(height+rush)*1600)*(1-.38*shelter),t,.4);
+    updateStorm(sky,s.listener,shelter);
   }
 
   /* ---------------------------------------------------------------- frogs */
@@ -343,7 +410,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       l.setOrientation(forward.x, forward.y, forward.z, 0, 1, 0);
     }
     const birdsPlaying = wildlife?.enabled && state.timeScale !== 0;
-    birdBus.gain.setTargetAtTime(birdsPlaying ? 1 : 0, t, .3);
+    birdBus.gain.setTargetAtTime(birdsPlaying ? 1-.72*(world.livingSky?.cover??0) : 0, t, .3);
     if (birdsPlaying) updateBirds(dt, listener, state.timeScale ?? 1);
     updateAmbient(dt, { listener, speed: state.speed ?? 0, atmosphere: state.atmosphere });
     lastAtmosphere = state.atmosphere;
@@ -358,7 +425,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     enabled = !!value;
     if (ctx) {
       if (enabled) void resumeContext();
-      else { footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+      else { silenceStorm();thunder.reset();footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
     }
     onStatus();
   }
@@ -372,6 +439,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
   function diagnostics() {
     return {
+      thunderCount,lastThunder,hail:pellets?.gain.gain.value??0,
       footsteps:footsteps?.count ?? 0,bootsReady:!!footsteps?.ready,
       state: ctx?.state ?? 'locked', enabled, volume, failed, resumeError, ambientState, unsupported, voices: voices.length, loadedClips: buffers.size,
       waterDistance: Number.isFinite(waterDistance) ? waterDistance : null,

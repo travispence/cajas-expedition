@@ -232,8 +232,8 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
     else go('settings',$('guide-movement'));
     focus($('mouse-look').getClientRects().length ? $('mouse-look') : $('walk-pace-slider'));
   });
-  $('game-weather').addEventListener('click',()=>{group='weather';go('settings');});
-  for(const [id,panel] of [['game-lab','lab-panel'],['game-night','sky-panel'],['settings-sky','sky-panel']])
+  for(const [id,panel] of [['game-lab','lab-panel'],['game-night','sky-panel'],['settings-sky','sky-panel'],
+    ['game-weather','weather-panel'],['settings-weather','weather-panel']])
     $(id).addEventListener('click',()=>{book.close();openPanel(panel);});
 
   function control(pressed) {

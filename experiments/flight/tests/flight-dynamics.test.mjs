@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FLIGHT_CLEARANCE, flightSurfaceAt, resetFlightDynamics } from '../js/flight-dynamics.js';
 import { advancePilot, createPilot } from '../js/motion.js';
+import { weatherAt } from '../js/weather-field.js';
+import { planCrossing } from '../js/wind-flock.js';
 
 const plain = { width: 20_000, depth: 20_000, baseElevation: 3000, sampleHeight: () => 0 };
 const windward = { ...plain, sampleHeight: x => .32 * x };
@@ -17,6 +19,24 @@ function fly(pilot, input, seconds, world = plain, hz = 50) {
   for (let step = 0; step < hz * seconds; step++) advancePilot(pilot, input, 1 / hz, world);
   return pilot;
 }
+
+test('a squall drifts free flight and weakens lift while guided glides keep their line',()=>{
+  const eye={x:0,y:70,z:0};
+  const storm={...plain,livingSky:weatherAt({time:38,hour:15,origin:eye,eye})};
+  const level={heading:0};
+  const guided=fly(bird(level),{},4,storm);
+  const standard=fly(bird(level),{},4);
+  assert.deepEqual([guided.x,guided.y,guided.z],[standard.x,standard.y,standard.z]);
+  const column={thermalLift:6};
+  const calm=fly(bird(level),column,4);
+  const wet=fly(bird(level),column,4,storm);
+  assert.ok(wet.x>calm.x+8 && wet.z<calm.z);
+  assert.ok(wet.flight.thermalLift<calm.flight.thermalLift*.3);
+  assert.ok(wet.y<calm.y-8);
+  assert.ok(wet.y>FLIGHT_CLEARANCE);
+  assert.equal(planCrossing(storm,wet,1,0),null);
+  assert.ok(planCrossing({...plain,livingSky:weatherAt({time:72,hour:17,origin:eye,eye})},wet,1,0));
+});
 
 test('level gliding sinks gently and pitching trades height against speed', () => {
   const glide = fly(bird(), {}, 8);

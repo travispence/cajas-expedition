@@ -47,7 +47,17 @@ export function makePhotoGallery() {
     image.alt = 'Expedition photograph · ' + photo.place;
     image.src = previewUrl;
     $('gallery-place').textContent = photo.place;
-    $('gallery-date').textContent = dateLabel.format(photo.takenAt) + ' · ' + photo.zoom.toLocaleString(undefined, {maximumFractionDigits: 1}) + '× zoom';
+    const caption = $('gallery-date');
+    const zoom = photo.zoom.toLocaleString(undefined, {maximumFractionDigits: 1}) + '× zoom';
+    caption.textContent = dateLabel.format(photo.takenAt);
+    if (photo.weather) {
+      const { condition, minutes, wind } = photo.weather;
+      const hour = String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+      const conditions = document.createElement('span');
+      conditions.className = 'gallery-weather';
+      conditions.textContent = condition + ' at ' + hour + ' in game';
+      caption.append(conditions, 'SW ' + wind + ' km/h · ' + zoom);
+    } else caption.append(' · ' + zoom);
     $('gallery-position').textContent = (index + 1) + ' / ' + photos.length;
     $('gallery-previous').disabled = index === 0;
     $('gallery-next').disabled = index === photos.length - 1;

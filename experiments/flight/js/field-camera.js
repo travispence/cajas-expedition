@@ -1,6 +1,7 @@
 import { PHOTO_LIMIT, photoCount, savePhoto, encodePhoto } from './photo-storage.js';
 import { Vector3 } from '../vendor/three.module.js';
 import { clamp, wrapAngle } from './motion.js';
+import { clockMinutes, conditions } from './weather-field.js';
 
 const BASE_FOV = 56;
 const MAX_ZOOM = 12;
@@ -48,12 +49,12 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
           : 'Drag to aim · Click to center · C to shoot';
   }
 
-  function open(position, subject, { zoom = 1, requireSubject = false, track, label } = {}) {
+  function open(position, subject, { zoom = 1, requireSubject = false, track, aimAt, label, panorama = false } = {}) {
     if (view || busy) return;
     wasCruising = pause();
     invoker = document.activeElement;
     const anchor = track?.();
-    const aim = anchor ?? subject;
+    const aim = anchor ?? aimAt ?? subject;
     const direction = aim
       ? new Vector3(aim.x - position.x, aim.y - position.y, aim.z - position.z).normalize()
       : camera.getWorldDirection(new Vector3());
@@ -71,6 +72,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     $('camera-count').textContent = '';
     showHint();
     void refreshCount();
+    overlay.toggleAttribute('data-panorama',panorama);
     overlay.hidden = false;
     document.body.dataset.photo = 'true';
     $('hud').inert = true;
@@ -169,6 +171,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     if (!view || busy) return;
     view = null;
     overlay.hidden = true;
+    overlay.removeAttribute('data-panorama');
     delete document.body.dataset.photo;
     $('hud').inert = false;
     hidePlayer(false);
@@ -225,12 +228,15 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
         return;
       }
       proof={kind:'photo',ids:subjects.map(s=>s.speciesId),sunsetLake:sunsetLake?.(view.frame)};
+      const sky=world.livingSky;
+      const weather=sky && {condition:sky.strike && sky.aloft<.88?'Lightning':conditions(sky),minutes:clockMinutes(sky.hour),
+        wind:Math.round(sky.wind.speed*3.6)};
       const { blob, thumbnail } = await encodePhoto(copy);
       const takenAt = Date.now();
       const fileName = 'Cajas-' + (view.subject?.name || 'landscape') + '-' +
         new Date(takenAt).toISOString().replace(/[:.]/g, '-') + '.png';
       const count = await savePhoto({
-        blob, thumbnail, takenAt, fileName, subjects, zoom: view.zoom,
+        blob, thumbnail, takenAt, fileName, subjects, zoom: view.zoom,weather,
         place: subjects[0]?.place || view.subject?.name || $('location-label').textContent || 'Cajas massif',
       });
       countVersion++;

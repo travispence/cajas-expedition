@@ -6,7 +6,9 @@ import { createDigging } from './digging.js';
 import { expeditionTerrain, makeGround } from './terrain/ground.js';
 import { prepareTerrain } from './terrain/detail.js';
 import { mountainLight, alpineGLSL, landscapeLight, shareGeometry, freezeStatic, finishOpaqueFrame } from './alpine-light.js';
-import { cloudGLSL, windGLSL } from './landscape-weather.js';
+import { cloudFogGLSL, createCloudVolume, volumeGLSL, volumeUniforms } from './weather-volume.js';
+import { canopyRain } from './canopy-rain.js';
+import { cloudGLSL, windGLSL, crownWindGLSL, rainRippleGLSL, wetTreadGLSL } from './landscape-weather.js';
 import { createViewBatches, createRidgeCuller, surfaceVisibility } from './landscape-visibility.js';
 import { makeShoreline } from './togllacocha.js';
 import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js';
@@ -133,7 +135,7 @@ vec3 slopeNoise(vec2 point){
 
 function makeSky() {
   const uniforms = {
-    ...nightUniforms(),
+    ...nightUniforms(),...volumeUniforms(),
     uTime: { value: 0 }, uTop: { value: new THREE.Color('#467a9a') },
     uHorizon: { value: new THREE.Color('#c4d9db') }, uCloud: { value: new THREE.Color('#f1eee1') },
     uSun: { value: new THREE.Vector3(-.53, .69, -.49).normalize() },
@@ -148,6 +150,7 @@ function makeSky() {
       ${noiseGLSL}
       ${nightShader}
       ${cloudGLSL}
+      ${volumeGLSL}
       void main(){
         vec3 ray=normalize(vDir);
         float height=max(ray.y,0.0);
@@ -165,32 +168,35 @@ function makeSky() {
             float moon=dot(ray,-uSun);
             col+=uNightAmount*(vec3(star*.72)+vec3(.72,.85,1.)*(smoothstep(.99989,.99993,moon)+.18*pow(max(0.,moon),420.)));
           }
-          vec2 uv=cloudPoint(cameraPosition,ray,uTime);
-          vec2 fine=cloudTurn*cloudTurn*cloudTurn*uv;
-          float wisp=n2(fine*.75+31.)*.51+n2(cloudTurn*fine+uTime*.013)*.29
-            +n2(cloudTurn*cloudTurn*fine+21.)*.20;
-          float cloud=cloudBody(uv+vec2(.155,-.16)*(wisp-.5))+.22*(wisp-.5);
-          float edge=cloudEdge();
-          float mask=smoothstep(edge-.043,edge+.063,cloud)*smoothstep(.022,.171,height);
-          // Sun-facing edges receive direct light over a cooler cloud base.
-          float lit=cloudBody(uv+uSun.xz*.158);
-          float light=clamp(.60+(cloud-lit)*2.95+(edge-cloud)*2.14+.38*(wisp-.5),0.,1.);
-          vec3 base=uHorizon*vec3(.27,.337,.44);
-          vec3 cloudCol=mix(base,uCloud*1.34,light);
-          cloudCol+=glow*(.18+1.58*pow(s,12.))*(1.-smoothstep(edge,edge+.14,cloud));
-          col=mix(col,uCloud,.13*smoothstep(.53,.84,wisp));
-          col=mix(col,cloudCol,mask);
-          // A primary bow subtends about 42 degrees around the antisolar point.
-          if(uRainbow>0.){
-            float band=(dot(ray,-uSun)-.738)/.032;
-            vec3 spectrum=.55+.45*cos(6.28*(band*.78-vec3(.12,.40,.68)));
-            float alpha=smoothstep(0.,.23,band)*(1.-smoothstep(.72,1.,band));
-            col=mix(col,spectrum+.19,alpha*uRainbow*.47*smoothstep(.02,.13,height));
+          if(uCloudPixel.x==0.){
+            vec2 uv=cloudPoint(cameraPosition,ray,uTime);
+            vec2 fine=cloudTurn*cloudTurn*cloudTurn*uv;
+            float wisp=n2(fine*.75+31.)*.51+n2(cloudTurn*fine+uTime*.013)*.29
+              +n2(cloudTurn*cloudTurn*fine+21.)*.20;
+            float cloud=cloudBody(uv+vec2(.155,-.16)*(wisp-.5))+.22*(wisp-.5);
+            float edge=cloudEdge();
+            float mask=smoothstep(edge-.043,edge+.063,cloud)*smoothstep(.022,.171,height);
+            // Sun-facing edges receive direct light over a cooler cloud base.
+            float lit=cloudBody(uv+uSun.xz*.158);
+            float light=clamp(.60+(cloud-lit)*2.95+(edge-cloud)*2.14+.38*(wisp-.5),0.,1.);
+            vec3 base=uHorizon*vec3(.27,.337,.44);
+            vec3 cloudCol=mix(base,uCloud*1.34,light);
+            cloudCol+=glow*(.18+1.58*pow(s,12.))*(1.-smoothstep(edge,edge+.14,cloud));
+            col=mix(col,uCloud,.13*smoothstep(.53,.84,wisp));
+            col=mix(col,cloudCol,mask);
           }
         }
         if(uDated<.5){
           float corona=.095*pow(s,4.)+.65*pow(s,320.);
           col+=vec3(1.,.72,.4)*corona*uSunStrength;
+          col=throughCloud(col,54000.);
+          // The compact terrain preview has no volume pass for the bow.
+          if(uRainbow>0. && uCloudPixel.x==0.){
+            float band=(dot(ray,-uSun)-.738)/.032;
+            vec3 spectrum=.55+.45*cos(6.28*(band*.78-vec3(.12,.40,.68)));
+            float alpha=smoothstep(0.,.23,band)*(1.-smoothstep(.72,1.,band));
+            col=mix(col,spectrum+.19,alpha*uRainbow*.47*smoothstep(.02,.13,height));
+          }
         }
         gl_FragColor=vec4(col,1.0);
         #include <tonemapping_fragment>
@@ -236,7 +242,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     groundFit = makeGround(walkingDetail ? expeditionTerrain : {...expeditionTerrain,trails:false,streams:false});
   }
   onProgress(8, 'Reading the real terrain');
-  const sky = makeSky(), wind = { value: 0 }, weatherLight = { value: 1 };
+  const sky = makeSky(), wind = { value: 0, gain:{value:1} }, weatherLight = { value: 1 };
   // Kick off independent asset fetches in parallel so later stages don't stall on a network waterfall.
   const sceneryPrefetch = prefetchScenery();
   const fieldPrefetch = withFieldSites ? prefetchFieldLandscape() : null;
@@ -376,6 +382,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const worldToGeo = (x, z) => ({ lon: meta.bounds[0] + (x + width / 2) / meta.metresPerDegree[0], lat: meta.bounds[1] + (depth / 2 - z) / meta.metresPerDegree[1] });
 
   const alpine=mountainLight(meta,heights,BASE);
+  let cloudVolume;
+  const compactSky=terrainDetail==='compact' || globalThis.matchMedia?.('(pointer: coarse)').matches;
+  const {uCloudLight,uCloudDepth,uCloudPixel}=sky.uniforms;
+  Object.assign(alpine,{uCloudLight,uCloudDepth,uCloudPixel,uWindGain:wind.gain,
+    uCell:{value:new THREE.Vector4(0,0,0,-2)},uWeatherNoise:{value:null},
+    uStrike:{value:new THREE.Vector4(0,0,0,0)},uCloudView:{value:new THREE.Matrix4()},
+  });
   alpine.uCloudAmount=sky.uniforms.uCloudAmount;
   alpine.uWetness={value:0};
   const reliefLight = previewTerrain ? null
@@ -383,7 +396,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const lakeMesh = createLakeSurface(shore, shoreData.surface, lakeBuffer, meta, BASE, noiseGLSL);
   const waterMaterial = lakeMesh.material;
   Object.assign(waterMaterial.uniforms,alpine,{
-    uCloud:sky.uniforms.uCloud,uTop:sky.uniforms.uTop,uRain:{value:0},
+    uCloud:sky.uniforms.uCloud,uTop:sky.uniforms.uTop,uRain:{value:0},uHail:{value:0},
     // The stream and lake share water detail, independently of ridge lighting.
     uDetail:{value:1},
   });
@@ -589,6 +602,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if (reliefLight) shader.uniforms.uAirMap = { value: reliefLight.texture };
     if (lakeMargin) Object.assign(shader.uniforms,lakeMargin.uniforms);
     shader.uniforms.uWeatherSun = sky.uniforms.uSun;
+    const fittedTread=groundFit?.trails && walkingDetail;
+    if(fittedTread)Object.assign(shader.uniforms,{
+      uWeatherHorizon:sky.uniforms.uHorizon,uRain:waterMaterial.uniforms.uRain,uHail:waterMaterial.uniforms.uHail,
+    });
     shader.uniforms.uWildlife = wildlifeFocus;
     shader.uniforms.uAnimalAxis = animalAxis;
     shader.uniforms.uWeatherTime = wind;
@@ -599,7 +616,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     shader.uniforms.uTurf = {value:surfaces.turf}; shader.uniforms.uStone = {value:surfaces.stone};
     shader.uniforms.uMeadowCenter={value:meadowCenter};
     shader.uniforms.uFloor = {value:floorTexture}; shader.uniforms.uFloorCenter=floorCenter;shader.uniforms.uFloorVisible=floorVisible;
-    shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible,uWeatherTime,uWeatherLight,uWetness; uniform vec3 uWeatherSun,uMeadowCenter; uniform vec4 uWildlife; uniform vec2 uAnimalAxis;\n' + imageryUniforms + noiseGLSL + slopeNoiseGLSL + windGLSL + alpineGLSL + (lakeMargin ? lakeEdgeGLSL : '') + shader.fragmentShader;
+    shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec2 uGroundGrid,uFloorCenter;\nuniform float uFloorVisible,uWeatherTime,uWeatherLight,uWetness; uniform vec3 uWeatherSun,uMeadowCenter; uniform vec4 uWildlife; uniform vec2 uAnimalAxis;\n' + imageryUniforms + noiseGLSL + slopeNoiseGLSL + windGLSL + alpineGLSL + (lakeMargin ? lakeEdgeGLSL : '')
+      + (fittedTread ? rainRippleGLSL+wetTreadGLSL : '') + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       ${imageryCode}
@@ -774,7 +792,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       }
       grad.xz+=tufts.yz*vec2(.067,.044)*tuftMix;
       grad-=slopeN*dot(slopeN,grad);
-      float damp=uWetness*mix(.61,1.,smoothstep(.18,.85,hummock*.44+drift*.56));
+      float film=uWetness;
+      if(uCell.w==-1.){
+        vec4 band=weatherBand(p);
+        film=clamp(dot(band.yzw,vec3(1.23,.83,.66)),0.,1.);
+      }
+      float damp=film*mix(.61,1.,smoothstep(.18,.85,hummock*.44+drift*.56));
       ground*=mix(vec3(1.),vec3(.56,.62,.665),damp);
       float sunlit=smoothstep(.09,.94,dot(normalize(slopeN-grad*.67),uWeatherSun));
       float reliefFade=smoothstep(140.,650.,groundDistance)*(1.-smoothstep(4500.,12000.,groundDistance));
@@ -805,9 +828,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.39+.23*grain,damp*mix(.35,1.,exposure));
     `).replace('#include <opaque_fragment>',`
+      ${fittedTread ? `
+      if(film>.26 && vFit.x>.89 && groundDistance<25. && footprint<.082){
+        outgoingLight=wetTread(outgoingLight,vGroundWorld,vFit.x,film*(1.-smoothstep(15.,25.,groundDistance)),slopeN.y,tuft,footprint,rootShade);
+      }` : ''}
       outgoingLight=valleyLight(outgoingLight,vGroundWorld,uWeatherSun,uWeatherTime);
       #include <opaque_fragment>
-    `);
+    `).replace('#include <fog_fragment>',cloudFogGLSL);
     if(streamBanks)shadeStreamBanks(shader,streamBanks.uniforms);
   };
   terrainMaterial.defaultAttributeValues={streamBank:[0]};
@@ -957,7 +984,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const skirtGeometry = new THREE.BufferGeometry();
   skirtGeometry.setAttribute('position',new THREE.Float32BufferAttribute(skirtPositions,3));
   skirtGeometry.setAttribute('color',new THREE.Float32BufferAttribute(skirtColors,3)); skirtGeometry.computeVertexNormals();
-  terrainGroup.add(freezeStatic(new THREE.Mesh(skirtGeometry,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))));
+  // Even the far boundary needs the weather pass. Its upper edge can clip
+  // the ridge by a pixel when looking down through a bright cloud deck.
+  const skirtMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  reliefLight?.light(skirtMaterial,{ground:true});
+  terrainGroup.add(freezeStatic(new THREE.Mesh(skirtGeometry,skirtMaterial)));
 
   onProgress(48, 'Filling the real lake outlines');
   const lakes = meta.lakes.map((lake, index) => {
@@ -1005,6 +1036,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const wildlifeFocus = {value:new THREE.Vector4()};
   const animalAxis = {value:new THREE.Vector2()};
   const paintedPlants = [];
+  const crownMotion={value:0};
+  function bindSway(shader){
+    Object.assign(shader.uniforms,{uCrownTime:wind,uCrownMotion:crownMotion,uWindGain:wind.gain});
+    shader.vertexShader=crownWindGLSL+shader.vertexShader;
+  }
   function distanceMaterial(material, layer) {
     // Preserve depth writes through the tree transition. On MSAA views
     // fractional coverage replaces the isolated dots of screen-door fading.
@@ -1026,7 +1062,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const stoneTransition = views && (layer==='field-rock' || layer==='field-rock-far');
       const rootDistance = fieldTransition || modelTransition || stoneTransition;
       const treeLayer = fieldLayer || canopy || ['near','tree-art','tree-infill'].includes(layer);
-      if (treeLayer) Object.assign(shader.uniforms, hikerUniforms);
+      if (treeLayer){
+        Object.assign(shader.uniforms, hikerUniforms);
+        bindSway(shader);
+      }
       shader.uniforms.uWildlife = wildlifeFocus;
       // The same local water levels that stain the bank darken only
       // the foot of an exposed rock, even on a tilted or split face.
@@ -1106,6 +1145,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
             instCulled = (${rangeReject}) || instMv.z > instRad ||
               abs(instMv.x) * projectionMatrix[0][0] > -instMv.z + instRad * (1.0 + projectionMatrix[0][0]) ||
               abs(instMv.y) * projectionMatrix[1][1] > -instMv.z + instRad * (1.0 + projectionMatrix[1][1]);
+            ${treeLayer ? 'if(!instCulled)swayCrown(transformed,instRoot.xz);' : ''}
             ${grassLayer ? `
               if (!instCulled) {
                 transformed=bendForHiker(transformed,instRoot,mat3(modelMatrix*instanceMatrix),${material.isMeshBasicMaterial ? 'plantKind<2.0 ? .95 : .5' : '.88'});
@@ -1272,6 +1312,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(tussocks){
       tussocks.visible=vegetationEnabled && !distanceUniforms.uPlantArtwork.value && meadow.visible;
       if(tussocks.visible)fillTussocks(tussocks,tuftSources,camera.position);
+    }
+    if(livingSky){
+      cloudVolume??=createCloudVolume(renderer,sky.uniforms,compactSky,alpine);
+      cloudVolume.render(camera,livingSky,quality);
     }
     reliefLight.update(renderer, camera);
   };
@@ -1771,10 +1815,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     });
     mat.customProgramCacheKey = () => leafMap ? 'polylepis-crown-depth' : 'polylepis-wood-depth';
     mat.onBeforeCompile = shader => {
+      bindSway(shader);
       shader.uniforms.uShadowFocus = shadowFocus;
       shader.vertexShader = 'uniform vec3 uShadowFocus;\n' +
         shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
           #ifdef USE_INSTANCING
+            swayCrown(transformed,(modelMatrix*instanceMatrix[3]).xz);
             transformed *= 1.0 - smoothstep(10.2, 15.2, distance((modelMatrix * instanceMatrix[3]).xz, uShadowFocus.xz));
           #endif
         `);
@@ -1983,11 +2029,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
-  let lastCutRevision=-1;
+  let lastCutRevision=-1,drips;
   function updateFieldTrees(eye) {
     if (eye.distanceToSquared(lastFieldEye) < 9 && lastCutRevision===plantCuts.revision) return;
     lastCutRevision=plantCuts.revision;
     lastFieldEye.copy(eye);
+    if(drips?.drops.visible)drips.fill(fieldCandidates,eye,plantCuts);
     for (const batch of barkFungi) batch.count=0;
     for (const mesh of fieldMeshes) mesh.count = 0;
     for (const tree of fieldCandidates) {
@@ -2503,7 +2550,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     mist:{top:'#7b969e',horizon:'#bdcecc',cloud:'#d4dbd5',amount:.82,sun:.25,water:'#31565a',plants:'#cddbd8'},
   };
   function setNightSky(frame, atlas, guides, light) {
-    alpine.uMist.value=alpine.uWetness.value=waterMaterial.uniforms.uRain.value=0;
+    alpine.uMist.value=alpine.uWetness.value=waterMaterial.uniforms.uRain.value=waterMaterial.uniforms.uHail.value=0;
     weatherLight.value=0;
     nightSky = { frame, atlas, guides, light };
     for (const material of paintedPlants) material.color.copy(light.plants);
@@ -2523,16 +2570,23 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     livingSky=frame;
     const {cover,day,rainbow}=frame;
     const u=sky.uniforms, lake=waterMaterial.uniforms;
-    alpine.uMist.value=.26+cover;
+    alpine.uMist.value=frame.mist*.72;
+    alpine.uFrontCover.value=cover;
+    const {origin,strike}=frame;
+    alpine.uCell.value.set(origin.x,origin.z,frame.time,frame.front==='auto'?-1:cover);
+    if(strike)alpine.uStrike.value.set(strike.x,strike.top-180,strike.z,strike.flash);
+    else alpine.uStrike.value.w=0;
+    wind.gain.value=frame.wind.gain;
     alpine.uWetness.value=frame.wetness;
     lake.uRain.value=Math.max(frame.rain,frame.hail);
+    lake.uHail.value=frame.hail;
     weatherLight.value=strength;
     for(const material of paintedPlants)material.color.copy(plants);
     u.uTop.value.copy(top);
     u.uHorizon.value.copy(horizon);
     u.uCloud.value.copy(cloud);
     u.uSun.value.copy(sunRay);
-    u.uSunStrength.value=strength;
+    u.uSunStrength.value=strength+(day-strength)*frame.aloft;
     u.uCloudAmount.value=.46+.38*cover;
     u.uRainbow.value=rainbow;
     u.uNightAmount.value=1-day;
@@ -2543,10 +2597,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   function setAtmosphere(preset) {
     livingSky=null;
+    wind.gain.value=1;
+    uCloudPixel.value.set(0,0);
+    alpine.uFrontCover.value=-1;
+    alpine.uCell.value.w=-2;
+    alpine.uStrike.value.w=0;
     sky.uniforms.uRainbow.value=sky.uniforms.uNightAmount.value=0;
     nightSky=null;sky.uniforms.uDated.value=0;
     const name=/gold|dawn|sunset|warm/.test(preset)?'golden':/mist|overcast|fog/.test(preset)?'mist':'clear';
-    alpine.uWetness.value=waterMaterial.uniforms.uRain.value=0;
+    alpine.uWetness.value=waterMaterial.uniforms.uRain.value=waterMaterial.uniforms.uHail.value=0;
     alpine.uMist.value=name==='mist'?1.1:name==='golden'?.55:.26;
     weatherLight.value=name==='clear'?1:name==='golden'?.65:.22;
     const a=atmospheres[name];sky.uniforms.uTop.value.set(a.top);sky.uniforms.uHorizon.value.set(a.horizon);sky.uniforms.uCloud.value.set(a.cloud);
@@ -2686,7 +2745,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     llaviucuBoulders?.update(camera.position);
     streamBoulders?.update(camera.position);
-    const animationTime=reducedMotion?0:elapsed;
+    crownMotion.value=Number(!reducedMotion && !!livingSky);
+    const animationTime=reducedMotion?0:livingSky?.clock??elapsed;
     if(streams){
       streams.runoff=assets?.streamRunoff(livingSky)??0;
       streams.climate.setMinute(assets?.weatherMinute(livingSky)??0);
@@ -2779,6 +2839,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       rebuildInfill(camera.position.x, camera.position.z, workbenchPlants);
     }
     for (const batch of barkFungi) batch.visible=fieldGroup.visible;
+    const dripping=fieldGroup.visible && !reducedMotion && quality!=='low' && livingSky?.wetness>.15;
+    if(dripping && !drips){
+      drips=canopyRain(fieldTrees,wind,alpine.uWetness);
+      drips.drops.visible=false;
+      vegetationGroup.add(drips.drops);
+    }
+    if(drips){
+      if(dripping && !drips.drops.visible)lastCutRevision=-1;
+      drips.drops.visible=dripping;
+    }
     if (fieldGroup.visible) updateFieldTrees(camera.position);
     plantCuts.update(dt);
     if(showInfill)updateFloor();
@@ -2818,6 +2888,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     plantCuts.dispose();
     groundTexture.value?.dispose();
     alpine.uMassif.value.dispose();
+    cloudVolume?.dispose();
     if (reliefLight) { reliefLight.dispose(); scene.onBeforeRender = () => {}; }
     if(views)scene.onAfterRender=()=>{};
     waterMaterial.uniforms.uBanks.value.dispose();

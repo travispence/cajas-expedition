@@ -1347,3 +1347,183 @@ test('touch and controller jump once per press, including in the Canvas preview'
     }));
   }
 });
+
+test('Toreadora storm holds the same strike for the shutter, lake and cloud views',async t=>{
+  const page=await player(t,'?watch=storm&moment=flash',{reducedMotion:'no-preference',init:()=>{
+    localStorage.setItem('cajas-explorer-preferences-v2',JSON.stringify({sound:true,atmosphere:'mist',labels:true}));
+  }});
+  const weather=()=>page.evaluate(()=>cajasExplorer.getWeather());
+  const still=await weather();
+  assert.equal(still.time,32);
+  assert.equal(still.strike.at,32);
+  assert.ok(!still.playing);
+  await page.keyboard.press('p');
+  const frame=await page.locator('#photo-frame').boundingBox();
+  assert.ok(Math.abs(frame.width/frame.height-2)<.01,'landscape weather photos include the full panorama');
+  await page.locator('#photo-shutter').click();
+  await page.waitForFunction(()=>document.getElementById('camera-count').textContent.startsWith('1/'));
+  await page.locator('#camera-gallery').click();
+  await page.locator('#gallery-grid button').click();
+  assert.match(await page.locator('#gallery-date').innerText(),/Lightning at 16:15 in game/);
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:568,height:320});
+  await settle(page);
+  assert.ok(await page.locator('#photo-gallery').evaluate(dialog=>
+    dialog.scrollHeight<=dialog.clientHeight+1 && dialog.scrollWidth<=dialog.clientWidth+1
+  ),'the weather caption and gallery controls fit on a short screen');
+  await page.setViewportSize(viewport);
+  await page.locator('#gallery-close').click();
+  await page.keyboard.press('Escape');
+  await page.locator('#weather-panel').waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'weather-photo');
+  assert.deepEqual((await weather()).strike,still.strike);
+  await page.locator('#weather-play').click();
+  await page.waitForFunction(()=>cajasExplorer.getSound().thunderCount===1);
+  const {lastThunder}=await page.evaluate(()=>cajasExplorer.getSound());
+  assert.equal(lastThunder.strike,still.strike.id);
+  assert.ok(Math.abs(lastThunder.delay-lastThunder.distance/343)<.001);
+  // Pick the shore in the same frame as the bookmark. The pending strike
+  // must remain over the original ridge even on a slow device.
+  await page.evaluate(()=>{
+    document.querySelector('[data-moment=flash]').click();
+    const view=document.getElementById('weather-vantage');
+    view.value='shore';
+    view.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await settle(page);
+  const shore=await weather();
+  assert.equal((await page.evaluate(()=>cajasExplorer.getState())).mode,'walk');
+  assert.deepEqual(shore.strike,still.strike);
+  assert.ok(shore.toStrike.distance<still.toStrike.distance);
+  await page.locator('#weather-vantage').selectOption('east');
+  await settle(page);
+  const east=await view(page);
+  await page.locator('#weather-photo').click();
+  await settle(page);
+  assert.equal(await page.locator('#camera-subject').textContent(),'Lightning');
+  assert.ok((await view(page)).yaw<0,'the lens finds a strike behind the pilot');
+  await page.keyboard.press('Escape');
+  await settle(page);
+  assert.ok(Math.abs((await view(page)).yaw-east.yaw)<.01,'the pilot keeps the original view');
+  await page.locator('#weather-vantage').selectOption('clouds');
+  await settle(page);
+  const above=await weather();
+  assert.equal(above.aloft,1);
+  assert.equal(above.rainHere,0);
+  assert.deepEqual(above.strike,still.strike);
+  await page.locator('[data-moment=clearing]').click();
+  await settle(page);
+  assert.equal((await weather()).rainbow,1);
+  assert.equal(await page.locator('#weather-local').textContent(),'17:18');
+  assert.equal(await page.locator('#weather-vantage').inputValue(),'east');
+  await page.locator('#weather-adjust').click();
+  await page.locator('#weather-restore').click();
+  assert.equal(await weather(),null);
+  assert.equal(await page.locator('#time-select').inputValue(),'mist');
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-explorer-preferences-v2'))),
+    {sound:true,atmosphere:'mist',labels:true});
+});
+
+test('touch storm replay snaps to a flash, while arrow keys step through the fading light',async t=>{
+  const page=await player(t,'?watch=storm',{hasTouch:true,isMobile:true,viewport:{width:390,height:844},
+    reducedMotion:'no-preference',init:()=>localStorage.setItem('cajas-explorer-preferences-v2',
+      JSON.stringify({sound:false,walkFirstPerson:false,chase:true,atmosphere:'golden'}))});
+  const weather=()=>page.evaluate(()=>cajasExplorer.getWeather());
+  const box=await page.locator('#weather-profile').boundingBox();
+  const seek=page.locator('#weather-seek');
+  assert.ok(box.x>0 && box.x+box.width<390 && box.height>=44);
+  await page.touchscreen.tap(box.x+box.width*39.5/135,box.y+box.height/2);
+  await settle(page);
+  const hit=await weather();
+  assert.equal(hit.time,39.5);
+  assert.equal(hit.strike.at,39.5);
+  assert.equal(hit.playing,false);
+  await seek.press('ArrowRight');
+  await settle(page);
+  const next=await weather();
+  assert.equal(next.time,39.6);
+  assert.ok(next.flash<hit.flash);
+  await page.locator('#weather-adjust').tap();
+  await page.locator('#weather-front').selectOption('hail');
+  await settle(page);
+  assert.equal((await weather()).hailHere,1);
+  await page.locator('#weather-adjust').tap();
+  await page.locator('#weather-replay').tap();
+  await settle(page);
+  const before=await weather();
+  assert.equal(before.front,'auto');
+  assert.ok(before.playing && before.time<3);
+  await page.locator('#weather-fold').tap();
+  await page.locator('#weather-mini').waitFor();
+  assert.ok(!await page.locator('#weather-panel').isVisible());
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>cajasExplorer.getState().cruising);
+  await page.locator('#weather-mini').tap();
+  await settle(page);
+  assert.ok(!await page.evaluate(()=>cajasExplorer.getState().cruising));
+  assert.ok((await weather()).time>before.time);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getSound().thunderCount),0);
+  await page.locator('#weather-adjust').tap();
+  await page.locator('#weather-panel label[for=weather-lightning]').tap();
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-explorer-preferences-v2')));
+  assert.equal(saved.lightning,false);
+  assert.equal(saved.atmosphere,'golden');
+  assert.equal(saved.walkFirstPerson,false);
+  assert.equal(saved.chase,true);
+  assert.equal(saved.sound,false);
+});
+
+test('weather in place respects reduced motion, hands back the river and leaves the pilot on the bank',async t=>{
+  const page=await player(t,'?watch=after-rain&walkView=first');
+  const read=()=>page.evaluate(()=>{
+    const {x,z,mode}=cajasExplorer.getState();
+    return {pose:{x,z,mode},weather:cajasExplorer.getWeather()};
+  });
+  const start=await read();
+  await page.locator('#ford-storm').click();
+  await page.waitForFunction(()=>cajasExplorer.getWeather()?.replay);
+  await page.locator('#tools-toggle').click();
+  await page.locator('#weather-toggle').click();
+  await page.locator('#weather-panel').waitFor();
+  assert.equal(await page.locator('#weather-vantage').isVisible(),false);
+  assert.equal(await page.locator('#weather-lightning').isChecked(),false);
+  await page.locator('[data-moment=flash]').click();
+  await settle(page);
+  const {weather,pose}=await read();
+  assert.deepEqual(pose,start.pose);
+  assert.ok(!weather.replay && !weather.playing && weather.rainHere>.7);
+  assert.equal(weather.flash,0);
+  assert.equal(weather.strike,null);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('y');
+  await page.locator('#weather-adjust').click();
+  await page.locator('#weather-restore').click();
+  await settle(page);
+  assert.equal((await read()).weather,null);
+  assert.deepEqual((await read()).pose,start.pose);
+  await page.locator('#ford').waitFor();
+  assert.equal(await page.locator('#options-weather #living-settings').count(),1);
+  await page.locator('#ford-storm').click();
+  await page.waitForFunction(()=>cajasExplorer.getWeather()?.replay);
+});
+
+test('Canvas weather opens from Simulations and remembers the lightning opt-out in Free Explore',async t=>{
+  const page=await player(t,'?simulations',{canvas:true,reducedMotion:'no-preference'});
+  await page.locator('#sim-choices button').filter({hasText:'Sky & weather'}).click();
+  await page.locator('#game-weather').click();
+  await page.locator('[data-moment=flash]').click();
+  await page.waitForFunction(()=>cajasExplorer.getWeather()?.strike?.at===32);
+  await page.locator('#weather-adjust').click();
+  await page.locator('#weather-panel label[for=weather-lightning]').click();
+  await page.waitForFunction(()=>!cajasExplorer.getWeather().strike);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-explorer-preferences-v2')).lightning),false);
+  await page.locator('#weather-restore').click();
+  await page.keyboard.press('Escape');
+  await page.locator('#game-settings').click();
+  await page.locator('#settings-nav [data-group=weather]').click();
+  await page.locator('#settings-weather').click();
+  await page.locator('#weather-panel').waitFor();
+  assert.equal(await page.locator('#weather-lightning').isChecked(),false);
+  await page.locator('[data-moment=hail]').click();
+  await page.waitForFunction(()=>cajasExplorer.getWeather().hailHere>.9);
+});

@@ -1,4 +1,5 @@
-import { windGLSL } from './landscape-weather.js';
+import { rainRippleGLSL, windGLSL } from './landscape-weather.js';
+import { cloudFogGLSL } from './weather-volume.js';
 import { alpineGLSL, freezeStatic } from './alpine-light.js';
 import { lakeEdgeGLSL, lakeJoinGLSL } from './lake-margin.js';
 import * as THREE from '../vendor/three.module.js';
@@ -44,10 +45,13 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       varying vec3 vLake,vWorld;
       uniform float uTime,uSunStrength,uRidgeOffset;
       uniform vec3 uDeep,uSky,uSun,uCloud,uTop;
-      uniform float uRain;
+      uniform float uRain,uHail;
+      uniform mat4 uCloudView;
+      uniform vec4 uStrike;
       uniform sampler2D uBanks,uRidges;
       #include <fog_pars_fragment>
       ${noiseGLSL}
+      ${rainRippleGLSL}
       ${windGLSL}
       ${alpineGLSL}
       #ifdef LAKE_MARGIN
@@ -73,7 +77,13 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         float capillary=2.*n2(windSpace*vec2(2.35,.72)+vec2(drift*.92-uTime*1.39,8.))-1.;
         float swell=n2(windSpace*vec2(.077,.042)-vec2(uTime*.066,0.))-.5;
         float shoreWave=ripple(bank*22.0+drift*6.2+gust*3.6-uTime*1.5)*(1.0-smoothstep(.14,.72,bank));
-        float wind=.21+.96*gust+.47*uRain;
+        float rain=uRain,hail=uHail;
+        if(uCell.w==-1.){
+          vec4 band=weatherBand(p);
+          rain=max(band.y,band.z);
+          hail=band.z;
+        }
+        float wind=.21+.96*gust*mix(1.,uWindGain,.45)+.47*rain;
         float smallWaves=0.;
         if(uDetail>.5 && d<95.){
           float phase=dot(windSpace,vec2(17.,3.8))+drift*4.1-uTime*5.7;
@@ -83,17 +93,12 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         vec2 slopeWave=downwind*((.058*chop+.025*capillary+smallWaves)*resolved+.054*swell)
           +acrossWind*((.023*chop-.027*capillary+.010*shoreWave)*resolved+.033*(drift-.5));
         vec3 N=normalize(vec3(slopeWave.x*wind,1.,slopeWave.y*wind));
-        // A broken ring from each raindrop. Fade below pixel resolution so
-        // distant water only shows the increased roughness of the shower.
-        if(uRain>0. && footprint<.088 && uDetail>.5){
-          vec2 cell=p*2.8;
-          float seed=hash21(floor(cell));
-          vec2 delta=fract(cell)-.5;
-          float age=fract(uTime*(1.38+seed)+seed*37.);
-          float radius=length(delta);
-          float ring=sin(59.*(radius-age*.43))*exp(-1350.*pow(abs(radius-age*.43),2.));
-          N.xz+=delta/max(.05,radius)*ring*.074*(1.-age)*uRain*(1.-smoothstep(.012,.088,footprint));
+        float splash=0.;
+        if(rain>0. && footprint<.088 && uDetail>.5){
+          vec3 impact=rainRipple(p,uTime,rain,hail,footprint);
+          N.xz+=impact.xy;
           N=normalize(N);
+          splash=impact.z;
         }
         vec3 reflected=reflect(-V,N);
         float azimuth=atan(reflected.x,-reflected.z)/6.2831853+uRidgeOffset;
@@ -116,6 +121,24 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
           float shape=smoothstep(cloudEdge()-.095,cloudEdge()+.14,body)*smoothstep(.022,.171,reflected.y);
           vec3 cloud=mix(uSky*vec3(.39,.46,.58),uCloud,clamp(.69+(cloudEdge()-body)*1.82,0.,1.));
           reflectedSky=mix(reflectedSky,cloud,shape);
+          if(uCloudPixel.x>0.){
+            // Reflect the same lit volume where it is in the camera's field
+            // of view. Off screen, retain the procedural horizon and cloud.
+            float reach=max(260.,1730.-310.*front(p)-vWorld.y)/max(.08,reflected.y);
+            vec4 h=uCloudView*vec4(vWorld+reach*reflected,1.);
+            if(h.w>0.){
+              vec2 ndc=h.xy/h.w;
+              float edge=1.-smoothstep(.78,1.,max(abs(ndc.x),abs(ndc.y)));
+              vec4 cloudLight=texture2D(uCloudLight,ndc*.5+.5);
+              vec3 reflectedBase=mix(uSky,uTop,1.-exp(-4.75*max(0.,reflected.y)));
+              reflectedSky=mix(reflectedSky,reflectedBase*(1.-cloudLight.a)+cloudLight.rgb,edge);
+            }
+            if(uStrike.w>0.){
+              vec3 bolt=normalize(uStrike.xyz-vWorld);
+              float streak=pow(max(0.,dot(normalize(bolt.xz),normalize(reflected.xz))),1050.);
+              reflectedSky+=vec3(.65,.8,1.)*streak*exp(-4.*abs(bolt.y-reflected.y))*uStrike.w*2.6;
+            }
+          }
         }
         float cover=ridgeShadow(vWorld,uSun);
         float directSun=uSunStrength*(1.-cover);
@@ -167,6 +190,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
             col*=1.-.64*shore.z*shore.w;
           }
         #endif
+        col+=splash*(.51+.88*hail)*uSky;
         col=valleyLight(col,vWorld,uSun,uTime);
         gl_FragColor=vec4(col,1.0);
         #include <tonemapping_fragment>
@@ -174,7 +198,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         #ifdef LAKE_MARGIN
           gl_FragColor.rgb=mixLakeFlow(gl_FragColor.rgb,vWorld,uSky,uTime);
         #endif
-        #include <fog_fragment>
+        ${cloudFogGLSL}
       }`,
   });
   const positions = new Float32Array(shore.waterTriangles.length);

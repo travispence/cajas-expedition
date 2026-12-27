@@ -558,6 +558,7 @@ export function createLandscapePlants(withTextures) {
       const ground = kind === 'ground';
       if (ground) {
         shader.uniforms.uWindTime = wind;
+        shader.uniforms.uWindGain = wind.gain ?? {value:1};
         shader.vertexShader = windGLSL + 'attribute float plantKind;\nuniform float uWindTime;\n' + shader.vertexShader;
       }
       const col = ground
@@ -803,6 +804,7 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new THREE.
         #include <opaque_fragment>
       `);
     shader.uniforms.uBreeze=wind;
+    shader.uniforms.uWindGain=wind.gain??{value:1};
     shader.uniforms.uWildlife=focus;
     shader.uniforms.uGrassSun=sun;
     shader.uniforms.uGrassSunlight=sunlight;

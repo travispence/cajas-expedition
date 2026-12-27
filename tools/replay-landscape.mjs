@@ -19,12 +19,17 @@ const views = {
   mist: {flight:[-1800,-60,1070,140*Math.PI/180,-.12], light:'mist'},
   shore: {walk:[-1579.13,161.57,-2.99,-.10]},
   reeds: {walk:[3202.73,-2103.64,-.53,-.16]},
-  grove: {grove:true}, follow: {grove:true,follow:true},
+  grove: {station:600}, follow: {station:600,follow:true},
   cascade: {}, rocks: {rocks:true},
   rain: {rocks:true,light:'living',front:'rain',hour:14},
   clearing: {rocks:true,light:'living',front:'clearing',hour:14},
   evening: {walk:[2657.64,-2534.23,2.60,-.11],light:'living',front:'clearing',hour:17},
   night: {light:'living',front:'clear',hour:22},
+  lightning: {flight:[3380,-2270,1010,-1.76,.064],light:'living',at:32,hour:16.25},
+  cloudtop: {flight:[2980,-2520,3620,-1.2,-.46],light:'living',at:18,hour:16.7},
+  dawn: {flight:[2640,-2230,978,1.72,.075],light:'living',at:0,hour:6.48},
+  dripping: {station:600,light:'living',front:'rain',hour:15.5},
+  puddles: {station:138,lookAhead:5,pitch:-.268,light:'living',at:38,hour:16},
 };
 if (values.help) {
   console.log('Run npm start, then node tools/replay-landscape.mjs [--url localURL] [--out directory]\n' +
@@ -66,14 +71,15 @@ function installReplay() {
     setQuality(preferences.quality);
     preferences.walkFirstPerson=!view.follow;
     atmosphere(view.light??'daylight',false);
-    if(view.hour!==undefined){
+    if(view.front){
       $('weather-front').value=view.front;
       $('weather-clock').value=view.hour*60;
       $('weather-clock').dispatchEvent(new Event('input'));
     }
-    if(view.grove){
-      const p=hike.at(600);
-      placePilot({mode:'walk',x:p.x,z:p.z,y:world.sampleHeight(p.x,p.z)+1.85,heading:bearing(p,hike.at(626)),pitch:.04});
+    if(view.station!==undefined){
+      const p=hike.at(view.station);
+      placePilot({mode:'walk',x:p.x,z:p.z,y:world.sampleHeight(p.x,p.z)+1.85,
+        heading:bearing(p,hike.at(view.station+(view.lookAhead??26))),pitch:view.pitch??.04});
     }else if(view.rocks)visitBoulderBank(world.llaviucuBoulders.view);
     else if(view.walk){
       const [x,z,heading,pitch]=view.walk;
@@ -83,6 +89,7 @@ function installReplay() {
       if(y<=world.sampleHeight(x,z))throw Error('Flight pose below terrain');
       placePilot({mode:'flight',x,y,z,heading,pitch});
     }else placePilot(home);
+    if(view.at!==undefined)weather.seek(view.at,{sunHour:view.hour,recenter:true});
     // Travelling between samples also rewinds the clock. Invalidate the
     // previous position's throttled ground-detail buffer before resuming.
     world.setVegetation(preferences.vegetation);

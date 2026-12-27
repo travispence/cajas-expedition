@@ -40,13 +40,13 @@ function airSurfaceAt(world, x, z) {
   return Math.max(world.sampleBase?.(x, z) ?? world.sampleHeight(x, z), world.sampleWaterLevel?.(x, z) ?? -Infinity);
 }
 
-function ridgeAirAt(world, x, y, z) {
+function ridgeAirAt(world, x, y, z, wind=WIND) {
   const clearance = y - airSurfaceAt(world, x, z);
   const heightFade = clamp((400 - clearance) / 360, 0, 1);
   if (!heightFade) return 0;
-  const dx = WIND.x * RIDGE_SAMPLE, dz = WIND.z * RIDGE_SAMPLE;
+  const dx = wind.x * RIDGE_SAMPLE, dz = wind.z * RIDGE_SAMPLE;
   const slope = (airSurfaceAt(world, x + dx, z + dz) - airSurfaceAt(world, x - dx, z - dz)) / (2 * RIDGE_SAMPLE);
-  return clamp(slope * WIND.speed, -3.3, 4.8) * heightFade * heightFade * (3 - 2 * heightFade);
+  return clamp(slope * wind.speed, -3.3, 4.8) * heightFade * heightFade * (3 - 2 * heightFade);
 }
 
 function pauseReadouts(flight) {
@@ -122,8 +122,11 @@ export function advanceFlight(pilot, input, dt, world) {
   pilot.pitch = clamp(oldPitch + pitchInput * .49 * dt, -.88, .72);
   const boost = !!input.boost;
   const free = input.thermalLift !== undefined;
+  const sky=free ? world.livingSky : null;
+  const wind=sky?.wind;
+  const convection=sky?.convection??1;
   flight.windTime+=dt;
-  flight.thermalLift=damp(flight.thermalLift,input.thermalLift||0,2.4,dt);
+  flight.thermalLift=damp(flight.thermalLift,(input.thermalLift||0)*convection,2.4,dt);
   const liftControl = clamp(input.lift || 0, -1, 1);
   const targetSpeed = clamp(pilot.speed, 8, 120) * (boost ? 3.5 : 1);
   flight.flapAmount = damp(flight.flapAmount, Number(!!input.flap), input.flap ? 4 : 2.6, dt);
@@ -142,7 +145,7 @@ export function advanceFlight(pilot, input, dt, world) {
   const speed = damp(oldAirspeed, targetSpeed + (poweredSpeed+2.1*dive) / speedResponse, speedResponse, dt);
   flight.airspeed = clamp(speed, MIN_AIRSPEED, MAX_AIRSPEED);
   const horizontal = (oldAirspeed + flight.airspeed) * .5 * Math.cos((oldPitch + pilot.pitch) * .5);
-  flight.ridgeLift = damp(flight.ridgeLift, ridgeAirAt(world, pilot.x, pilot.y, pilot.z), 2.2, dt);
+  flight.ridgeLift = damp(flight.ridgeLift, ridgeAirAt(world, pilot.x, pilot.y, pilot.z,wind), 2.2, dt);
   const sink = .72 + .015 * flight.airspeed + .74 * turnLoad;
   const commandedClimb = .85 * slope * flight.airspeed + (liftControl >= 0 ? 8 : 10) * liftControl;
   // Spatial gusts gather over the lee slope and at a thermal's rim.
@@ -151,14 +154,20 @@ export function advanceFlight(pilot, input, dt, world) {
     Math.min(flight.thermalLift,9-flight.thermalLift)*.2) : 0;
   const gust=turbulence*(.83*Math.sin(pilot.x*.046+flight.windTime*1.8)
     +.44*Math.sin(pilot.z*.085-flight.windTime*2.3));
-  const freeClimb = clamp(commandedClimb, -83, 44) - sink + 3.5 * flight.flapAmount + flight.ridgeLift + flight.thermalLift + gust;
+  const squall=wind ? (wind.gust-.57)*3.2*sky.cover*(1-sky.aloft)-.75*sky.rainHere : 0;
+  const freeClimb = clamp(commandedClimb, -83, 44) - sink + 3.5 * flight.flapAmount + flight.ridgeLift + flight.thermalLift + gust+squall;
 
   const headingX = Math.sin(travelHeading), headingZ = -Math.cos(travelHeading);
   const xLimit = Math.max(0, world.width / 2 - MAP_MARGIN), zLimit = Math.max(0, world.depth / 2 - MAP_MARGIN);
   const surface = flightSurfaceAt(world, pilot.x, pilot.z);
   const ceiling = 11000 - world.baseElevation;
   const startY = Math.min(ceiling, Math.max(pilot.y, surface + FLIGHT_CLEARANCE));
-  const recoveryY = clearanceTarget(world, pilot, headingX, headingZ, horizontal, surface, xLimit, zLimit);
+  // A modest fraction of the wind advects free flight. Preview the resulting
+  // ground track for clearance, including the crosswind, before moving.
+  const drift=wind ? Math.min(horizontal*.22,wind.speed*.29) : 0;
+  const vx=headingX*horizontal+(wind?.x??0)*drift, vz=headingZ*horizontal+(wind?.z??0)*drift;
+  const groundSpeed=Math.hypot(vx,vz);
+  const recoveryY = clearanceTarget(world, pilot, vx/groundSpeed, vz/groundSpeed, groundSpeed, surface, xLimit, zLimit);
   const lake=free && Number.isFinite(world.sampleWaterLevel?.(pilot.x,pilot.z));
   const skim=lake && recoveryY<=surface+SOFT_CLEARANCE+.1 && pilot.pitch<.04;
   const recoveryClimb = Math.min(MAX_CLEARANCE_CLIMB, (recoveryY - (skim?3.6:0) - startY) / 1.05);
@@ -168,7 +177,7 @@ export function advanceFlight(pilot, input, dt, world) {
   flight.climbRate = damp(oldClimb, nextClimb, recovering ? 5.5 : 2.8, dt);
   const plannedY = startY + (oldClimb + flight.climbRate) * .5 * dt;
   const endY = clamp(plannedY, surface + FLIGHT_CLEARANCE, ceiling);
-  const nextX = pilot.x + headingX * horizontal * dt, nextZ = pilot.z + headingZ * horizontal * dt;
+  const nextX = pilot.x + vx * dt, nextZ = pilot.z + vz * dt;
   const endX = clamp(nextX, -xLimit, xLimit), endZ = clamp(nextZ, -zLimit, zLimit);
   const oldY = pilot.y;
   const moved = sweepFlight(pilot, world, endX, endY, endZ, startY, ceiling, dt);

@@ -143,17 +143,17 @@ export function createSoaring(scene,world,condor,reduced,{software=false}={}) {
     const speed=pilot?.cruising ? f?.airspeed??0 : 0;
     wake(dt,reduced ? 0 : Math.max(boost,clamp((speed-32)/28,0,1),Math.abs(pilot?.bank||0)*.85*(speed>25)));
     tower=pilot ? nearestThermal(columns,pilot) : null;
+    const sky=world.livingSky;
     const distance=tower ? Math.hypot(tower.x-pilot.x,tower.z-pilot.z) : Infinity;
     const active=distance<1200 && pilot.y<tower.top;
     wind.visible=visible && active;
     hud.hidden=!visible || !pilot?.cruising;
-    if(!reduced && pilot?.cruising)clock+=dt;
+    if(!reduced && pilot?.cruising)clock+=dt*(sky?.convection??1);
     if(wind.visible){
       wind.position.set(tower.x,clamp(pilot.y-150,tower.y+30,tower.top-330),tower.z);
       wind.rotation.y=-clock*.21;
       wind.children.forEach((layer,i)=>{layer.position.y=(clock*6)%320-480+i*320;});
-      const sky=world.livingSky;
-      const daylight=world.nightSky ? .12 : sky ? .14+.86*clamp(sky.day*(1-.42*sky.cover),0,1) : 1;
+      const daylight=world.nightSky ? .12 : sky ? .14+.86*sky.convection : 1;
       plume.material.color.copy(nightTint).lerp(dayTint,world.nightSky ? 0 : sky ? sky.day : 1);
       const fade=clamp((1200-distance)/300,0,1);
       plume.material.opacity=(.09+.47*clamp((distance-40)/300,0,1))*daylight*fade;
@@ -164,7 +164,8 @@ export function createSoaring(scene,world,condor,reduced,{software=false}={}) {
       const cue=f?.skim>0 ? 'Lake skim · '+Math.round(f.skim)+' m' :
         f?.phase==='dive' ? 'Pull up to climb' :
         f?.thermalLift>1 ? 'Circle to climb · +'+Math.round(f.thermalGain)+' m' :
-        active ? turn+' Thermal · '+Math.round(distance)+' m' : 'Glide';
+        active ? turn+' Thermal · '+Math.round(distance)+' m' :
+        sky?.wind ? 'SW wind · '+Math.round(sky.wind.speed*3.6)+' km/h' : 'Glide';
       const value=Math.round(speed*3.6)+' km/h   ·   '+cue;
       if(readout.textContent!==value)readout.textContent=value;
     }

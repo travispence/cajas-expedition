@@ -850,15 +850,40 @@ export function createWildlife(scene, world, options = {}) {
   }
 
   /* ---------------------------------------------------------------- update */
+  function shelterBird(b){
+    if(b.mode==='air' || b.mode==='under' || b.directedUntil>now || b.pending)return;
+    const cover=world.livingSky?.cover??0;
+    if(b.act==='shelter'){
+      if(cover<.41)setAct(b,'look',.65);
+      return;
+    }
+    if(cover<.54 || ['watch','retreat','settle','dive','surface'].includes(b.act))return;
+    if(b.mode==='hover'){hummerToPerch(b);return;}
+    if(b.mode==='water'){
+      if(b.act!=='rest')setAct(b,'rest',3);
+      return;
+    }
+    if(b.mode==='ground' && b.kind==='finch'){
+      const slot=pickSlot(b,b,29,{kinds:['tree'],awayFromObserver:!calm});
+      if(slot){flyToPerch(b,slot);return;}
+    }
+    if(b.mode==='perch' || b.mode==='ground')setAct(b,'shelter',Infinity);
+  }
   function stepBird(b, dt) {
     b.actT += dt;
     b.fear = Math.max(0, b.fear - dt * .02);
     b.think -= dt;
-    if (b.think <= 0) { b.think = THINK_INTERVAL; think(b); }
+    if (b.think <= 0) { b.think = THINK_INTERVAL; think(b); shelterBird(b); }
     const tp = b.tp;
     Object.assign(tp, NEUTRAL);
     tp.bodyPitch = 0;
-    if (b.mode === 'air') stepFlight(b, dt, tp);
+    if(b.act==='shelter'){
+      tp.fold=1;tp.flapAmp=0;tp.crouch=.57;tp.headPitch=-.24;
+      tp.bodyPitch=b.sp.stance??0;
+      tp.headYaw=.29*Math.sin(b.actT*1.7);
+      if(b.slot){b.x=b.slot.x;b.y=b.slot.y;b.z=b.slot.z;}
+    }
+    else if (b.mode === 'air') stepFlight(b, dt, tp);
     else if (b.mode === 'under') stepUnder(b, dt);
     else if (b.brain === 'hummer') stepHummer(b, dt, tp);
     else if (b.mode === 'perch') stepPerched(b, dt, tp);
@@ -1110,7 +1135,8 @@ export function createWildlife(scene, world, options = {}) {
       const h = headingTo(nx - s.x, nz - s.z);
       turn = wrap(h - s.heading) / Math.max(dt, 1e-3);
       s.heading = h; s.x = nx; s.z = nz;
-      s.y = Math.min(s.ceiling, s.y + dt * rand(.5, 1.2));
+      const rising=world.livingSky?.convection??1;
+      s.y = Math.min(s.ceiling, s.y + dt * rand(.5, 1.2)*rising);
       s.pitch = damp(s.pitch, .04, 2, dt);
       if (s.t > s.dur) {
         const next = thermalNear(s.x, s.z, 500, 1100);
@@ -1216,6 +1242,7 @@ export function createWildlife(scene, world, options = {}) {
     return best && { species: speciesCard(best.kind), activity: activityLabel(best), distance: bestD, bird: best };
   }
   function activityLabel(b) {
+    if(b.act==='shelter')return b.mode==='perch'?'sheltering on a perch':'crouching in the rain';
     if (b.mode === 'perch' && b.slot) {
       const on = PERCH_NAMES[b.slot.kind] ?? 'perch';
       return { sing: `singing from a ${on}`, preen: `preening on a ${on}`, watch: `watching you from a ${on}` }[b.act] ?? `perched on a ${on}`;
@@ -1399,6 +1426,7 @@ export function createWildlife(scene, world, options = {}) {
       case 'sally': hummerSally(b); break;
       default: return false;
     }
+    b.directedUntil=now+Math.max(4,Math.min(10,b.dur));
     return true;
   }
   function setCalm(value) { calm = !!value; if (calm) for (const b of birds) b.pending = null; }

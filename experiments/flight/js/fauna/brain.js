@@ -20,6 +20,7 @@ export const THINK_INTERVAL = .2;
 const MIN_TIME = { idle: 1, wander: 1.5, graze: 3, scan: 1.5, forage: 3, rest: 6, approach: 1, align: .4, investigate: 1, manipulate: 1, feed: 2, alert: 2, flee: 2, manual: .5 };
 const FEEDING = new Set(['approach', 'align', 'investigate', 'manipulate', 'feed']);
 export const STATE_LABELS = {
+  shelter: 'moving to shelter', hunker: 'waiting out the squall',
   follow: 'catching up with the doe', groom: 'washing its face', thump: 'thumping a warning', idle: 'standing', wander: 'walking', graze: 'grazing', scan: 'head up, looking around', forage: 'sniffing along the ground',
   rest: 'resting', approach: 'approaching a Puya', align: 'lining up with the Puya', investigate: 'investigating the Puya',
   manipulate: 'parting the leaves', feed: 'eating the Puya heart', alert: 'alert, watching you', flee: 'fleeing', manual: 'requested action',
@@ -121,8 +122,42 @@ export function think(a, ctx) {
   if (a.member?.role === 'Fawn' && followDoe(a, ctx)) return;
   if (a.meal) { ctx.food.renew(a.plant, a.id); return; }
   if (FEEDING.has(a.state)) { thinkFeeding(a, ctx); return; }
+  if (p.plan==='ground' && shelterFromRain(a,ctx)) return;
   if (a.stateT < a.stateMin) return;
   if (a.stateT > a.duration || a.state === 'idle' || (a.state === 'wander' && !a.target)) chooseActivity(a, ctx);
+}
+// A short move, with the same walkability, spacing and path checks as a
+// normal foraging bout. If there is no better cover, settle where we are.
+function shelterFromRain(a,ctx){
+  const sky=ctx.world.livingSky;
+  const waiting=a.state==='shelter'||a.state==='hunker';
+  if(!sky || sky.cover<(waiting ? .42 : .59)){
+    if(waiting)resume(a,ctx);
+    return waiting;
+  }
+  if(a.state==='hunker')return true;
+  if(a.state==='shelter'){
+    if(!a.target || a.stateT>=a.duration || a.blocked>.45 || Math.hypot(a.x-a.target.x,a.z-a.target.z)<.45)
+      enter(a,'hunker',ctx);
+    return true;
+  }
+  if(a.stateT<.85*a.vary.timing)return false;
+  const {world}=ctx,p=a.profile;
+  const score=(x,z)=>{
+    const upwind=world.sampleHeight(x-sky.wind.x*7,z-sky.wind.z*7)-world.sampleHeight(x,z);
+    return (world.canopyCover?.(x,z)??0)+.38*clamp(upwind/2,0,1);
+  };
+  let best=score(a.x,a.z)+.095,target=null;
+  for(let i=0;i<12;i++){
+    const heading=i*2.4+a.heading,d=(i<6?3:7)*Math.min(1,p.speeds.walk);
+    const x=a.x+Math.sin(heading)*d,z=a.z-Math.cos(heading)*d;
+    if(Math.hypot(x-a.home.x,z-a.home.z)>a.home.r || !ctx.walkable(x,z,p))continue;
+    if(a.herd?.some(m=>m!==a && !m.removed && Math.hypot(x-m.x,z-m.z)<p.spacing))continue;
+    const value=score(x,z)-.009*d;
+    if(value>best && ctx.pathClear(a.x,a.z,x,z,p)){target={x,z};best=value;}
+  }
+  enter(a,target?'shelter':'hunker',ctx,{target,duration:target?10:Infinity});
+  return true;
 }
 function beginLanding(a) {
   a.duration = a.stateT;
@@ -325,7 +360,9 @@ export function step(a, dt, ctx) {
   switch (a.state) {
     case 'groom': case 'thump': action = a.state; break;
     case 'follow': target = a.target; speed = p.speeds.trot; action = 'walk'; break;
+    case 'shelter':
     case 'wander': target = a.target; speed = p.speeds.walk; action = 'walk'; break;
+    case 'hunker': action = 'rest'; break;
     case 'graze': action = 'graze'; break;
     case 'forage': action = 'sniff'; if (!a.target || a.stateT % 5 < dt) a.target = nudge(a, ctx, 2.5); if (a.stateT % 5 < 2) { target = a.target; speed = p.speeds.walk * .5; action = 'walk'; } break;
     case 'scan': action = 'alert'; break;

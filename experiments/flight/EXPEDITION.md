@@ -31,6 +31,19 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 **Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** on the main menu restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.
 
+### Mountain weather
+
+Open **Simulations → Sky & weather → [Toreadora storm](./?watch=storm)** for a two-minute storm over the lake. Switch between the ridge, the shore and the cloud tops to see the same front from three heights. The fourth view looks east across the lake. This is an accelerated simulation with its own clock. It gives no information about current conditions in Cajas.
+
+- **Drag the sky** to pause the storm. Tap a lightning mark for the instant of the strike. Use the arrow keys for tenths of a second. Press **Play** and listen for thunder. Distant strikes take longer to reach you.
+- Choose **[Dawn](./?watch=storm&moment=dawn)**, **[Lightning](./?watch=storm&moment=flash)**, **[Hail](./?watch=storm&moment=hail)**, **[Rainbow](./?watch=storm&moment=clearing)** or **[Sunset](./?watch=storm&moment=sunset)** for a still scene.
+- Choose **Photo** to frame it. Turn your phone sideways for a panorama. A strike outside your view turns the lens toward the flash. Close the camera to return to your original heading. The gallery keeps the simulated time, wind and conditions alongside your photo.
+- **Replay** starts at 15:15. The rain passes, hail rattles on the water and the ground stays damp as the sky clears. The front repeats every 2 minutes 15 seconds while the sun continues across the sky.
+
+To bring the weather to your current location, press **Y** or choose **Tools → Weather**. Minimize the controls to keep walking or flying. Watch the grass bend, look for puddles on level stretches of trail, check for animals under cover and allow for a southwesterly crosswind in free flight. After rain, look away from a low sun for the bow.
+
+Use **Adjust weather** to hold a particular weather pattern, change the local time, turn lightning and thunder off, or restore the previous sky. The browser remembers your lightning setting. To start future visits with passing storms, choose **Settings → Weather → Living sky**. With reduced motion, the cycle starts paused and flashes default to off. Canvas uses simpler clouds and rain.
+
 ### Jump and step over rocks
 
 Hold **W** to approach a rock. Press **Space** just before it to jump. Hold **Shift** for a longer running jump. On a phone, hold the forward arrow and tap **Jump**. On a controller, move the left stick and press the right shoulder. Standing still beside open water keeps that shoulder available to skip a stone. Low edges with room for a boot are automatic steps. A lake, a closed crossing or a steep drop still stops you.

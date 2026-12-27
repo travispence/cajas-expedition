@@ -127,7 +127,7 @@ export function crossingControls(ford,pilot,visit,restoreSky) {
     document.getElementById(id).addEventListener('input',resumeSky);
 
   return {
-    expand,
+    expand,resumeSky,
     start(key) {
       view=['above','steps'].includes(key)?key:'bank';
       hold(view==='steps'?0:30);

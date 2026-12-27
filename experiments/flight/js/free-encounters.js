@@ -245,7 +245,9 @@ export function createEncounters(options){
     root.visible=true;
     if(mode==='walk'){
       skipping.frame(p,dt,{...input,visible:input.visible && !visitors.busy});
-      if(input.wildlife)visitors.frame(p,dt,{...input,disturb:skipping.busy || input.cutting});
+      const sky=options.world.livingSky;
+      const sheltered=sky && (sky.cover>.45 || sky.day<.55);
+      if(input.wildlife && (!sheltered || visitors.busy))visitors.frame(p,dt,{...input,disturb:skipping.busy || input.cutting});
       else visitors.reset();
     }else if(input.wildlife)flock.frame(p,dt,input);
     else flock.reset();

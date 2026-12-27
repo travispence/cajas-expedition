@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./game-menu.css">
   <link rel="stylesheet" href="./wildlife.css">
   <link rel="stylesheet" href="./trail-practice.css">
+  <link rel="stylesheet" href="./weather.css">
   <link rel="stylesheet" href="./js/close-up/close-up.css">
   <link rel="stylesheet" href="./js/fishing/fishing.css">
 </head>
@@ -68,6 +69,10 @@
           <button type="button" id="tools-simulations" class="field-tool" data-game-page="simulations"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg><span>Simulations</span></button>
           <button id="places-toggle" class="field-tool" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
           <button id="field-walks-toggle" class="field-tool" type="button" aria-controls="field-walks-panel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 3 3 1M12 7l-1 7"/></svg><span>Field walks</span></button>
+          <button id="weather-toggle" class="field-tool" type="button" aria-controls="weather-panel" aria-expanded="false" aria-keyshortcuts="Y" title="Mountain weather · Y">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15a4 4 0 0 1-.3-8 6 6 0 0 1 11.5 1.1A3.5 3.5 0 0 1 18 15M7.5 18l-1 2m11-2-1 2M13 11l-3 5h4l-3 6"/></svg>
+            <span>Weather</span><kbd>Y</kbd>
+          </button>
           <button id="sky-toggle" class="field-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Night sky</span></button>
           <button id="lab-toggle" class="field-tool" type="button" aria-controls="lab-panel" aria-expanded="false" aria-keyshortcuts="B L" title="Wildlife guide · B">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 13.5c-2 1.5-3 3.2-2.5 4.7.6 1.8 3 1.6 4.4.9 1-.5 1.6-.5 2.6 0 1.4.7 3.8.9 4.4-.9.5-1.5-.5-3.2-2.5-4.7-1.4-1-3-1-4.4 0Z"/><circle cx="6" cy="9" r="1.7"/><circle cx="10" cy="5.8" r="1.7"/><circle cx="14" cy="5.8" r="1.7"/><circle cx="18" cy="9" r="1.7"/></svg>
@@ -463,6 +468,70 @@
       </div>
     </section>
 
+    <button id="weather-mini" type="button" aria-controls="weather-panel" title="Expand weather · Y" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18a4.5 4.5 0 0 1-.2-9 6 6 0 0 1 11.7 1.3A3.87 3.87 0 0 1 18 18Z"/></svg>
+      <span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <section id="weather-panel" class="panel" aria-label="Mountain weather" hidden>
+      <header>
+        <h2 id="weather-now">Mountain weather</h2>
+        <button type="button" id="weather-fold" aria-label="Minimize weather and resume exploring" title="Minimize weather">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14"/></svg>
+        </button>
+        <button type="button" data-close aria-label="Close weather controls" title="Close · Esc">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12m0-12L6 18"/></svg>
+        </button>
+      </header>
+      <div class="weather-reading">
+        <span id="weather-local"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M2 12h18a2 2 0 1 0-2-2M5 16h9a2.5 2.5 0 1 1-2.5 2.5"/></svg>
+        <span id="weather-wind"></span>
+        <span>Simulation</span>
+      </div>
+      <label id="weather-vantage-row" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 11 5l8 14ZM15 12l2-3 6 10h-4M8 11l3 2 2-3"/></svg>
+        <select id="weather-vantage" aria-label="Toreadora viewpoint">
+          <option value="ridge">Toreadora ridge</option>
+          <option value="shore">At the water’s edge</option>
+          <option value="clouds">Above the clouds</option>
+          <option value="east">Looking east across the lake</option>
+        </select>
+      </label>
+      <div class="weather-track">
+        <canvas width="780" height="146" id="weather-profile" aria-hidden="true"></canvas>
+        <span id="weather-playhead" aria-hidden="true"></span>
+        <input type="range" id="weather-seek" min="0" max="134.9" step=".1" value="0" aria-label="Storm replay position">
+      </div>
+      <div class="weather-caption">
+        <span id="weather-event">Approach</span>
+        <span><span id="weather-position">0:00</span> / 2:15</span>
+      </div>
+      <div class="weather-moments" role="group" aria-label="Pause at a scene">
+        <button type="button" data-moment="dawn">Dawn</button>
+        <button type="button" data-moment="flash">Lightning</button>
+        <button type="button" data-moment="hail">Hail</button>
+        <button type="button" data-moment="clearing">Clearing</button>
+        <button type="button" data-moment="sunset">Sunset</button>
+      </div>
+      <div class="weather-actions">
+        <button type="button" id="weather-play">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7Z"/></svg><span>Play</span>
+        </button>
+        <button type="button" id="weather-replay" title="Replay the storm from 15:15">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4.5 10a8 8 0 1 1 1.3 7"/></svg>Replay
+        </button>
+        <button type="button" id="weather-photo" title="Open field camera · P">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11H2V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo
+        </button>
+        <button type="button" id="weather-adjust" aria-label="Adjust weather, time and lightning" title="Adjust weather" aria-expanded="false" aria-controls="weather-options">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+        </button>
+      </div>
+      <div id="weather-options" hidden>
+        <div id="weather-inputs"></div>
+        <button type="button" id="weather-restore">Restore daylight</button>
+      </div>
+    </section>
     <section id="sky-panel" class="panel sky-panel" aria-labelledby="sky-title" hidden>
       <div class="panel-header"><div><div class="eyebrow">Cajas · Ecuador</div><h2 id="sky-title">Andean night sky</h2></div><button class="close-button" data-close="sky-panel" type="button" aria-label="Close sky settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
       <div class="sky-tabs" role="tablist" aria-label="Sky settings">
@@ -743,7 +812,8 @@
               </div>
               <div class="sim-actions" id="sim-sky" hidden>
                 <button type="button" id="game-night">Explore the night sky</button>
-                <button type="button" id="game-weather">Weather settings</button>
+                <a href="?watch=storm">Toreadora storm</a>
+                <button type="button" id="game-weather">Weather controls</button>
               </div>
               <div class="sim-actions" id="sim-trail" hidden>
                 <a href="?practice=toreadora-rock">Boulder jump</a>
@@ -849,11 +919,13 @@
           </section>
           <section id="options-weather" aria-label="Weather" class="settings-group" hidden>
             <div class="setting-row"><label for="time-select">Light &amp; atmosphere</label><select id="time-select"><option value="daylight">Highland daylight</option><option value="golden">Golden hour</option><option value="mist">Mountain mist</option><option value="living">Living sky</option><option value="sky">Andean night sky</option></select></div>
+            <button type="button" id="settings-weather">Open weather controls</button>
             <div id="living-settings" hidden>
               <div class="setting-row"><label for="weather-front">Weather</label><select id="weather-front">
                 <option value="auto">Passing storms</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="hail">Hail</option><option value="clearing">After rain</option>
               </select></div>
               <div class="setting-row range-setting"><label for="weather-clock">Local time</label><output id="weather-hour" for="weather-clock">15:15</output><input id="weather-clock" type="range" min="0" max="1439" value="915"></div>
+              <label class="toggle-row" for="weather-lightning"><span>Lightning and thunder<small>Flashes default to off with reduced motion.</small></span><input id="weather-lightning" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
               <label class="toggle-row" for="weather-pause"><span>Pause cycle<small>Moving the clock pauses time. Look away from a low sun after rain to find the rainbow.</small></span><input id="weather-pause" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
             </div>
             <button type="button" id="settings-sky">Open sky viewer</button>

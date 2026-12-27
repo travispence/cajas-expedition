@@ -199,7 +199,7 @@ function reedMaterial(uniforms, near, brush) {
 
 /** Resident distant tiles and a single capped detailed mesh around the camera. */
 export function createShoreReeds(parent, habitat, sitesFor, wind, light = material => material, brush) {
-  const uniforms = { uReedTime: wind, uReedNear: { value: 52 }, uReedFar: { value: 1450 } };
+  const uniforms = { uReedTime: wind, uWindGain:wind.gain??{value:1}, uReedNear: { value: 52 }, uReedFar: { value: 1450 } };
   const clumps = new Map(), tilesByKey = new Map();
   const tileKey = patch => Math.floor(patch.x / tileSize) + '/' + Math.floor(patch.z / tileSize);
   for (const patch of habitat.patches) {

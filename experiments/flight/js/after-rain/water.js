@@ -7,6 +7,7 @@ import {barLimit} from './memory.mjs';
 import {bar} from './reach-weather.js';
 import {joinLevel} from './crossing.js';
 import {horizonGLSL,mistColourGLSL,filmGLSL} from '../alpine-light.js';
+import {cloudFogGLSL,volumeGLSL} from '../weather-volume.js';
 import {lakeJoinGLSL} from '../lake-margin.js';
 import {bankGLSL} from '../meadow-bank.js';
 
@@ -236,6 +237,7 @@ const streamFragment=`
   #ifdef USE_AIR_MAP
     uniform sampler2D uAirMap;
     ${mistColourGLSL}
+    ${volumeGLSL}
     ${filmGLSL}
   #endif
   varying vec4 profile,bank;
@@ -367,17 +369,21 @@ const streamFragment=`
         vec4 air=texture2D(uAirMap,w*uMapScale+.5);
         float shade=sunlightBlocked(air)*smoothstep(0.,.69,uSunStrength);
         float farHaze=(1.-exp(-max(0.,dist-220.)*.000095))*.52*smoothstep(0.,.8,uSunStrength);
-        if(air.x+air.y+shade+farHaze>.002){
+        if(air.x+air.y+shade+farHaze>.002 || uCloudPixel.x>0.){
           vec3 sceneCol=sceneLight(gl_FragColor.rgb);
           sceneCol*=mix(vec3(1.),vec3(.45,.62,.85),shade);
           sceneCol=mix(sceneCol,vec3(.155,.245,.34),farHaze);
           vec4 mist=mistColour(vec2(air.x,air.y*2.),sun);
           sceneCol=sceneCol*(1.-mist.a)+mist.rgb;
-          gl_FragColor.rgb=displayLight(sceneCol);
+          gl_FragColor.rgb=displayLight(throughCloud(sceneCol,dist));
         }
       }
     #endif
-    #include <fog_fragment>
+    #ifdef USE_AIR_MAP
+      ${cloudFogGLSL}
+    #else
+      #include <fog_fragment>
+    #endif
   }`;
 
 export function createStreamSurface(lake,stone,rocks,ford) {
@@ -391,6 +397,7 @@ export function createStreamSurface(lake,stone,rocks,ford) {
     obstacles:{value:obstacles},obstacleCount:{value:0},pixels:{value:new T.Vector2()},
     uSky:lake.uSky,uDeep:lake.uDeep,uSunStrength:lake.uSunStrength,sun:lake.uSun,time:lake.uTime,uTime:lake.uTime,
     uMassif:lake.uMassif,uMapScale:lake.uMapScale,uDatum:lake.uDatum,uDetail:lake.uDetail,
+    uCloudLight:lake.uCloudLight,uCloudDepth:lake.uCloudDepth,uCloudPixel:lake.uCloudPixel,uFrontCover:lake.uFrontCover,
   };
   const material=new T.ShaderMaterial({
     name:'After the rain · mapped streams',uniforms,defines:{MAPPED_STREAM:1},

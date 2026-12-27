@@ -5,6 +5,7 @@ import { playerShadows } from './alpine-light.js';
 import { createAutoQuality } from './auto-quality.js';
 import { createSoaring, thermalLift } from './soaring.js';
 import { livingWeather } from './weather.js';
+import { createWeatherPanel } from './weather-panel.js';
 import { naturalist, lakeInFrame } from './naturalist.js';
 import { createSlalom } from './condor-slalom.js';
 import { makePhotoGallery } from './photo-gallery.js';
@@ -66,13 +67,14 @@ if (androidTv) {
 const params = new URLSearchParams(location.search);
 const webglPreview = androidTv && params.get('renderer') === 'webgl-preview';
 const streamCourse=courseForWalk(params.get('watch'));
+const stormStart=params.get('watch')==='storm';
 const practiceSite=PRACTICE_SITES.find(site=>site.id===params.get('practice'));
 const practiceId=practiceSite?.id;
 const hikingPractice=practiceSite?.group==='hiking';
 let trailPractice;
 const preferences = loadPreferences();
 const drawCompass = createCompass($('course-strip'));
-const savePreferences = practiceId ? () => true : persistPreferences;
+const savePreferences = practiceId || stormStart ? () => true : persistPreferences;
 if (params.get('walkView')==='first' && (streamCourse || ['toreadora-staircase','taitachugo-meadow'].includes(params.get('watch')))) {
   preferences.walkFirstPerson=true;
 }
@@ -108,7 +110,7 @@ const sun = new THREE.DirectionalLight(0xffe2b0, 2.3);
 sun.position.set(-6000, 9000, -4000);
 const sunDirection=sun.position.clone();
 let baseExposure=1, canopyAdaptation=0;
-let updateShadows, challenge, weather, fordControls, riverWalk;
+let updateShadows, challenge, weather, weatherPanel, fordControls, riverWalk;
 scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
@@ -890,13 +892,14 @@ function togglePanel(id,section) {
   panel.hidden = !show;
   if (show) {
     if(mapOn)toggleMap();
+    if(id==='weather-panel')weatherPanel.open(sceneAtmosphere,section);
     if(id==='sky-panel')skyControls.open();
     if(id==='lab-panel'){
       text('guide-shore-note',expedition.active ? 'View from the bank without leaving the trail' : 'Move to the bank at Toreadora');
       lab.open(section);
     }
     stopFlight();
-    const first = panel.querySelector('input,button,select');
+    const first = id==='weather-panel' ? $('weather-play') : panel.querySelector('input,button,select');
     first?.focus({preventScroll:true});
   }
   document.querySelector(`button[aria-controls="${id}"]`)?.setAttribute('aria-expanded', String(show));
@@ -905,10 +908,14 @@ function closePanels() {
   for (const panel of document.querySelectorAll('.panel:not([hidden])')) {
     const trigger = document.querySelector(`button[aria-controls="${panel.id}"]`);
     if (panel.contains(document.activeElement)) {
-      const visibleTrigger = trigger?.closest('#tools-popover') ? $('tools-toggle') : trigger;
+      // Space should resume the flight or jump after leaving weather, even
+      // when the panel was opened with a keyboard shortcut.
+      const visibleTrigger = panel.id==='weather-panel' ? renderer.domElement :
+        trigger?.closest('#tools-popover') ? $('tools-toggle') : trigger;
       visibleTrigger?.focus({ preventScroll: true });
     }
     panel.hidden = true;
+    if(panel.id==='weather-panel')weatherPanel.close();
     if (panel.id==='lab-panel') {
       lab?.close();
       if (watch) $('watch-guide').focus({preventScroll:true});
@@ -1621,6 +1628,26 @@ function openFieldCamera() {
   } else if (!expedition.openObjectiveCamera()) fieldCamera.open(camera.position.clone(),null);
 }
 
+function openWeatherCamera(){
+  if(watch || expedition.active)return openFieldCamera();
+  perspectiveBlend.reset();
+  if(sceneAtmosphere==='living')weather.update(world,0,preferences.viewDistance);
+  const sky=weather.frame;
+  const options={panorama:true};
+  // A lightning bookmark may be behind a walker. Turn just the lens when
+  // needed, preserving an existing composition, a wildlife watch or a task.
+  if(sky?.strike && sky.aloft<.88){
+    const {x,y,z,top}=sky.strike;
+    const aimAt=new THREE.Vector3(x,y+.43*(top-y),z);
+    const ndc=aimAt.clone().project(camera);
+    if(ndc.z>1 || ndc.z< -1 || Math.abs(ndc.x)>.51 || Math.abs(ndc.y)>.52){
+      options.aimAt=aimAt;
+      options.label='Lightning';
+    }
+  }
+  fieldCamera.open(camera.position.clone(),null,options);
+}
+
 function controllerLost(message = 'Controller disconnected. Movement paused.') {
   fishing?.pause();
   travel?.pause();
@@ -1997,6 +2024,7 @@ function setupControls(){
   on($('guide-shore'), 'click', watchTeals);
   on($('game-teals'), 'click', ()=>{ $('journey-book').close(); watchTeals(); });
   on($('settings-toggle'),'click',()=>togglePanel('settings-panel'));
+  on($('weather-toggle'),'click',()=>togglePanel('weather-panel'));
   on($('sky-toggle'),'click',()=>{
     if(sceneAtmosphere!=='sky'){atmosphere('sky');syncPreferencesUI();savePreferences(preferences);}
     else void skyControls.load();
@@ -2205,6 +2233,9 @@ function setupControls(){
       if (event.code==='Escape') {
         event.preventDefault();
         if(!event.repeat)closePanels();
+      } else if(panel.id==='weather-panel' && !isFormTarget(event.target,event.code) && !event.repeat){
+        if(event.code==='KeyY')closePanels();
+        if(event.code==='KeyP')weatherPanel.takePhoto();
       } else if (panel.id==='lab-panel' && ['KeyB','KeyL'].includes(event.code) && !isFormTarget(event.target,event.code) && !event.repeat) {
         const page=event.code==='KeyL'?'place':'nearby';
         if (lab.page===page) closePanels(); else lab.open(page);
@@ -2223,6 +2254,11 @@ function setupControls(){
       return;
     }
     if(event.code==='KeyJ' && !event.repeat && !isFormTarget(event.target,event.code)){expedition.openBook();return;}
+    if(event.code==='KeyY' && !event.repeat && !isFormTarget(event.target,event.code)){
+      if(document.body.classList.contains('cinematic'))cleanView(false);
+      togglePanel('weather-panel');
+      return;
+    }
     if(event.code==='KeyP' && !event.repeat && !isFormTarget(event.target,event.code)){
       openFieldCamera();
       return;
@@ -2794,6 +2830,7 @@ function setupExpedition(rawRoutes) {
       }
       clearInputs();pilot.cruising=!!cruising && !document.hidden && pilot.mode==='flight';updateModeUI();
       if(!motionPref&&pilot.mode==='walk'&&!preferences.walkFirstPerson)hiker?.lowerFieldCamera();
+      weatherPanel?.resume();
     },
     hidePlayer:hidden=>{playerGroup.visible=!hidden && !skyLook;firstFrame=true;},
     draw:()=>{world.update(0,elapsed,camera,motionPref,0,null,watch?.target?.profile ? watch.target : null);renderer.render(scene,camera,true);},
@@ -3167,6 +3204,7 @@ function animate(time){
       if (!travel.step(step) && !expedition.guided(step,activeInput.boost)) {
         guideFlight(step);
         if(thermal)activeInput.thermalLift=thermalLift(thermal,pilot);
+        else if(freeFlight() && weather.frame)activeInput.thermalLift=0;
         const demo=trailPractice?.drive(activeInput,pilot.mode==='walk'&&!travel.phase);
         advancePilot(pilot,demo??activeInput,step,world);
       }
@@ -3251,6 +3289,7 @@ function animate(time){
     if(kind && button.textContent!==closeUpNames[kind])button.textContent=closeUpNames[kind];
   }
   const hudVisible=!document.body.classList.contains('cinematic');
+  weatherPanel?.update(weather.frame,hudVisible && !covered && !practicing && !fishing.active);
   trailPractice?.frame(movementDt,{
     visible:practicing && hudVisible && (!covered || overlay?.id==='trail-practice') && !fishing.active,
     speed:walkingSpeed,landing,
@@ -3367,7 +3406,16 @@ async function init(){
     $('scene').append(renderer.domElement);
     on(renderer.domElement,'webglcontextlost',event=>{event.preventDefault();suspended=true;stopFlight();toast('Graphics paused. Waiting for the browser to restore the scene…',20000);});
     on(renderer.domElement,'webglcontextrestored',()=>{suspended=false;previousTime=performance.now();toast('Graphics restored. Ready to explore.');});
-    weather=livingWeather({scene,sun,hemi,ambient,sunDirection,reduced:motionPref,software:renderer.isSoftwareRenderer});
+    weather=livingWeather({scene,sun,hemi,ambient,sunDirection,reduced:motionPref,software:renderer.isSoftwareRenderer,
+      observer:()=>pilot.mode==='orbit'||watch||skyLook ? camera.position : pilot});
+    if(!preferences.lightning)weather.lightning=false;
+    on($('weather-lightning'),'change',event=>{
+      preferences.lightning=event.target.checked;
+      // Remember an explicit flash preference from the tour without saving
+      // its temporary first-person camera, sky or navigation settings.
+      if(stormStart && !practiceId)persistPreferences({...loadPreferences(),lightning:preferences.lightning});
+      else savePreferences(preferences);
+    });
     atmosphere(preferences.atmosphere);
     loading(15,'Reading the real Cajas elevation model…');
     const trailData = fetch(new URL('../data/routes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Hiking routes: ${r.status}`); return r.json(); });
@@ -3597,13 +3645,49 @@ async function init(){
     const shoreView={'togllacocha':'walk','togllacocha-condor':'condor',
       'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'}[shoreWatch];
     const atTogllacocha=!skyControls.direct && ['walk','condor'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
-    const watching = !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const stormTour=stormStart && !skyControls.direct && !practice;
+    const watching = stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atWoodland || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
     const guideStart = !skyControls.direct && !practice && params.get('watch')==='wildlife';
     const entryBook = !guideStart && !practice && !watching && !skyControls.direct && !params.has('explore') && !openWalks && !openAtlas;
-    if (practice) {
+    function stormView(view,moment){
+      if(expedition.active)return;
+      // A narrow portrait frame can hold one end of the bow and its
+      // shoreline. Aim the dawn shot at the reflected sun instead.
+      const portrait=camera.aspect<.95;
+      const poses={
+        ridge:[3380,-2270,1010,portrait?-1.87:-1.76,.064],
+        shore:[3135,-2250,0,portrait?-2.00:-1.84,.09],
+        clouds:[2980,-2520,3620,-1.2,-.46],
+        east:[2640,-2230,978,1.72,moment==='clearing' ? .126 : .075],
+      };
+      if(portrait && moment==='clearing')poses.east=[2640,-2230,978,2.22,-.1];
+      if(portrait && moment==='dawn')poses.east=[2640,-2230,978,1.56,-.1];
+      if(portrait && moment==='sunset')poses.ridge=[3380,-2270,1010,-1.52,-.11];
+      const [x,z,height,heading,pitch]=poses[view];
+      chase=false;
+      preferences.walkFirstPerson=true;
+      placePilot({mode:height?'flight':'walk',x,z,y:height||world.sampleHeight(x,z)+1.85,heading,pitch});
+    }
+    weatherPanel=createWeatherPanel({
+      weather,reduced:motionPref,open:()=>togglePanel('weather-panel'),close:closePanels,photo:openWeatherCamera,
+      vantage:stormTour?stormView:null,canTravel:()=>!expedition.active && !watch && !travel?.phase,
+      activate:()=>{
+        riverWalk?.resumeSky();
+        fordControls?.resumeSky();
+        if(sceneAtmosphere!=='living')atmosphere('living',false);
+        else weather.update(world,0,preferences.viewDistance);
+        syncPreferencesUI();
+      },
+      restore:preset=>{atmosphere(preset,false);syncPreferencesUI();},
+    });
+    if(stormTour){
+      labelsOn=false;
+      stormView('ridge');
+      togglePanel('weather-panel',params.get('moment')||'approach');
+    }else if (practice) {
       placePilot(practice);
       if(hikingPractice){
         const setWet=wet=>{
@@ -3628,6 +3712,11 @@ async function init(){
     clearTimeout(toastTimeout);if($('toast'))$('toast').hidden=true;
     if(skyControls.direct)skyControls.aimSky();
     updateCharacters(0);updateCamera(1);updateNightLight();
+    // Settings load before the player is placed at the selected lake.
+    if(sceneAtmosphere==='living'){
+      weather.reset();
+      weather.update(world,0,preferences.viewDistance);
+    }
     world.update(0,0,camera,motionPref,0,visibleHikerSightline());
     if(!renderer.isSoftwareRenderer&&renderer.compileAsync){
       loading(94,'Preparing woodland and character details…');
@@ -3642,7 +3731,7 @@ async function init(){
       if($('quality-select')) { $('quality-select').value='low'; $('quality-select').disabled=true; }
       if($('forest-distance-slider')) { $('forest-distance-slider').disabled=true; $('forest-distance-slider').title='Forest rendering needs WebGL. View distance is available in this preview.'; }
       const notice=document.createElement('div');notice.className='compatibility-notice';notice.textContent='Canvas preview · software graphics';notice.setAttribute('role','status');$('hud').append(notice);
-      if(!skyLook && !trailPractice)toast('Canvas preview. Hardware graphics enable detailed plants and water.',6500);
+      if(!skyLook && !trailPractice && !stormTour)toast('Canvas preview. Hardware graphics enable detailed plants and water.',6500);
     }
     // Read-only diagnostics are useful when verifying supplied terrain and capture output.
     Object.defineProperty(window,'cajasExplorer',{value:Object.freeze({
@@ -3662,7 +3751,7 @@ async function init(){
       getEncounters:()=>encounters.diagnostics(),
       getFishing:()=>fishing.diagnostics(),
       getAtlas:()=>fieldAtlas.diagnostics(),
-      getWeather:()=>weather.frame && {...weather.frame},
+      getWeather:()=>weather.frame && structuredClone(weather.frame),
       getRiver:()=>riverWalk?.diagnostics()??null,
       getFord:()=>world.ford?.diagnostics()??null,
       getChallenge:()=>challenge.snapshot(),
