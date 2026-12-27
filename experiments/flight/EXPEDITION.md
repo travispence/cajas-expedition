@@ -10,6 +10,8 @@ Choose **Walk**, **Fly** or **Orbit** on the bottom bar to change views. **Camer
 
 Open **Map** (M) for the route layers or **Tools** for places, sky, settings and field readings. In **Settings → Graphics**, **Automatic** adjusts drawing resolution and scenery detail to the frame rate. Software graphics use the Canvas landscape. The field camera saves the framed area at full Canvas resolution.
 
+In the full WebGL player, press **Z** while walking, flying or orbiting to fade from **Normal** to **Neon Grid**, then **Psychedelic Páramo** and back. You can also pick a look in **Settings → Graphics → World style**. The same trails, lake edges and landing spots stay in place. Reduced motion keeps the palette still and shortens the fade. Reloading starts in Normal.
+
 ## Game menu
 
 If the mouse is locked, press **Esc** once to release it. With a free cursor, press **Esc** or choose **Menu** to pause while exploring. Choose **Resume game** or press **Esc** again to return. During a launch or landing, **Esc** cancels the approach first. Use **Menu** to pause the transition.

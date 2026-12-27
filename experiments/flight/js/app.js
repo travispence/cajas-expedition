@@ -49,6 +49,7 @@ import { resetFlightDynamics } from './flight-dynamics.js';
 import { SoftwareRenderer } from './software-renderer.js';
 import { createCondor, createHiker, CONDOR_PERCH_OFFSET } from './characters.js';
 import { createCondorVision } from './condor-vision.js';
+import { createWorldStyle } from './world-style.js';
 import { createWildlife } from './wildlife.js';
 import { createTrailContact } from './trail-contact.js';
 import { createWalkingEye, footingAt, walkingHintFor } from './footing.js';
@@ -149,6 +150,7 @@ let freeRoamSave, thermalPractice = false, openingJournal = false, freeRoamEntry
 const visitedFreeRoamPosition = new THREE.Vector3();
 let sceneAtmosphere=preferences.atmosphere, updateFrameCount=0, updateRate=0;
 const motionPref = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let worldStyle;
 const touchPointer = matchMedia('(pointer: coarse)');
 let flapTap = false, toolSwing, fieldFinds, repeatStrike=false;
 
@@ -1125,6 +1127,8 @@ function syncPreferencesUI() {
   text('camera-distance-setting',`${preferences.walkDistance.toFixed(1)} m`);
   if($('vegetation-toggle'))$('vegetation-toggle').checked=preferences.vegetation;
   $('scenery-options').hidden=software || webglPreview;
+  $('world-style-row').hidden=!worldStyle;
+  if(worldStyle)$('world-style').value=worldStyle.selected;
   for (const key of sceneryOptions) $(key).value=preferences[key];
   const plantOverride=world?.vegetation?.settings().profile;
   if(plantOverride&&plantOverride!=='auto')$('vegetationDetail').value=plantOverride;
@@ -1194,6 +1198,11 @@ function buildCharacters() {
     onStep:step=>soundscape?.footstep(step),
   });
   playerGroup.add(condor.group,hiker.group);scene.add(playerGroup);
+  if(worldStyle){
+    const materials=new Set();
+    playerGroup.traverse(node=>{if(node.material?.isMeshStandardMaterial)materials.add(node.material);});
+    for(const material of materials)worldStyle.bind(material,'player');
+  }
   toolSwing=createToolSwing(playerGroup);
   fieldFinds=createFieldFinds(playerGroup,{
     reduced:motionPref,
@@ -2211,6 +2220,7 @@ function setupControls(){
   on($('time-select'),'change',event=>{atmosphere(event.target.value);savePreferences(preferences);});
   on($('ground-style'), 'change', event => void applyGroundStyle(event.target.value));
   on($('quality-select'),'change',event=>{setQuality(event.target.value);savePreferences(preferences);});
+  on($('world-style'),'change',event=>worldStyle?.select(event.target.value));
   for (const key of sceneryOptions) on($(key),'change',event=>{
     preferences[key]=event.target.value;
     if(key==='vegetationDetail')world.vegetation.apply({});
@@ -2407,6 +2417,16 @@ function setupControls(){
       event.preventDefault();
       if (document.body.classList.contains('cinematic')) cleanView(false);
       togglePanel('controls-panel');
+      return;
+    }
+    if(event.code==='KeyZ' && !skyLook && !isFormTarget(event.target,event.code)){
+      event.preventDefault();
+      if(event.repeat)return;
+      if(!worldStyle){toast('World styles need full WebGL graphics.');return;}
+      worldStyle.cycle();
+      const selector=$('world-style');
+      selector.value=worldStyle.selected;
+      toast(selector.selectedOptions[0].textContent,1500);
       return;
     }
     if (event.code === 'KeyX' && !event.repeat && !skyLook && !isFormTarget(event.target, event.code)) {
@@ -3350,6 +3370,9 @@ function animate(time){
   const dt=Math.min(rawDt,.1);
   const overlay = controllerOverlay();
   updateMouse(overlay,dt);
+  // Keep the observation lenses and the vegetation benchmark calibrated.
+  worldStyle?.update(expedition.inBook || fieldCamera.active ? 0 : Math.min(rawDt,.2),
+    !skyLook && !survey.active && !lens.active);
   if(survey.active){
     pollController(dt,overlay);
     if(survey.active)survey.frame(dt,rawDt*1000);
@@ -3655,9 +3678,10 @@ async function init(){
     const trailData = fetch(new URL('../data/routes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(`Hiking routes: ${r.status}`); return r.json(); });
     const terrainDetail = androidTv ? (renderer.isSoftwareRenderer || webglPreview ? 'preview' : 'compact') : 'full';
     const fullScenery = !renderer.isSoftwareRenderer && !webglPreview;
+    if(fullScenery)worldStyle=createWorldStyle(motionPref);
     const [loadedWorld, routeData] = await Promise.all([
       createWorld(scene,{trailData,withEastValley:true,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
-        terrainDetail,withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
+        terrainDetail,worldStyle,withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
         terrainTextureSize:fullScenery ? renderer.capabilities.maxTextureSize : 0,
         toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:terrainDetail!=='preview',withFieldSites:true,withGroundImagery:fullScenery,withPlantTextures:fullScenery,onProgress:(a,b)=>{
         if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
@@ -4008,6 +4032,7 @@ async function init(){
       getState:()=>({ready,practice:trailPractice?.id ?? practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
       getView:()=>({yaw:-camera.rotation.y,pitch:camera.rotation.x,mouseLook:preferences.mouseMode!=='drag',mouseMode:preferences.mouseMode,sensitivity:preferences.mouseSensitivity}),
       getDescent:()=>descent.status(),
+      getWorldStyle:()=>worldStyle?.status()??null,
       getThermal:()=>soaring.diagnostics(),
       getCloseUp:()=>closeUps.diagnostics(),
       getSmallWildlife:()=>smallWildlife?.diagnostics()??null,

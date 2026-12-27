@@ -1036,6 +1036,76 @@ test('the left shoulder digs on land in Canvas without plants or animated camera
   assert.deepEqual(await page.evaluate(()=>cajasExplorer.getDigging().finds),[1,0,0,0]);
 });
 
+test('Z blends world styles in place and the Graphics selector follows the keyboard', async t=>{
+  const page=await player(t,'?explore',{reducedMotion:'no-preference'});
+  const state=()=>page.evaluate(()=>cajasExplorer.getState());
+  if((await state()).renderer!=='webgl')return t.skip('Requires hardware WebGL');
+  const style=()=>page.evaluate(()=>cajasExplorer.getWorldStyle());
+  const picker=page.locator('#world-style');
+  const key=value=>page.keyboard.press(value);
+  const waitForStyle=id=>page.waitForFunction(id=>{
+    const s=cajasExplorer.getWorldStyle();
+    return s.selected===id && (id==='normal' ? s.neon+s.psychedelic===0 : s[id]===1);
+  },id);
+  // Check the rendered scene independently of the selection and uniform.
+  const sample=()=>page.locator('#world-canvas').evaluate(canvas=>new Promise(resolve=>{
+    requestAnimationFrame(()=>{
+      const tile=document.createElement('canvas');
+      tile.width=32;tile.height=20;
+      const ctx=tile.getContext('2d');
+      ctx.drawImage(canvas,0,0,32,20);
+      const pixels=ctx.getImageData(0,0,32,20).data;
+      let brightness=0,colour=0;
+      for(let i=0;i<pixels.length;i+=4){
+        const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+        brightness+=(r+g+b)/3;
+        colour+=Math.max(r,g,b)-Math.min(r,g,b);
+      }
+      resolve({brightness:brightness/640,colour:colour/640});
+    });
+  }));
+  const pose=async()=>{const {x,y,z,mode}=await state();return {x,y,z,mode};};
+  const start=await pose();
+  const normal=await sample();
+  assert.equal((await style()).selected,'normal');
+  // Sample inside the browser. Three keyboard round trips can take longer
+  // than the entire fade when the graphics driver is busy.
+  await page.evaluate(()=>{
+    window.firstStyleFrame=new Promise(resolve=>window.addEventListener('keydown',()=>{
+      requestAnimationFrame(()=>resolve(cajasExplorer.getWorldStyle()));
+    },{once:true}));
+  });
+  await page.keyboard.down('z');
+  await page.keyboard.down('z');
+  await page.keyboard.up('z');
+  const intermediate=await page.evaluate(()=>window.firstStyleFrame);
+  assert.ok(intermediate.neon>0 && intermediate.neon<1, JSON.stringify(intermediate));
+  assert.equal(await picker.inputValue(),'neon');
+  await waitForStyle('neon');
+  const neon=await sample();
+  assert.ok(neon.brightness>10 && neon.brightness<normal.brightness*.75);
+  await key('z');
+  await waitForStyle('psychedelic');
+  assert.ok((await sample()).colour>normal.colour+40);
+  assert.deepEqual(await pose(),start);
+  await key('Escape');
+  await page.locator('#game-settings').click();
+  await page.locator('#settings-nav [data-group="display"]').click();
+  assert.equal(await picker.inputValue(),'psychedelic');
+  await key('z');
+  assert.equal((await style()).selected,'psychedelic');
+  await picker.selectOption('neon');
+  await key('Escape');
+  await key('Escape');
+  await waitForStyle('neon');
+  await key('3');
+  await key('z');
+  await key('z');
+  await waitForStyle('normal');
+  assert.equal((await state()).mode,'orbit');
+  assert.equal(await picker.inputValue(),'normal');
+});
+
 test('scenery detail follows quality unless a player overrides that layer', async t => {
   const page=await player(t,'?watch=woodland&walkView=first');
   const state=()=>page.evaluate(()=>window.cajasExplorer.getState());
@@ -1103,6 +1173,8 @@ test('software rendering keeps the WebGL scenery settings out of the graphics me
   assert.ok(await page.isVisible('#options-display'));
   assert.ok(await page.isDisabled('#quality-select'));
   assert.equal(await page.isVisible('#scenery-options'),false);
+  assert.equal(await page.isVisible('#world-style'),false);
+  assert.equal(await page.evaluate(()=>cajasExplorer.getWorldStyle()),null);
 });
 
 test('Wildlife keeps the same outing, animal, controls and photo across the guide and camera',async t=>{

@@ -1068,6 +1068,15 @@
           </section>
           <section id="options-display" aria-label="Graphics" class="settings-group" hidden>
             <div class="setting-row"><label for="quality-select">Rendering quality</label><select id="quality-select"><option value="auto">Automatic</option><option value="high">High detail</option><option value="low">Performance</option></select></div>
+            <div class="setting-row" id="world-style-row" hidden>
+              <label for="world-style">World style</label>
+              <select id="world-style" aria-describedby="world-style-help">
+                <option value="normal">Normal</option>
+                <option value="neon">Neon Grid</option>
+                <option value="psychedelic">Psychedelic Páramo</option>
+              </select>
+              <p id="world-style-help" class="setting-help">Press Z while exploring to cycle through styles. Reload to start in Normal.</p>
+            </div>
             <details id="scenery-options">
               <summary>Scenery detail <span id="scenery-custom" hidden>Custom</span></summary>
               <p class="setting-help">Choose which details to keep when rendering quality changes.</p>

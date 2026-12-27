@@ -71,7 +71,7 @@ const modes = {
     ],
   },
 };
-const shared = hasWildlife => [
+const shared = (hasWildlife, worldStyles) => [
   ['Guided action', 'Enter', 'Tap the objective button', 'Left trigger'],
   ['Game menu', 'Esc', 'Menu', 'Start / + on foot · In flight, click left stick then Start'],
   ['Overview map', 'M', 'Map', 'Select / −'],
@@ -82,6 +82,7 @@ const shared = hasWildlife => [
   ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
   ['Field atlas in Free Explore', 'I · Pick a clue with 1–9', 'Map → Field atlas', 'Map → Field atlas'],
   ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
+  ...(worldStyles ? [['Cycle world style', 'Z', 'Settings → Graphics', 'Settings → Graphics']] : []),
   ...(hasWildlife ? [['Watch wildlife', 'B · L to place animals', 'Tools → Wildlife', 'Journal → Field tools → Wildlife']] : []),
   ['Clean view', 'H', 'Tools → Clean view', 'Journal → Field tools → Clean view'],
   ['Controls', '?', 'Controls', 'Menu → Controls'],
@@ -108,6 +109,6 @@ export function showControlGuide(mode, device, mouse, hasWildlife) {
   const guide = modes[mode];
   document.getElementById('guide-mode').textContent = guide.title;
   renderBindings('mode-bindings', guide.rows, device, mouse);
-  renderBindings('shared-bindings', shared(hasWildlife), device, mouse);
+  renderBindings('shared-bindings', shared(hasWildlife, !document.getElementById('world-style-row').hidden), device, mouse);
   document.getElementById('controller-guide').hidden = device !== 'controller';
 }

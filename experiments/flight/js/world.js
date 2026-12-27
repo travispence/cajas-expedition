@@ -241,7 +241,7 @@ async function loadStreamAssets(withTextures) {
 }
 
 export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData, hillRelief,
-  groundFit, withEastValley = false, terrainTextureSize = 0 } = {}) {
+  groundFit, withEastValley = false, terrainTextureSize = 0, worldStyle } = {}) {
   const previewTerrain = terrainDetail === 'preview';
   const walkingDetail = terrainTextureSize && withTerrainMesh && !previewTerrain;
   // Keep the player's feet on the geometry this renderer can draw. Taller
@@ -1437,7 +1437,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   });
   // The compact terrain draws without ridge shade or mist, so all on it does too.
   scene.add(sky.mesh);
-  const lightPlants = reliefLight?.light ?? (material => material);
+  function lightPlants(material, options) {
+    reliefLight?.light(material, options);
+    worldStyle?.bind(material, options?.stone ? 'stone' : options?.ground ? 'trail' : 'plant');
+    return material;
+  }
   const lightRocks = material => lightPlants(material, {stone:true});
   const lightTrails = material => lightPlants(material, {ground:true});
   // Ahead of the frame's first draw, so no half-drawn frame is set aside for it.
@@ -3438,6 +3442,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     onProgress(86,'Fitting paths and banks');
     await yieldFrame();
     terrainSurface = prepareTerrain(world, terrainTextureSize);
+  }
+  if (worldStyle) {
+    worldStyle.bind(sky.mesh.material, 'sky');
+    worldStyle.bind(terrainMaterial, 'terrain');
+    worldStyle.bind(waterMaterial, 'lake');
+    if (streamMesh) worldStyle.bind(streamMesh.material, 'stream');
   }
   onProgress(90, 'The Cajas world is ready');
   await yieldFrame();
