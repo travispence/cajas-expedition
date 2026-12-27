@@ -1,3 +1,4 @@
+import {packSward} from './vegetation/hillside.js';
 import * as THREE from '../vendor/three.module.js';
 
 export const COVER = Object.freeze({
@@ -71,8 +72,23 @@ export async function loadLandCover(manifest, prefetched) {
   }
 }
 
-export async function loadGroundTexture(style) {
-  const texture = await new THREE.TextureLoader().loadAsync(new URL(`${style}.webp`, sceneryPath).href);
+export async function loadGroundTexture(style, east = false) {
+  const loader = new THREE.ImageLoader();
+  const [core, strip] = await Promise.all([
+    loader.loadAsync(new URL(`${style}.webp`,sceneryPath).href),
+    east ? loader.loadAsync(new URL(`east/${style}.webp`,sceneryPath).href) : null,
+  ]);
+  let image = core;
+  if (strip) {
+    image = document.createElement('canvas');
+    image.width = core.width + strip.width;
+    image.height = core.height;
+    const ctx = image.getContext('2d');
+    ctx.drawImage(core,0,0);
+    ctx.drawImage(strip,core.width,0);
+  }
+  const texture = new THREE.Texture(image);
+  texture.needsUpdate = true;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
@@ -81,7 +97,7 @@ export async function loadGroundTexture(style) {
 // Tileable hand-built surface studies. The aerial photograph has no blade or
 // stone detail at walking distance, so a few metres of material repeat there.
 export function createSurfaceTextures() {
-  function paint(size, seed, base, draw) {
+  function paint(size, seed, base, draw, seedLayer=false) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
@@ -134,7 +150,17 @@ export function createSurfaceTextures() {
       }
     ctx.putImageData(pixels, 0, 0);
     draw(ctx, random, wrap, size);
-    const texture = new THREE.CanvasTexture(canvas);
+    let texture;
+    if(seedLayer){
+      const pixels=ctx.getImageData(0,0,size,size);
+      const data=packSward(new Uint8Array(pixels.data.buffer),size);
+      texture=new THREE.DataTexture(data,size,size);
+      texture.flipY=true;
+      texture.generateMipmaps=true;
+      texture.magFilter=THREE.LinearFilter;
+      texture.minFilter=THREE.LinearMipmapLinearFilter;
+      texture.needsUpdate=true;
+    }else texture=new THREE.CanvasTexture(canvas);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
@@ -158,7 +184,7 @@ export function createSurfaceTextures() {
         ctx.stroke();
       });
     }
-  });
+  },true);
   const stone = paint(384, 2145, '#736f66', (ctx, r, wrap, size) => {
     ctx.globalAlpha = 0.6;
     for (let i = 0; i < 3900; i++) {
@@ -328,7 +354,7 @@ function topFaces(geometry) {
 
 export function createRockSurface(meta) {
   const { nx, ny, cell } = meta,
-    halfX = ((nx - 1) * cell) / 2,
+    halfX = (meta.originX ?? (nx-1)/2)*cell,
     halfZ = ((ny - 1) * cell) / 2;
   const bins = new Array(nx * ny),
     shared = new WeakMap();
@@ -412,7 +438,7 @@ export function createRockSurface(meta) {
 // hillside still has an uphill neighbour, while a genuine ridge drops both ways.
 export function buildSummitCrags({ meta, heights, habitat, sampleBase, excluded, trailClearance, hash, surface }) {
   const { nx, ny, cell } = meta,
-    halfX = ((nx - 1) * cell) / 2,
+    halfX = (meta.originX ?? (nx-1)/2)*cell,
     halfZ = ((ny - 1) * cell) / 2;
   const candidates = [],
     tiles = new Map(),
@@ -674,7 +700,7 @@ const hillEase = t => {
   return t * t * (3 - 2 * t);
 };
 
-export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, tolerance = 1.25,
+export function buildHillRelief({ nx, ny, cell, originX }, heights, water, shore, cover, tolerance = 1.25,
   { broad = 46, fold = 17, shoulder = 6 } = {}) {
   const halfWidth = 2 * nx - 1,
     halfHeight = 2 * ny - 1,
@@ -683,6 +709,11 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, 
     cellFlags = new Uint8Array(cellColumns * (ny - 1));
   const distance = new Uint8Array(nx * ny).fill(4),
     strength = new Float32Array(nx * ny);
+  // The streambed corrections in the original survey were fitted with
+  // zero extra relief on its last column. Retain that taper for the
+  // original channels. The extended valley has its own continuous grade.
+  const surveyEdge = originX === undefined ? nx-1 : 2*originX;
+  const valleyDistance = y => Math.abs(((ny-1)/2-y)*cell-4750);
   for (let y = 0; y < ny - 1; y++)
     for (let x = 0; x < nx - 1; x++) {
       if (shore.patchAt(x, y, 0) || shore.patchAt(x, y, 1)) {
@@ -695,7 +726,8 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, 
   for (let y = 0; y < ny; y++)
     for (let x = 0; x < nx; x++) {
       const i = y * nx + x;
-      if (!x || !y || x === nx - 1 || y === ny - 1 || water[i] || cover?.[i] === COVER.built) distance[i] = 0;
+      if (!x || !y || x === nx - 1 || y === ny - 1 || water[i] || cover?.[i] === COVER.built ||
+          (x === surveyEdge && valleyDistance(y)>=1200)) distance[i] = 0;
       else
         distance[i] = Math.min(
           distance[i],
@@ -719,6 +751,12 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, 
       const openSlope = 1 - 0.86 * hillEase((grade - 0.24) / 0.58);
       const crest = 1 - 0.65 * hillEase((heights[i] - 4140) / 300);
       strength[i] = hillEase(distance[i] / 3.5) * openSlope * crest;
+      // The synthetic high páramo folds can lift the flat valley floor
+      // by tens of metres and reverse the inlet. Keep the elevation model here.
+      if (originX !== undefined && x>2*originX-4) {
+        strength[i] *= 1 - hillEase((x-surveyEdge+4)/4) * hillEase((3290-heights[i])/90)
+          * hillEase((1200-valleyDistance(y))/500);
+      }
     }
 
   const perlin = createHillNoise();
@@ -744,7 +782,7 @@ export function buildHillRelief({ nx, ny, cell }, heights, water, shore, cover, 
       const source = (heights[a] + heights[b]) * 0.5;
       const weight = (strength[a] + strength[b]) * 0.5;
       samples[hy * halfWidth + hx] =
-        source + displacement((hx / 2 - (nx - 1) / 2) * cell, (hy / 2 - (ny - 1) / 2) * cell, weight);
+        source + displacement((hx / 2 - (originX ?? (nx-1)/2)) * cell, (hy / 2 - (ny - 1) / 2) * cell, weight);
     }
   const split = new Uint8Array(samples.length);
   // Retain a midpoint when linear interpolation misses the displaced height.

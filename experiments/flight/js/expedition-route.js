@@ -23,6 +23,10 @@ export { distance, bearing };
 export function makeHike(routes) {
   const line = routes.etapa?.find((route) => route.id === HIKE.routeId)?.lines?.[0];
   if (!line?.length) throw new Error('The Toreadora–Unidas expedition requires the bundled Ruta 1 alignment.');
+  return trailSegment(line, HIKE.start, HIKE.end);
+}
+
+export function trailSegment(line, start = 0, end = Infinity) {
   const points = [];
   let along = 0;
   for (let i = 1; i < line.length; i++) {
@@ -31,22 +35,22 @@ export function makeHike(routes) {
       dz = line[i][1] - z;
     const length = Math.hypot(dx, dz);
     if (!length) continue;
-    for (const mark of [Math.max(HIKE.start, along), Math.min(HIKE.end, along + length)]) {
+    for (const mark of [Math.max(start, along), Math.min(end, along + length)]) {
       if (
         mark < along ||
         mark > along + length ||
-        mark < HIKE.start ||
-        mark > HIKE.end ||
-        points.at(-1)?.s === mark - HIKE.start
+        mark < start ||
+        mark > end ||
+        points.at(-1)?.s === mark - start
       )
         continue;
       const t = (mark - along) / length;
-      points.push({ x: x + dx * t, z: z + dz * t, s: mark - HIKE.start });
+      points.push({ x: x + dx * t, z: z + dz * t, s: mark - start });
     }
     along += length;
-    if (along >= HIKE.end) break;
+    if (along >= end) break;
   }
-  if (points.at(-1)?.s !== HIKE.end - HIKE.start) throw new Error('The expedition trail is incomplete.');
+  if (!points.length || (Number.isFinite(end) && points.at(-1).s !== end - start)) throw new Error('The expedition trail is incomplete.');
   function at(s) {
     const i = points.findIndex((p) => p.s >= s);
     if (i <= 0) return i === 0 ? points[0] : points.at(-1);
@@ -78,8 +82,8 @@ export function makeHike(routes) {
 }
 
 // Each guided step uses the ordinary walking controller, including water and rock collision.
-export function followHike(pilot, dt, world, hike, cursor, running) {
-  const speed = pilot.walkPace * (running ? HIKER_PACE.run : HIKER_PACE.walk);
+export function followHike(pilot, dt, world, hike, cursor, running, forward = 1) {
+  const speed = forward * pilot.walkPace * (running ? HIKER_PACE.run : HIKER_PACE.walk);
   let remaining = dt;
   while (remaining > 0.000001 && cursor.index >= 0 && cursor.index < hike.points.length) {
     const target = cursor.join || hike.points[cursor.index];
@@ -91,7 +95,7 @@ export function followHike(pilot, dt, world, hike, cursor, running) {
     }
     pilot.heading = bearing(pilot, target);
     const step = Math.min(remaining, d / speed);
-    advancePilot(pilot, { forward: 1, boost: running, guided: true }, step, world);
+    advancePilot(pilot, { forward, boost: running, guided: true }, step, world);
     if (pilot.walkingBlocked) return false;
     remaining -= step;
   }

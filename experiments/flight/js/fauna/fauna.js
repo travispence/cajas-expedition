@@ -29,7 +29,7 @@ export function createFauna(scene, world, options = {}) {
 
   /* ------------------------------------------------------- ground queries */
   function walkable(x, z, profile) {
-    if (Math.abs(x) > world.width / 2 - 70 || Math.abs(z) > world.depth / 2 - 70) return false;
+    if (Math.abs(x - (world.centerX ?? 0)) > world.width / 2 - 70 || Math.abs(z) > world.depth / 2 - 70) return false;
     // Swimmers keep to open water, clear of the shore.
     if (profile?.plan === 'swimming') return [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([dx, dz]) => world.sampleWater(x + dx, z + dz));
     return suitableGround(world, x, z, profile?.maxSlope ?? .8);
@@ -382,7 +382,10 @@ export function createFauna(scene, world, options = {}) {
       a.visual.object.visible = !far && !outside && a.providerId !== 'placeholder';
       if (a.visual.kind === 'procedural') {
         const close = a === pinned && state.detail !== 'low';
-        const tier = close ? (state.detail === 'high' ? 'high' : 'medium') : distance > 6 ? 'crowd' : quality;
+        // The macro view draws the rest of the herd out of focus. Keep
+        // close fur on the subject only, even if another doe crosses it.
+        const tier = state.studying ? (a===pinned ? 'low' : 'crowd')
+          : close ? (state.detail === 'high' ? 'high' : 'medium') : distance > 6 ? 'crowd' : quality;
         a.visual.setQuality(tier);
       }
       // Distant animals still behave but skip most of their animation work.

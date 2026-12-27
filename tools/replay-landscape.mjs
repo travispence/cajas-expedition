@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { forestEdge, montaneStart } from '../experiments/flight/js/montane/trees.js';
+import { wetlandStart } from '../experiments/flight/js/montane/wetland.js';
 
 const { values } = parseArgs({ options: {
   url: {type:'string'}, out:{type:'string'}, views:{type:'string'}, frames:{type:'string',default:'24'},
@@ -20,6 +22,14 @@ const views = {
   shore: {walk:[-1579.13,161.57,-2.99,-.10]},
   reeds: {walk:[3202.73,-2103.64,-.53,-.16]},
   grove: {station:600}, follow: {station:600,follow:true},
+  montane: {walk:[montaneStart.x,montaneStart.z,montaneStart.heading,montaneStart.pitch]},
+  'montane-edge': {walk:[forestEdge.x,forestEdge.z,forestEdge.heading,forestEdge.pitch]},
+  cushions: {walk:[wetlandStart.x,wetlandStart.z,wetlandStart.heading,wetlandStart.pitch]},
+  'llaviucu-ridge': {walk:[7455.86,4008.03,1.252,-.15]},
+  'llaviucu-forest': {walk:[8270.41,4063.98,2.65,-.17]},
+  'llaviucu-river': {flight:[9000,4520,805,1.68,-.29]},
+  'llaviucu-meadow': {flight:[10890,4140,625,2.25,-.54]},
+  'llaviucu-shore': {walk:[11406.74,4931.77,.29,-.09]},
   cascade: {}, rocks: {rocks:true},
   rain: {rocks:true,light:'living',front:'rain',hour:14},
   clearing: {rocks:true,light:'living',front:'clearing',hour:14},

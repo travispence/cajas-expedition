@@ -28,7 +28,7 @@ function frame(heading) {
 }
 
 function inside(world, x, z) {
-  return Math.abs(x) <= world.width / 2 - FLIGHT_MARGIN && Math.abs(z) <= world.depth / 2 - FLIGHT_MARGIN;
+  return Math.abs(x - (world.centerX ?? 0)) <= world.width / 2 - FLIGHT_MARGIN && Math.abs(z) <= world.depth / 2 - FLIGHT_MARGIN;
 }
 
 function isWet(world, x, z) {

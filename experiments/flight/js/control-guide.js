@@ -78,6 +78,7 @@ const shared = hasWildlife => [
   ['Field journal', 'J', 'Journal', 'Click left stick'],
   ['Field camera', 'P', 'Camera', 'Right face button'],
   ['Mountain weather', 'Y', 'Tools → Weather', 'Journal → Field tools → Weather'],
+  ['Observe a habitat', 'O', 'Tools → Field lens', 'Journal → Field tools → Field lens'],
   ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
   ['Field atlas in Free Explore', 'I · Pick a clue with 1–9', 'Map → Field atlas', 'Map → Field atlas'],
   ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],

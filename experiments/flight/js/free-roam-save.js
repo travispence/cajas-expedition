@@ -10,7 +10,7 @@ function safePose(pose, world, perched = false) {
   if (!pose || !['walk', 'flight'].includes(pose.mode)) return null;
   const { x, y, z, heading, pitch } = pose;
   if (![x, y, z, heading, pitch].every(Number.isFinite) || Math.abs(heading) > 2 * Math.PI || Math.abs(pitch) > Math.PI / 2) return null;
-  if (Math.abs(x) > world.width / 2 - 65 || Math.abs(z) > world.depth / 2 - 65) return null;
+  if (Math.abs(x - (world.centerX ?? 0)) > world.width / 2 - 65 || Math.abs(z) > world.depth / 2 - 65) return null;
 
   const ceiling = 11000 - world.baseElevation;
   if (y > ceiling || y < -world.baseElevation) return null;

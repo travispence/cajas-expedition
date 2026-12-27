@@ -125,7 +125,7 @@ export function lakeInFrame(camera,frame,world){
     if(ray.y>=0)continue;
     for(let d=1;d<6000;d+=Math.min(9,1+d*.025)){
       const x=p.x+d*ray.x,z=p.z+d*ray.z,y=p.y+d*ray.y;
-      if(Math.abs(x)>world.width/2 || Math.abs(z)>world.depth/2)break;
+      if(Math.abs(x - (world.centerX ?? 0))>world.width/2 || Math.abs(z)>world.depth/2)break;
       const level=world.sampleWaterLevel(x,z);
       if(level!==undefined && y<=level){water++;break;}
       if(y<=world.sampleHeight(x,z))break;

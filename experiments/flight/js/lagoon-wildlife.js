@@ -18,6 +18,8 @@ const HABITATS = [
   ['Laguna Larga', 822.41, -800.50, 1.8719],
   ['Laguna del Riñón', 2232.82, -3902.48, -.8059],
   ['Toreador', 3111.12, -3718.76, .0357],
+  // Parallel to the south bank, in view from the end of the descent.
+  ['Llaviucu', 11411.7, 4914.9, -.093],
 ];
 const TAU = 2 * Math.PI;
 const SIGHT_RANGE = 120;
@@ -745,9 +747,9 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     }
   }
 
-  function prepareObservation(time) {
-    const site = sites.find(site => site.name === 'Toreadora');
-    const x = 2938, z = -2474.5;
+  function prepareObservation(time, valleyBank) {
+    const site = sites.find(site => site.name === (valleyBank ? 'Llaviucu' : 'Toreadora'));
+    const {x,z} = valleyBank ?? {x:2938,z:-2474.5};
     if (!site || world.sampleWater(x, z)) return null;
     // The viewing bank points to the same flock already using this lagoon.
     resizeFlock(site, density, site.tick * SWIM_STEP, world);

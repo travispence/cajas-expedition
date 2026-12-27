@@ -7,7 +7,7 @@ Run `npm start` and open [Wildlife](./?watch=wildlife). In a WebGL outing use **
 - **Species** looks beyond 500 m, offers placement when a species is absent and links to hummingbird, dragonfly and frog studies. A thumbnail opens the photograph and notes kept in this browser for that species.
 - **Next** or **N** moves through the group. Open **Controls** to pick another individual, change the camera, pause or slow playback, or direct an action. Options follow the animal’s current activity and model. A successful action resumes paused wildlife. **Ignore me** suppresses reactions to your approach. It leaves interactions between animals active.
 - **Camera** or **P** follows the same individual. The field notebook still requires a recognizable subject in the photograph. Photos distinguish placed animals from field encounters. Close the camera to keep watching. **Esc** closes the topmost tool, then returns you to the outing.
-- **Nearby → Teal camera** opens a fixed view of the lagoon. In Free Explore, you move to the bank at Toreadora. During an expedition, only the camera moves and the guided photograph at Unidas stays a separate task.
+- **Nearby → Teal camera** opens a fixed view of the lagoon. In Free Explore near [Llaviucu](./?watch=llaviucu-lake), the camera uses the local flock off the south bank. Elsewhere it takes you to the bank at Toreadora. During an expedition, only the camera moves and the guided photograph at Unidas stays a separate task.
 
 ## Toreadora meadow
 
@@ -37,6 +37,9 @@ Choose **Place** or **L**. Select a species, group size and minimum distance. Th
 | `js/fauna/brain.js` | State machine (idle, wander, graze, scan, forage, rest, approach, align, investigate, manipulate, feed, alert, flee, fly, manual) and terrain-following movement |
 | `js/fauna/visuals.js` | Visual adapters: procedural library, glTF, articulated placeholder |
 | `js/fauna/food.js` | Edible Puya: id, heart, approach points, food, reservation, visible condition |
+| `js/habitat-cycle.js`, `js/plant-cuts.js` | Shared nectar, pollen, forage, midges, food and local moisture, plus cut roots and their recovery |
+| `js/close-up/visits.js`, `js/flower-visitors.js` | Flower visits and reed patrols in the walking landscape |
+| `js/habitat-lens.js`, `js/habitat-optics.js` | Camera framing, temporary showers, field readings and the last changed patch |
 | `js/fauna/fauna.js` | Spawning, model swaps, presets, roster, debug markers, follow-camera interface |
 | `js/fauna/placement.js` | Habitat, terrain, distance and spacing checks |
 | `js/fauna/encounters.js` | Selection, group membership, playback and placement across animals |

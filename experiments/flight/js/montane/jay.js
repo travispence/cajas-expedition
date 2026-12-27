@@ -1,0 +1,315 @@
+// A perched Turquoise Jay study for the Llaviucu walk. Reuse the Expedition
+// bird rig and metres so a later flight pass can keep the same proportions.
+import * as T from '../../vendor/three.module.js';
+import {createBird} from '../birds.js';
+import {plantMesh,randomStream,v} from './mesh.js';
+
+const tint=(hex,gain=1)=>new T.Color(hex).multiplyScalar(gain);
+export const jayProfile={
+  name:'Turquoise Jay',local:'Urraca turquesa',latin:'Cyanolyca turcosa',
+  length:.32,halfSpan:.198,body:[.043,.046,.078],legHeight:.04,legWidth:.0036,
+  head:{r:.034,up:.023,forward:.018,neck:.027},
+  beak:{length:.032,r:.0103,color:'#171c22'},
+  wing:{rootChord:.088,tipChord:.068,sweep:.034,round:.86,inner:.47,camber:.011},
+  tail:{length:.099,root:.034,tip:.054,curve:.14},
+  eye:'#100f0e',legColor:'#393438',
+  bodyColor(x,y,z){
+    const blue=y>.32?0x158ca0:y<-.35?0x398295:0x188a9b;
+    return tint(blue,.83+.17*y+.17*(1-z)+.075*Math.sin(x*19+z*53));
+  },
+  headColor(x,y,z){
+    if((z<-.57 && y>-.21 && y<.58) || (Math.abs(x)>.36 && y<.43 && y>-.17+Math.min(0,-z*.47)))return tint(0x101d27);
+    return tint(y>.34?0x89daec:0x77cddd,.94+.13*y);
+  },
+  wingColor(u,w){return tint(w>.72||u>.65?0x125475:0x0c899e,1-.34*u);},
+  tailColor(u,w){return tint(0x104159,1.04-.38*u+.21*Math.cos(w*31));},
+};
+
+// Section profiles in the perched pose, in millimetres above the body pivot.
+// Each row gives height, breast, back and half-width. The neck has no seam
+// when the jay looks over its shoulder.
+const pitch=.342;
+const sections=[
+  [-46.5,1,1,0],[-44,-24,29,14],[-38,-43,55,25],[-31,-54,75,32],
+  [-24,-63,86,37],[-17,-69,90,40],[-6,-76,86,43],[6,-80,72,43],
+  [17,-82,55,42],[29,-82,35,39],[40,-83,14,36],[48,-85,-1,34],
+  [58,-91,-12,33],[69,-98,-15,34],[80,-98,-16,34],[91,-92,-22,31],
+  [101,-80,-32,23.5],[106,-68,-42,13],[107.6,-55,-55,0],
+];
+// Only the sampling changes. Every level uses the same cross sections,
+// head pivot, toe positions and absolute scan time.
+const detail={
+  close:{sides:112,rings:6,bill:[16,18],wing:[11,4],rows:[0,1,2,3,4],toe:5,tail:6,eye:12},
+  branch:{sides:36,rings:2,bill:[7,10],wing:[6,2],rows:[0,2,4],toe:2,tail:4,eye:8},
+  distant:{sides:24,rings:1,bill:[4,8],wing:[5,2],rows:[4],toe:1,tail:3,eye:6},
+};
+const lerp=T.MathUtils.lerp,smooth=T.MathUtils.smoothstep;
+const toBody=new T.Matrix4().makeRotationX(-pitch);
+const local=(x,y,z)=>v(x,y,z).multiplyScalar(.001).applyMatrix4(toBody);
+function contour(j,t){
+  const a=sections[Math.max(0,j-1)],b=sections[j],c=sections[j+1],d=sections[Math.min(j+2,sections.length-1)];
+  return b.map((q,k)=>q+.5*t*(c[k]-a[k]+t*(2*a[k]-5*q+4*c[k]-d[k]+t*(3*(q-c[k])+d[k]-a[k]))));
+}
+// The eye stripe and narrow collar would break into patches if painted
+// solely on the distant mesh's vertices. Share one small mirrored pattern.
+let faceMap;
+function facePattern(){
+  if(faceMap)return faceMap;
+  const size=256,data=new Uint8Array(size*size*4),roll=randomStream(491);
+  data.fill(255);
+  for(let x=0;x<size;x++){
+    const u=1-2*(x+.5)/size;
+    if(u<-.39)continue;
+    const mask=12.8*Math.sqrt((u+.39)*(1.35-u));
+    for(let y=0;y<size;y++){
+      const band=(y+.5)*67/size-20+.61*(roll()-.5)+.16*Math.sin(x*1.6);
+      const bib=u>-.29?3.7-Math.abs(band+9-21*(1-u)):-1;
+      const bill=Math.min(35*(u-.81),band-9,37-band);
+      const a=smooth(Math.max(mask-Math.abs(band-23-4*u),bib,bill),-.58,.58);
+      const i=(y*size+x)*4;
+      data[i]=255-a*201;data[i+1]=255-a*212;data[i+2]=255-a*199;
+    }
+  }
+  faceMap=new T.DataTexture(data,size,size);
+  faceMap.colorSpace=T.SRGBColorSpace;
+  faceMap.minFilter=T.LinearMipmapLinearFilter;faceMap.magFilter=T.LinearFilter;
+  faceMap.generateMipmaps=true;faceMap.needsUpdate=true;
+  return faceMap;
+}
+function mantle(body,head,{sides,rings}){
+  const m=plantMesh(),roll=randomStream(910);
+  const weights=[],joints=[],uv=[];
+  const base=new T.Matrix4().makeRotationX(-pitch*.55).setPosition(head.position);
+  const toFace=base.clone().invert();
+  const steps=(sections.length-1)*rings;
+  for(let j=0;j<=steps;j++){
+    const k=Math.min(Math.floor(j/rings),sections.length-2);
+    const [y,front,back,r]=contour(k,j/rings-k);
+    for(let i=0;i<sides;i++){
+      const a=2*Math.PI*i/sides,u=Math.cos(a),s=Math.sin(a),grain=roll();
+      const z=lerp(back,front,.5+.5*u);
+      const taper=1-.47*smooth(z,10,93);
+      const p=local(r*s*taper,y,z);
+      const f=p.clone().applyMatrix4(toFace).multiplyScalar(1000);
+      uv.push(.5-.5*u,T.MathUtils.clamp((f.y+20)/67,0,1));
+      const shade=.77+.23*grain+.06*u+.05*Math.cos(19*a-y*.66);
+      const pigment=tint(0x167f98).lerp(tint(0x20a6b8),.72*smooth(y,-34,39)+.18*u)
+        .lerp(tint(0x67cbd9),smooth(f.y,-19,14)).lerp(tint(0x93deed),smooth(f.y,20,41));
+      const n=m.point(p,pigment,shade);
+      const h=smooth(y-.25*Math.max(0,z+46),14,61);
+      weights.push(1-h,h,0,0);joints.push(0,h>0?1:0,0,0);
+      if(j>0){
+        const next=i===sides-1?n+1-sides:n+1;
+        m.quad(n-sides,n,next,next-sides);
+      }
+    }
+  }
+  const g=m.finish('Crown, throat and breast');
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4));
+  g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
+  const material=featherMaterial();
+  material.map=facePattern();
+  const plumage=new T.SkinnedMesh(g,material);
+  plumage.name='Mantle';
+  // The existing body and head pivots also serve as the skin joints. The
+  // bill and eyes stay rigid, and the breast follows the body independently.
+  plumage.bind(new T.Skeleton([body,head],[new T.Matrix4(),toFace]),new T.Matrix4());
+  body.remove(body.children[0]);
+  body.add(plumage);
+}
+function bill([steps,sides]){
+  const m=plantMesh();
+  // A tapered bill with a curved culmen, darker at the seam.
+  for(let j=0;j<=steps;j++){
+    const t=j/steps;
+    for(let i=0;i<sides;i++){
+      const a=2*Math.PI*i/sides;
+      const depth=(1-t**1.42)*(.83+.17*Math.cos(3*t));
+      const k=m.point(v(10.5*Math.cos(a)*depth,18.2-5.4*t**3+Math.sin(a)*depth*9.7,-44-41*t)
+        .multiplyScalar(.001),i===0||i===sides/2?0x0b0d13:0x273440,1+.36*Math.sin(a));
+      if(j>0){
+        const n=i===sides-1?k+1-sides:k+1;
+        m.quad(k-sides,k,n,n-sides);
+      }
+    }
+  }
+  return m.finish('Bill');
+}
+
+function featherMaterial(){
+  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.82});
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 featherSpace;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nfeatherSpace=position;');
+    shader.fragmentShader=`varying vec3 featherSpace;
+      float barb(vec2 a){
+        vec2 i=floor(a),u=fract(a);
+        u=u*u*(3.-2.*u);
+        vec4 p=fract(sin(dot(i,vec2(69.,27.))+vec4(0.,69.,27.,96.))*19381.153);
+        return mix(mix(p.x,p.y,u.x),mix(p.z,p.w,u.x),u.y);
+      }\n`+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec3 p=1000.*featherSpace;
+        float shaft=p.y+.26*p.z+1.28*sin(p.z*.14+p.y*.17+.11*p.x);
+        float fibre=barb(vec2(shaft*1.54+p.x*.33,p.z*.19-p.x*.087));
+        float grain=barb(vec2(p.x*1.47+p.y*.76,p.z*.22-p.y*.26));
+        float variation=barb(vec2(shaft*.29+.23*p.x,p.z*.11-p.x*.12));
+        float wash=1.-smoothstep(.88,2.6,length(fwidth(p)));
+        diffuseColor.rgb*=1.+wash*((fibre-.5)*.47+(grain-.5)*.29+(variation-.5)*.33);
+        totalEmissiveRadiance+=.16*diffuseColor.rgb;
+      `);
+  };
+  return material;
+}
+
+// Curved, overlapping vanes with a narrow highlight along the shaft. The
+// closed-wing coverts ride on the body, the crown and mask follow the head.
+function feather(m,base,tip,width,across,normal,hex,gain,steps){
+  let previous;
+  for(let i=0;i<=steps;i++){
+    const t=i===steps?1:1-(1-i/steps)**1.6;
+    const mid=base.clone().lerp(tip,t);
+    const w=width*(.096+Math.sin(Math.PI*t**1.4)**.36)*(.88+.25*t);
+    const light=gain*(.68+.42*t);
+    const k=m.point(mid.clone().addScaledVector(across,-w),hex,light*.74);
+    m.point(mid.clone().addScaledVector(normal,w*.31),hex,light*1.19);
+    m.point(mid.clone().addScaledVector(across,w),hex,light*.91);
+    if(i){m.quad(previous,k,k+1,previous+1);m.quad(previous+1,k+1,k+2,previous+2);}
+    previous=k;
+  }
+}
+// A curved fan of primaries and shorter coverts resting on the flanks.
+// Sample the same sections as the breast so each vane follows its surface.
+function foldedWing(m,side,roll,level){
+  const [length,width]=level.wing;
+  function flank(y,z){
+    if(y<=sections[0][0] || y>=sections.at(-1)[0])return 0;
+    let j=0;
+    while(j<sections.length-2&&sections[j+1][0]<y)j++;
+    const t=T.MathUtils.inverseLerp(sections[j][0],sections[j+1][0],y);
+    const [,front,back,r]=contour(j,t);
+    const u=(2*z-front-back)/(back-front);
+    return r*(1-.47*smooth(z,10,93))*Math.sqrt(Math.max(0,1-u*u));
+  }
+  for(const row of level.rows){
+    const n=level===detail.close?(row===0?9:11):7;
+    for(let i=0;i<n;i++){
+      const u=(i+.5)/n,offset=u-.5;
+      const start=-48+(level===detail.distant?0:row*15)+offset*12+roll()*3;
+      const tip=row===4?113-27*u-12*offset*offset:
+        3+row*19+8*Math.sin(u*3)+offset*5+roll()*5;
+      const hue=level===detail.distant?0x136f89:[0x168c9f,0x12859c,0x117994,0x116989,0x115575][row];
+      const gain=.93+.19*roll();
+      for(let k=0;k<=length;k++){
+        const t=k/length,z=lerp(start,tip,t);
+        const chord=1-.72*smooth(z,27,119);
+        const y=8-z*.36+offset*51*chord+3*Math.sin(t*Math.PI);
+        const half=(39/n)*chord*(.12+.88*Math.sin(Math.PI*t**1.5)**.42);
+        for(let col=0;col<=width;col++){
+          const q=col*2/width-1,dy=q*half;
+          const f=flank(y+dy,z);
+          const rear=lerp(25,9,smooth(z,42,115))*(1-.2*offset);
+          const edge=Math.max(f,rear*smooth(z,-24,39));
+          const rise=(2.4+.66*(4-row)+1.3*Math.sin(Math.PI*t)+.97*(1-q*q))
+            *smooth(t,0,.36)-1.4*(1-t);
+          const x=edge+rise+dy*.14;
+          const shade=(.79+.21*t+.12*u)*(1-.16*Math.abs(q)+(q===0?.13:0));
+          const p=m.point(local(side*x,y+dy,z+.35*dy),hue,gain*shade);
+          if(k&&col)m.quad(p-width-2,p-1,p,p-width-1);
+        }
+      }
+    }
+  }
+}
+function plumage(bird,level){
+  const body=plantMesh(),tail=plantMesh(),roll=randomStream(813);
+  const material=featherMaterial();
+  bird.group.traverse(m=>{if(m.isMesh)m.material=material;});
+  const head=bird.group.getObjectByName('Head');
+  head.children[0].geometry=bill(level.bill);
+  mantle(bird.group.getObjectByName('Body'),head,level);
+  const iris=new T.MeshStandardMaterial({color:0x21150d,roughness:.26});
+  const pupil=new T.MeshStandardMaterial({color:0x060609,roughness:.14});
+  const catchlight=new T.MeshBasicMaterial({color:0xfff5e2});
+  // Bent tarsi and curved toes wrap the branch in the close-up. Both hips
+  // keep the shared rig's original transform and foothold.
+  for(const hip of bird.group.children.filter(g=>g.name==='Leg')){
+    const foot=plantMesh();
+    const side=Math.sign(hip.position.x),ankle=v(0,-.013,.012);
+    const pad=v(side*.001,-.038,side*.006);
+    const faces=level===detail.close?7:4;
+    foot.stem(v(0,.012,-.001),ankle,.006,.0039,0x364851,faces);
+    foot.stem(ankle,pad,.0034,.0026,0x342f32,faces);
+    for(const a of [-.6,0,.6,Math.PI]){
+      let p=pad;
+      const reach=a===0?.025:.019;
+      for(let i=1;i<=level.toe;i++){
+        const t=i/level.toe;
+        const q=pad.clone().add(v(Math.sin(a)*reach*t,-.002*t-.004*t**3,-Math.cos(a)*reach*t));
+        foot.stem(p,q,.0022-.0012*t,t===1?.0003:.0017,t===1?0x1e2126:0x534541,level===detail.close?5:3);
+        p=q;
+      }
+    }
+    hip.children[0].geometry=foot.finish('Gripping toes');
+  }
+  const up=v(0,1,0),across=v(1,0,0);
+  for(const side of [-1,1]){
+    foldedWing(body,side,roll,level);
+    for(const [radius,mat,x,y,z] of [[.0051,iris,.031,.027,-.028],[.0036,pupil,.0328,.027,-.028],
+        [.00094,catchlight,.0359,.029,-.029]]){
+      if(level!==detail.close && mat===pupil || level===detail.distant && mat===catchlight)continue;
+      const eye=new T.Mesh(new T.SphereGeometry(radius,level.eye,Math.round(level.eye*.67)),mat);
+      eye.position.set(side*x,y,z);head.add(eye);
+    }
+  }
+  for(let i=-4;i<=4;i++){
+    const edge=Math.abs(i);
+    feather(tail,v(i*.0038,.001-.0012*edge,0),v(i*.0065,-.008-.0031*edge,.127-.004*edge),.0064,
+      across,up,0x11536f,.84+.23*roll(),level.tail);
+  }
+  const trunk=bird.group.getObjectByName('Body');
+  for(const side of ['Left wing','Right wing'])trunk.getObjectByName(side).visible=false;
+  trunk.getObjectByName('Tail').children[0].geometry=tail.finish('Tail feathers');
+  const wings=new T.Mesh(body.finish('Folded wings'),material);
+  wings.name='Folded wings';
+  trunk.add(wings);
+}
+export function createJay(resolution='close'){
+  const bird=createBird('turquoise-jay',0,jayProfile);
+  plumage(bird,detail[resolution]);
+  bird.group.traverse(mesh=>{if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true;});
+  function scan(time){
+    const p=bird.pose;
+    const tilt=.5+.5*Math.sin(time*1.21);
+    p.bodyPitch=pitch+.021*Math.sin(time*2.2);
+    p.headYaw=-.08-.57*Math.tanh(3.9*Math.sin(time*1.05+.93));
+    p.headPitch=.08-.18*tilt+.09*Math.cos(time*2.03);
+    p.tailPitch=.064+.035*Math.sin(time*1.68);
+    bird.apply(p);
+  }
+  scan(0);
+  return {bird,scan};
+}
+
+// The field walk zooms as it approaches the perch. Use projected length,
+// including the lens and viewport height, instead of distance alone.
+export function perchedJay(){
+  const group=new T.Group(),levels=new Map();
+  group.name='Llaviucu perch';
+  let active;
+  function update(seconds,distance,fov,height){
+    const pixels=height*jayProfile.length/(2*Math.max(distance,.01)*Math.tan(fov*Math.PI/360));
+    const key=pixels>=180?'close':pixels>=56?'branch':'distant';
+    if(!levels.has(key))levels.set(key,createJay(key));
+    const view=levels.get(key);
+    if(active!==view){
+      group.clear();
+      group.add(view.bird.group);
+      active=view;
+    }
+    view.scan(seconds);
+    return key;
+  }
+  return {group,update};
+}

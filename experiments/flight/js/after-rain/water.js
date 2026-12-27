@@ -366,7 +366,7 @@ const streamFragment=`
     gl_FragColor=vec4(surface,1.);
     #ifdef USE_AIR_MAP
       {
-        vec4 air=texture2D(uAirMap,w*uMapScale+.5);
+        vec4 air=texture2D(uAirMap,(w-vec2(uMapScale.z,0.))*uMapScale.xy+.5);
         float shade=sunlightBlocked(air)*smoothstep(0.,.69,uSunStrength);
         float farHaze=(1.-exp(-max(0.,dist-220.)*.000095))*.52*smoothstep(0.,.8,uSunStrength);
         if(air.x+air.y+shade+farHaze>.002 || uCloudPixel.x>0.){

@@ -274,3 +274,26 @@ test('condor eases from an interrupted landing back into flight', () => {
   assert.ok(wing.quaternion.angleTo(recovered) < .0001);
   condor.dispose();
 });
+
+test('reaching a guided lookout takes two small steps into a relaxed stance', () => {
+  for (const target of [-.5,0,.4]) {
+    const hiker=createHiker();
+    takeSteps(hiker,4.125,0,true,25);
+    const root=hiker.group.position.clone();
+    let turning=0;
+    for(let frame=0;frame<72;frame++) {
+      const pose=hiker.update(dt,frame*dt,{
+        atLookout:true,lookYaw:target+hiker.group.rotation.y,groundHeight:()=>0
+      });
+      if (pose.motionState==='Turning') turning++;
+      const heights=soles(hiker).map(p=>p.y);
+      assert.ok(Math.min(...heights)>-.003 && heights.some(y=>Math.abs(y)<.003));
+      assert.ok(hiker.group.position.equals(root));
+    }
+    assert.ok(turning>=42 && turning<=45);
+    assert.ok(Math.abs(hiker.group.rotation.y+target)<.001);
+    const [left,right]=soles(hiker);
+    assert.ok(left.distanceTo(right)<.36);
+    hiker.dispose();
+  }
+});

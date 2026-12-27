@@ -32,7 +32,11 @@ test('close tussocks follow the cut and regrowth of their original plants at a s
   const shore=batch([[2,-3,PLANT.straw,1.2,101]]);
   shore.mesh.setColorAt(0,new THREE.Color(.6,.7,.5));
   const {geometry,material,blades}=createGrassBlades({value:0},{value:new THREE.Vector4()},'tussock');
-  assert.equal(geometry.index.count,blades*15);
+  // A fold adds a second strip to one of every nine close leaves.
+  const ends=geometry.userData.bladeEnds;
+  assert.equal(ends.length,blades+1);
+  for(let i=0;i<blades;i++)assert.equal(ends[i+1]-ends[i],i%9===2?30:15);
+  assert.equal(geometry.index.count,ends.at(-1));
   const close=new THREE.InstancedMesh(geometry,material,4);
   field.mesh.frustumCulled=false;
   field.mesh.boundingSphere=new THREE.Sphere(new THREE.Vector3(1000,100,1000),100);

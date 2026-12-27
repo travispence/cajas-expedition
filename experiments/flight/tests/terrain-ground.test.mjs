@@ -53,6 +53,18 @@ test('low lake approaches rise inland, preserve high slopes and respect adjacent
   assert.ok(Math.abs(midpoint-(at(5)+at(6))/2)<1e-4);
 });
 
+test('a mapped wetland supports a low inlet instead of a raised mountain bank', () => {
+  const normal=basinData(), wet=basinData();
+  wet.lowland=new Uint8Array(wet.heights.length);
+  const inlet=6*wet.meta.nx+4;
+  wet.lowland[inlet]=255;
+  shapeBasins(normal);
+  shapeBasins(wet);
+  assert.ok(wet.heights[inlet]>100 && wet.heights[inlet]<100.5);
+  assert.ok(normal.heights[inlet]>wet.heights[inlet]+.5);
+  for(let i=0;i<wet.heights.length;i++) if(i!==inlet) assert.equal(wet.heights[i],normal.heights[i]);
+});
+
 test('a lower level moves every copy of the waterline, leaving its neighbour and outline alone', () => {
   const meta = { nx:3, lakes:[{sourceId:2844,level:100},{sourceId:42,level:100}] };
   const heights = new Float32Array(9).fill(100);

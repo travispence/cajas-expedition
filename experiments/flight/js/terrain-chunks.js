@@ -9,7 +9,7 @@ export function buildTerrainChunk({
   nx,
   ny,
   cell,
-  width,
+  width, origin = width/2,
   depth,
   BASE,
   colors,
@@ -35,7 +35,7 @@ export function buildTerrainChunk({
     for (let x = 0; x <= cw; x++) {
       const i = (sy + y) * nx + sx + x;
       const k = (y * vx + x) * 3;
-      positions[k] = (sx + x) * cell - width / 2;
+      positions[k] = (sx + x) * cell - origin;
       positions[k + 1] = hills.elevation(sx + x, sy + y) - BASE;
       positions[k + 2] = depth / 2 - (sy + y) * cell;
       c.set(colors.subarray(i * 3, i * 3 + 3), k);
@@ -73,7 +73,7 @@ export function buildTerrainChunk({
     const px = 2 * sx + hx;
     const py = 2 * sy + hy;
     midpoints[key] = index;
-    patchPositions.push(px * cell * 0.5 - width / 2, hills.at(px, py) - BASE, depth / 2 - py * cell * 0.5);
+    patchPositions.push(px * cell * 0.5 - origin, hills.at(px, py) - BASE, depth / 2 - py * cell * 0.5);
     hillNormal(px, py, patchNormals, patchNormals.length);
     const base = (py >> 1) * nx + (px >> 1);
     const east = px & 1;
@@ -115,7 +115,7 @@ export function buildTerrainChunk({
       const localIdx = patchPositions.length / 3;
       if (key !== -1) bedVertexMap.set(key, localIdx);
       indices.push(count + localIdx);
-      patchPositions.push(x * cell - width / 2, hy, depth / 2 - y * cell);
+      patchPositions.push(x * cell - origin, hy, depth / 2 - y * cell);
       const a3 = a * 3, b3 = b * 3, c3 = cIdx * 3;
       patchColors.push(
         u * colors[a3] + v * colors[b3] + w * colors[c3],

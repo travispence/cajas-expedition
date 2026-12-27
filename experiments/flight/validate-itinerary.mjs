@@ -32,9 +32,11 @@ const assets = new Map([
   ['shore-bank-grades.json', file('./data/shore-bank-grades.json')],
   ['scenery.json', file('./data/scenery.json')],
   ['land-cover.bin', file('./data/land-cover.bin')],
+  ...['valley.json','cells.bin','shorelines.bin','lake-surface.bin'].map(name=>['east/'+name,file('./data/east/'+name)]),
 ]);
 globalThis.fetch = async (url) => {
-  const target = assets.get(new URL(url).pathname.split('/').at(-1));
+  const path = new URL(url).pathname.split('/');
+  const target = assets.get(path.at(-2)==='east'?path.slice(-2).join('/'):path.at(-1));
   assert(target, 'Unexpected runtime request in the itinerary check');
   try { return new Response(await readFile(target)); }
   catch (error) { if (error.code === 'ENOENT') return new Response(null, {status:404}); throw error; }
@@ -47,7 +49,7 @@ const scene = new Scene();
 const sourceGround = process.argv.includes('--source-ground');
 const world = await createWorld(scene, {
   trailData:routes, withPlantTextures:false, withFieldSites:true,
-  ...sourceGround ? {groundFit:null} : {withMappedReaches:true,terrainTextureSize:4096},
+  ...sourceGround ? {groundFit:null} : {withMappedReaches:true,withEastValley:true,terrainTextureSize:4096},
 });
 const farGround = sourceGround ? world.sampleBase : world.groundFit.field.ground;
 const charco = world.lakes.find(lake=>lake.sourceId===2844);
@@ -511,7 +513,7 @@ try {
   const eye=world.sampleHeight(lookout.x,lookout.z)+1.85;
   for(let d=5; d<24000; d+=8) {
     const x=lookout.x+ray.x*d,z=lookout.z+ray.z*d;
-    if(Math.abs(x)>world.width/2 || Math.abs(z)>world.depth/2)break;
+    if(Math.abs(x-world.centerX)>world.width/2 || Math.abs(z)>world.depth/2)break;
     assert(world.sampleHeight(x,z)<eye+ray.y*d,'Yacana is below the modeled skyline');
   }
   console.log('Walked '+Math.round(pilot.distance)+' m at '+(HIKER_PACE.initial*HIKER_PACE.walk)+' m/s. Both lake sightlines and Yacana clear the terrain.');

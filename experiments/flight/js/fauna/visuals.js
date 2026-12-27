@@ -350,6 +350,7 @@ class ArticulatedVisual {
   constructor(config, ctx) {
     this.kind = 'articulated'; this.config = config; this.ownsLocomotion = false;
     this.shape = SHAPES[config.shape] ?? SHAPES.deer;
+    if(config.meadow)this.shape={...this.shape,neck:.62};
     this.object = new THREE.Group(); this.object.name = `Articulated ${config.shape}`;
     this.capabilities = Object.fromEntries(ACTIONS.map(a => [a, 'native']));
     this.capabilities.groom = this.capabilities.thump = 'missing';
@@ -382,6 +383,16 @@ class ArticulatedVisual {
     const [hx, hy, hz] = s.head;
     add(this.headPivot, sphere, headColor, [0, 0, -hz * .5], [hx, hy, hz]);
     add(this.headPivot, sphere, headColor, [0, -hy * .25, -hz * 1.05], [hx * .62, hy * .6, hz * .45]);
+    if(this.config.meadow){
+      const dark=mat('#241611');this.materials.push(dark);
+      add(this.headPivot,sphere,dark,[0,-hy*.23,-hz*1.42],[.047,.034,.038]);
+      add(this.neck,sphere,belly,[0,s.neck*.63,-.043],[.058,s.neck*.29,.047]);
+      for(const side of [-1,1]){
+        add(this.headPivot,sphere,dark,[side*hx*.92,hy*.16,-hz*.55],[.019,.021,.026]);
+        add(this.torso,sphere,body,[side*.093,-.019,bz*.52],[.147,.268,.254]);
+        add(this.torso,sphere,belly,[side*.053,.029,bz*.85],[.089,.136,.1]);
+      }
+    }
     if (s.spectacles) {
       // Pale spectacle rings and muzzle: the spectacled bear's field mark.
       const cream = mat('#e9dcc0'); this.materials.push(cream);
@@ -451,6 +462,14 @@ class ArticulatedVisual {
     this.neck.rotation.x = p.neck;
     this.headPivot.rotation.x = p.neck * .4 + p.head + Math.sin(this.time * 9) * .05 * p.chew;
     this.torso.position.y = this.bodyY - p.lie * s.leg * .78 + Math.abs(Math.sin(p.phase)) * .02 * p.gait;
+    if(this.config.meadow){
+      // Reach below the shoulder while the muzzle keeps pointing down.
+      // Folding both joints the same way would push the head into the chest.
+      const bite=p.chew;
+      this.neck.rotation.x=-.69-1.96*bite;
+      this.headPivot.rotation.x=.51+.91*bite+.052*bite*Math.sin(this.time*7);
+      this.torso.rotation.x=-.135*bite;
+    }
     for (const leg of this.legs) {
       const t = p.phase + (leg.front ? 0 : Math.PI) + (leg.side > 0 ? Math.PI : 0);
       let swing = Math.sin(t) * .55 * p.gait, bend = Math.max(0, -Math.cos(t)) * .7 * p.gait;
@@ -458,6 +477,10 @@ class ArticulatedVisual {
       if (leg.front && leg.side < 0 && p.paw > .01) { swing = -1.1 * p.paw + Math.sin(this.time * 3) * .3 * p.paw; bend = .5 * p.paw; }
       leg.hip.rotation.x = swing * (1 - p.lie) + p.lie * (leg.front ? -1.3 : 1.3);
       leg.knee.rotation.x = bend * (1 - p.lie) + p.lie * (leg.front ? 2.4 : -2.4) * .9;
+      if(this.config.meadow){
+        leg.hip.rotation.x+=p.chew*(leg.front ? .14+.40*leg.side : .1);
+        leg.hip.scale.y=1+(leg.front?0:.053)*p.chew;
+      }
     }
   }
   attachment(name, out) {

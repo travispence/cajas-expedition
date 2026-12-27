@@ -40,7 +40,7 @@ export const floweringCover = code => code===COVER.shrubAndHerb || code===COVER.
 export const usableCover = code => !nonVegetated(code) && code!==COVER.plantation;
 function fits(world, spot, spec) {
   const {x,z} = spot;
-  if (Math.abs(x) >= world.width/2-70 || Math.abs(z) >= world.depth/2-70) return false;
+  if (Math.abs(x - (world.centerX ?? 0)) >= world.width/2-70 || Math.abs(z) >= world.depth/2-70) return false;
   const water = (r,all) => axes[all ? 'every' : 'some'](([dx,dz])=>world.sampleWater(x+dx*r,z+dz*r));
   if (spec.habitat === 'water') return world.sampleWater(x,z) && water(2.5,true) &&
     (world.shoreHabitat?.densityAt(x,z) ?? 0) < .55;

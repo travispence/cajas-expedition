@@ -32,7 +32,7 @@ export const sites = [
     id:'luspa', name:'Luspa', lakeId:4535, x:-1578.15, z:112.36, heading:142,
     title:'A road across the Andes', motif:'road', ink:'#a7462a',
     clue:'Glide past the northwest end of Luspa. Three prints between this lake and Mamamag will trace a crossing on your atlas.',
-    story:'Think of the Qhapaq Ñan as a network. Here, a crosswise branch of the Inca road linked highland basins to the coast. ETAPA names four lakes along the corridor. From Luspa, look east toward Burines, Mamamag and, beyond the map, Llaviucu.',
+    story:'Think of the Qhapaq Ñan as a network. Here, a crosswise branch of the Inca road linked highland basins to the coast. ETAPA names four lakes along the corridor. From Luspa, look east toward Burines and Mamamag. Beyond the high grasslands, the valley drops into the forest around Llaviucu.',
     source:['ETAPA · Arqueología y vestigios culturales', landscape+'arqueologia-y-vestigios-culturales/'],
   },
   {

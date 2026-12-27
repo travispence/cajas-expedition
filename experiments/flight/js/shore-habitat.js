@@ -10,7 +10,7 @@ const fade = (near, far, distance) => {
 // at the terrain nodes. Walking and rock placement still use the exact water triangles.
 export function makeShoreHabitat(meta, routes, noise) {
   const { nx, ny, cell, lakes } = meta,
-    halfX = (nx - 1) / 2,
+    halfX = (meta.originX ?? (nx - 1) / 2),
     halfZ = (ny - 1) / 2;
   const nearest = new Float32Array(nx * ny).fill(Infinity),
     owner = new Int16Array(nx * ny).fill(-1);
@@ -99,7 +99,7 @@ export function visitBankSites(meta, hash, visit) {
           length = Math.hypot(dx, dz);
         while (next < along + length) {
           const u = (next - along) / length,
-            x = (a[0] - (nx - 1) / 2) * cell + dx * u,
+            x = (a[0] - (meta.originX ?? (nx - 1) / 2)) * cell + dx * u,
             z = ((ny - 1) / 2 - a[1]) * cell + dz * u;
           const seed = hash(id + 64, index + 197);
           visit(x, z, -dz / length, dx / length, seed, lake);
@@ -193,7 +193,7 @@ export function shoreRingSegments(ring, meta) {
     const metres = Math.hypot(dx, dz);
     if (!metres) continue;
     segments.push({
-      x: (a[0] - (meta.nx - 1) / 2) * meta.cell,
+      x: (a[0] - (meta.originX ?? (meta.nx - 1) / 2)) * meta.cell,
       z: ((meta.ny - 1) / 2 - a[1]) * meta.cell,
       ux: dx / metres, uz: dz / metres, start: length, end: length + metres,
     });
@@ -322,7 +322,7 @@ export function makeTrailPlantTiles(meta, fields, { hash, noise, canGrow, ground
         z = (iz + hash(ix + 45, iz + 66)) * spacing;
       const i =
         Math.round((meta.ny - 1) / 2 - z / meta.cell) * meta.nx +
-        Math.round((meta.nx - 1) / 2 + x / meta.cell);
+        Math.round((meta.originX ?? (meta.nx - 1) / 2) + x / meta.cell);
       const opening = fields.meadow[i] * fields.corridor[i];
       if (opening < 0.15) continue;
       const swath = noise(x / 24 + z / 63, z / 12),

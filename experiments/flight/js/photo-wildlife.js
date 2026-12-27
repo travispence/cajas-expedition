@@ -33,7 +33,7 @@ export function* fieldSubjects({ lagoon, wildlife, fauna, flora, camera, nearby 
     if (!plant.flower) continue;
     const { root, top, lower, height, detached } = plant.flower;
     const species = plantSubject('puya-clava-herculis');
-    yield { species, activity: detached ? 'Broken stalk' : 'Flowering', origin: plant.origin,
+    yield { species, activity: detached ? 'Broken stalk' : plant.recovering ? 'Regrowing' : 'Flowering', origin: plant.origin,
       objects: [detached ? lower : root], center: new Vector3(plant.x, plant.y + height * (detached ? .23 : .5), plant.z), radius: height * .8 };
     if (detached && top.visible) yield { species, activity: 'Detached flowering stem', origin: plant.origin,
       objects: [top], center: top.localToWorld(new Vector3(0, plant.flower.remainingHeight * .5, 0)), radius: height * .5 };

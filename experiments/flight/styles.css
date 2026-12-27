@@ -1315,3 +1315,44 @@ body[data-mode="walk"]:has(#explore-actions:not([hidden]) :is(p,div):not([hidden
   #explore-actions button { padding-inline:10px; gap:5px; }
   #explore-actions kbd { display:none; }
 }
+
+/* A short route cue shares the existing field controls and leaves the centre clear. */
+.valley-starts, #valley-guide {
+  display:flex; align-items:center; gap:8px; color:var(--ink);
+}
+.valley-starts { padding:5px 0 13px; border-bottom:1px solid var(--line); margin-bottom:6px; }
+.valley-starts div, #valley-guide div { display:grid; flex:1; gap:3px; }
+.valley-starts strong, #valley-guide strong { font:1.06rem/1.15 Georgia,serif; }
+.valley-starts small, #valley-distance { font-size:.76rem; line-height:1.3; color:var(--muted); }
+.valley-starts button, #valley-action {
+  min-height:42px; padding:0 13px; border-radius:7px; background:var(--accent); color:var(--accent-ink);
+  font-weight:650; font-size:.86rem; white-space:nowrap;
+}
+.valley-starts button:hover, #valley-action:hover { filter:brightness(1.12); }
+#valley-guide {
+  position:absolute; z-index:3; inset:calc(var(--hud-top) + 53px) var(--hud-right) auto auto;
+  pointer-events:auto; background:var(--panel); border:1px solid var(--line); border-radius:11px;
+  padding:6px 5px 6px 13px; max-width:calc(100% - var(--hud-x) - var(--hud-right));
+  font-variant-numeric:tabular-nums; gap:5px;
+}
+#valley-guide div { min-width:132px; margin-right:7px; }
+#valley-action[aria-pressed=true] { background:#ffffff16; color:var(--ink); }
+#valley-dismiss { display:grid; place-items:center; width:36px; min-height:42px; border-radius:7px; color:var(--ink); }
+#valley-dismiss:hover { background:#ffffff18; }
+#valley-guide[hidden], body:is(.cinematic,.clean-view) #valley-guide { display:none; }
+/* Leave the arrival and its close button visible during a wildlife offer. */
+#valley-guide:not([hidden]) ~ .wildlife-label { top:calc(var(--hud-top) + 90px + 2.6rem); }
+@media (max-width:1200px) {
+  .flight-readout:not([hidden]) ~ #valley-guide { top:calc(var(--hud-top) + 128px); }
+}
+@media (max-width:500px) {
+  #valley-guide { padding-inline:9px 2px; }
+  #valley-guide div { margin-right:0; min-width:0; }
+  #valley-action, .valley-starts button { padding:0 10px; }
+  #valley-stage { font-size:.97rem; }
+  .flight-readout:not([hidden]) ~ #valley-guide { top:calc(var(--hud-top) + 147px); }
+}
+.featured-places[hidden] { display:none; }
+@media (max-width:580px) {
+  #hud:has(#valley-guide:not([hidden])) #atlas-cue { display:none; }
+}

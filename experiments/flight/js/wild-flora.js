@@ -1,5 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
-import { plantSubject } from '../botanical/plants.js';
+import { plantSubject, showsFlowers } from '../botanical/plants.js';
+import { addBrushContact } from './brush-contact.js';
+import { plantWind } from './landscape-weather.js';
 import { loadPlantGeometry } from './plant-geometry.js';
 import { treeHabit } from './plant-art.js';
 
@@ -9,6 +11,9 @@ const associations = {
   open: ['puya-clava-herculis','chuquiraga-shrub','lupine-shrub','orthrosanthus-fan','eryngium-humile','gentianella-globito'],
   meadow: ['orthrosanthus-fan','lupine-shrub','gentianella-hyssopifolia','pedicularis-incurva','gentianella-cerastioides','valeriana-microphylla'],
   wet: ['pinguicula-rosettes','gentianella-cerastioides','pedicularis-incurva','eryngium-humile','gentianella-globito'],
+  cushions: ['plantago-rigida','plantago-rigida','firmoss','pinguicula-rosettes','gentianella-cerastioides','eryngium-humile'],
+  montane: ['forest-fern','forest-fern','vallea','oreocallis-racemes','epidendrum-canes','salvia'],
+  margin: ['salvia','vallea','barnadesia','oreocallis-racemes','forest-fern','barnadesia'],
   woodland: ['polylepis-3d','gynoxys-corymbs','berberis-shrub','brachyotum-bells','oreocallis-racemes','epidendrum-canes','gaultheria-shoots'],
   scrub: ['chuquiraga-shrub','brachyotum-bells','gaultheria-shoots','berberis-shrub','oreocallis-racemes','valeriana-microphylla','gynoxys-corymbs'],
 };
@@ -16,21 +21,43 @@ const data = new URL('../data/flora/',import.meta.url);
 const MAX_SITES=1500;
 const rootUp=new THREE.Vector3(0,1,0);
 
-const shrubs = new Set(['chuquiraga-shrub','lupine-shrub','berberis-shrub','gynoxys-corymbs',
+const shrubs = new Set(['salvia','vallea','barnadesia','chuquiraga-shrub','lupine-shrub','berberis-shrub','gynoxys-corymbs',
   'brachyotum-bells','oreocallis-racemes','gaultheria-shoots','valeriana-microphylla']);
 
-export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees, light = material => material}) {
+export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees, canvasHabit=treeHabit, light = material => material,qualityState,colonyGround,activity,wind,brush}) {
   const group=new THREE.Group();
   group.name='Wild páramo flora';
   parent.add(group);
   const leafMaterial=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,side:THREE.DoubleSide,roughness:1});
   const cardMaterial=new THREE.MeshBasicMaterial({alphaTest:.27,side:THREE.DoubleSide});
+  const bloom={value:new THREE.Vector4(0,0,0,-1)};
+  // Keep the observed flower registered with the visitor's bill and lens.
+  // Nearby leaves yield to the same body and foot contacts as meadow grass.
+  if(!software && wind)leafMaterial.onBeforeCompile=shader=>{
+    addBrushContact(shader,brush);
+    Object.assign(shader.uniforms,{uBloom:bloom,uPetalClock:wind,uWindGain:wind.gain});
+    shader.vertexShader=plantWind(shader,wind)+'uniform vec4 uBloom;uniform float uPetalClock;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec3 stem=instanceMatrix[3].xyz;
+        bool study=uBloom.w>=0. && distance(stem.xz,uBloom.xz)<.02;
+        if(study){
+          float pollen=uBloom.w*smoothstep(.09,.49,position.y);
+          vColor.rgb=mix(vColor.rgb,vec3(1.,.71,.28),.12*pollen);
+        }else{
+          float t=clamp(position.y,0.,1.6);
+          transformed.xz+=bendInWind(stem.xz,uPetalClock,windGust(stem.xz,uPetalClock))*.041*t*t;
+          transformed=bendForHiker(transformed,stem,mat3(modelMatrix*instanceMatrix),.27);
+        }
+      `);
+  };
   if(!software)light(leafMaterial,{facets:true});
   const materials=[leafMaterial,cardMaterial], models=new Map(), formsById=new Map();
   const transform=new THREE.Object3D(), normal=new THREE.Vector3();
   const closeTrees=software && canvasTrees?.map(geometry=>new THREE.Mesh(geometry,leafMaterial));
   let atlas, stamps, cards, tiles, pending=false, retryAt=0, disposed=false, revision=0, renderedRevision=-1;
   let sites=[], visible=[], originX=Infinity, originZ=Infinity, previous=new THREE.Vector3(Infinity,Infinity,Infinity);
+  let specimen,lastVersion=-1;
   let visibleForms=[];
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), bounds=new THREE.Sphere();
   const previousRotation=new THREE.Quaternion();
@@ -87,19 +114,25 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
   function loadForm(form) {
     if(models.has(form))return;
     models.set(form,null);
-    const url=form.variant ? new URL(form.id+'.glb',data) : new URL('../../../examples/plants/'+form.id+'/model.glb',import.meta.url);
+    const url=form.file ? new URL(form.file,data) : form.variant ? new URL(form.id+'.glb',data) : new URL('../../../examples/plants/'+form.id+'/model.glb',import.meta.url);
     loadPlantGeometry(url).then(geometry=>{
       if(disposed){geometry.dispose();return;}
+      if(software){
+        models.set(form,new THREE.Mesh(geometry,leafMaterial));
+        revision++;
+        return;
+      }
       const mesh=new THREE.InstancedMesh(geometry,leafMaterial,16);
       mesh.count=0; mesh.frustumCulled=false; group.add(mesh);
       models.set(form,mesh); revision++;
     }).catch(error=>console.warn('Using plant artwork for '+form.id,error));
   }
-  function scatterSites(x,z) {
-    originX=Math.round(x/16)*16;originZ=Math.round(z/16)*16;sites=[];
+  function fieldSites(cx,cz,radius,visit,buffer){
     // The scatter callback is also used for the world's native vegetation. It excludes paths,
     // water and protruding rocks before testing habitat and the seeded patch density.
-    scatter(originX,originZ,77,4.1,(px,pz,i,roll,y)=>{
+    scatter(cx,cz,radius,4.1,(px,pz,i,roll,y,cell)=>{
+      const density=qualityState?.density.flower??1;
+      if(density<1 && hash(px*16+423,pz*31+105)>=density)return;
       if(roll>.48)return;
       const habitat=habitatAt(i,px,pz);
       if(!habitat)return;
@@ -108,13 +141,123 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       const species=pool[Math.floor(hash(patchX+61,patchZ+973)*pool.length)];
       const variant=Number(hash(px+72,pz+81)>.5);
       const form=formsById.get(species)[variant];
-      sites.push({x:px,y,z:pz,form,turn:hash(px+27,pz-62)*Math.PI*2,
+      visit({x:px,y,z:pz,form,turn:hash(px+27,pz-62)*Math.PI*2,
         scale:.78+hash(px-421,pz+167)*.45,flip:hash(px+18,pz+48)>.5?-1:1});
-    });
+      const tuft=species==='firmoss',mat=species==='plantago-rigida';
+      if((density<=1 && !tuft && !mat) || !cell || !colonyGround || buffer===0 ||
+        species==='polylepis-3d' || species==='puya-clava-herculis' || (px-cx)**2+(pz-cz)**2>75**2)return;
+      // Colonies echo their parent, including the atlas variant. Younger
+      // stems appear on one side of a patch, with solitary plants between.
+      if(!cell.shoots){
+        const shoots=cell.shoots=[],seed=hash(px*7-18,pz*7+24);
+        // Root the shoots just outside the rosettes. The partner stays
+        // with the parent even on low settings. Reject open water, paths,
+        // rock and the far side of the wetland boundary independently.
+        if(tuft || (mat && seed<.5)){
+          const angle=seed*2*Math.PI;
+          const x=px+Math.sin(angle)*.56,z=pz+Math.cos(angle)*.56;
+          const height=colonyGround(x,z,habitat);
+          if(height!==undefined && Math.abs(height-y)<.15){
+            const partner=formsById.get(tuft?'plantago-rigida':'firmoss')[1-variant];
+            shoots.push({x,y:height,z,form:partner,turn:angle,scale:.86+.19*seed,flip:1,shoot:true,rank:-1});
+          }
+        }
+        const count=seed<.24?0:shrubs.has(species)?(form.side>.72?1:2):2+Math.floor(seed*8);
+        for(let j=0;j<count;j++){
+          const angle=seed*6.28+2.39996*(j+(tuft||mat?1:0)),amount=hash(px*12+j,pz*8-91);
+          const d=(.46+Math.sqrt(j+.2)*.39)*(.47+form.side*.64);
+          const x=px+Math.sin(angle)*d,z=pz+Math.cos(angle)*d;
+          const y=colonyGround(x,z,habitat);
+          if(y===undefined)continue;
+          shoots.push({x,y,z,form,turn:angle,scale:.62+.38*amount,flip:amount<.48?-1:1,shoot:true,rank:j+seed});
+        }
+      }
+      for(const s of cell.shoots)if(s.rank<density-1)visit(s);
+    },buffer);
+  }
+  function scatterSites(x,z) {
+    originX=Math.round(x/16)*16;originZ=Math.round(z/16)*16;sites=[];
+    fieldSites(originX,originZ,77,s=>sites.push(s));
     if(software)canvasSites?.(originX,originZ,(id,x,y,z,height,turn)=>{
       const form=formsById.get(id)[Number(hash(x+81,z+37)>.5)];
       sites.push({x,y,z,form,turn,scale:height/(form.side*.8),flip:turn>Math.PI?-1:1,landscape:true});
     });
+  }
+  function flowerNear({x,z},range=22){
+    if(!atlas)return;
+    let best,score=Infinity;
+    function candidate(s){
+      if(s.landscape || s.shoot || !showsFlowers(s.form.id) || cuts?.cutAt(s))return;
+      const d=Math.hypot(s.x-x,s.z-z);
+      const cost=d+3/Math.min(1,s.form.side*s.scale);
+      if(d<range && cost<score){best=s;score=cost;}
+    }
+    if(Math.hypot(x-originX,z-originZ)+range<76)sites.forEach(candidate);
+    else fieldSites(x,z,range,candidate,0);
+    return best;
+  }
+  // Select three contrasting petal tips on the actual growth form. Cache in
+  // model space, then apply exactly the slope and turn used to draw the root.
+  const tips=new Map();
+  function flowers(s){
+    const {form}=s;
+    const geo=models.get(form)?.geometry;
+    if(!geo){
+      const r=s.scale*form.side;
+      return [-.09,.09,0].map((u,i)=>new THREE.Vector3(s.x+u*r,s.y+(.7+i*.04)*r,s.z));
+    }
+    if(!tips.has(form)){
+      const pos=geo.attributes.position, col=geo.attributes.color, choices=[];
+      const top=geo.boundingBox.max.y;
+      for(let i=0;i<pos.count;i++){
+        const height=pos.getY(i)/top;
+        if(height<.48)continue;
+        const r=col.getX(i),g=col.getY(i),b=col.getZ(i);
+        const hue=Math.max(b-g,r-g,.5*Math.min(r,g,b));
+        const score=height+Math.min(1.4,2.5*hue);
+        choices.push({i,score});
+      }
+      choices.sort((a,b)=>b.score-a.score);
+      const points=[];
+      for(const {i} of choices){
+        const point=new THREE.Vector3().fromBufferAttribute(pos,i);
+        if(points.every(p=>p.distanceTo(point)>.115*form.side))points.push(point);
+        if(points.length===3)break;
+      }
+      if(!points.length)points.push(new THREE.Vector3(0,top,0));
+      tips.set(form,points);
+    }
+    setTransform(s);
+    const points=tips.get(form);
+    return [0,1,2].map(i=>points[i%points.length].clone().applyMatrix4(transform.matrix));
+  }
+  function setTransform(s){
+    transform.position.set(s.x,s.y,s.z);transform.quaternion.identity();
+    if(s.form.side<.65 || s.form.id==='plantago-rigida'){
+      normal.set(ground(s.x-.1,s.z)-ground(s.x+.1,s.z),.2,ground(s.x,s.z-.1)-ground(s.x,s.z+.1)).normalize();
+      transform.quaternion.setFromUnitVectors(rootUp,normal);
+    }
+    transform.rotateY(s.turn); transform.scale.setScalar(s.scale);transform.updateMatrix();
+  }
+  function focus(s){
+    if(s!==specimen)previous.x=Infinity;
+    specimen=s;
+    if(!software){
+      if(s)bloom.value.set(s.x,s.y,s.z,0);
+      else bloom.value.w=-1;
+      return;
+    }
+    if(s && s.form.triangles<24000)loadForm(s.form);
+  }
+  function plantModel(s){
+    if(!specimen || s.form!==specimen.form || Math.hypot(s.x-specimen.x,s.z-specimen.z)>.01)return;
+    const mesh=models.get(s.form);
+    if(!mesh)return;
+    setTransform(s);
+    mesh.position.copy(transform.position);
+    mesh.scale.copy(transform.scale);
+    mesh.quaternion.copy(transform.quaternion);
+    return mesh;
   }
   function visitPlants(x,z,range,visit){
     if(!group.visible)return;
@@ -129,7 +272,16 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     group.visible=enabled;
     if(!enabled){visible.length=0;visibleForms.length=0;previous.x=Infinity;return;}
     if(!atlas){if(!pending && performance.now()>=retryAt)loadAtlas();return;}
+    if(specimen && activity){
+      const memory=activity(specimen.x,specimen.z);
+      bloom.value.w=memory?Math.max(...memory.pollen):0;
+    }
     const eye=camera.position;
+    if(qualityState && lastVersion!==qualityState.version){
+      if(lastVersion!==-1)originX=Infinity;
+      previous.x=Infinity;
+      lastVersion=qualityState.version;
+    }
     const viewStable=previous.distanceToSquared(eye)<1 && Math.abs(previousRotation.dot(camera.quaternion))>.99985;
     if(viewStable && renderedRevision===revision && lastFov===camera.fov && lastAspect===camera.aspect && lastQuality===quality)return;
     if(Math.abs(eye.x-originX)>16 || Math.abs(eye.z-originZ)>16)scatterSites(eye.x,eye.z);
@@ -142,39 +294,41 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     for(const s of sites) {
       const d=Math.hypot(s.x-eye.x,s.y-eye.y,s.z-eye.z);
       const cover=s.form.side*s.scale*zoom/Math.max(.1,d);
-      if(d>110 || cover<.003)continue;
+      if(d>110 || cover<.003 || s.shoot && d>48)continue;
       // Pad the view by the motion tolerated above, so turns never expose an empty strip.
       bounds.center.set(s.x,s.y,s.z);bounds.radius=s.form.side*s.scale+1+d*.04;
       if(!frustum.intersectsSphere(bounds))continue;
-      s.cover=cover; visible.push(s);
+      // Small plants at the walker's feet must survive the mesh budget
+      // alongside a broad cushion. The geometry and the pixel cutoff stay
+      // true to scale. Only their place in the loading queue changes.
+      s.cover=cover;
+      s.priority=cover+Math.max(0,3.6-d)*.36;
+      visible.push(s);
     }
-    visible.sort((a,b)=>b.cover-a.cover);
+    visible.sort((a,b)=>b.priority-a.priority);
     if(visible.length>MAX_SITES)visible.length=MAX_SITES;
     visibleForms=[...new Set(visible.map(s=>s.form.id+'/'+s.form.variant))];
     if(software)return;
     cards.count=0;meshTriangles=0;
     for(const mesh of models.values())if(mesh)mesh.count=0;
-    const budget=quality==='low'?55000:quality==='high'?180000:100000;
+    const lod=qualityState?.lod??1;
+    const detail=specimen || camera.fov<=35;
+    const budget=detail?195000:quality==='low'?40000:quality==='high'?Math.round(102000*lod):70000;
     let reserved=0;
     for(const s of visible) {
       const form=s.form;
-      if(s.cover>.065 && reserved+form.triangles<=budget){
+      if(s.cover>(detail?.057:.076/lod) && reserved+form.triangles<=budget){
         reserved+=form.triangles;
         loadForm(form);
         const mesh=models.get(form);
         if(mesh && mesh.count<mesh.instanceMatrix.count){
-          transform.position.set(s.x,s.y,s.z);transform.quaternion.identity();
-          if(form.side<.65){
-            normal.set(ground(s.x-.1,s.z)-ground(s.x+.1,s.z),.2,ground(s.x,s.z-.1)-ground(s.x,s.z+.1)).normalize();
-            transform.quaternion.setFromUnitVectors(rootUp,normal);
-          }
-          transform.rotateY(s.turn); transform.scale.setScalar(s.scale);transform.updateMatrix();
+          setTransform(s);
           s.mesh=mesh; s.instance=mesh.count;
           mesh.setMatrixAt(mesh.count++,transform.matrix);meshTriangles+=form.triangles;
           continue;
         }
       }
-      const size=form.side*s.scale;
+      const size=form.side*s.scale*(s.shoot ? Math.min(1,(48-Math.hypot(s.x-eye.x,s.y-eye.y,s.z-eye.z))*.115):1);
       transform.position.set(s.x,s.y,s.z);transform.quaternion.identity();transform.scale.set(s.flip*size,size,1);transform.updateMatrix();
       tiles.setXY(cards.count,form.tile%atlas.columns,atlas.rows-1-Math.floor(form.tile/atlas.columns));
       s.mesh=cards; s.instance=cards.count;
@@ -188,7 +342,11 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
       mesh.instanceMatrix.needsUpdate=true;
     }
-    tiles.needsUpdate=true;
+    if(cards.count){
+      tiles.clearUpdateRanges();
+      tiles.addUpdateRange(0,2*cards.count);
+      tiles.needsUpdate=true;
+    }
   }
   // A single instanced mesh can draw several different plants. Remove only the
   // chosen instance for the shutter's visibility check, then put it back.
@@ -210,6 +368,25 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       revision++;
     };
   }
+  // With a tight lens the whole shrub's centre may be well below the shot.
+  // Aim at an actual pink or violet petal nearer the crosshair in that case.
+  // The shutter still hides the whole instance and checks the changed pixels.
+  function frameFlower(site,camera,matrix,center){
+    if(camera.fov>35 || camera.position.distanceToSquared(center)>64)return;
+    if(!['vallea','salvia','barnadesia'].includes(site.form.id))return;
+    const {position,color}=site.mesh.geometry.attributes;
+    const p=center.clone().project(camera);
+    let best=Math.hypot(p.x*camera.aspect,p.y),index=-1;
+    const clip=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(matrix);
+    for(let i=0;i<position.count;i++){
+      if(color.getZ(i)<color.getY(i)+.08)continue;
+      p.fromBufferAttribute(position,i).applyMatrix4(clip);
+      if(Math.abs(p.z)>1 || Math.abs(p.x)>1 || Math.abs(p.y)>1)continue;
+      const d=Math.hypot(p.x*camera.aspect,p.y);
+      if(d<best){best=d;index=i;}
+    }
+    if(index!==-1)center.fromBufferAttribute(position,index).applyMatrix4(matrix);
+  }
   function* photoTargets(camera) {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
     const matrix = new THREE.Matrix4();
@@ -224,6 +401,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
         const bound = site.mesh.geometry.boundingSphere;
         center = bound.center.clone().applyMatrix4(matrix);
         radius = bound.radius * site.scale;
+        frameFlower(site,camera,matrix,center);
       } else {
         center = new THREE.Vector3(site.x, site.y, site.z).addScaledVector(up, side * .375);
         radius = side * .72;
@@ -232,11 +410,13 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     }
   }
   return {
-    materials,update,photoTargets,visitPlants,meshes:group.children,closeTrees,
+    materials,update,photoTargets,visitPlants,flowerNear,flowers,focus,plantModel,meshes:group.children,closeTrees,canvasHabit,
+    get studiedFlower(){return specimen;},
     get visible(){return visible;},get stamps(){return stamps;},get cell(){return atlas?.cell;},
     stats(){return {sites:visible.length,forms:visibleForms.slice(),
       meshTriangles:group.visible?meshTriangles:0, sprites:software?visible.length:group.visible?cards?.count||0:0};},
     dispose(){disposed=true;cardMaterial.map?.dispose();for(const mesh of group.children){mesh.geometry.dispose();mesh.dispose();}
+      if(software)for(const mesh of models.values())mesh?.geometry.dispose();
       materials.forEach(m=>m.dispose());parent.remove(group);},
   };
 }
@@ -249,12 +429,14 @@ export function drawWildFlora(target,camera,m,sx,sy,shade,paintActors) {
   for(const s of flora.visible){
     if(s.photoHidden)continue;
     const cut=target.world.plantCuts.cutAt(s);
+    const model=!cut && flora.plantModel(s);
+    if(model){paintActors(model,true);continue;}
     // A close trunk needs actual depth when the player looks past a fork
     // or chops it down. Reuse one model per habit for the nearby trees.
     if(s.landscape && s.form.id==='polylepis-3d' && flora.closeTrees &&
         Math.hypot(s.x-camera.position.x,s.y-camera.position.y,s.z-camera.position.z)<13){
       if(cut?.scale===0)continue;
-      const tree=flora.closeTrees[treeHabit(s.x,s.z)];
+      const tree=flora.closeTrees[flora.canvasHabit(s.x,s.z)];
       tree.position.set(s.x,s.y,s.z);
       tree.quaternion.identity();
       if(cut?.tilt)tree.quaternion.setFromAxisAngle(cut.axis,cut.tilt);
@@ -264,15 +446,15 @@ export function drawWildFlora(target,camera,m,sx,sy,shade,paintActors) {
       continue;
     }
     const d=-(m[2]*s.x+m[6]*s.y+m[10]*s.z+m[14]);
-    if(d<=.3)continue;
+    if(d<=Math.max(.3,camera.near,(target.fieldFocus??0)-.65))continue;
     const inv=1/d, side=s.form.side*s.scale*sy*inv;
     const lean=cut?.tilt??0;
     const w=side*(cut?.width??1);
     const h=side*(cut?.scale??1)*Math.max(.12,Math.cos(lean));
     if(h<1 || w<1)continue;
     const shift=lean ? side*cut.scale*Math.sin(lean)*(m[0]*-cut.axis.z+m[8]*cut.axis.x) : 0;
-    const left=target.width/2+(m[0]*s.x+m[4]*s.y+m[8]*s.z+m[12])*sx*inv-w*.5;
-    const top=target.height/2-(m[1]*s.x+m[5]*s.y+m[9]*s.z+m[13])*sy*inv-h*.875;
+    const left=target.centerX+(m[0]*s.x+m[4]*s.y+m[8]*s.z+m[12])*sx*inv-w*.5;
+    const top=target.centerY-(m[1]*s.x+m[5]*s.y+m[9]*s.z+m[13])*sy*inv-h*.875;
     const endY=Math.min(target.height,Math.ceil(top+h));
     const stamp=flora.stamps[s.form.tile];
     for(let y=Math.max(0,Math.ceil(top));y<endY;y++){

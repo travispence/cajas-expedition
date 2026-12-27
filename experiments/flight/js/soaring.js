@@ -16,7 +16,7 @@ export function makeThermals(world) {
     let best;
     for(let i=0;i<11;i++){
       const px=x+Math.cos(i*2.4)*i*61, pz=z+Math.sin(i*2.4)*i*61;
-      if(Math.abs(px)>world.width/2-350 || Math.abs(pz)>world.depth/2-350 ||
+      if(Math.abs(px - (world.centerX ?? 0))>world.width/2-350 || Math.abs(pz)>world.depth/2-350 ||
          Math.hypot(px+1690,pz-71)<780 || world.sampleWater(px,pz))continue;
       const y=world.sampleBase(px,pz);
       if(!best || y>best.y)best={x:px,z:pz,y};

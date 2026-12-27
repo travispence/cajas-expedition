@@ -166,6 +166,11 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
   }
   return {
     update,reset,seek,
+    snapshot:()=>({time,hour,origin:origin&&{...origin},front:front.value,paused:pause.checked}),
+    restore(state){
+      time=state.time;hour=state.hour;origin=state.origin&&{...state.origin};
+      strikes=null;front.value=state.front;pause.checked=state.paused;revision++;
+    },
     get frame(){return frame;},
     get lightning(){return lightning;},set lightning(value){lightning=value;revision++;},
   };

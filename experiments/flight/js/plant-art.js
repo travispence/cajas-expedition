@@ -1,5 +1,6 @@
-import { addBrushContact } from './brush-contact.js';
-import {windGLSL} from './landscape-weather.js';
+export { createGrassBlades } from './vegetation/blades.js';
+import {plantBuffer, moreSlots} from './vegetation/buffers.js';
+import {plantWind} from './landscape-weather.js';
 import * as THREE from '../vendor/three.module.js';
 import { flora } from '../../../studio/dem-render.js';
 import { freezeStatic, shareGeometry } from './alpine-light.js';
@@ -344,33 +345,20 @@ function plantCards(tree, distant = false) {
   else if (distant)
     geometry.card([vec(-w, 0.12, w), vec(w, 0.12, w), vec(w, 0.12, -w), vec(-w, 0.12, -w)], 0, 2);
   else {
-    // A shallow dome carries the footprint of each plant. Cushions use this
-    // surface alone. Grasses and rosettes have an overlapping basal whorl.
-    const rings = [];
-    for (const [radius, y] of [
-      [0.85, -0.055],
-      [0.43, 0.49],
-    ]) {
-      const ring = [];
-      for (let j = 0; j < 7; j++) {
-        const a = (j * TAU) / 7,
-          x = Math.cos(a) * radius,
-          z = Math.sin(a) * radius;
-        ring.push(geometry.vertex(vec(x, y, z), 0, 2, 0.5 + x / (2 * w), 0.5 - z / (2 * w), 0.88 + y * 0.16));
-      }
-      rings.push(ring);
+    // A low whorl carries the footprint, including the view straight down
+    // from a glider. Its painted edge supplies the finer leaf silhouettes.
+    const top=geometry.vertex(vec(0,.64,0),0,2,.5,.5);
+    const ring=[];
+    for(let i=0;i<7;i++){
+      const a=i*TAU/7,x=Math.cos(a)*w,z=Math.sin(a)*w;
+      ring.push(geometry.vertex(vec(x,-.048,z),0,2,.5+x/(2*w),.5-z/(2*w),.87));
     }
-    const top = geometry.vertex(vec(0, 0.71, 0), 0, 2, 0.5, 0.5);
-    for (let j = 0; j < 7; j++) {
-      const n = (j + 1) % 7;
-      geometry.quad(rings[0][j], rings[1][j], rings[1][n], rings[0][n]);
-      geometry.triangle(rings[1][j], top, rings[1][n]);
-    }
+    for(let i=0;i<7;i++)geometry.triangle(ring[i],top,ring[(i+1)%7]);
   }
   return geometry.finish();
 }
 
-function closeTree(form, textured) {
+export function closeTree(form, textured) {
   const g = geometryBuilder(),
     up = vec(0, 1, 0);
   for (const [a, b, ra, rb] of form.stems) {
@@ -542,6 +530,15 @@ export function createLandscapePlants(withTextures) {
       toneMapped: false,
     });
     mat.onBeforeCompile = (shader) => {
+      // Canvas leaves black in fully transparent texels. Recover some of
+      // the original pigment at filtered edges, before the alpha cutout.
+      // Limit the gain on translucent brush strokes and preserve dark bark.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        #ifdef USE_MAP
+          diffuseColor.rgb*=1.+.55*(1.-diffuseColor.a)/max(.45,diffuseColor.a);
+        #endif
+      `);
       if (kind === 'close') {
         shader.vertexShader = 'varying float vLeafFacing;\n' + shader.vertexShader;
         shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
@@ -559,7 +556,7 @@ export function createLandscapePlants(withTextures) {
       if (ground) {
         shader.uniforms.uWindTime = wind;
         shader.uniforms.uWindGain = wind.gain ?? {value:1};
-        shader.vertexShader = windGLSL + 'attribute float plantKind;\nuniform float uWindTime;\n' + shader.vertexShader;
+        shader.vertexShader = plantWind(shader,wind) + 'attribute float plantKind;\nuniform float uWindTime;\n' + shader.vertexShader;
       }
       const col = ground
         ? 'plantKind'
@@ -573,6 +570,40 @@ export function createLandscapePlants(withTextures) {
           '#include <begin_vertex>',
           `
         #include <begin_vertex>
+        #ifdef USE_MAP
+        // The two side views of a cushion and the plan view of a shrub
+        // have no paint. Collapse all their vertices to the same root.
+        // Crop the other projections in model and atlas space together.
+        // Coordinates below are inset by at least 12 texels from the ink.
+        if(uv.y<.5){
+          if(plantKind==4.)transformed=vec3(0.);
+          if(plantKind<2.){
+            // The basal whorl fits inside a 52 px radius. On the near
+            // cone the rim also rises along the original sloping face.
+            const float radius=.62;
+            transformed.xz*=radius;
+            if(position.y<0.)transformed.y=mix(.64,position.y,radius);
+            vec2 hub=vec2((plantKind+.5)/8.,.375);
+            vMapUv=mix(hub,vMapUv,radius);
+          }
+        }else if(plantKind==2.){
+          transformed=vec3(0.);
+        }else{
+          bool face=uv.y>.75;
+          bool leftEdge=uv.x<.0625;
+          float inset=0.;
+          if(plantKind==4.)inset=leftEdge?12.:-18.;
+          else if(position.y>0.){
+            if(plantKind==3.)inset=leftEdge?114.:-50.;
+            else if(face)inset=leftEdge?118.:0.;
+            else inset=leftEdge?98.:-50.;
+          }
+          // The atlas spans .984 of each cell. On the end view, forward
+          // in the texture corresponds to decreasing model z.
+          vMapUv.x+=inset/2048.;
+          transformed.xz+=(face?vec2(1.,0.):vec2(0.,-1.))*(inset/(148.*.984));
+        }
+        #endif
         if(uv.y < .5 && plantKind != 2.0) transformed.y *= .24;
         float bend=transformed.y*transformed.y*(plantKind < 2.0 ? .074 : .015);
         vec2 footWind = instanceMatrix[3].xz;
@@ -632,7 +663,7 @@ async function rasterPlant(id) {
   return canvas;
 }
 
-export async function loadPlantArtwork(distanceMaterial, capacity) {
+export async function loadPlantArtwork(distanceMaterial, capacity, display) {
   const plantIds = [...groundPlants, ...trees];
   const images = await Promise.all(plantIds.map(rasterPlant));
   const geometry = crossedPlanes();
@@ -651,22 +682,25 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
       const material = distanceMaterial(new THREE.MeshLambertMaterial({
         map: textures.get(id), alphaTest: .32, side: THREE.DoubleSide,
       }), layer);
-      const mesh = freezeStatic(new THREE.InstancedMesh(shareGeometry(geometry), material, limit));
+      // Each species can still fill the terrain disk. Only the one that
+      // needs the space allocates it. Direct renderers retain fixed buffers.
+      const reserve = display ? (id === 'paramo-tussock' ? 8192 : 1024) : limit;
+      const mesh = freezeStatic(plantBuffer(shareGeometry(geometry), material, limit, reserve));
       mesh.name = id;
-      mesh.count = 0;
       mesh.frustumCulled = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      group.add(mesh);
+      group.add(display ? display(mesh,layer) : mesh);
       return [id, mesh];
     }));
     return {
       group,
+      source:id=>batches.get(id),
+      trees:trees.map(id=>batches.get(id)),
       clear() {
         for (const mesh of batches.values()) mesh.count = 0;
       },
       place(id, x, y, z, turn, size = 1) {
         const mesh = batches.get(id);
-        if (mesh.count >= mesh.instanceMatrix.count) return;
+        if (mesh.count >= mesh.instanceMatrix.count && !moreSlots(mesh)) return;
         const { metres, frame } = flora[id];
         const scale = size * metres * 320 / frame;
         transform.position.set(x, y, z);
@@ -719,7 +753,31 @@ export async function loadPlantArtwork(distanceMaterial, capacity) {
 // Reuse the displayed matrices, including cuts and regrowth. Nearby
 // tussocks replace the crossed grass cards. Their interaction slots stay
 // on the original plants, so a cut never counts a second grass reward.
+const tuftState=new WeakMap();
 export function fillTussocks(mesh,sources,eye){
+  let state=tuftState.get(mesh);
+  const fresh=!state;
+  if(fresh){
+    state={sources:[],eye:new THREE.Vector3()};
+    tuftState.set(mesh,state);
+  }
+  let changed=fresh || state.sources.length!==sources.length || state.eye.distanceToSquared(eye)>1;
+  for(let i=0;i<sources.length;i++){
+    const source=sources[i],s=state.sources[i]??={};
+    const active=source.visible && source.parent?.visible!==false;
+    const data=source.geometry.attributes;
+    const version=(data.stemRoot??source.instanceMatrix).version;
+    const tint=(data.instanceColor??source.instanceColor)?.version;
+    if(s.mesh!==source || s.active!==active || s.count!==source.count ||
+      s.version!==version || s.color!==tint ||
+      s.types!==source.geometry.attributes.plantKind.version)changed=true;
+    s.mesh=source;s.active=active;s.count=source.count;
+    s.version=version;s.color=tint;
+    s.types=source.geometry.attributes.plantKind.version;
+  }
+  state.sources.length=sources.length;
+  if(!changed){mesh.visible=mesh.count>0;return;}
+  state.eye.copy(eye);
   const to=mesh.instanceMatrix.array;
   if(!mesh.instanceColor)mesh.instanceColor=new THREE.InstancedBufferAttribute(
     new Float32Array(mesh.instanceMatrix.count*3),3).setUsage(THREE.DynamicDrawUsage);
@@ -730,15 +788,21 @@ export function fillTussocks(mesh,sources,eye){
     // Only the fixed shore tiles keep a valid sphere between frames.
     // Three can cache the first position of a moving instance buffer for sorting.
     const sphere=source.frustumCulled && source.boundingSphere;
-    if(sphere && sphere.center.distanceToSquared(eye)>(14+sphere.radius)**2)continue;
-    const from=source.instanceMatrix.array,kinds=source.geometry.attributes.plantKind.array;
-    const tint=source.instanceColor?.array;
+    if(sphere && sphere.center.distanceToSquared(eye)>(15+sphere.radius)**2)continue;
+    const {stemRoot,stemAxis,plantKind,instanceColor}=source.geometry.attributes;
+    const from=(stemRoot??source.instanceMatrix).array,kinds=plantKind.array;
+    const tint=(instanceColor??source.instanceColor)?.array;
     for(let i=0;i<source.count && mesh.count<mesh.instanceMatrix.count;i++){
-      const kind=kinds[i],k=i*16;
+      const kind=kinds[i],k=stemRoot?i*4:i*16+12;
       if(kind!==PLANT.straw && kind!==PLANT.green)continue;
-      if((from[k+12]-eye.x)**2+(from[k+13]-eye.y)**2+(from[k+14]-eye.z)**2>=14**2)continue;
+      if((from[k]-eye.x)**2+(from[k+1]-eye.y)**2+(from[k+2]-eye.z)**2>=15**2)continue;
       const n=mesh.count++;
-      for(let j=0;j<16;j++)to[n*16+j]=from[k+j];
+      if(stemRoot){
+        const a=stemAxis.array,j=n*16;
+        to[j]=to[j+10]=a[i*2];to[j+2]=a[i*2+1];to[j+8]=-to[j+2];
+        to[j+5]=from[k+3];
+        to[j+12]=from[k];to[j+13]=from[k+1];to[j+14]=from[k+2];
+      }else for(let j=0;j<16;j++)to[n*16+j]=from[k-12+j];
       const green=kind===PLANT.green;
       color[n*3]=(tint?.[i*3]??1)*(green ? .56:1.08);
       color[n*3+1]=(tint?.[i*3+1]??1)*(green ? .86:1.);
@@ -752,93 +816,4 @@ export function fillTussocks(mesh,sources,eye){
     attr.addUpdateRange(0,mesh.count*attr.itemSize);
     attr.needsUpdate=true;
   }
-}
-
-// Close to the boot line individual curved blades break up the silhouettes
-// of the larger painted tussocks. All clumps share one indexed mesh.
-export function createGrassBlades(wind,focus,form='meadow',sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},sunlight={value:1},brush) {
-  const short=form==='short', tussock=form==='tussock';
-  const positions=[], colors=[], indices=[], random=seeded(412);
-  // Thin, tapered blades with a bent upper section and occasional
-  // drooping tips. A clump shares a root, never a single rigid bend.
-  const blades=tussock?83:short?6:21;
-  for(let i=0;i<blades;i++){
-    const angle=i*GOLDEN_ANGLE, x=Math.sin(angle), z=Math.cos(angle);
-    const ring=tussock ? Math.sqrt(random()) : 0;
-    const spread=tussock ? .09+.68*ring**2*(.52+.48*random()) : .137+.37*random();
-    const height=tussock ? .70+random()*.4-ring*.23 : .59-spread*.58+random()*.25;
-    const curl=random()**1.7*.21,twist=(random()-.5)*.16,thickness=.009+random()*.0095;
-    const straw=new THREE.Color().lerpColors(new THREE.Color('#8c9444'),new THREE.Color('#efd181'),random());
-    if(tussock && ring>.8)straw.lerp(new THREE.Color('#be8f53'),.46);
-    const start=positions.length/3;
-    for(const [t,width,light] of [[0,1,.105],[.38,.94,.36],[.75,.61,.76],[1,0,1.07]]){
-      // Outer leaves bend down and out, while younger shoots remain
-      // upright. A narrow shared base stays buried on tilted shores.
-      const reach=tussock ? .065*ring*(1-t)+spread*t : spread*(.13+.87*t*t);
-      const rise=tussock ? height*(2.46*t*(1-t)+t*t*(1-.90*ring))-.11*(1-t)
-        : height*(1.54*t-.54*t*t)-.064-curl*t*t*t;
-      for(const side of width ? [-1,1] : [0]){
-        const offset=width*thickness*side+twist*t*t;
-        positions.push(x*reach+z*offset,rise,z*reach-x*offset);
-        colors.push(straw.r*light,straw.g*light,straw.b*light);
-      }
-    }
-    for(let j=start;j<start+4;j+=2)indices.push(j,j+1,j+2,j+2,j+1,j+3);
-    indices.push(start+4,start+5,start+6);
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true,toneMapped:false});
-  material.customProgramCacheKey=()=>form+'-grass';
-  material.onBeforeCompile=shader=>{
-    addBrushContact(shader,brush);
-    // Reuse the small woodland shadow map while keeping the painted
-    // backlit colour on both faces, including at the hiker's feet.
-    shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',
-      '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
-      .replace('#include <opaque_fragment>',`
-        outgoingLight=diffuseColor.rgb*mix(vec3(.44,.55,.70),vec3(1.),getShadowMask());
-        #include <opaque_fragment>
-      `);
-    shader.uniforms.uBreeze=wind;
-    shader.uniforms.uWindGain=wind.gain??{value:1};
-    shader.uniforms.uWildlife=focus;
-    shader.uniforms.uGrassSun=sun;
-    shader.uniforms.uGrassSunlight=sunlight;
-    shader.vertexShader=windGLSL+'uniform float uBreeze, uGrassSunlight; uniform vec3 uGrassSun; uniform vec4 uWildlife;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      vec3 root=(modelMatrix*instanceMatrix[3]).xyz;
-      float rootDist=distance(root,cameraPosition);
-      vec4 rootMv=viewMatrix*vec4(root,1.);
-      float grassRad=${tussock?'3.2':short?'.45':'1.45'};
-      bool grassCulled=rootDist>${tussock?'14.':short?'3.65':'21.15'} || rootMv.z>grassRad ||
-        abs(rootMv.x)*projectionMatrix[0][0]>-rootMv.z+grassRad*(1.+projectionMatrix[0][0]) ||
-        abs(rootMv.y)*projectionMatrix[1][1]>-rootMv.z+grassRad*(1.+projectionMatrix[1][1]);
-      if(!grassCulled){
-        float gust=windGust(root.xz,uBreeze);
-        float tip=max(0.,position.y);
-        transformed.xz+=tip*tip*bendInWind(root.xz,uBreeze,gust);
-        transformed=bendForHiker(transformed,root,mat3(modelMatrix*instanceMatrix),1.18);
-        vec3 bladeVec=mat3(instanceMatrix)*vec3(position.x,.36,position.z);
-        vec3 bladeDir=bladeVec/max(1e-4,length(bladeVec));
-        float bladeSun=clamp(dot(bladeDir,uGrassSun)*.5+.5,0.,1.);
-        vColor.rgb*=(.80+.38*gust)*mix(1.,.86+.32*bladeSun,uGrassSunlight);
-        if(uWildlife.w>0.){
-          vec2 ray=uWildlife.xz-cameraPosition.xz;
-          float s=clamp(dot(root.xz-cameraPosition.xz,ray)/max(.001,dot(ray,ray)),0.,1.);
-          float d=distance(root.xz,cameraPosition.xz+ray*s);
-          transformed*=mix(.28,1.,smoothstep(.18,uWildlife.w+.44,d));
-        }
-        transformed*=1.-smoothstep(${tussock?'9.,14.':short?'2.1,3.6':'12.,21.'},rootDist);
-        ${tussock?'transformed*=smoothstep(.63,2.3,max(distance(root.xz,cameraPosition.xz),abs(root.y-cameraPosition.y)-1.6));':''}
-      }
-    `).replace('#include <project_vertex>',`
-      #include <project_vertex>
-      if(grassCulled){mvPosition.z=1e6;gl_Position=vec4(2.,2.,2.,1.);}
-    `);
-  };
-  return {geometry,material,blades};
 }

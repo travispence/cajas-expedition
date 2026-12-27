@@ -229,7 +229,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
   function aboveTerrain(dir, camera, world) {
     for (let d=8; d<24000; d*=1.35) {
       const x=camera.position.x+dir.x*d, z=camera.position.z+dir.z*d;
-      if (Math.abs(x)>world.width/2 || Math.abs(z)>world.depth/2) break;
+      if (Math.abs(x - (world.centerX ?? 0))>world.width/2 || Math.abs(z)>world.depth/2) break;
       if (world.sampleHeight(x,z)>camera.position.y+d*dir.y) return false;
     }
     return true;

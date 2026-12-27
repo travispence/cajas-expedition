@@ -40,3 +40,16 @@ test('maximum generated relief preserves shoreline, water, edge and built anchor
     }
   }
 });
+
+test('an east extension keeps the surveyed relief under existing highland channels', () => {
+  function relief(nx,originX) {
+    const ny=30, count=nx*ny;
+    return buildHillRelief({nx,ny,cell:40,originX},new Float32Array(count).fill(3850),
+      new Uint8Array(count),{patchAt:()=>null},new Uint8Array(count));
+  }
+  const core=relief(31), wider=relief(39,15);
+  for (let y=1;y<29;y++) {
+    for (let x=24;x<=30;x++) assert.equal(wider.elevation(x,y),core.elevation(x,y));
+  }
+  assert.notEqual(wider.elevation(35,12),3850);
+});

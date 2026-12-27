@@ -8,7 +8,7 @@ const MAX_ZOOM = 12;
 const ZOOM_STEP = 1.25;
 const BASE_HALF_TANGENT = Math.tan(BASE_FOV * Math.PI / 360);
 
-export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, sunsetLake, controllerReady, mouseLook }) {
+export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, sunsetLake, controllerReady, mouseLook, habitat }) {
   const $ = (id) => document.getElementById(id);
   const overlay = $('field-camera');
   const frame = $('photo-frame');
@@ -223,6 +223,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       copy.height = Math.round((y + height) * source.height) - top;
       copy.getContext('2d').drawImage(source, left, top, copy.width, copy.height, 0, 0, copy.width, copy.height);
       const subjects = identify(copy, view.frame);
+      const observation=habitat?.(view.frame);
+      if(observation?.caption)for(const subject of subjects)subject.habitat=observation.caption;
       if (view.requireSubject && !objectiveShot && !subjects.length) {
         showError('Frame the open water of Unidas or a plant or animal you can recognize.');
         return;
@@ -236,8 +238,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       const fileName = 'Cajas-' + (view.subject?.name || 'landscape') + '-' +
         new Date(takenAt).toISOString().replace(/[:.]/g, '-') + '.png';
       const count = await savePhoto({
-        blob, thumbnail, takenAt, fileName, subjects, zoom: view.zoom,weather,
-        place: subjects[0]?.place || view.subject?.name || $('location-label').textContent || 'Cajas massif',
+        blob, thumbnail, takenAt, fileName, subjects, zoom: view.zoom,weather, habitat:observation?.caption,
+        place: subjects[0]?.place || observation?.place || view.subject?.name || $('location-label').textContent || 'Cajas massif',
       });
       countVersion++;
       $('camera-count').textContent = count + '/' + PHOTO_LIMIT;

@@ -72,8 +72,14 @@ test('safe checkpoints round-trip independently of preferences', () => {
   for (const change of [{ x: Infinity }, { z: 9940.1 }, { y: 8001 }, { pitch: 4 }, { mode: 'orbit' }])
     assert.equal(checkpointProgress(updated, { ...walk, ...change }), updated);
   assert.equal(checkpointProgress(state, { ...walk, sceneTime: 'invalid' }).pose.sceneTime, undefined);
-  store.setItem('cajas-expedition', JSON.stringify({ ...updated, pose: { ...walk, x: 12000 } }));
-  assert.deepEqual(loadProgress(store), { status: 'ok', progress: { ...updated, pose: null } });
+  // The east strip includes x=12000. The west boundary has not moved.
+  const valley = { ...updated, pose: { ...walk, x: 12000 } };
+  store.setItem('cajas-expedition', JSON.stringify(valley));
+  assert.deepEqual(loadProgress(store), { status: 'ok', progress: valley });
+  for (const x of [-10000.1,13200.1]) {
+    store.setItem('cajas-expedition', JSON.stringify({ ...updated, pose: { ...walk, x } }));
+    assert.deepEqual(loadProgress(store), { status: 'ok', progress: { ...updated, pose: null } });
+  }
 });
 
 test('corrupt or unsupported saves survive a normal save attempt', () => {

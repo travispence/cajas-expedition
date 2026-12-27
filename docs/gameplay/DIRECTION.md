@@ -66,6 +66,7 @@ A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bi
 | Switch eye level and follow view | G | Settings on foot, First person in flight | Left face |
 | Inspect a field print, watch an attended bird | V, N | Context button | Right face for print, bottom face for bird |
 | Offer hand to butterflies in Free Explore | F while still | Offer hand | Bottom face while still, after any bird prompt |
+| Observe living habitats | O, drag or use arrows, scroll to zoom | Tools → Field lens, drag, Widen | Field lens in Tools, right stick and shoulders |
 | Cut grass, bushes or reeds | C or right-click | Cut | Bottom face while moving |
 | Chop trees or smash rocks | Face a trunk or rock and hold C or right-click | Hold Cut or Smash | Hold bottom face |
 | Dig for buried treasure | Q or click Dig | Dig | Left shoulder on land |

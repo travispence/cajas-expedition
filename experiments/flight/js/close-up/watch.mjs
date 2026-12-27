@@ -47,6 +47,13 @@ function rank(sites, fill, previous, wind, memory) {
   return rows.filter(row => row.i !== previous).sort((a, b) => b.value - a.value || a.i - b.i);
 }
 
+// The field uses the same flower geometry and costs as the comparison
+// study, but chooses one visit at a time using the living plant's nectar.
+export function nextVisit({sites},fill,previous,flow) {
+  const ranked=rank(sites,fill,previous,flow,true);
+  return {flow,previous,target:ranked[0].i,hover:ranked[1].i};
+}
+
 // Selection happens before any prediction. A paired trial may ignore reward
 // in the decision, but the same resource bookkeeping still measures its cost.
 export function plan({ sites }, { memory = true, wind = true } = {}) {

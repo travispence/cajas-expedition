@@ -102,7 +102,7 @@ export function createFollowCamera() {
     }
 
     end.set(
-      clamp(anchor.x - forwardX * behind + rightX * shoulder, -world.width / 2 + 20, world.width / 2 - 20),
+      clamp(anchor.x - forwardX * behind + rightX * shoulder, (world.centerX??0) - world.width / 2 + 20, (world.centerX??0) + world.width / 2 - 20),
       anchor.y + rise,
       clamp(anchor.z - forwardZ * behind + rightZ * shoulder, -world.depth / 2 + 20, world.depth / 2 - 20),
     );

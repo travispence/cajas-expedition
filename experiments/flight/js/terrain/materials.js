@@ -25,7 +25,7 @@ export function bankTextures(world, atlas) {
   tiles.needsUpdate = coast.needsUpdate = true;
   const uniforms = {
     uCoastTiles: { value: tiles }, uCoast: { value: coast },
-    uCoastOrigin: { value: new T.Vector2(world.width/2,world.depth/2) },
+    uCoastOrigin: { value: new T.Vector2((world.width/2-(world.centerX??0)),world.depth/2) },
     uCoastTilesSize: { value: new T.Vector2(width,height) },
     uCoastScale: { value: new T.Vector4(step,side,pitch,size) },
   };

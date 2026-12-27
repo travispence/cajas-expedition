@@ -25,9 +25,13 @@ Choose **Free Explore** to roam, **[Simulations](experiments/flight/?simulations
 
 Finds collect automatically. Open **Tools → Field guide → Free Explore · Discoveries & records** to see your collection. Counts stay in this browser. The 18 keepsakes are fictional game rewards.
 
-The last chop leaves a stump. Broken rocks clear the path and wait to reappear until you step away. Cliffs, bedrock shelves and crossing stones stay in place. Timers use playing time. Reloading restores the plants, rocks and soil.
+The last chop leaves a stump. Broken rocks clear the path and wait to reappear until you step away. Cliffs, bedrock shelves and crossing stones stay in place. Times above are for dry daylight. Reloading restores rocks and soil. Recent plant cuts and grazing persist in this browser and recover during play.
 
 A swing stops **Follow trail**. Press **Enter** to resume. In the field camera, **C** still takes a photo.
+
+**[Living habitats](experiments/flight/?watch=habitats)** is under **Simulations → Wildlife**. Press **O** or choose **Tools → Field lens** during an outing. Follow pollen from flower to flower, watch a dragonfly catch a midge, or choose **Graze** in the deer meadow. **Revisit** brings the last grazed patch or trail cut back into view. Try a shower or speed up growth. [Field lens controls and simulation limits](experiments/flight/EXPEDITION.md#living-habitats)
+
+**[Plant survey](experiments/flight/?watch=vegetation)** opens with **Shift + V** or **Tools → Plant survey**. Pick a flower, follow the ground as you fly, or try a denser meadow before changing your graphics settings. Choose **Low flight** and press **Play** to check how the grass blends into the hillside. [Survey controls and rendering notes](experiments/flight/VEGETATION.md) · [Repeatable benchmark](tools/vegetation/README.md)
 
 Under **Simulations → Close encounters**, photograph a hover and a flower visit in [Hummingbird watch](experiments/flight/?watch=puya), time an interception in [Reed patrol](experiments/flight/?watch=dragonfly), or match six recordings in [Frog chorus](experiments/flight/?watch=frogs). Start with the regular camera at the [Puya](experiments/flight/?watch=puya-field) or [reed bed](experiments/flight/?watch=reed-bed) to find these subjects while exploring.
 
@@ -59,7 +63,7 @@ Earn Bronze (900 points) at Luspa to unlock the dive over Toreadora. Bronze ther
 
 Choose **Free Explore** for an open-ended outing. Walk a trail, take flight from a dry patch, ride the rising air on a ridge, and land where the condor has room to spread its wings. From a perch you can take a photograph, walk away or launch again. **Orbit** lets you look across the massif and return to the same place. The main menu offers **Resume Free Explore** after you have saved a position in this browser.
 
-Look for short fringes of reeds around sheltered lake inlets. From the air, compare them with the open, steeper banks. Land on dry ground and watch Andean teal work the edges and swim out into the openings. The [Toreadora shore camera](experiments/flight/?watch=teals) frames the flock from the bank. [Three shores to explore and replay](docs/gameplay/shore-habitat/README.md)
+Look for short fringes of reeds around sheltered lake inlets. From the air, compare them with the open, steeper banks. Land on dry ground and watch Andean teal work the edges and swim out into the openings. At [Llaviucu](experiments/flight/?watch=llaviucu-lake), use **B → Nearby → Teal camera** to frame the local flock. The [Toreadora shore camera](experiments/flight/?watch=teals) still opens at the original bank. [Three shores to explore and replay](docs/gameplay/shore-habitat/README.md)
 
 On **Android TV**, hold the remote D-pad up or down to walk or pitch, and left or right to steer. Press **OK** while walking to jump. Stop and press **OK** for quick actions such as your next objective, the camera or the journal. In Condor Slalom use left and right to steer, hold up to boost and press OK to pause. Back closes a menu.
 
@@ -68,6 +72,12 @@ Use a game controller with either movement mode. The left stick moves or steers,
 If the game is quiet, open **Settings → Sound** and tap **Enable sound** when shown. If the full soundscape is still silent, choose **Use basic audio** to play a wind loop through the browser’s media player. Basic audio uses your device volume and omits wildlife and water effects. **Use full soundscape** restores the normal mix.
 
 **Mamamag outlet comparison:** [On foot](experiments/flight/?watch=llaviucu&scenery=after) · [Condor view](experiments/flight/?watch=llaviucu&scenery=after&sceneryView=condor). Switch Before/After at the same camera position. The new rocks and fungi are illustrative scenery, not a crossing guide.
+
+**Down to Llaviucu** · In Free Explore, open **Tools → Places**. Choose [Walk](experiments/flight/?watch=llaviucu-descent) to follow the last 4.83 km from the páramo through the forest to the south shore. Press **G** to [follow the hiker](experiments/flight/?watch=llaviucu-descent&walkView=follow). Choose [Fly](experiments/flight/?watch=llaviucu-flight) to glide 6.4 km from above Mamamag. Choose **Follow trail** or **Glide down**, or press **Enter** to start or pause guidance. **Shift** speeds up either trip. Pause to look around or steer to take over. The river, forest, meadow and [lake](experiments/flight/?watch=llaviucu-lake) are all in the same world. Search either *Llaviuco* or *Llaviucu* in Places.
+
+**Lower forest** · Open **Field walks → Woods & rocks** and [walk Ruta 7](experiments/flight/?watch=montane) or [follow the hiker](experiments/flight/?watch=montane&walkView=follow) beneath the evergreen canopy. The [Llaviucu field walk](experiments/flight/llaviucu/index.html) continues the study in a separate valley scene. Look around with a drag or the arrow keys. Walk from the forest edge past a [Turquoise Jay](experiments/flight/llaviucu/index.html?stop=jay) and a [bromeliad](experiments/flight/llaviucu/index.html?stop=bromeliad) to the moraine, gravel bar and moss seam. See the [wildlife modeling plan](docs/gameplay/LLAVIUCU-WILDLIFE.md) for the evidence and proposed encounters.
+
+**Plants in the field** · Compare [flowering Barnadesia at the forest edge](experiments/flight/?watch=montane-edge) with [cushion plants at Togllacocha](experiments/flight/?watch=cushions). Open **Camera** with **P** or tap the camera icon. Try **6×** on the pink flower heads or **3×** on the wetland rosettes. Choose **Take photo** or press **C**, then open **Notebook** to see field marks for the plants in the frame.
 
 ## Run locally
 
@@ -93,7 +103,7 @@ python3.12 -m venv .venv
 npm run build:studio-assets
 ```
 
-The build fetches the pinned public studio revision into a temporary directory. It copies the 18 botanical walk models, seven SVG plant illustrations and studio icon, checks the generator against each approved plant, bakes the 18 alternate models and their shared texture atlas and placement data, and generates the close, flock and Canvas teal models. The completed files go into the existing player paths. [Pinned studio source](https://github.com/travispence/taller-del-paramo/tree/48d1203547de6a6bff50ae16e4fa2548635089a0)
+The build fetches the pinned public studio revision into a temporary directory. It copies the 18 botanical walk models, seven SVG plant illustrations and studio icon, checks the generator against each approved plant, and bakes the 18 alternate models. The [forest plants](experiments/flight/js/montane/plants.js) add two forms each of Vallea, sage, fern and Barnadesia. The [high wetland plants](experiments/flight/js/montane/wetland.js) add two forms each of Plantago and firmoss. These 12 game models bring the atlas to 48 forms. The build also generates the close, flock and Canvas teal models. The completed files go into the existing player paths. [Pinned studio source](https://github.com/travispence/taller-del-paramo/tree/48d1203547de6a6bff50ae16e4fa2548635089a0)
 
 To check the committed assets byte for byte, run `npm run build:studio-assets -- --check`. For offline work, pass the path to a Taller checkout, for example `npm run build:studio-assets -- --check ../taller-del-paramo`. Set `PYTHON` to use another interpreter with NumPy. The separately rigged bear-feeding Puya, audio recordings and survey-derived terrain have their own sources in the game credits.
 

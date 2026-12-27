@@ -35,7 +35,7 @@ export function flightSurfaceAt(world, x, z) {
 }
 
 function airSurfaceAt(world, x, z) {
-  x = clamp(x, -world.width / 2, world.width / 2);
+  x = clamp(x, (world.centerX??0) - world.width / 2, (world.centerX??0) + world.width / 2);
   z = clamp(z, -world.depth / 2, world.depth / 2);
   return Math.max(world.sampleBase?.(x, z) ?? world.sampleHeight(x, z), world.sampleWaterLevel?.(x, z) ?? -Infinity);
 }
@@ -60,7 +60,7 @@ function clearanceTarget(world, pilot, dx, dz, speed, surface, xLimit, zLimit) {
   const distance = clamp(speed * 1.15, 12, 150);
   let highest = surface;
   for (const fraction of [.1, .25, .5, .75, 1]) {
-    const x = clamp(pilot.x + dx * distance * fraction, -xLimit, xLimit);
+    const x = clamp(pilot.x + dx * distance * fraction, (world.centerX??0) - xLimit, (world.centerX??0) + xLimit);
     const z = clamp(pilot.z + dz * distance * fraction, -zLimit, zLimit);
     highest = Math.max(highest, flightSurfaceAt(world, x, z));
   }
@@ -178,7 +178,7 @@ export function advanceFlight(pilot, input, dt, world) {
   const plannedY = startY + (oldClimb + flight.climbRate) * .5 * dt;
   const endY = clamp(plannedY, surface + FLIGHT_CLEARANCE, ceiling);
   const nextX = pilot.x + vx * dt, nextZ = pilot.z + vz * dt;
-  const endX = clamp(nextX, -xLimit, xLimit), endZ = clamp(nextZ, -zLimit, zLimit);
+  const endX = clamp(nextX, (world.centerX??0) - xLimit, (world.centerX??0) + xLimit), endZ = clamp(nextZ, -zLimit, zLimit);
   const oldY = pilot.y;
   const moved = sweepFlight(pilot, world, endX, endY, endZ, startY, ceiling, dt);
   const hardCorrection = startY !== oldY || pilot.y !== plannedY;

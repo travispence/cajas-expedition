@@ -51,10 +51,14 @@ function fitColony(stone,model,growth,pose,treatment) {
 }
 
 // Moss, lichen and grass share a few materials. Light each one only once.
-function growthMeshes(light) {
+function growthMeshes(light,quality) {
   const lit=new Set();
-  return {...makeGrowthMeshes(),light(parts) {
-    for(const {material} of parts)if(!lit.has(material)){lit.add(material);light(material);}
+  return {...makeGrowthMeshes(),quality,light(parts) {
+    for(const mesh of parts){
+      const {material}=mesh;
+      if(!lit.has(material)){lit.add(material);light(material)}
+      mesh.userData.vegetationLayer='understory';
+    }
     return parts;
   }};
 }
@@ -62,7 +66,7 @@ function growthMeshes(light) {
 // Keep the studio's full geometry in reach of the field camera. Lead the
 // index with the main stems of every lichen or the first blade of every
 // rooted tuft. Successive rings of detail resolve as the lens comes closer.
-export function scaleContactDetail(mesh,lichen=false){
+export function scaleContactDetail(mesh,lichen=false,quality){
   const shape=mesh.geometry, count=shape.attributes.position.count;
   // The generated mesh has 13 stalks of 18 five-sided segments, or six
   // three-triangle blades per tuft. Unknown layouts retain their original draw.
@@ -80,6 +84,15 @@ export function scaleContactDetail(mesh,lichen=false){
   // separate while sharing the original position, colour and normal buffers.
   if(lichen)mesh.geometry=shareGeometry(shape);
   mesh.geometry.setIndex(new THREE.BufferAttribute(corners,1));
+  contactRange(mesh,quality,(geometry,ppm)=>{
+    const smooth=THREE.MathUtils.smoothstep;
+    const detail=lichen ? 2+4*smooth(ppm,94,265)+12*smooth(ppm,275,516)
+      : 1+5*smooth(ppm,58,320);
+    geometry.setDrawRange(0,stride*Math.round(detail*count/(stride*parts)));
+  });
+}
+
+function contactRange(mesh,quality,draw){
   const centre=new THREE.Vector3(), size=new THREE.Vector2();
   mesh.onBeforeRender=(renderer,scene,camera,geometry)=>{
     const bounds=mesh.isInstancedMesh ? mesh : geometry;
@@ -89,11 +102,57 @@ export function scaleContactDetail(mesh,lichen=false){
     const distance=Math.max(.01,centre.distanceTo(camera.position)-sphere.radius*.65);
     const height=renderer.getRenderTarget()?.height??renderer.getDrawingBufferSize(size).y;
     const ppm=height*camera.projectionMatrix.elements[5]*.5/distance;
-    const smooth=THREE.MathUtils.smoothstep;
-    const detail=lichen ? 2+4*smooth(ppm,42,145)+12*smooth(ppm,205,475)
-      : 1+5*smooth(ppm,42,260);
-    geometry.setDrawRange(0,stride*Math.round(detail*count/(stride*parts)));
+    draw(geometry,ppm*(quality?.lod??1));
   };
+}
+
+// The studio skin is an icosahedron subdivided into 16 triangles per face.
+// Reuse its actual displaced vertices for two coarser surfaces. All levels
+// share the original pigments, roots, normals and buffers, including the
+// extra 55 shoots reserved for close focus. Never edit the Taller source.
+let cushion;
+function cushionIndices(){
+  const key=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)].map(n=>Math.round(n*1e4)).join('/');
+  const source=new THREE.IcosahedronGeometry(1,3);
+  const pos=source.attributes.position,indices=new Map();
+  for(let i=0;i<pos.count;i++)indices.set(key(pos,i),i);
+  const corners=[];
+  for(const detail of [0,1]){
+    const simpler=new THREE.IcosahedronGeometry(1,detail);
+    const verts=simpler.attributes.position;
+    for(let i=0;i<verts.count;i++)corners.push(indices.get(key(verts,i)));
+    simpler.dispose();
+  }
+  source.dispose();
+  if(corners.some(k=>k===undefined))return null;
+  // The coarser surface can sprout the very same tips before the
+  // shape itself resolves. The full mesh remains a contiguous range.
+  const tips=55*9,body=pos.count;
+  for(let i=0;i<tips;i++)corners.push(body+i);
+  for(let i=0;i<body+tips;i++)corners.push(i);
+  return new THREE.Uint16BufferAttribute(corners,1);
+}
+export function scaleCushionDetail(mesh,quality){
+  const shape=mesh.geometry,count=shape.attributes.position.count;
+  if(shape.index||count!==960+55*9)return;
+  if(cushion===undefined)cushion=cushionIndices();
+  if(!cushion)return;
+  mesh.geometry=shareGeometry(shape);
+  mesh.geometry.setIndex(cushion);
+  contactRange(mesh,quality,(g,ppm)=>{
+    if(ppm<95)g.setDrawRange(0,60);
+    else if(ppm<365)g.setDrawRange(60,240+9*Math.round(55*THREE.MathUtils.smoothstep(ppm,135,365)));
+    else g.setDrawRange(300+55*9,count);
+  });
+}
+
+// Deterministic sites are distributed over the whole stone in sampling
+// order. Taking a prefix preserves all surviving roots and broken hosts.
+function coverDetail(parts,quality){
+  const share=quality?.share.understory??1;
+  for(const part of parts)if(part.isInstancedMesh && part.userData.vegetationLayer){
+    part.count=Math.round(part.instanceMatrix.count*share);
+  }
 }
 
 function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,software,host) {
@@ -101,7 +160,7 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
   if (host && !software) {
     const tufts=studio.lichens(model,growth,pose.seed);
     if(tufts) {
-      scaleContactDetail(tufts,true);
+      scaleContactDetail(tufts,true,studio.quality);
       tufts.position.copy(mesh.position);tufts.rotation.copy(mesh.rotation);freezeStatic(tufts);fringe.add(tufts);
     }
     const sites = cushionSites(model,growth,random(pose.seed));
@@ -110,6 +169,8 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
       // moss mask. Bound the number of subpixel cushions in the park renderer.
       const step = Math.ceil(sites.length/240);
       const moss = studio.cushions(sites.filter((_,i) => i%step === 0));
+      moss.name='Moss cushions';
+      scaleCushionDetail(moss,studio.quality);
       moss.position.copy(mesh.position);
       moss.rotation.copy(mesh.rotation);
       freezeStatic(moss);
@@ -127,18 +188,19 @@ function addContactVegetation(studio,fringe,mesh,model,pose,growth,ground,dry,so
           attr.array.filter((_,i) => i % (54*attr.itemSize) < 9*attr.itemSize),attr.itemSize));
       }
     }
-    if(!software)scaleContactDetail(blades);
+    blades.name='Boulder grass';
+    if(!software)scaleContactDetail(blades,false,studio.quality);
     freezeStatic(blades);
     fringe.add(blades);
   }
   return studio.light(fringe.children.slice(start));
 }
 
-export function createLlaviucuBoulders({ground, dry, trailClearance, surface, material, software, light=material=>material}) {
+export function createLlaviucuBoulders({ground, dry, trailClearance, surface, material, software, quality, light=material=>material}) {
   const rocks = freezeStatic(new THREE.Group()), fringe = freezeStatic(new THREE.Group()), specimens = [];
   rocks.name = 'Llaviucu meadow boulders';
   fringe.name = 'Llaviucu boulder contact vegetation';
-  const studio = growthMeshes(light);
+  const studio = growthMeshes(light,quality);
   const poses = arrange('meadow',4477).map(p => ({...p,x:p.x+center.x,z:p.z+center.z}))
     .filter(p => dry(p.x,p.z) && trailClearance(p.x,p.z)>p.size/2+.6);
   let view;
@@ -174,6 +236,7 @@ export function createLlaviucuBoulders({ground, dry, trailClearance, surface, ma
     const d = eye.distanceToSquared(origin);
     rocks.visible = d < 650**2;
     fringe.visible = d < 32**2;
+    if(fringe.visible)coverDetail(fringe.children,quality);
     const near = d < 45**2;
     if (near === detailed) return;
     detailed = near;
@@ -195,10 +258,10 @@ export function createLlaviucuBoulders({ground, dry, trailClearance, surface, ma
 // A small family of Taller specimens is shared across the drainage network.
 // Geometry determines the walking surface at every distance. Each host gets
 // its own ground-contact paint and vegetation when approached.
-export function createStreamBoulders(candidates,{ground,dry,trailClearance,surface,material,software,cover,groundColor,fieldProps,light=material=>material}) {
+export function createStreamBoulders(candidates,{ground,dry,trailClearance,surface,material,software,quality,cover,groundColor,fieldProps,light=material=>material}) {
   const rocks=freezeStatic(new THREE.Group()), fringe=freezeStatic(new THREE.Group()), banks=[], views={};
   rocks.name='Stream bank boulders'; fringe.name='Stream bank contact vegetation';
-  const studio=growthMeshes(light), prototypes=new Map(), tiles=new Map();
+  const studio=growthMeshes(light,quality), prototypes=new Map(), tiles=new Map();
   const sizes=[.29,.43,.57,.78,.96,1.23,1.48,1.83,2.20,2.52];
   const treatments={'low-bank':'field','inside-bend':'seam','steep-bank':'crust'};
   function prototype(index) {
@@ -369,6 +432,7 @@ export function createStreamBoulders(candidates,{ground,dry,trailClearance,surfa
       }
       if (bank.detail) {
         bank.detail.visible=d<38**2;
+        if(bank.detail.visible)coverDetail(bank.detail.children,quality);
         if(bank.colony) bank.colony.visible=d<(software?9:23)**2;
         if (d>85**2) hideDetail(bank);
       }

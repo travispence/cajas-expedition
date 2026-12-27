@@ -34,7 +34,7 @@ export function sanitizePreferences(input = {}) {
     quality: detail(value.quality),
     shadowDetail: detail(value.shadowDetail),
     waterDetail: detail(value.waterDetail),
-    vegetationDetail: detail(value.vegetationDetail),
+    vegetationDetail: ['balanced','ultra','photo'].includes(value.vegetationDetail) ? value.vegetationDetail : detail(value.vegetationDetail),
     atmosphere: ['daylight','golden','mist','sky','living'].includes(value.atmosphere) ? value.atmosphere : 'daylight',
     lightning: value.lightning !== false,
     groundStyle: GROUND_STYLES.includes(value.groundStyle) ? value.groundStyle : 'aerial',

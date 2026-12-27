@@ -179,7 +179,7 @@ export function drawRouteLines(ctx, lines, world, source, selected = false) {
   ctx.beginPath();
   for (const line of lines) {
     for (let i = 0; i < line.length; i++) {
-      const [x, z] = line[i], mx = (x / world.width + .5) * width, my = (z / world.depth + .5) * height;
+      const [x, z] = line[i], mx = ((x - (world.centerX??0)) / world.width + .5) * width, my = (z / world.depth + .5) * height;
       if (i) ctx.lineTo(mx, my);
       else ctx.moveTo(mx, my);
     }

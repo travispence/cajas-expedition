@@ -502,7 +502,7 @@ export function makeFieldPhotos(field, world, pilot, camera, pause, scene = null
 }
 
 export function drawFieldMap(ctx, field, world) {
-  const x = value => (.5 + value / world.width) * ctx.canvas.width;
+  const x = value => (.5 + (value - (world.centerX??0)) / world.width) * ctx.canvas.width;
   const y = value => (.5 + value / world.depth) * ctx.canvas.height;
   ctx.save();
   ctx.beginPath();

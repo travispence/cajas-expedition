@@ -74,13 +74,24 @@ const groups = [
     ],
   },
   {
-    id: 'walks-banks', shortName: 'Rocks & fungi', title: 'Rock banks and fungi',
+    id: 'walks-banks', shortName: 'Woods & rocks', title: 'Forests, rock banks and fungi',
     lesson: fieldLessons.boulders,
     walks: [
       {
+        name: 'Down to Llaviucu · Páramo to forest',
+        note: 'Walk from the high grassland through montane forest to Laguna Llaviucu (Llaviuco), or glide down from Mamamag. Follow the route or steer yourself.',
+        starts: [['Walk downhill', '?watch=llaviucu-descent'], ['Fly the valley', '?watch=llaviucu-flight'], ['Start at the lake', '?watch=llaviucu-lake']],
+      },
+      {
+        name: 'Ruta 7 · Upper montane forest',
+        note: 'Look for ferns under the evergreens, then follow the bend toward blue sage and the pink flowers of Barnadesia.',
+        lesson: fieldLessons.woodland,
+        starts: [['Enter the forest', '?watch=montane'], ['Follow the hiker', '?watch=montane&walkView=follow'], ['Flowering shrubs', '?watch=montane-edge'], ['Compare the high grove', '?watch=woodland']],
+      },
+      {
         name: 'Llaviucu field walk',
-        note: 'Moraine, gravel bar and moss seam.',
-        starts: [['Start the three-stop walk', './llaviucu/index.html']],
+        note: 'Follow six stops from the forest edge in Llaviucu (Llaviuco) across the meadow to the river and moss seam.',
+        starts: [['Walk from the forest', './llaviucu/index.html'], ['Turquoise Jay', './llaviucu/index.html?stop=jay'], ['Bromeliad close-up', './llaviucu/index.html?stop=bromeliad'], ['Across the moraine', './llaviucu/index.html?stop=moraine']],
       },
       { name: 'Llaviucu boulder bank', starts: [['Walk the boulder bank', '?watch=llaviucu-boulders']] },
       { name: 'Low stream bank', starts: [['Walk the low bank', '?watch=low-bank']] },
@@ -103,6 +114,11 @@ const groups = [
     lesson: fieldLessons.wetland,
     walks: [
       {
+        name: 'Living habitats · Toreadora',
+        note: 'Follow pollen between flowers, watch a dragonfly hunt or revisit a grazed patch. Try a shower and see what grows back.',
+        starts: [['Puya flowers', '?watch=habitats'], ['Reed bed', '?watch=habitats&site=reeds'], ['Deer meadow', '?watch=habitats&site=meadow']],
+      },
+      {
         name: 'Hummingbird watch · Ruta 1',
         note: 'Start at the first botanical stop. Capture the hover and the visit to a woolly Puya in a staged close-up.',
         lesson: fieldLessons.puya,
@@ -113,6 +129,11 @@ const groups = [
         note: 'Time a dragonfly’s launch over the water, or match three frog calls. Both activities return to the shore.',
         lesson: fieldLessons.shore,
         starts: [['Chase a midge', '?watch=dragonfly'], ['Reed camera', '?watch=reed-bed'], ['Frog chorus', '?watch=frogs']],
+      },
+      {
+        name: 'Togllacocha · Cushion plants',
+        note: 'Look beside the Plantago cushions for forked red firmoss. Use the field camera at 3× to see the leaves.',
+        starts: [['Explore the peat mat', '?watch=cushions']],
       },
       {
         name: 'Togllacocha wetland bend',

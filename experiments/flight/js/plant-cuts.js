@@ -6,9 +6,10 @@ export const ease = t => (1-Math.cos(Math.PI*Math.max(0,Math.min(1,t))))/2;
 const cycles = {
   grass: {short:.17, rest:42, growth:8},
   bush:  {short:.14, rest:50, growth:10},
-  reed:  {short:.22, rest:32, growth:8},
+  reed:  {short:.22, rest:6, growth:34},
   tree:  {short:0, rest:75, growth:15},
 };
+const grazedCycle={rest:11,growth:39};
 const groundKinds = {[PLANT.straw]:'grass',[PLANT.green]:'grass',[PLANT.shrub]:'bush'};
 
 // The same root can be a detailed model, crossed planes or a Canvas stamp.
@@ -54,6 +55,12 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
   let footprintRevision=0;
   const active={grass:0,bush:0,reed:0,tree:0};
   const at=(x,z)=>roots.get(rootKey(x,z));
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  function include(x,z){
+    // A millimetre covers conversion to both a Float32 matrix and a save key.
+    minX=Math.min(minX,x-.001);maxX=Math.max(maxX,x+.001);
+    minZ=Math.min(minZ,z-.001);maxZ=Math.max(maxZ,z+.001);
+  }
 
   function apply(mesh, batch) {
     const attr=mesh.instanceMatrix;
@@ -80,6 +87,9 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
       if(root.done)batch.slots.delete(offset);
     }
     if(end){
+      // A virtual source mesh is never drawn. Its pending GPU upload may
+      // still span a full scatter, but compact views need just these slots.
+      const first=Math.floor(start/16)*16,limit=end;
       // Coalesce any outstanding upload, including a full buffer refill.
       for(const range of attr.updateRanges){
         start=Math.min(start,range.start);
@@ -87,26 +97,39 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
       }
       attr.clearUpdateRanges();
       attr.addUpdateRange(start,end-start);
+      const from=attr.version;
       attr.needsUpdate=true;
+      mesh.userData.plantEdit={from,to:attr.version,first,limit};
     }
     batch.version=attr.version;
   }
 
-  function bind(mesh, strike, kind){
+  function bind(mesh, strike, kind, cx, cz, radius){
     const attr=mesh.instanceMatrix, data=attr.array;
     let batch=batches.get(mesh);
-    if(!batch || batch.version!==attr.version){
+    const fresh=!batch||batch.version!==attr.version;
+    if(fresh){
       batch={slots:new Map()};
       batches.set(mesh,batch);
     }else if(!strike)return;
     const kinds=mesh.geometry.attributes.plantKind;
+    const hit=radius!==undefined;
+    const x0=hit?cx-radius:Infinity,x1=hit?cx+radius:-Infinity;
+    const z0=hit?cz-radius:Infinity,z1=hit?cz+radius:-Infinity;
+    // Immediately reject everything outside this sweep. On a new buffer
+    // revision look for earlier cuts too, even when the latest swing misses.
+    const prior=fresh||!hit;
+    const left=prior?Math.min(x0,minX):x0,right=prior?Math.max(x1,maxX):x1;
+    const top=prior?Math.min(z0,minZ):z0,bottom=prior?Math.max(z1,maxZ):z1;
     for(let i=0;i<mesh.count;i++){
       const offset=i*16;
-      if(batch.slots.has(offset))continue;
       const x=data[offset+12], z=data[offset+14];
+      if(x<left||x>right||z<top||z>bottom||batch.slots.has(offset))continue;
       const type=kinds ? groundKinds[kinds.getX(i)] : kind;
       if(kinds && !type)continue;
-      const root=strike ? strike(x,data[offset+13],z,type) : at(x,z);
+      let root;
+      if(hit&&x>=x0&&x<=x1&&z>=z0&&z<=z1)root=strike(x,data[offset+13],z,type);
+      if(!root&&prior)root=at(x,z);
       if(root)batch.slots.set(offset,{root,original:data.slice(offset,offset+16),scale:1,tilt:0});
     }
     apply(mesh,batch);
@@ -123,6 +146,7 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
   }
 
   function register(x,y,z,kind,delay) {
+    include(x,z);
     const root={x,y,z,kind,scale:1,width:1,tilt:0,delay,at:time+delay};
     roots.set(rootKey(x,z),root);
     active[kind]++;
@@ -139,8 +163,8 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
   function grow(root){
     const t=time-root.at;
     if(t<0)return;
-    const {rest,growth}=cycles[root.kind];
-    const short=root.dug ? .01 : cycles[root.kind].short;
+    const {rest,growth}=root.grazed?grazedCycle:cycles[root.kind];
+    const short=root.dug ? .01 : root.grazed ? .38 : cycles[root.kind].short;
     if(root.kind!=='tree' && t<rest && root.scale===short)return;
     const progress=ease((t-rest)/growth);
     root.done=t>=rest+growth;
@@ -166,6 +190,15 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
     root.stump.scale.setScalar(root.radius*(1-ease(progress*2)));
   }
 
+  function addStump(root,radius) {
+    root.radius=radius;
+    stump??=stumpModel();
+    root.stump=stump.clone();
+    root.stump.position.set(root.x,root.y,root.z);
+    root.stump.visible=false;
+    stumps.add(root.stump);
+    revision++;
+  }
   function chop(site,pose,reduced) {
     const {x,y,z,height}=site;
     const delay=reduced ? 0 : .20;
@@ -184,13 +217,7 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
       const end=ground?.(x+dx*height*.8,z+dz*height*.8) ?? y;
       root.angle=THREE.MathUtils.clamp(Math.atan2(height*.8,end-y+height*.14),.85,1.94);
       root.duration=.65+Math.min(10,height)*.035;
-      root.radius=THREE.MathUtils.clamp(height*.037,.11,.32);
-      stump??=stumpModel();
-      root.stump=stump.clone();
-      root.stump.position.set(x,y,z);
-      root.stump.visible=false;
-      stumps.add(root.stump);
-      revision++;
+      addStump(root,THREE.MathUtils.clamp(height*.037,.11,.32));
     }
     animate(root);
     return root;
@@ -214,11 +241,11 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
     return target;
   }
 
-  function visitGround(x,z,strike){
-    for(const [mesh,kind] of groundLayers())bind(mesh,strike,kind);
+  function visitGround(x,z,strike,radius=reach){
+    for(const [mesh,kind] of groundLayers())bind(mesh,strike,kind,x,z,radius);
     for(const tile of tiles){
       if(Math.abs(tile.x-x)>55 || Math.abs(tile.z-z)>55)continue;
-      if(tile.mesh)bind(tile.mesh,strike);
+      if(tile.mesh)bind(tile.mesh,strike,undefined,x,z,radius);
       else for(const site of tile.sites){
         const kind=groundKinds[site.kind];
         if(kind)strike(site.x,site.y,site.z,kind);
@@ -228,18 +255,21 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
 
   // A spade lifts the sod in its footprint. This is deliberately separate
   // from a blade sweep, which can also target shrubs, wood and reeds.
-  function clearGrass({x,y,z}){
+  function shortenGrass({x,y,z},grazed){
     function lift(px,py,pz,kind){
       if(kind!=='grass' || Math.abs(py-y)>.75 || (px-x)**2+(pz-z)**2>.65**2)return;
       const root=at(px,pz) ?? register(px,py,pz,'grass',0);
       if(root.kind!=='grass')return;
-      root.dug=true;
+      // Teeth cannot raise a blade that the spade or machete cut lower.
+      if(grazed && root.scale<=.38)return root;
+      root.grazed=grazed;
+      root.dug=!grazed;
       root.at=time;
       animate(root);
       return root;
     }
     for(const root of roots.values())lift(root.x,root.y,root.z,root.kind);
-    visitGround(x,z,lift);
+    visitGround(x,z,lift,.65);
     sync();
   }
 
@@ -284,12 +314,80 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
   }
   function atPosition(x,y,z){return at(x,z);}
 
-  function update(dt){
+  // The field lens can trim just the perch being studied. Rebind both
+  // levels of detail, without treating a remote observation as a tool hit.
+  function trimReed(top){
+    if(at(top.x,top.z))return false;
+    let clipped=false;
+    visitNearby(top,(s,kind,meshes)=>{
+      if(kind!=='reed' || clipped || rootKey(s.x,s.z)!==rootKey(top.x,top.z))return;
+      animate(register(s.x,s.y,s.z,'reed',0));
+      revision++;clipped=true;
+      for(const mesh of meshes??[])bind(mesh,atPosition);
+    });
+    if(clipped){
+      for(const mesh of otherLayers(active))bind(mesh,atPosition);
+      sync();
+    }
+    return clipped;
+  }
+
+  // Store the actual roots. A different camera, draw distance or renderer
+  // can use a different instance number for the same tuft. Keep the sparser
+  // woody and wetland plants even when a sweep trims hundreds of blades.
+  function snapshot(){
+    const grass=[],others=[];
+    for(const r of roots.values()){
+      if(r.kind==='tree' && !r.felled)continue;
+      const row=[r.kind,r.x,r.y,r.z,Math.max(0,time-r.at),r.grazed?1:r.dug?2:r.radius??0,r.moisture??0];
+      (r.kind==='grass'?grass:others).push(row);
+    }
+    return grass.concat(others).slice(-768);
+  }
+  function restore(rows){
+    if(!Array.isArray(rows))return;
+    const fixed=new Set();
+    for(const row of rows.slice(-768)){
+      if(!Array.isArray(row) || (row.length!==6 && row.length!==7))continue;
+      const [kind,x,y,z,age,detail,moisture=0]=row;
+      if(typeof kind!=='string' || !Object.hasOwn(cycles,kind) ||
+        !row.slice(1).every(n=>Number.isFinite(n) && Math.abs(n)<50000) || at(x,z))continue;
+      const {rest,growth}=cycles[kind];
+      if(age<0 || age>=rest+growth)continue;
+      if(kind==='tree' && (detail<.1 || detail>.4))continue;
+      const r=register(x,y,z,kind,0);
+      r.moisture=Math.min(1,Math.max(0,moisture));
+      if(kind==='tree'){
+        r.felled=r.reduced=true;
+        addStump(r,detail);
+      }
+      r.at=time-age;
+      r.grazed=kind==='grass'&&detail===1;
+      r.dug=kind==='grass'&&detail===2;
+      animate(r);
+      if(kind==='tree'||kind==='reed')visitNearby(r,(site,type,meshes)=>{
+        if(type===kind)for(const mesh of meshes??[])fixed.add(mesh);
+      });
+    }
+    for(const r of roots.values())if(r.kind==='grass'||r.kind==='bush')for(const tile of tiles){
+      if(tile.mesh && Math.abs(r.x-tile.x)<=55 && Math.abs(r.z-tile.z)<=55)fixed.add(tile.mesh);
+    }
+    for(const mesh of fixed)bind(mesh,atPosition);
+    sync();
+  }
+
+  function update(dt,growthRate=1){
     if(!roots.size)return;
     time+=dt;
+    minX=minZ=Infinity;maxX=maxZ=-Infinity;
     for(const [key,root] of roots){
+      // Never accelerate a swing or a falling trunk.
+      if(dt>0 && time-root.at>(root.kind==='tree'?2:0)){
+        const rate=typeof growthRate==='function'?growthRate(root,dt):growthRate;
+        root.at-=dt*(rate-1);
+      }
       animate(root);
-      if(!root.done)continue;
+      if(!root.done){include(root.x,root.z);continue;}
       root.stump?.removeFromParent();
       roots.delete(key);
       active[root.kind]--;
@@ -298,7 +396,8 @@ export function createPlantCuts({tiles=[], groundLayers=()=>[], otherLayers=()=>
     sync();
   }
 
-  return {swing,clearGrass,update,at,stumps,cutAt:site=>at(site.x,site.z),treeAhead:pose=>!!targets(pose),
+  return {swing,trimReed,clearGrass:p=>shortenGrass(p,false),graze:p=>shortenGrass(p,true),snapshot,restore,
+    update,at,stumps,cutAt:site=>at(site.x,site.z),treeAhead:pose=>!!targets(pose),
     get revision(){return revision;},
     get footprintRevision(){return footprintRevision;},
     dispose(){stumps.removeFromParent();stump?.geometry.dispose();stump?.material.dispose();},

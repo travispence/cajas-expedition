@@ -171,7 +171,7 @@ function gradeBank(h, level, distance, grade, spread, mappedLevel = level) {
   return amount * (1 - smooth(52, spread, distance));
 }
 
-export function shapeBasins({ meta, heights, water, shore, shoreData, hills }, weight = new Float32Array(hills.samples.length),
+export function shapeBasins({ meta, heights, water, shore, shoreData, hills, lowland }, weight = new Float32Array(hills.samples.length),
   neighbors = nearestBasins(meta,220)) {
   const { nx, ny, cell } = meta;
   const { columns, nearest, second, d1, d2 } = neighbors;
@@ -188,7 +188,15 @@ export function shapeBasins({ meta, heights, water, shore, shoreData, hills }, w
     const d = Math.sqrt(d1[i]) * cell / 2;
     if (d < .002) continue;
     const undulation = .5 * Math.sin(.28 * u + .17 * v) + .5 * Math.cos(.35 * v - .08 * u);
-    const grade = .051 + .022 * undulation;
+    // Where the mapped fen meets the lagoon, a full hillside rim would
+    // dam the inlet. Sample its taper on the same 20 m grid as the folds.
+    let grade = .051 + .022 * undulation;
+    if (lowland) {
+      const left = Math.floor(x), right = Math.ceil(x);
+      const a = Math.floor(y)*nx, b = Math.ceil(y)*nx;
+      const wet = (lowland[a+left]+lowland[a+right]+lowland[b+left]+lowland[b+right])/(4*255);
+      grade += (.009-grade)*wet;
+    }
     const spread = 186 + 32 * undulation;
     let lift = gradeBank(samples[i], shore.levels[id], d, grade, spread, meta.lakes[id].mappedLevel);
     if (second[i] >= 0) {
@@ -201,7 +209,7 @@ export function shapeBasins({ meta, heights, water, shore, shoreData, hills }, w
     }
     // Keep the existing fillets at the confluence on their original
     // ground. The meadow reach is more than a hundred metres inland.
-    const east = (x-(nx-1)/2)*cell, south = ((ny-1)/2-y)*cell;
+    const east = (x-(meta.originX ?? (nx-1)/2))*cell, south = ((ny-1)/2-y)*cell;
     if (Math.abs(east-5773)<100) lift *= smooth(64,100,Math.hypot(east-5773,south-2841));
     if (Math.abs(lift) <= .0005) continue;
     weight[i] = lift;
@@ -359,7 +367,7 @@ function fitDrainage({ meta, shore, cutGrid, divisions }, { lines, lifts }, shel
   const heads = new Map(), outlets = [];
   for (const line of lines) if (line.length) {
     const start = line[0], end = line.at(-1);
-    const x = (nx-1)/2+start[0]/cell, y = (ny-1)/2-start[1]/cell;
+    const x = (meta.originX ?? (nx-1)/2)+start[0]/cell, y = (ny-1)/2-start[1]/cell;
     const h = cutGrid(x,y)-(shelf?.depthAt(x,y)||0);
     const key = start.join();
     heads.set(key,h);
@@ -377,7 +385,7 @@ function fitDrainage({ meta, shore, cutGrid, divisions }, { lines, lifts }, shel
     const dry = [];
     let head = heads.get(line[0].join());
     for (const [u,v] of line) {
-      const x = (nx-1)/2+u/cell, y = (ny-1)/2-v/cell;
+      const x = (meta.originX ?? (nx-1)/2)+u/cell, y = (ny-1)/2-v/cell;
       const level = shore.waterAt(x,y);
       if (level!==undefined) {
         grade(dry);
@@ -401,7 +409,7 @@ function fitDrainage({ meta, shore, cutGrid, divisions }, { lines, lifts }, shel
     const u=i%columns, v=Math.floor(i/columns), x=u/divisions, y=v/divisions;
     if (shore.waterAt(x,y)!==undefined) continue;
     let shift = sum/weight;
-    const east = (x-(nx-1)/2)*cell, south = ((ny-1)/2-y)*cell;
+    const east = (x-(meta.originX ?? (nx-1)/2))*cell, south = ((ny-1)/2-y)*cell;
     if (Math.abs(east-5773)<100) shift *= smooth(64,100,Math.hypot(east-5773,south-2841));
     const tile = tiles.get(i-u%32-(v%32)*columns);
     if (tile) {
@@ -503,14 +511,14 @@ function anchorEdges(surface, shore, { nx,cell }) {
 // From a flight the game's small walking-distance texture has already faded.
 // Pack only tiles within 16 m of a lake or a mapped channel. Each of
 // the two layers has an extra pixel at every tile edge for filtering.
-export function bankAtlas({ nx, ny, cell, lakes }, lines, maxSize, step = 2) {
+export function bankAtlas({ nx, ny, cell, lakes, originX=(nx-1)/2 }, lines, maxSize, step = 2) {
   const side = 24, pitch = side + 2, band = 16/step;
   const width = Math.ceil((nx-1)*cell/step/side), height = Math.ceil((ny-1)*cell/step/side);
   const tiles = new Map();
   function draw(ring, channel) {
     for (let i = 0; i < ring.length-channel; i++) {
       const p = ring[i], q = ring[(i+1)%ring.length];
-      const x = (channel ? p[0]+(nx-1)*cell/2 : p[0]*cell)/step;
+      const x = (channel ? p[0]+originX*cell : p[0]*cell)/step;
       const y = (channel ? (ny-1)*cell/2-p[1] : p[1]*cell)/step;
       const dx = (q[0]-p[0])*(channel ? 1 : cell)/step, dy = (q[1]-p[1])*(channel ? -1 : cell)/step;
       const length = dx*dx + dy*dy;

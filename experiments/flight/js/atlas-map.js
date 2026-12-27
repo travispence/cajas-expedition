@@ -20,7 +20,7 @@ function relief(world) {
   const sx=world.width/w,sz=world.depth/h;
   const field=new Float32Array((w+2)*(h+2));
   for(let y=0;y<=h+1;y++)for(let x=0;x<=w+1;x++){
-    const u=(x-.5)*sx-world.width/2,v=(y-.5)*sz-world.depth/2;
+    const u=(world.centerX??0)+(x-.5)*sx-world.width/2,v=(y-.5)*sz-world.depth/2;
     field[y*(w+2)+x]=world.sampleBase(u,v)+world.baseElevation;
   }
   let seed=4172;
@@ -45,7 +45,7 @@ function relief(world) {
   warm.beginPath();
   for(const {line} of world.field.rivers){
     for(let i=0;i<line.length;i++){
-      const x=w*.5+line[i][0]/sx, y=h*.5+line[i][1]/sz;
+      const x=w*.5+(line[i][0]-(world.centerX??0))/sx, y=h*.5+line[i][1]/sz;
       if(i)warm.lineTo(x,y);else warm.moveTo(x,y);
     }
   }
@@ -69,9 +69,9 @@ function relief(world) {
 // lakes count. The mask is rebuilt on opening the atlas, never in flight.
 function expose(land,progress) {
   const w=land.width, h=land.height;
-  const dots=sheet(GRID), mask=dots.getContext('2d');
+  const dots=sheet(progress.columns,GRID), mask=dots.getContext('2d');
   mask.fillStyle=gold;
-  for(let i=0;i<GRID*GRID;i++)if(progress.visible(i))mask.fillRect(i%GRID,Math.floor(i/GRID),1,1);
+  for(let i=0;i<progress.columns*GRID;i++)if(progress.visible(i))mask.fillRect(i%progress.columns,Math.floor(i/progress.columns),1,1);
   const out=sheet(w,h),ctx=out.getContext('2d');
   ctx.save();ctx.filter='blur(5px)';ctx.drawImage(dots,0,0,w,h);ctx.restore();
   ctx.globalCompositeOperation='source-in';ctx.drawImage(land,0,0);
@@ -116,7 +116,7 @@ export function createAtlasMap(canvas,world,progress,pilot,routes,select) {
   let w,h,unit,zoom=1,centerX=0,centerZ=0;
   let marks=[],lakes=[],labels=[],frame;
   let pocketRevision=-1, lastDraw=-Infinity;
-  const coverage=sheet(GRID);
+  const coverage=sheet(progress.columns,GRID);
   const pt=p=>[w/2+(p.x-centerX)*unit,h/2+(p.z-centerZ)*unit];
   // Crop both cached relief layers around the moving player, then composite
   // just the small glass. The large atlas can stay closed during a flight.
@@ -126,8 +126,8 @@ export function createAtlasMap(canvas,world,progress,pilot,routes,select) {
     base??=relief(world);
     if(pocketRevision!==progress.revision){
       const paint=coverage.getContext('2d');
-      const cells=paint.createImageData(GRID,GRID);
-      for(let i=0;i<GRID*GRID;i++)if(progress.visible(i))cells.data[i*4+3]=255;
+      const cells=paint.createImageData(progress.columns,GRID);
+      for(let i=0;i<progress.columns*GRID;i++)if(progress.visible(i))cells.data[i*4+3]=255;
       paint.putImageData(cells,0,0);
       pocketRevision=progress.revision;
     }
@@ -137,7 +137,7 @@ export function createAtlasMap(canvas,world,progress,pilot,routes,select) {
     const dx=goal.x-pilot.x,dz=goal.z-pilot.z;
     const turn=Math.atan2(dz,dx);
     const dist=Math.min(radius-18,Math.hypot(dx,dz)*scale);
-    const bounds=[radius-(pilot.x+world.width/2)*scale,radius-(pilot.z+world.depth/2)*scale,
+    const bounds=[radius-(pilot.x-(world.centerX??0)+world.width/2)*scale,radius-(pilot.z+world.depth/2)*scale,
       world.width*scale,world.depth*scale];
     g.clearRect(0,0,glass.width,glass.height);
     g.save();
@@ -166,7 +166,7 @@ export function createAtlasMap(canvas,world,progress,pilot,routes,select) {
   function constrain(){
     unit=Math.min(w/world.width,h/world.depth)*zoom;
     const limitX=Math.max(0,(world.width-w/unit)/2),limitZ=Math.max(0,(world.depth-h/unit)/2);
-    centerX=clamp(centerX,-limitX,limitX);
+    centerX=clamp(centerX,(world.centerX??0)-limitX,(world.centerX??0)+limitX);
     centerZ=clamp(centerZ,-limitZ,limitZ);
   }
   function terrain(){
@@ -211,7 +211,7 @@ export function createAtlasMap(canvas,world,progress,pilot,routes,select) {
     ctx.fillStyle=ink;ctx.fillRect(0,0,w,h);
     constrain();
     terrain();
-    const [left,top]=pt({x:-world.width/2,z:-world.depth/2});
+    const [left,top]=pt({x:(world.centerX??0)-world.width/2,z:-world.depth/2});
     const sw=unit*world.width,sh=unit*world.depth;
     drawSheet([left,top,sw,sh]);
     ctx.strokeStyle='#c0e4c522';ctx.lineWidth=1;

@@ -207,7 +207,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
   for (let i = 0; i < positions.length; i += 3) {
     const x = shore.waterTriangles[i], y = shore.waterTriangles[i + 1];
     const lake = shore.waterLake[Math.floor(i / 9)], [gx, gy, ax, ay] = layout.origins[lake];
-    positions[i] = (x - (meta.nx - 1) / 2) * meta.cell;
+    positions[i] = (x - (meta.originX ?? (meta.nx - 1) / 2)) * meta.cell;
     positions[i + 1] = shore.waterTriangles[i + 2] - base;
     positions[i + 2] = ((meta.ny - 1) / 2 - y) * meta.cell;
     coordinates[i] = (x * step - gx + ax + .5) / width;

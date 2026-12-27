@@ -4,9 +4,9 @@ const EXPEDITION_ID = 'toreadora-unidas';
 const EXPEDITION_VERSION = 1;
 const OBJECTIVES = ['toreadora', 'unidas', 'photo', 'ridge', 'lookout', 'sky'];
 
-// This expedition uses the 501 × 498 Cajas grid at 40 m with a 3,000 m vertical datum.
+// This expedition uses the 581 × 498 Cajas grid at 40 m with a 3,000 m vertical datum.
 const within = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
-const inWorld = point => point && within(point.x, -10000, 10000) && within(point.z, -9940, 9940);
+const inWorld = point => point && within(point.x, -10000, 13200) && within(point.z, -9940, 9940);
 
 function readPose(pose) {
   if (!inWorld(pose) || !within(pose.y, -736, 8000) || !within(pose.heading, -2 * Math.PI, 2 * Math.PI)

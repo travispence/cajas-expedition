@@ -141,7 +141,7 @@ export function planCrossing(world,p,side,joined,input={}){
   if(!ghost.cruising || distance<19)return null;
   const offset=joined ? clamp(distance*.21,11,32)*side : 0;
   const x=ghost.x-dz*offset, z=ghost.z+dx*offset;
-  if(Math.abs(x)>world.width/2-45 || Math.abs(z)>world.depth/2-45)return null;
+  if(Math.abs(x - (world.centerX ?? 0))>world.width/2-45 || Math.abs(z)>world.depth/2-45)return null;
   const y=Math.max(ghost.y+1.8,flightSurfaceAt(world,x,z)+5);
   if(y-ghost.y>16)return null;
   const cross=clamp(distance*.072,3,11)*side;

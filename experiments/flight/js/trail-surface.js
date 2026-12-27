@@ -190,7 +190,7 @@ export function makeTrailSurface(groups, world) {
       for (const [x, y, across] of [patch[0], patch[i], patch[i+1]]) {
         const u = cross(b,c,x,y) / area, v = cross(c,a,x,y) / area;
         const height = u * a[2] + v * b[2] + (1-u-v) * c[2];
-        positions.push(x * cell - world.width / 2, height - world.baseElevation + lift, world.depth / 2 - y * cell);
+        positions.push(x * cell - (world.width/2-(world.centerX??0)), height - world.baseElevation + lift, world.depth / 2 - y * cell);
         normals.push(normal.x, normal.y, normal.z);
         tread.push(across, rockiness, ruts);
       }
@@ -224,7 +224,7 @@ export function makeTrailSurface(groups, world) {
     for (const line of lines) {
       const points = [];
       for (const [x,z] of line) {
-        const gx = (x + world.width / 2) / cell, gy = (world.depth / 2 - z) / cell;
+        const gx = (x + (world.width/2-(world.centerX??0))) / cell, gy = (world.depth / 2 - z) / cell;
         const last = points.at(-1);
         if (!last || Math.hypot(gx - last[0], gy - last[1]) > 1e-6) points.push([gx, gy]);
       }

@@ -47,7 +47,7 @@ function localGround(world, field, levels) {
     for (let i=0; i<index.count; i+=3) {
       const a=index.array[i], b=index.array[i+1], c=index.array[i+2];
       const x=(p.getX(a)+p.getX(b)+p.getX(c))/3, z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
-      const id=Math.floor((world.depth/2-z)/cell)*nx+Math.floor((x+world.width/2)/cell);
+      const id=Math.floor((world.depth/2-z)/cell)*nx+Math.floor((x+(world.width/2-(world.centerX??0)))/cell);
       if (!cells.has(id)) cells.set(id,[]);
       cells.get(id).push(a,b,c);
     }
@@ -104,7 +104,7 @@ function localGround(world, field, levels) {
       layers = field.layers;
     }
     const { x,y,z } = camera.position;
-    const gx = Math.floor((x + world.width/2)/cell), gy = Math.floor((world.depth/2-z)/cell);
+    const gx = Math.floor((x + (world.width/2-(world.centerX??0)))/cell), gy = Math.floor((world.depth/2-z)/cell);
     const high = y - world.sampleBase(x,z) > 180;
     const key = high ? -1 : gy*nx + gx;
     if (key === previous) return;
@@ -114,7 +114,7 @@ function localGround(world, field, levels) {
       if (i<0 || i>=nx-1 || j<0 || j>=ny-1) continue;
       const id = j*nx+i;
       if (visible.has(id)) { need.add(id); continue; }
-      const west=i*cell-world.width/2, north=world.depth/2-(j+1)*cell;
+      const west=i*cell-(world.width/2-(world.centerX??0)), north=world.depth/2-(j+1)*cell;
       for (let u=0; u<=cell && !need.has(id); u+=8) for (let v=0; v<=cell; v+=8) {
         if (field.nearby(west+u,north+v)) { need.add(id); break; }
       }

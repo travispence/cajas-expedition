@@ -31,7 +31,7 @@ export function createFrogChorus(world) {
   function callerAt(ix, iz) {
     if (hash(ix, iz) > .55) return null;
     const x = (ix + hash(ix, iz, 1)) * CELL, z = (iz + hash(ix, iz, 2)) * CELL;
-    if (Math.abs(x) > world.width / 2 - 60 || Math.abs(z) > world.depth / 2 - 60 || world.sampleWater(x, z)) return null;
+    if (Math.abs(x - (world.centerX ?? 0)) > world.width / 2 - 60 || Math.abs(z) > world.depth / 2 - 60 || world.sampleWater(x, z)) return null;
     const cover = world.sampleCoverClass?.(x, z) ?? COVER.unclassified;
     if (nonVegetated(cover)) return null;
     const shore = near(x, z, 5), damp = shore || near(x, z, 16);

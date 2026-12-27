@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vegetation in Cajas · Cajas Expedition</title>
+<style>/* stylesheet */</style>
+<body>
+<a class="skip" href="#views">Skip to comparison</a>
+<header>
+  <div class="width">
+    <a class="brand" href="#views">
+      <svg width="52" height="36" viewBox="0 0 60 42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 31 18 12l10 10L41 5l17 24M10 30l9-10 11 10 11-16 7 10M17 34q9-3 15 0t18-3M25 38l8 1"/>
+        <circle cx="30" cy="8" r="3" fill="currentColor" stroke="none"/>
+      </svg>
+      Cajas Expedition
+    </a>
+    <nav aria-label="Study">
+      <a href="#views">Views</a><a id="motion-link" href="#motion">Motion</a><a href="#routes">Routes</a><a id="capacity-link" href="#capacity">Capacity</a><a href="#method">Method</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section id="views" class="width">
+    <div class="heading">
+      <div>
+        <p class="kicker" id="edition">Field study</p>
+        <h1>Vegetation in Cajas</h1>
+      </div>
+      <label class="picker">Compare original with<select id="renderer"></select></label>
+    </div>
+    <div class="spread">
+      <figure>
+        <div id="viewer">
+          <div id="print">
+            <img id="new" alt="">
+            <img id="old" alt="">
+            <span class="tag left">Original</span><span class="tag right" id="tag"></span>
+            <label id="wipe-line" for="wipe"><svg width="24" height="22" stroke="currentColor" stroke-width="2" fill="none" viewBox="0 0 24 22" aria-hidden="true"><path d="m8 6-5 5 5 5m8-10 5 5-5 5"/></svg></label>
+            <input id="wipe" type="range" min="0" max="100" value="44" aria-label="Original image visible on the left">
+          </div>
+          <div class="controls">
+            <button id="prev" title="Previous view" aria-label="Previous view">←</button>
+            <label class="views"><span id="number"></span><select id="view" aria-label="Camera position"></select></label>
+            <button id="next" title="Next view" aria-label="Next view">→</button>
+            <button id="large" aria-label="Enlarge comparison" title="Enlarge comparison"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3H3v5M12 3h5v5M3 12v5h5M12 17h5v-5"/></svg></button>
+          </div>
+        </div>
+        <figcaption class="view-note">
+          <label id="map-choice" hidden><input type="checkbox" id="map" aria-controls="print map-info">Show plant cover</label>
+          <span>Drag or use the arrow keys to compare.</span>
+        </figcaption>
+        <div id="map-info" hidden>
+          <div id="map-key"></div>
+          <p class="fine">Each color marks the closest plant surface. The numbers show the share of the whole frame, including single pixels. Dark green marks everything else. The mixed atlas includes tussocks, shrubs and other painted shapes.</p>
+        </div>
+      </figure>
+      <aside aria-live="polite" aria-atomic="true">
+        <div id="factor"></div>
+        <p id="caption"></p>
+        <div id="metrics"></div>
+        <div id="stills"></div>
+      </aside>
+    </div>
+    <dialog id="enlarged" aria-label="Large comparison"><button id="close" aria-label="Close enlarged view">Close ×</button></dialog>
+  </section>
+  <section id="motion" class="pine">
+    <div class="width">
+      <p class="kicker">At speed</p>
+      <h2>Where the grass meets the slope</h2>
+      <div class="spread">
+        <figure id="film"><video controls playsinline preload="metadata" aria-label="Paired gameplay at walking and flying speeds"></video>
+        <figcaption id="video-note"></figcaption></figure>
+        <div id="depth">
+          <div class="crossing">
+            <label>Camera path<select id="pace"></select></label>
+            <label id="clock" hidden>Simulation<select id="rate"></select></label>
+          </div>
+          <figure id="texture"></figure>
+          <p id="falloff" aria-live="polite"></p>
+          <p class="fine" id="step-size" hidden></p>
+          <p class="fine">The chart shows local contrast in luma levels by distance. The shaded area covers 80–140 m. A steep drop can reveal the edge of a detail layer.</p>
+          <p class="fine" id="steepest"></p>
+          <p class="fine" id="patches"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="routes" class="width">
+    <p class="kicker">Moving camera</p>
+    <h2>Performance on the trail</h2>
+    <p id="overall"></p>
+    <div id="matrix"></div>
+    <p class="fine" id="route-note"></p>
+    <details><summary>All routes and close views</summary><div id="each"></div></details>
+    <details id="targets">
+      <summary>Which preset held 60, 45 or 30 FPS?</summary>
+      <p class="fine">Highest tested plant detail that held each target on every repeat of the route, including the CPU and available GPU checks. A dash means no tested preset passed. Select a preset to see that view.</p>
+      <div id="by-speed"></div>
+    </details>
+  </section>
+  <section id="capacity" class="width">
+    <div class="heading">
+      <div><p class="kicker">Fixed camera</p><h2>How much fits in a frame?</h2></div>
+      <label class="picker">Load test<select id="group"></select></label>
+    </div>
+    <div class="capacity">
+      <figure>
+        <div class="axis" aria-label="Chart and limits" role="group">
+          <button type="button" data-unit="density" aria-pressed="true">Test load</button>
+          <button type="button" data-unit="submitted" aria-pressed="false">Submitted</button>
+          <button type="button" data-unit="visible4" aria-pressed="false">Visible</button>
+        </div>
+        <div id="legend"></div>
+        <div id="chart"></div>
+        <figcaption id="chart-key"></figcaption>
+      </figure>
+      <div>
+        <h3 id="limit-title">Last sustained load</h3><div id="limits"></div>
+        <p id="load-note" class="fine"></p>
+        <p class="fine">Each series starts at its own 1× workload. Compare actual counts and frame times below. Extra plants in this test are temporary.</p>
+      </div>
+    </div>
+    <details><summary>Frame times, visible roots and limiting cost</summary>
+      <label class="picker">Measured build<select id="series"></select></label><div id="trials"></div>
+    </details>
+  </section>
+  <section id="method" class="pine">
+    <div class="width">
+      <p class="kicker">Reproducibility</p><h2>What the numbers mean</h2>
+      <div class="method">
+        <div><h3>Test setup</h3><p id="hardware"></p><p id="samples"></p></div>
+        <div><h3>What counts as visible</h3>
+          <p>Each visible plant is a distinct root position covering at least four pixels after depth and cutouts. Multiple meshes at one location count once. The 16-pixel check gives more weight to readable detail. Coverage includes plant meshes with no individual root.</p>
+          <p>Water, blur, fog and motion affect what you see. The counts come from a separate single-sample pass before optical effects.</p>
+        </div>
+        <div><h3>Timing and limits</h3>
+          <p>FPS comes from browser frame intervals. The 1% low uses the slowest 1% of intervals. CPU submission and GPU execution overlap. A dash means unavailable or no continuous run reaching that target.</p>
+          <p id="protocol"></p>
+        </div>
+      </div>
+      <div id="files"></div>
+      <p class="fine">Terrain, habitats and growth are simulated for Cajas Expedition. The measurements describe the rendered landscape.</p>
+    </div>
+  </section>
+</main>
+<script>/* run data */</script>
+<script>/* viewer */</script>
+</body></html>

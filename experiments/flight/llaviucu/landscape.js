@@ -2,6 +2,28 @@
 const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
 export const smooth = t => {t=clamp(t,0,1); return t*t*(3-2*t);};
 export const crestX = z => 4-.0028*z*z+.035*z;
+
+// Fit the outside edge of each inset to the triangles in the coarser grid.
+// The ridge and stream cut are curved, so just resampling the same function
+// along both edges leaves slivers of sky between their chords.
+export function terrainPatch(height,bounds,spacing,outer){
+  const [left,top,right,bottom]=bounds,[dx,dz]=spacing;
+  const cols=(right-left)/dx,rows=(bottom-top)/dz;
+  function point(u,v){
+    const i=Math.round(u*cols),j=Math.round(v*rows);
+    const x=left+i*dx,z=top+j*dz;
+    let y;
+    if(outer && (i===0||i===cols)){
+      const a=top+Math.floor((z-top)/outer[1])*outer[1],t=(z-a)/outer[1];
+      y=height(x,a)*(1-t)+height(x,a+outer[1])*t;
+    }else if(outer && (j===0||j===rows)){
+      const a=left+Math.floor((x-left)/outer[0])*outer[0],t=(x-a)/outer[0];
+      y=height(a,z)*(1-t)+height(a+outer[0],z)*t;
+    }else y=height(x,z);
+    return [x,y,z];
+  }
+  return {cols,rows,point,inside:(x,z)=>x>=left && x<right && z>=top && z<bottom};
+}
 export function makeLandscape(data) {
   const {count:n,cell,radius,elevationDm:h,bend}=data;
   function dem(x,z) {
@@ -47,5 +69,22 @@ export function makeLandscape(data) {
     const offset=(2.55+.32*Math.sin(x*.07+z*.10)) + cross*mix('span');
     return [x+nx*offset/mag,z+nz*offset/mag];
   }
-  return {height,dem,channel,barPoint,barRows};
+  // Intersect a horizontal line through the plant with the same two
+  // curves that bound the visible deposit. Leave the opposite bank free.
+  function gravelAt(x,z,extent=1){
+    let inside=false;
+    const cross=([ax,az],[bx,bz])=>{
+      if((az>z)!==(bz>z) && x<ax+(bx-ax)*(z-az)/(bz-az))inside=!inside;
+    };
+    for(let i=0;i<barRows.length-1;i++){
+      const a=barRows[i],b=barRows[i+1];
+      cross([a.x,a.z],[b.x,b.z]);
+      cross(barPoint(i,0,extent),barPoint(i,1,extent));
+    }
+    const last=barRows.length-2;
+    cross([barRows[0].x,barRows[0].z],barPoint(0,0,extent));
+    cross([barRows.at(-1).x,barRows.at(-1).z],barPoint(last,1,extent));
+    return inside;
+  }
+  return {height,dem,channel,barPoint,barRows,gravelAt};
 }

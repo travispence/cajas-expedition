@@ -25,6 +25,10 @@ Move through menu choices with the arrows or W A S D. Press **Enter** or right t
 
 Choose **Free Explore** on the main menu. At walking pace, follow a bank, stop at a field photograph or wait for a bird to settle in view. A nearby print gives a brief direction and distance. A bird you quietly observe may offer **Watch**. Use the field camera to add a recognizable plant or animal to your notebook.
 
+From **Tools → Places → Down to Llaviucu**, [walk downhill](./?watch=llaviucu-descent) or [fly from Mamamag](./?watch=llaviucu-flight). The walk drops about 535 m over 4.83 km. Look for the change from open páramo to evergreen forest, then the wet meadow where the river winds toward the lake. You can also [follow the hiker](./?watch=llaviucu-descent&walkView=follow) or [start on the south bank](./?watch=llaviucu-lake).
+
+Choose **Follow trail** on foot or **Glide down** in flight. **Enter** starts or pauses the guide, and **Shift** speeds up the trip. Steer to take over. On foot, return to the path and choose **Follow trail** to resume. After leaving the guided glide, use **Tools → Places** to restart it. Both *Llaviuco* and *Llaviucu* work in the lake search.
+
 Choose **Tools → Condor Vision** or press **X** to highlight birds and animals in gold. Toggle it again to return to normal light. The field camera and Clean view hide the glow. In the Canvas preview, Condor Vision highlights lagoon teals.
 
 Choose **Fly** or press **T** on dry ground. The condor unfolds and launches along a clear path. In flight, release Flap to glide. Watch the compass readout for rising or sinking air and height above ground. Close to a dry bank or a broad rock, choose **Land** or press **T** again. The condor lines up, flares, touches down and folds its wings. **Walk** or **T** steps off the perch. **Take off** launches again. Space or the flight action pauses a moving transition. Escape or **Cancel** interrupts it. If there is too little room or you are too high, the player gives you a reason to try another spot.
@@ -65,7 +69,7 @@ To [dig at Toreadora](./?watch=dig), face a patch of dry ground. Press **Q**, ch
 
 The first dig uncovers a chest. After that you might find a brass compass, a painted pot, a jeweled ring, another chest or just soil. Each patch can be dug once until it fills in after 50 seconds of play. Grass and trees grow back, and broken rocks return when the hiker is clear.
 
-Open **Tools → Field guide → Free Explore · Discoveries & records** to see all 18 keepsakes and how many of each you’ve found. These imaginary rewards save in this browser. Reloading restores the landscape.
+Open **Tools → Field guide → Free Explore · Discoveries & records** to see all 18 keepsakes and how many of each you’ve found. These imaginary rewards save in this browser. Reloading restores broken rocks and fills holes. Cut plants can still be growing back on your next visit.
 
 ### Field atlas
 
@@ -75,7 +79,7 @@ Walk a shoreline or glide over a ridge to put colour back into the map. Flying r
 
 At the wind rose, tap the compass or press I. Rub across the paper, or choose **Reveal print** to uncover the illustration and its story. You can fly past a wind rose and make the print later. Toreadora opens the mapped stretch of Ruta 9. Luspa, Burín Grande and Mamamag together light up Ruta 7. All nine prints unlock a full relief view and a poster you can save. **Show my travels** brings back the ground you personally charted.
 
-For a shorter trip, choose **Find a lake**. Match the north-up silhouette to the landscape. Once the lake comes into colour, tap the compass to read its inventory entry. You can give a lake with no inventory name a nickname in this browser. Return to it with **My nicknamed lakes**. To remove the nickname, clear the box and choose **Clear**. Pan, pinch or zoom to inspect individual lakes. The atlas tracks 307 lake outlines in this terrain crop. Charting a lake, collecting a print and completing the guided expedition are independent.
+For a shorter trip, choose **Find a lake**. Match the north-up silhouette to the landscape. Once the lake comes into colour, tap the compass to read its inventory entry. You can give a lake with no inventory name a nickname in this browser. Return to it with **My nicknamed lakes**. To remove the nickname, clear the box and choose **Clear**. Pan, pinch or zoom to inspect individual lakes. The atlas tracks 325 lake outlines, including Llaviucu and the other eastern basins. Charting a lake, collecting a print and completing the guided expedition are independent.
 
 ### Encounters along the way
 
@@ -171,6 +175,21 @@ On foot with a free pointer, or while following wildlife, click or tap a visible
 **Controls** lets you choose an individual, slow or pause the action, and try behaviours. An action resumes paused wildlife. **Ignore me** lets you approach without startling the animals. Try **Paddle**, **Drift** or **Take flight** with a lagoon teal. Place a grebe and choose **Dive**, then **Surface** while it’s underwater.
 
 Use **Place** (**L**) to try a group size and minimum distance. The game checks for suitable habitat and space before placing the group. [More about the guide, encounters and model controls](FAUNA.md)
+
+## Living habitats
+
+Press **O** or open **Tools → Field lens**. The lens leaves you where you are. **Back** or **Escape** returns to your outing. In Free Explore, **Walk here** takes you to a viewing spot on foot. [Start at Toreadora](./?watch=habitats) for a repeatable first visit.
+
+- **Puya flowers**. Watch the metaltail touch a blue flower. Each cup shows how much nectar remains. The gold outline follows the next destination. Gold grains above a cup show where pollen arrived from another flower. Watch a second visit.
+- **Wildflowers**. Where flowers grow nearby, look for a butterfly working its way across the plant. You can also find these visitors while walking with plants, wildlife and encounters enabled.
+- **[Reed bed](./?watch=habitats&site=reeds)**. A dragonfly launches after a midge. Watch the number of midges change. Choose **Cut reed** to remove the perch, then **8× growth** to bring it back. This demonstration leaves the hiker’s tool and keepsakes alone.
+- **[Deer meadow](./?watch=habitats&site=meadow)**. Choose **Graze**. After a bite, choose **Revisit** to check the grass there even if the deer has moved. The last place you cut plants on foot or asked a deer to graze becomes your return point.
+
+Drag or use the arrows to look around. Pinch, scroll, press **+** or **−**, or choose **Widen** to change the framing. On a controller, use the right stick and shoulders. **Photo** or **P** holds a moment while you frame it. Press **C** or use the shutter to keep it. Habitat readings stay with the photo. Visible species can earn a notebook entry.
+
+Try **Shower**. Small visitors shelter, then return as the air clears. A wet bank produces midges faster and wet ground helps new growth. In poor light or rain, **Clear sky** gives a break in the weather. **End** restores the previous sky. **8× growth** speeds recovery across the landscape. Leaving the lens ends both effects.
+
+The plants, visits and recovery times are simulated. Growth uses playing time. Recent changes stay in this browser separately from your expedition and Free Explore saves. With storage blocked, changes last for this session. Practice starts have their own temporary landscape. Canvas uses simpler plants and a single deer.
 
 ## Wildlife close-ups
 

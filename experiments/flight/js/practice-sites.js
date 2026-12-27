@@ -142,7 +142,7 @@ export function practicePose(id, world, rawRoutes) {
   const { x, z, pitch, heading, clearance, landingSite } = start;
   const { mode, label, description } = site;
   if (![x, z, heading, pitch].every(Number.isFinite)) return null;
-  if (Math.abs(x) >= world.width / 2 - FLIGHT_MARGIN || Math.abs(z) >= world.depth / 2 - FLIGHT_MARGIN) return null;
+  if (Math.abs(x - (world.centerX ?? 0)) >= world.width / 2 - FLIGHT_MARGIN || Math.abs(z) >= world.depth / 2 - FLIGHT_MARGIN) return null;
 
   const ground = world.sampleHeight(x, z);
   if (!Number.isFinite(ground) || (mode === 'walk' && world.sampleWater(x,z))) return null;

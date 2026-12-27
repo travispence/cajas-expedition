@@ -543,11 +543,13 @@ export function createHiker() {
     return Math.max(Math.abs(sampleHeight(x-.35,z)-y),Math.abs(sampleHeight(x+.35,z)-y),
       Math.abs(sampleHeight(x,z-.35)-y),Math.abs(sampleHeight(x,z+.35)-y)) < .20;
   }
-  function startPivot(lookYaw) {
-    pivot={angle:-Math.sign(lookYaw)*Math.min(Math.abs(lookYaw)-.18,.82),progress:0,rotation:0,lead:Math.sign(lookYaw)};
+  function startPivot(lookYaw,settle=false) {
+    const lead=Math.sign(lookYaw)||1;
+    const angle=settle ? -clamp(lookYaw,-.82,.82) : -lead*Math.min(Math.abs(lookYaw)-.18,.82);
+    pivot={angle,progress:0,rotation:0,lead};
     for(const leg of legs){
       leg.startX=leg.x;leg.startZ=leg.z;leg.startYaw=leg.yaw;
-      leg.turnZ=leg.z*.58;
+      leg.turnZ=settle ? leg.side*.036 : leg.z*.58;
     }
   }
   function stepPivot(dt) {
@@ -604,6 +606,10 @@ export function createHiker() {
     const lookYaw=observing?state.lookYaw:0;
     const lookPitch=observing&&Number.isFinite(state.lookPitch)?state.lookPitch:0;
     if(!observing||reduced)pivot=null;
+    // At a guided lookout, finish the stride and face the view. A manual
+    // pause elsewhere keeps both boots planted where the player stopped.
+    else if(state.atLookout && wasMoving && !state.aiming && gentleFooting(state.groundHeight))
+      startPivot(lookYaw,true);
     const steady=observing&&!state.aiming&&!reduced&&!pivot&&bodyMovement<.08&&
       Math.abs(lookYaw)>1.02&&Math.abs(lookYaw-lastLookYaw)<dt*.90+.01;
     turnWait=steady?turnWait+dt:0;

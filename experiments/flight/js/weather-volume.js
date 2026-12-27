@@ -89,7 +89,7 @@ const scatter=`
 precision highp sampler3D;
 uniform sampler3D uNoise;
 uniform sampler2D uMassif;
-uniform vec2 uMapScale;
+uniform vec3 uMapScale;
 uniform float uDatum;
 uniform mat4 uRay;
 uniform vec3 uEye, uSun, uHorizon;
@@ -172,7 +172,7 @@ void main(){
     float ds=stepSize*mix(1.,2.*f,bias);
     vec3 p=uEye+ray*d;
     if(visible>.001 && p.y<1750.){
-      float ground=dot(texture(uMassif,p.xz*uMapScale+.5).rg,vec2(256.,1.))*(255./8.)-uDatum;
+      float ground=dot(texture(uMassif,(p.xz-vec2(uMapScale.z,0.))*uMapScale.xy+.5).rg,vec2(256.,1.))*(255./8.)-uDatum;
       // Smooth a final partial step across the DEM's 40 m cells.
       float bias=smoothstep(130.,550.,d);
       visible=min(visible,smoothstep(-12.+bias*15.,10.+bias*(26.+.06*ds),p.y-ground));

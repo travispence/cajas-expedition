@@ -145,7 +145,7 @@ export function createExpedition({
     }
   }
   function safe(saved) {
-    if (!saved || Math.abs(saved.x) > world.width / 2 - 65 || Math.abs(saved.z) > world.depth / 2 - 65)
+    if (!saved || Math.abs(saved.x - (world.centerX ?? 0)) > world.width / 2 - 65 || Math.abs(saved.z) > world.depth / 2 - 65)
       return fallback();
     if (saved.mode === 'flight') {
       if (isHike() || stage() === 'photo') return fallback();
@@ -495,7 +495,7 @@ export function createExpedition({
   }
   function drawMap(ctx, width, depth) {
     if (!active) return;
-    const px = (x) => (x / width + 0.5) * ctx.canvas.width,
+    const px = (x) => ((x - (world.centerX??0)) / width + 0.5) * ctx.canvas.width,
       py = (z) => (z / depth + 0.5) * ctx.canvas.height;
     ctx.save();
     ctx.strokeStyle = '#ffdf8b';

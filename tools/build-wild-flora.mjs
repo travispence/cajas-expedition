@@ -4,8 +4,11 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
+import { forestPlant, forestPlants } from '../experiments/flight/js/montane/plants.js';
+import { wetlandPlant, wetlandPlants } from '../experiments/flight/js/montane/wetland.js';
 import { plants } from '../experiments/flight/botanical/plants.js';
 
+const toSRGB=c=>c<=.0031308 ? 12.92*c : 1.055*c**(1/2.4)-.055;
 const cell = 128;
 const columns = 6;
 const rad = Math.PI / 180;
@@ -52,7 +55,8 @@ export async function buildWildFlora(studio, plantDirectory, out) {
   const { LSYSTEM_PLANTS } = await import(source('plant_lsystem3d_svg.mjs'));
   await fs.mkdir(out, { recursive: true });
   const forms = [];
-  const rows = Math.ceil(plants.length * 2 / columns);
+  const localPlants = [...forestPlants,...wetlandPlants];
+  const rows = Math.ceil((plants.length + localPlants.length) * 2 / columns);
   const width = columns * cell;
   const height = rows * cell;
   const pixels = Buffer.alloc(width * height * 4);
@@ -75,6 +79,17 @@ export async function buildWildFlora(studio, plantDirectory, out) {
       }
       forms.push({id,variant,seed,side:bake(mesh,forms.length,pixels),triangles:mesh.idx.length/3});
     }
+  }
+  // The walk and the game share these growth forms. Preserve all 36
+  // approved Taller tiles and append the two rows of local forms.
+  for(const plant of localPlants)for(const variant of [0,1]){
+    const {id}=plant;
+    const geometry=(wetlandPlants.includes(plant)?wetlandPlant:forestPlant)(id,variant);
+    const mesh={pos:geometry.attributes.position.array,idx:geometry.index.array,
+      col:Uint8ClampedArray.from(geometry.attributes.color.array,c=>255*toSRGB(c))};
+    const file=id+'-'+variant+'.glb';
+    await fs.writeFile(path.join(out,file),toGLB(mesh,{name:id,extras:{variant,units:'metres'}}));
+    forms.push({id,variant,file,side:bake(mesh,forms.length,pixels),triangles:mesh.idx.length/3});
   }
   execFileSync('magick',['-size',width+'x'+height,'-depth','8','rgba:-','-define','webp:lossless=true',path.join(out,'plants.webp')],{input:pixels});
   await fs.writeFile(path.join(out,'forms.json'),JSON.stringify({cell,columns,rows,forms})+'\n');

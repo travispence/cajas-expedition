@@ -25,7 +25,7 @@ export function approach(site,world,walk=false,origin) {
     return {mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:direction,pitch:-.035};
   }
   const start=at(-length);
-  if(Math.abs(start.x)>world.width/2-120 || Math.abs(start.z)>world.depth/2-120)
+  if(Math.abs(start.x - (world.centerX ?? 0))>world.width/2-120 || Math.abs(start.z)>world.depth/2-120)
     direction=bearing(site,{x:0,z:0});
   // Come in from the water side, looking back towards the bank.
   let ceiling=-Infinity;
@@ -329,7 +329,7 @@ export function createFieldAtlas({world,routes,pilot,scene,camera,reduced,chime,
     const gap=goal?distanceTo(p,goal):0;
     const arrow=goal?arrows[(Math.round((bearing(p,goal)-p.heading)*4/Math.PI)+8)%8]:'';
     const name=seeking?(goal.charted?lakeName(goal.lake)||goal.nickname||'Unnamed lake':'Mystery lake'):goal?goal.name:'Field atlas';
-    const detail=ready?'Make a print':seeking&&goal.charted?'Lake charted!':goal?arrow+'  '+range(gap)+(seeking?' · Search':' · Wind rose'):book.count+' lakes charted';
+    const detail=ready?'Make a print':seeking&&goal.charted?'Lake charted!':goal?arrow+'  '+range(gap)+(seeking?' · Search':' · Wind rose'):book.count+(book.count===1?' lake charted':' lakes charted');
     label($('cue-title'),name);label($('cue-detail'),detail);
     const title=name+' · '+detail+' · '+(pad?'Map → Field atlas':'I');
     if(cue.title!==title)cue.title=title;

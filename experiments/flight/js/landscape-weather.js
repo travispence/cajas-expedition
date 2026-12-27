@@ -27,8 +27,34 @@ vec3 airCoord(vec3 p,float clock){
 // All coordinates are metres east and south in the expedition's local frame.
 // A broad front crosses the páramo, with quicker ripples inside each gust.
 // Keep the base of a rotated instance fixed and bend its tip downwind.
+// The terrain's woodland channel is a suitability weight, not a measured
+// canopy percentage. Map it to the same reduction everywhere.
+const shelterStrength=.61;
+export const windShelter=woodland=>shelterStrength*woodland;
+
+// The survey and software renderer use nearest-cell shelter. WebGL
+// interpolates the same channel in the vertex stage. Output is in world axes.
+export function windAt(x,z,time,gain,canopy){
+  const u=x*FLOW.x+z*FLOW.z,v=z*FLOW.x-x*FLOW.z;
+  const swell=Math.sin(.089*u+.031*v-time*.63);
+  const wave=Math.sin(.305*u-.087*v-time*2.13+1.37*swell);
+  const f=Math.max(0,Math.min(1,(.62*swell+.56*wave+.87)/1.92));
+  const gust=Math.min(1.45,gain*f*f*(3-2*f));
+  const flutter=Math.sin(.96*u+.53*v-time*3.7);
+  const a=.12+.54*gust+.125*flutter,b=.095*flutter,s=1-windShelter(canopy);
+  return {x:(FLOW.x*a-FLOW.z*b)*s,z:(FLOW.z*a+FLOW.x*b)*s};
+}
+export function plantWind(shader,wind) {
+  if(!wind?.shelter)return windGLSL;
+  Object.assign(shader.uniforms,wind.shelter);
+  return '#define CAJAS_SHELTER\n'+windGLSL;
+}
 export const windGLSL = `
 uniform float uWindGain;
+#ifdef CAJAS_SHELTER
+uniform sampler2D uPlantHabitat;
+uniform vec3 uPlantGrid;
+#endif
 const vec2 downwind=vec2(${FLOW.x},${FLOW.z});
 const vec2 acrossWind=vec2(-downwind.y,downwind.x);
 vec2 windFrame(vec2 p){return vec2(dot(p,downwind),dot(p,acrossWind));}
@@ -43,6 +69,12 @@ vec2 bendInWind(vec2 p,float t,float gust){
   vec2 q=windFrame(p);
   float flutter=sin(.96*q.x+.53*q.y-t*3.7);
   vec2 drift=downwind*(.12+.54*gust+.125*flutter)+acrossWind*(.095*flutter);
+  #ifdef CAJAS_SHELTER
+    // The same canopy fraction the fitted terrain uses, interpolated
+    // across cell boundaries. Distant weather still crosses the treetops.
+    float canopy=texture2D(uPlantHabitat,(p-vec2(uPlantGrid.z,0.))*uPlantGrid.xy+.5).g;
+    drift*=1.-${shelterStrength}*canopy;
+  #endif
   vec2 x=instanceMatrix[0].xz,z=instanceMatrix[2].xz;
   return vec2(dot(drift,x),dot(drift,z))/max(vec2(.001),vec2(length(x),length(z)));
 }

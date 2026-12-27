@@ -1,3 +1,6 @@
+import {forestPlants} from '../js/montane/plants.js';
+import {wetlandPlants} from '../js/montane/wetland.js';
+
 // Curated stops on the simulated Ruta 1 walk. Distances are metres from its start.
 // These illustrative placements are distinct from the source photo localities.
 export const plants = [
@@ -22,7 +25,11 @@ export const plants = [
 ].map(([metres, id, name, mark]) => ({metres, id, name, mark}));
 
 // The walk and the landscape use the same notebook identity for each model.
-const plantPages = new Map(plants.map(plant => ['plant:' + plant.id, plant]));
+const plantPages = new Map([...plants,...forestPlants,...wetlandPlants].map(plant => ['plant:' + plant.id, plant]));
+// The cushion is modeled in leaf. Real Plantago can flower, but there
+// are no blossoms on this mesh for an animal to visit.
+const withoutBlooms = new Set(['polylepis-3d','forest-fern','firmoss','plantago-rigida']);
+export function showsFlowers(id) { return !withoutBlooms.has(id); }
 export function notebookPlant(id) { return plantPages.get(id); }
 export function plantSubject(id) {
   const key = 'plant:' + id;

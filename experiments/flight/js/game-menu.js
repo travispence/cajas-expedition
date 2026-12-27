@@ -106,7 +106,7 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
     if(software && entry.id==='river')
       $('sim-description').textContent='Open these river banks in the Canvas landscape. Interactive storm crossings need WebGL.';
     if(!hasWildlife && entry.id==='fauna')
-      $('sim-description').textContent='Photograph Andean teals on the lake. The wildlife guide and land animals need WebGL.';
+      $('sim-description').textContent='Watch flower visits and grazing in Living habitats, or photograph Andean teals on the lake. The full wildlife guide needs WebGL.';
     $('simulations-panel').querySelector('.game-feature').scrollTop=0;
   }
   function buildList(list,items,display) {
@@ -233,7 +233,7 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
     focus($('mouse-look').getClientRects().length ? $('mouse-look') : $('walk-pace-slider'));
   });
   for(const [id,panel] of [['game-lab','lab-panel'],['game-night','sky-panel'],['settings-sky','sky-panel'],
-    ['game-weather','weather-panel'],['settings-weather','weather-panel']])
+    ['game-weather','weather-panel'],['settings-weather','weather-panel'],['settings-plants','plant-panel']])
     $(id).addEventListener('click',()=>{book.close();openPanel(panel);});
 
   function control(pressed) {

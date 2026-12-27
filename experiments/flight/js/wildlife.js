@@ -3,6 +3,7 @@ import { createBird, createFloweringShrub, neutralPose, SPECIES, speciesCard } f
 import { createCondor } from './characters.js';
 import { COVER } from './scenery.js';
 import { floweringCover, usableCover } from './fauna/placement.js';
+import { sip } from './habitat-cycle.js';
 
 // Ambient Cajas birds. Three layers, after Reynolds's split between action
 // selection, steering and locomotion:
@@ -78,7 +79,7 @@ export function createWildlife(scene, world, options = {}) {
 
   /* --------------------------------------------------------- terrain queries */
   const halfW = world.width / 2, halfD = world.depth / 2;
-  const inBounds = (x, z, margin = 70) => Math.abs(x) < halfW - margin && Math.abs(z) < halfD - margin;
+  const inBounds = (x, z, margin = 70) => Math.abs(x - (world.centerX ?? 0)) < halfW - margin && Math.abs(z) < halfD - margin;
   const groundY = (x, z) => world.sampleHeight(x, z);
   const isWater = (x, z) => world.sampleWater(x, z);
   const waterY = (x, z) => world.sampleWaterLevel ? world.sampleWaterLevel(x, z) : (isWater(x, z) ? groundY(x, z) : undefined);
@@ -176,7 +177,7 @@ export function createWildlife(scene, world, options = {}) {
         const points = p.kind === 'tree' ? p.points.map((pt, k) => ({ ...pt, id: `${p.id}#${k}` })) : [{ ...(p.top ?? p), id: p.id }];
         for (const pt of points) {
           let slot = slots.get(pt.id);
-          if (!slot) { slot = { id: pt.id, x: pt.x, y: pt.y, z: pt.z, kind: p.kind, parent: p.id, rootX:p.x, rootZ:p.z, height: p.height ?? 1, taken: null }; slots.set(pt.id, slot); }
+          if (!slot) { slot = { id: pt.id, x: pt.x, y: pt.y, z: pt.z, kind: p.kind, treeName:p.treeName, parent: p.id, rootX:p.x, rootZ:p.z, height: p.height ?? 1, taken: null }; slots.set(pt.id, slot); }
           list.push(slot);
         }
       }
@@ -753,11 +754,16 @@ export function createWildlife(scene, world, options = {}) {
   }
   function shrubFlowerTarget(shrub, exclude) {
     const options = shrub.flowers.filter(f => f !== exclude);
-    const flower = pick(options);
+    // The simulation tracks three flowering areas on each plant, even on
+    // shrubs with many small corollas. Prefer a fresh area after a visit.
+    const patch=world.habitats?.site('flowers',shrub);
+    const sector=f=>shrub.flowers.indexOf(f)%3;
+    const fresh=patch && options.filter(f=>patch.nectar[sector(f)]>.38);
+    const flower = pick(fresh?.length ? fresh : options);
     const outward = Math.atan2(flower.x - shrub.x, -(flower.z - shrub.z)) + rand(-.5, .5);
     // Hover just outside the flower, bill pointing in.
     const reach = .068;
-    return { flower, x: flower.x + Math.sin(outward) * reach, y: flower.y - .028, z: flower.z - Math.cos(outward) * reach, facing: outward + Math.PI };
+    return { flower, sector:sector(flower), x: flower.x + Math.sin(outward) * reach, y: flower.y - .028, z: flower.z - Math.cos(outward) * reach, facing: outward + Math.PI };
   }
   function stepHummer(b, dt, tp) {
     const sp = b.sp, home = b.home;
@@ -786,6 +792,11 @@ export function createWildlife(scene, world, options = {}) {
     if (tgt) {
       // Probe in and back out of the flower in short bouts.
       const probe = Math.max(0, Math.sin(b.actT * 3.1)) * .02;
+      if (probe>.017 && !tgt.probed && tgt.shrub && world.habitats) {
+        tgt.probed=true;
+        const patch=world.habitats.site('flowers',tgt.shrub);
+        sip(patch,tgt.sector,b.pollen??={});
+      }
       const fx = tgt.x + Math.sin(tgt.facing) * probe, fz = tgt.z - Math.cos(tgt.facing) * probe;
       b.x = damp(b.x, fx, 10, dt); b.z = damp(b.z, fz, 10, dt);
       b.y = damp(b.y, tgt.y + Math.sin(b.actT * 7.3) * .004, 10, dt);
@@ -798,7 +809,8 @@ export function createWildlife(scene, world, options = {}) {
     if(!shrubs.length)return hummerFlee(b);
     const roll = Math.random();
     if (b.mode === 'perch' && (b.act === 'settle' || b.act === 'watch')) { setAct(b, 'perch', rand(3, 9)); return; }
-    if (b.mode === 'hover' && b.target?.flower && roll < .55) {
+    if (b.mode === 'hover' && b.target?.flower && roll < .55 &&
+        (!world.habitats || world.habitats.site('flowers',b.target.shrub).nectar.some(n=>n>.24))) {
       // Work the next flower on the same or a neighbouring shrub.
       const shrub = roll < .38 ? b.target.shrub : pick(shrubs);
       const t = shrubFlowerTarget(shrub, b.target.flower); t.shrub = shrub;
@@ -1244,7 +1256,7 @@ export function createWildlife(scene, world, options = {}) {
   function activityLabel(b) {
     if(b.act==='shelter')return b.mode==='perch'?'sheltering on a perch':'crouching in the rain';
     if (b.mode === 'perch' && b.slot) {
-      const on = PERCH_NAMES[b.slot.kind] ?? 'perch';
+      const on = b.slot.treeName ?? PERCH_NAMES[b.slot.kind] ?? 'perch';
       return { sing: `singing from a ${on}`, preen: `preening on a ${on}`, watch: `watching you from a ${on}` }[b.act] ?? `perched on a ${on}`;
     }
     if (b.mode === 'air') return ACTIVITY_LABELS[b.act === 'fly' && b.fleeing ? 'flee' : b.act] ?? 'flying';

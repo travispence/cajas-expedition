@@ -47,7 +47,7 @@ export function mountainLight(meta,heights,base) {
   map.needsUpdate=true;
   return {
     uMassif:{value:map},
-    uMapScale:{value:new THREE.Vector2(1/(meta.nx*meta.cell),-1/(meta.ny*meta.cell))},
+    uMapScale:{value:new THREE.Vector3(1/(meta.nx*meta.cell),-1/(meta.ny*meta.cell),((meta.nx-1)/2-(meta.originX??(meta.nx-1)/2))*meta.cell)},
     uDatum:{value:base}, uMist:{value:.25}, uDetail:{value:1}, uFrontCover:{value:-1}
   };
 }
@@ -55,12 +55,12 @@ export function mountainLight(meta,heights,base) {
 // The same relief field casts distant shadows and traces reflected skylines.
 export const horizonGLSL=`
 uniform sampler2D uMassif;
-uniform vec2 uMapScale;
+uniform vec3 uMapScale;
 uniform float uDatum,uMist,uDetail;
 // RG hold integrated mist and rays, B holds ridge cover, A holds cloud cover.
 float sunlightBlocked(vec4 air){return air.b+(1.-air.b)*air.a;}
 float mountain(vec2 p){
-  return dot(texture2D(uMassif,p*uMapScale+.5).rg,vec2(256.,1.))*(255./8.)-uDatum;
+  return dot(texture2D(uMassif,(p-vec2(uMapScale.z,0.))*uMapScale.xy+.5).rg,vec2(256.,1.))*(255./8.)-uDatum;
 }
 float horizon(vec3 eye, vec3 ray){
   float slope=-2.;
@@ -131,7 +131,7 @@ export const alpineGLSL=horizonGLSL+mistGLSL+mistColourGLSL+volumeGLSL+`
 #ifdef USE_AIR_MAP
 uniform sampler2D uAirMap;
 float ridgeShadow(vec3 point,vec3 sun){
-  return sunlightBlocked(texture2D(uAirMap,point.xz*uMapScale+.5));
+  return sunlightBlocked(texture2D(uAirMap,(point.xz-vec2(uMapScale.z,0.))*uMapScale.xy+.5));
 }
 #else
 float ridgeShadow(vec3 point,vec3 sun){
@@ -140,7 +140,7 @@ float ridgeShadow(vec3 point,vec3 sun){
 #endif
 vec3 valleyLight(vec3 col,vec3 point,vec3 sun,float time){
   #ifdef USE_AIR_MAP
-    vec2 air=texture2D(uAirMap,point.xz*uMapScale+.5).rg;
+    vec2 air=texture2D(uAirMap,(point.xz-vec2(uMapScale.z,0.))*uMapScale.xy+.5).rg;
     vec4 mist=mistColour(vec2(air.x,air.y*2.),sun);
   #else
     vec4 mist=mistColour(valleyMist(point,sun,time),sun);
@@ -187,7 +187,7 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
       void main(){
         float shade=0.;
         if(uLandSunlight>0. && uLandSun.y<.91){
-          vec2 p=(vMap-.5)/uMapScale;
+          vec2 p=(vMap-.5)/uMapScale.xy+vec2(uMapScale.z,0.);
           float crest=horizon(vec3(p.x,mountain(p),p.y),uLandSun);
           shade=smoothstep(uLandSun.y-.055,uLandSun.y+.05,crest);
         }
@@ -204,7 +204,7 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
       uniform float uLandTime;
       ${noiseGLSL}${horizonGLSL}${mistGLSL}
       void main(){
-        vec2 p=(vMap-.5)/uMapScale;
+        vec2 p=(vMap-.5)/uMapScale.xy+vec2(uMapScale.z,0.);
         vec3 root=vec3(p.x,mountain(p),p.y);
         vec2 mist=valleyMist(root,uLandSun,uLandTime);
         float cover=uMist>0. ? cloudShade(root,uLandSun,uLandTime) : 0.;
@@ -276,7 +276,7 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
       const veil=ground ? '1.' : '.78', beams=ground ? '2.' : '1.56';
       shader.vertexShader=varyings+`
         uniform sampler2D uAirMap;
-        uniform vec2 uMapScale;
+        uniform vec3 uMapScale;
         uniform float uLandSunlight,uDetail;
       `+shader.vertexShader.replace('#include <fog_vertex>',`
         #include <fog_vertex>
@@ -290,7 +290,7 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
           #else
             vec3 foot=(modelMatrix*vec4(transformed,1.)).xyz;
           #endif
-          vec4 air=texture2D(uAirMap,foot.xz*uMapScale+.5);
+          vec4 air=texture2D(uAirMap,(foot.xz-vec2(uMapScale.z,0.))*uMapScale.xy+.5);
           air.z+=air.w*(1.-air.z);
           float fourth=0.;
           ${solid ? (ground ? `
@@ -348,7 +348,8 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
             vec3 pigment=diffuseColor.rgb/max(vec3(.02),diffuse);
             float thin=${leaf.toFixed(2)}${tips ? '*vTip' : ''}*smoothstep(.34,.62,pigment.g/max(.004,pigment.r));
             ${facets ? 'thin*=.1+abs(dot(normalize(blade),mat3(viewMatrix)*uLandSun));' : ''}
-            lit+=vAir.w*(body*(.62*thin-.48)+sqrt(body)*vec3(.40,.40,.11)*thin);
+            // MSAA edge samples can extrapolate a pigment below zero.
+            lit+=vAir.w*(body*(.62*thin-.48)+sqrt(max(vec3(0.),body))*vec3(.40,.40,.11)*thin);
           }
           ` : 'vec3 lit=body*(1.-.48*vAir.w);'}
           lit*=mix(vec3(1.),vec3(.36,.51,.74),vAir.z);

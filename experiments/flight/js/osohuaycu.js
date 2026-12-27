@@ -28,7 +28,7 @@ export async function osohuaycuField(field) {
 export function osohuaycuBed(profiles, meta, existingHeight, hillCell) {
   if (!profiles) return null;
   const n=64, step=meta.cell/n, columns=(meta.nx-1)*n+1;
-  const halfX=(meta.nx-1)*meta.cell/2, halfZ=(meta.ny-1)*meta.cell/2;
+  const halfX=(meta.originX ?? (meta.nx-1)/2)*meta.cell, halfZ=(meta.ny-1)*meta.cell/2;
   const nodes=new Map(), nearest=new Map();
   for (const [branch,path] of profiles.entries()) {
     const station=[0];
