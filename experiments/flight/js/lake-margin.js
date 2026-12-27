@@ -1,3 +1,4 @@
+import { shadeShingle } from './hydrology/surface.js';
 import * as T from '../vendor/three.module.js';
 import { shoreRingSegments } from './shore-habitat.js';
 
@@ -7,23 +8,28 @@ const size = 384, span = 144, step = span / size, band = 5;
 const tile = 96, key = (i,j) => i + 65536*j;
 const maxJoins = 6;
 
-function indexShores(meta, levels, wetland) {
+function indexShores(meta, levels, wetland, edges) {
   const tiles = new Map();
   function add(x,z,ux,uz,length,level,peat=false) {
     const k=key(Math.floor(x/tile),Math.floor(z/tile));
     if (!tiles.has(k)) tiles.set(k,[]);
     tiles.get(k).push({x,z,ux,uz,length,level,peat});
   }
-  for (const [id,lake] of meta.lakes.entries()) {
+  function segment(x,z,ux,uz,length,id) {
+    for (let d=0; d<length; d+=12) add(x+d*ux,z+d*uz,ux,uz,Math.min(12,length-d),levels[id]);
+  }
+  if (edges) {
+    const {cell,nx,ny,originX=(nx-1)/2}=meta;
+    for(let i=0;i<edges.length;i+=5) {
+      const x=(edges[i]-originX)*cell, z=((ny-1)/2-edges[i+1])*cell;
+      const dx=(edges[i+2]-edges[i])*cell, dz=(edges[i+1]-edges[i+3])*cell;
+      const length=Math.hypot(dx,dz);
+      if(length>.001)segment(x,z,dx/length,dz/length,length,edges[i+4]);
+    }
+  } else for (const [id,lake] of meta.lakes.entries()) {
     for (const ring of [lake.outline,...(lake.islands ?? [])]) {
       const {segments} = shoreRingSegments(ring,meta);
-      for (const {x,z,ux,uz,start,end} of segments) {
-        // Short runs bound the raster work even on a long straight edge.
-        for (let d=0; d<end-start; d+=12) {
-          const a=x+d*ux, b=z+d*uz;
-          add(a,b,ux,uz,Math.min(12,end-start-d),levels[id]);
-        }
-      }
+      for (const {x,z,ux,uz,start,end} of segments) segment(x,z,ux,uz,end-start,id);
     }
   }
   // A floating peat mat can make its own shore inside the mapped lake.
@@ -48,18 +54,50 @@ function indexShores(meta, levels, wetland) {
   return tiles;
 }
 
-export function makeLakeMargin(meta, levels, streams, {ground, water, trail, rocks, hash, noise, stone, grain, wetland}) {
-  const tiles = indexShores(meta,levels,wetland);
+export function makeLakeMargin(meta, levels, streams, {ground, water, trail, rocks, hash, noise, stone, grain, wetland, shoreEdges}) {
+  const tiles = indexShores(meta,levels,wetland,shoreEdges);
   const pixels = new Uint8Array(4*size*size);
   const map = new T.DataTexture(pixels,size,size);
   map.minFilter = map.magFilter = T.LinearFilter;
   const center = new T.Vector3(0,0,0);
+  // Static, world-aligned reed footprints. Sun and reflected rays sample
+  // them at different offsets, without drawing a second copy of the scene.
+  const roots=new Uint8Array(256*256), shade=new T.DataTexture(roots,256,256,T.RedFormat);
+  shade.minFilter=shade.magFilter=T.LinearFilter;
+  const focus=new T.Vector3();
+  let reedVersion=-1;
+  function reeds(eye,mesh) {
+    if(!mesh?.count || !center.z){focus.z=0;reedVersion=-1;return;}
+    const x=Math.round(eye.x/6)*6,z=Math.round(eye.z/6)*6;
+    const transforms=mesh.instanceMatrix;
+    if(reedVersion===transforms.version && x===focus.x && z===focus.y)return;
+    reedVersion=transforms.version;
+    focus.set(x,z,0);
+    const m=transforms.array;
+    roots.fill(0);
+    for(let i=0;i<mesh.count*16;i+=16){
+      const cx=(m[i+12]-x)*4+127.5,cz=(m[i+14]-z)*4+127.5;
+      if(cx<0 || cx>255 || cz<0 || cz>255 || Math.abs(m[i+13]-eye.y)>30 || m[i+5]<.08)continue;
+      const radius=1.07+1.12*Math.abs(m[i+5]);
+      for(let b=Math.max(0,Math.ceil(cz-radius));b<=Math.min(255,cz+radius);b++){
+        for(let a=Math.max(0,Math.ceil(cx-radius));a<=Math.min(255,cx+radius);a++){
+          const weight=1-((a-cx)**2+(b-cz)**2)/(radius*radius);
+          const k=b*256+a;
+          roots[k]=Math.max(roots[k],Math.min(255,Math.round(255*weight*m[i+5])));
+        }
+      }
+      focus.z=1;
+    }
+    if(focus.z)shade.needsUpdate=true;
+  }
   const origins = Array.from({length:maxJoins},()=>new T.Vector4());
   const flows = Array.from({length:maxJoins},()=>new T.Vector4());
+  const clocks = Array.from({length:maxJoins},()=>new T.Vector4());
   const uniforms = {
+    uReedShade:{value:shade}, uReedWindow:{value:focus},
     uLakeEdge: {value:map}, uLakeWindow: {value:center},
     uLakeStone: {value:stone}, uJoinGrain: {value:grain ?? stone}, uJoinCount: {value:0},
-    uJoinOrigin: {value:origins}, uJoinFlow: {value:flows},
+    uJoinOrigin: {value:origins}, uJoinFlow: {value:flows}, uJoinClock:{value:clocks},
   };
   let nearby = [];
   function selectJoins(x,z) {
@@ -71,7 +109,7 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
     candidates.sort((a,b)=>distance(a)-distance(b));
     for (const p of candidates) {
       if (nearby.some(q => (q.x-p.x)**2+(q.z-p.z)**2 < 1)) continue;
-      origins[nearby.length].set(p.x,p.level,p.z,Math.min(4,Math.max(.42,p.width*.52)));
+      origins[nearby.length].set(p.x,p.level,p.z,Math.min(6,Math.max(.5,p.width*.63)));
       nearby.push(p);
       if (nearby.length === maxJoins) break;
     }
@@ -106,6 +144,7 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
   const gravel = new T.InstancedMesh(new T.IcosahedronGeometry(1,1),
     new T.MeshLambertMaterial({emissive:0x151510}),2400);
   gravel.name='Lake shore shingle';
+  gravel.receiveShadow=true;
   gravel.instanceMatrix.setUsage(T.DynamicDrawUsage);
   gravel.count=0;
   gravel.frustumCulled=false;
@@ -117,10 +156,50 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
       transformed*=.89+.21*sin(dot(position,seed*6.)+seed.y*9.);
       transformed.y=min(transformed.y,.42+seed.x*.46)+.37*position.x*(seed.y-.5);
       transformed*=1.-smoothstep(22.,36.,distance(cameraPosition,root));
-      vColor.rgb*=.62+.42*smoothstep(-.1,.5,transformed.y);
+      vShingle=(instanceMatrix*vec4(transformed,1.)).xyz;
+      vCap=transformed.y;
     `);
+    shadeShingle(shader,uniforms.uLakeStone,uniforms.uJoinGrain);
   };
   const pose=new T.Object3D(), color=new T.Color();
+  function stoneAt(x,z,y,r,h,width,turn,tone,blue) {
+    color.setRGB(tone*1.04,tone,tone*blue);
+    pose.position.set(x,y,z);
+    pose.rotation.y=turn;
+    pose.scale.set(r,h,width);
+    pose.updateMatrix();
+    gravel.setMatrixAt(gravel.count,pose.matrix);
+    gravel.setColorAt(gravel.count++,color);
+    const i=Math.floor((x-center.x+span/2)/step), l=Math.floor((z-center.y+span/2)/step);
+    if(i<0 || i>=size || l<0 || l>=size)return;
+    const offset=4*(l*size+i)+3;
+    pixels[offset]=Math.max(pixels[offset],Math.round(185*Math.min(1,r/.24)));
+  }
+  // Low shingle fans straddle the corners of real inlets. Keep the
+  // centre open, with the longest axes aligned with the entering current.
+  function fan(site) {
+    if(!site.left || !site.right)return;
+    const {x,z,level,dx,dz}=site;
+    for(const side of [-1,1]){
+      const extent=side<0 ? site.left : site.right;
+      const random=(n,k)=>hash(Math.floor(x*7)+n*97+side,Math.floor(z*7)+k*43);
+      const scale=Math.min(1,extent);
+      for(let n=0;n<43 && gravel.count<gravel.instanceMatrix.count;n++){
+        // A few larger stones hold back pockets of smaller shingle at
+        // the corner. Give fine gravel a tighter line across the wet lip.
+        const fine=n>=24;
+        const r=(fine ? .032+random(n,1)**2*.139 : .057+random(n,1)**3*.37)*scale;
+        const along=(random(n,2)-.51)*(fine ? .93 : 2.3);
+        const width=side*(extent*(.94+.41*random(n,3))+.94*r+random(n,4)**3*.71);
+        const px=x+dx*along+dz*width,pz=z+dz*along-dx*width;
+        const y=ground(px,pz),under=water(px,pz);
+        if(Math.abs(y-level)>.43 || wetland?.onWaterline(px,pz) || trail(px,pz) || rocks.heightAt(px,pz,y)>y+.042)continue;
+        const h=r*(.23+.21*random(n,5));
+        stoneAt(px,pz,y-h*(under ? .54 : .13),r,h,r*(.47+.36*random(n,6)),
+          Math.atan2(-dz,dx)+random(n,7)*1.4-.7,(.086+.19*random(n,8))*(under ? .64 : .87),.82+.24*random(n,9));
+      }
+    }
+  }
   function scatter({x,z,ux,uz,length,level}) {
     const seed=Math.round(x*31), row=Math.round(z*31);
     for (let n=0; n<length*2; n++) {
@@ -142,16 +221,7 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
         const h=r*(.29+.38*roll(k+7));
         const base=y-h*(under ? .46 : .17);
         const shade=(.13+.24*roll(k+8))*(under ? .50 : rise<.12 ? .70 : 1);
-        color.setRGB(shade*1.04,shade,shade*(.78+.29*roll(k+9)));
-        pose.position.set(px,base,pz);
-        pose.rotation.y=Math.atan2(-uz,ux)+1.9*(roll(k+10)-.5);
-        pose.scale.set(r,h,r*(.46+.49*roll(k+11)));
-        pose.updateMatrix();
-        gravel.setMatrixAt(gravel.count,pose.matrix);
-        gravel.setColorAt(gravel.count++,color);
-        const i=Math.floor((px-center.x+span/2)/step), l=Math.floor((pz-center.y+span/2)/step);
-        const offset=4*(l*size+i)+3;
-        pixels[offset]=Math.max(pixels[offset],Math.round(185*Math.min(1,r/.24)));
+        stoneAt(px,pz,base,r,h,r*(.46+.49*roll(k+11)),Math.atan2(-uz,ux)+1.9*(roll(k+10)-.5),shade,.78+.29*roll(k+9));
       }
     }
   }
@@ -174,7 +244,10 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
             if(!s.peat && Math.abs(s.x-x)<60 && Math.abs(s.z-z)<60)scatter(s);
           }
         }
-        if(center.z)map.needsUpdate=true;
+        if(center.z){
+          for(const p of nearby)if(Math.abs(p.x-x)<54 && Math.abs(p.z-z)<54)fan(p);
+          map.needsUpdate=true;
+        }
         if(gravel.count){
           gravel.instanceMatrix.needsUpdate=true;
           gravel.instanceColor.needsUpdate=true;
@@ -184,11 +257,18 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
     }
     for(let i=0;i<nearby.length;i++){
       const {dx,dz,index,inflow}=nearby[i];
-      const stage=streams.climate.levels[4*streams.climate.types[index]];
+      const {center}=nearby[i], data=streams.mesh?.geometry.attributes;
+      const type=data?.response?.getX(center) ?? streams.climate.types[index];
+      const stage=streams.climate.levels[4*type];
+      const grade=data?.river?.getZ(center) ?? 0;
+      const speed=data?.hydraulic ? 4.5*data.hydraulic.getY(center) : 1;
+      const running=data?.flowing?.getX(center)??1;
       flows[i].set(dx,dz,inflow?1:-1,stage);
+      clocks[i].set((streams.climate.clocks?.[type]??0)*Math.min(1.61,.48+.44*speed)*running,
+        Math.min(1,grade*2.6)*running,nearby[i].left??0,nearby[i].right??0);
     }
   }
-  return {uniforms,gravel,update,dispose:()=>map.dispose()};
+  return {uniforms,gravel,update,reeds,dispose(){map.dispose();shade.dispose();}};
 }
 
 // x = metres from the ring, y = height above this lake, z = contact shade,
@@ -219,6 +299,26 @@ export const lakeEdgeGLSL = lakeSampleGLSL + `
     float fleck=n2(p*25.)*(1.-smoothstep(7.,22.,distanceOut));
     return mix(peat,gravel,scatter)*(.84+.43*fleck);
   }
+
+  // On the last few decimetres, use the same wet grains on the exposed
+  // bank and through the shallows. Restore their common colour after
+  // lighting, retaining the shade and the white of arriving ripples.
+  vec3 wetShingle(vec3 color,vec3 point,vec4 edge,vec3 sky,sampler2D stone) {
+    if(edge.w<=.02 || edge.x>.79 || edge.y>.19)return color;
+    vec2 p=point.xz;
+    float patchiness=n2(p*3.36);
+    float vein=n2(p*12.3+.55*patchiness);
+    float reach=.46+.27*patchiness;
+    float toe=edge.x+2.6*max(0.,edge.y)+.15*(vein-.54);
+    float weight=(1.-smoothstep(.15,reach,toe))*edge.w;
+    vec3 mineral=texture2D(stone,p*.66).rgb;
+    float fleck=n2(p*46.2+.36*vein);
+    vec3 wash=mix(vec3(.193,.172,.109),sqrt(mineral),.29+.26*vein);
+    wash*=sqrt(sky)*(.41+.58*vein+.56*fleck)*(.78+.37*patchiness);
+    wash*=1.-.48*edge.z;
+    float pearl=smoothstep(.32,.72,max(color.g,color.b));
+    return mix(color,wash,weight*(.82-.63*pearl));
+  }
 `;
 
 // Both sheets mix in display space before fog. The vector points into the
@@ -227,31 +327,37 @@ export const lakeJoinGLSL = `
   uniform sampler2D uJoinGrain;
   uniform int uJoinCount;
   uniform vec4 uJoinOrigin[${maxJoins}],uJoinFlow[${maxJoins}];
-  vec3 mixLakeFlow(vec3 color,vec3 p,vec3 sky,float clock) {
+  uniform vec4 uJoinClock[${maxJoins}];
+  vec3 mixLakeFlow(vec3 color,vec3 p,vec3 sky) {
     float distanceOut=distance(p,cameraPosition);
     if(distanceOut>410.)return color;
     for(int i=0;i<${maxJoins};i++){
       if(i>=uJoinCount)break;
       vec4 site=uJoinOrigin[i];
       vec3 delta=p-site.xyz;
-      if(dot(delta,delta)>900. || abs(delta.y)>1.8)continue;
+      if(dot(delta,delta)>900. || abs(delta.y)>2.4)continue;
       vec4 flow=uJoinFlow[i];
       float along=dot(delta.xz,flow.xy);
       float crossFlow=dot(delta.xz,vec2(flow.y,-flow.x));
       float spread=max(0.,along);
-      float radius=site.w*(1.+.17*flow.w)+spread*(flow.z>0.?.29:.17);
+      float grade=uJoinClock[i].y;
+      // Asymmetric banks at an oblique mouth. Match each stream edge
+      // before the plume starts to spread through the lake.
+      float span=mix(uJoinClock[i].z,uJoinClock[i].w,step(0.,crossFlow));
+      float throat=mix(max(.24,span),site.w,smoothstep(.05,1.8,abs(along)));
+      float radius=throat*(1.+.14*flow.w)+spread*(flow.z>0.?.34:.18);
       float reach=4.+site.w*3.3+flow.w*5.;
-      float envelope=(1.-smoothstep(.45,reach,spread))*smoothstep(-3.4,-.24,along)
-        *(1.-smoothstep(.19,1.38,abs(delta.y)))*(1.-smoothstep(225.,410.,distanceOut));
+      float envelope=(1.-smoothstep(1.1,reach,spread))*smoothstep(-4.6,-.66,along)
+        *(1.-smoothstep(.46,2.19,abs(delta.y)))*(1.-smoothstep(225.,410.,distanceOut));
       if(envelope<=0. || abs(crossFlow)>radius*1.6)continue;
-      float t=clock*flow.z*(.76+.68*flow.w);
+      float t=uJoinClock[i].x*flow.z;
       // A widening, sheared current carries suspended sediment and
       // broken flecks of foam out of the channel. Noise repeats in the
       // moving frame so the reach stays still under reduced motion.
       vec2 uv=vec2(crossFlow,along-t);
       vec3 eddy=texture2D(uJoinGrain,uv*vec2(1.72,.84)/256.).rgb-.5;
       float side=crossFlow/radius+eddy.y*.42*smoothstep(.1,2.5,spread);
-      float plume=(1.-smoothstep(.39,1.31,abs(side)))*envelope;
+      float plume=(1.-smoothstep(.71,1.22,abs(side)))*envelope;
       float detail=1.-smoothstep(18.,90.,distanceOut);
       vec2 bend=uv+eddy.xz*.31;
       vec3 ripples=texture2D(uJoinGrain,bend*vec2(8.,3.7)/256.).rgb;
@@ -259,11 +365,25 @@ export const lakeJoinGLSL = `
       float foam=smoothstep(.62,.87,ripples.r*.47+fleck*.32+.21*(eddy.z+.5));
       float crest=1.-smoothstep(.12,reach*.86,spread);
       vec3 light=sqrt(sky);
-      vec3 pool=vec3(.18,.35,.36)*light;
+      vec3 pool=vec3(.125,.278,.29)*light;
       float reflection=pow(1.-abs(normalize(cameraPosition-p).y),3.);
       pool=mix(pool,light,.06+.33*reflection+(.13*ripples.g+.11*eddy.z)*detail);
-      pool+=light*detail*crest*(.12*(fleck-.5)+foam*(flow.z>0.?.68:.26)*(.74+.48*flow.w));
-      color=mix(color,pool,plume*.96);
+      // Broken aeration in the throat and a trailing train of bubbles.
+      // Outlets converge quietly. Feeders fan out over the open water.
+      float roll=1.-smoothstep(.12,1.37+1.25*grade,abs(along-.23-.35*eddy.g));
+      float tendon=smoothstep(.34,.87,.37*ripples.y+.34*fleck+.29*(eddy.x+.5));
+      float surge=flow.z>0. ? grade*roll*(.07+.83*tendon+.25*foam) : 0.;
+      if(surge>0. && detail>0.){
+        // A broken standing roller hides the change of slope where a
+        // steep feeder hits flat water. Its foam keeps moving offshore.
+        float heel=abs(along-.135-.55*eddy.x-.29*(ripples.b-.5));
+        float hit=(1.-smoothstep(.045,.26+.41*fleck,heel))*detail;
+        float crumbs=texture2D(uJoinGrain,(uv+.07*eddy.xz)*vec2(43.,31.)/256.).g;
+        surge+=hit*grade*smoothstep(.36,.84,.61*crumbs+.39*fleck)*.59;
+      }
+      pool+=light*detail*crest*(.19*(fleck-.5)+foam*(flow.z>0.?.65:.24)*(.74+.48*flow.w));
+      pool=mix(pool,light*vec3(.84,.94,.95),clamp(surge,.0,.93));
+      color=mix(color,pool,plume);
     }
     return color;
   }

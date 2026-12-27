@@ -73,7 +73,7 @@ function drawFront(canvas,startHour,lightning){
   }
 }
 
-export function createWeatherPanel({weather,activate,restore,open,close,photo,vantage,canTravel,reduced}){
+export function createWeatherPanel({weather,activate,restore,open,close,photo,vantage,canTravel,reduced,waterStudy}){
   const panel=$('weather-panel'),mini=$('weather-mini'),settings=$('living-settings');
   const track=$('weather-seek'),pause=$('weather-pause'),play=$('weather-play');
   const flash=$('weather-lightning'),adjust=$('weather-adjust'),options=$('weather-options');
@@ -91,14 +91,15 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
     if(panel.hidden)open();
   }
   views.onchange=()=>{
-    // Change the observer, not the front. A bolt seen from the lake should
-    // meet the same ridge it did from the overlook, even on a paused frame.
+    // Toreadora overlooks keep one fixed front. The water walk compares
+    // distant basins at the same instant in their local storms.
     changeView(views.value);
+    if(waterStudy)weather.recenter();
     views.focus({preventScroll:true});
   };
   function moment(id){
     const [t,sunHour]=stamps[id];
-    if(vantage && canTravel()){
+    if(vantage && !waterStudy && canTravel()){
       if(id==='clearing' || (id==='dawn' && views.value!=='clouds'))changeView('east',id);
       if(id==='flash' || (id==='sunset' && views.value!=='clouds'))changeView(views.value==='shore'?'shore':'ridge',id);
     }
@@ -158,6 +159,7 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
       play.querySelector('path').setAttribute('d',playing?'M7 5h3v14H7ZM14 5h3v14h-3Z':'M7 5v14l12-7Z');
       lastPlay=playing;
     }
+    waterStudy?.update(frame,!$('weather-vantage-row').hidden);
     set($('weather-now'),state);
     set($('weather-local'),clock);
     set($('weather-wind'),'SW '+Math.round(frame.wind.speed*3.6)+' km/h');
@@ -193,13 +195,14 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
       mini.hidden=true;
       const tour=vantage && canTravel();
       $('weather-vantage-row').hidden=!tour;
-      set(panel.querySelector('[data-moment="clearing"]'),tour?'Rainbow':'Clearing');
+      set(panel.querySelector('[data-moment="clearing"]'),tour && !waterStudy?'Rainbow':'Clearing');
       if(current!=='living')history=current;
       const preset=history??'daylight';
       const name=$('time-select').querySelector('option[value="'+preset+'"]').textContent;
       set($('weather-restore'),'Restore '+name);
       if(initial){
         if(Object.hasOwn(stamps,initial))moment(initial);
+        else if(waterStudy)weather.seek(0,{sunHour:13.5,play:!reduced,recenter:true});
         else weather.seek(17,{sunHour:START_HOUR+17/SECONDS_PER_HOUR,play:!reduced,recenter:true});
       }
       activate();

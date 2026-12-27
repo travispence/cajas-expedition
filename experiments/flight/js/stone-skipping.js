@@ -89,7 +89,7 @@ function waterEffects(root,world,reduced){
       const wave=waves[k],{x,y,z}=wave;
       const t=wave.age+=dt;
       if(t>2){waves.splice(k,1);continue;}
-      const fade=Math.min(1,(2-t)*.8);
+      const fade=Math.min(1,(2-t)*.8)*(world.disturbances && !reduced ? .35 : 1);
       const radius=.09+Math.sqrt(t)*1.02;
       for(let s=0;s<segments;s++){
         const a=s*Math.PI*2/segments,b=(s+1)*Math.PI*2/segments;
@@ -200,6 +200,7 @@ export function createSkipping({root,world,camera,hiker,reduced,splash}){
   }
   function impact(s){
     effects.land(s);
+    world.disturbances?.add(s.x,s.z,s.level,1);
     splash(s.count);
     if(s.count>high){
       high=s.count;newBest=true;showRecord();

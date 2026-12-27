@@ -111,7 +111,9 @@ export function createTrailContact(world,scene,{software=false,onStep=()=>{}}={}
     }
     if(!reduced && (ring || wet || id==='gravel' || ((running || boot.impact) && (id==='earth' || id==='trail')))){
       const water=ring && (banks?.channel(boot.x,boot.z) ?? world.shallowsAt?.(boot.x,boot.z));
-      scatter(boot,water ? water.y : floor,ring,weight);
+      const puddle=id==='peat' && world.wetlands?.saturation(boot.x,boot.z,world.wetlands.charge)>.965;
+      if(puddle)world.disturbances?.add(boot.x,boot.z,floor,.3*weight);
+      scatter(boot,water ? water.y : floor,ring || puddle,puddle ? weight*.68 : weight);
     }
     if(!ring && !wet)moisture*=.72;
   }

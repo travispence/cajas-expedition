@@ -65,7 +65,7 @@ function commit(mesh){
 }
 
 export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunlight,brush,lead,quality,painted,sunTint,
-    hash,noise,bankPlantable,coverClasses,banks,habitat,heights,slopes,forests,grassHeight=()=>1}){
+    hash,noise,bankPlantable,coverClasses,banks,wetlands,habitat,heights,slopes,forests,grassHeight=()=>1}){
   const draws={},sources=[],grids=[];
   function makeLayer(form){
     const [name,category,capacity,travel]=layers[form];
@@ -100,7 +100,8 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
   function site(x,z,i,v,close){
     if(heights[i]>4450 || slopes[i]>37 || !bankPlantable(i,coverClasses?.[i],x,z))return;
     const damp=habitat[4*i+2]/255,rock=habitat[4*i]/255;
-    const wood=band(.94,1.76,forests[i]),wet=Math.max(banks.meadow[i]*damp,banks.peat[i]);
+    const bog=wetlands?.field[i]>40 ? wetlands.saturation(x,z) : 0;
+    const wood=band(.94,1.76,forests[i]),wet=Math.max(banks.meadow[i]*damp,banks.peat[i],bog);
     const mass=noise(.16*x+.7,.22*z),patch=noise(.55*x,.47*z);
     const clump=.48*mass+.32*patch+.2*noise(x*.041-3,z*.07);
     const growth=band(.18,.66,clump+.13*damp-.1*wood-.18*rock);
@@ -111,9 +112,10 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
     const size=(.64+.52*age)*(.72+.46*growth);
     const light=(.67+.42*patch+.18*age)*(1-.26*wood);
     const group=close && wood>.18 && patch>.43 && age<.085*wood ? 'fern':
-      close && wet>.15 && mass>.42 && age<.26*wet ? 'rush':'';
+      close && wet>.15 && mass>.42 && age<(.26+.36*bog)*wet ? 'rush':'';
     const rank=hash(Math.floor(x*13)+829,Math.floor(z*13)+517);
-    return {x,y:0,z,variation:v,sin:Math.sin(turn),cos:Math.cos(turn),rank,size,group,stature:grassHeight(i,x,z),
+    return {x,y:0,z,variation:v,sin:Math.sin(turn),cos:Math.cos(turn),rank,size,group,stature:group==='rush' && bog>.32 ?
+      Math.max(.22+.53*patch*(1-.65*band(.85,1,bog)),grassHeight(i,x,z)) : grassHeight(i,x,z),
       h:size*(.36+.73*growth)*(1-.26*wood),
       r:mix(.58,1.03,dry)*light,g:mix(.71,.98,dry)*light,b:mix(.51,.84,dry)*light};
   }

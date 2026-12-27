@@ -676,6 +676,7 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
     if (rig.wake) {
       const settling = pose.state === 'landing' && pose.y - active.y < .12;
       rig.wake.visible = pose.state === 'swim' || settling;
+      if(rig.wake.visible)world.disturbances?.trail(rig,pose.x,pose.z,active.y,settling);
       rig.wake.position.y = active.y - pose.y;
       rig.wake.scale.setScalar(settling ? 1.5 : 1);
       rig.wake.material.opacity = settling ? .56 : .19 + .13 * smooth(pose.speed ?? 0, .10, SWIM_SPEED) + .08 * Math.sin(TAU * pose.age);

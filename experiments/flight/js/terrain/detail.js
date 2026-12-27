@@ -6,7 +6,7 @@ import { bankTextures, blendGround } from './materials.js';
 
 // The player owns one atlas. A comparison in Taller can reuse it because
 // both views use the same horizontal outlines and drainage lines.
-export function prepareTerrain(world, maxTextureSize, { levels, maps } = {}) {
+export function prepareTerrain(world, maxTextureSize, { levels, maps, shoreEdges } = {}) {
   const fit = world.groundFit;
   const { field } = fit;
   if (field?.incision) {
@@ -15,7 +15,7 @@ export function prepareTerrain(world, maxTextureSize, { levels, maps } = {}) {
     for (const mesh of world.streams.chunks.children) mesh.geometry.setAttribute('studyCut', cut);
   }
   if ((fit.lakes || fit.streams) && !maps) {
-    const atlas = bankAtlas(world.meta, world.field?.drainage?.lines ?? [], maxTextureSize);
+    const atlas = bankAtlas(world.meta, world.streams?.network?.lines ?? world.field?.drainage?.lines ?? [], maxTextureSize, 2, shoreEdges);
     maps = bankTextures(world, atlas);
   }
   blendGround(world, fit, maps);

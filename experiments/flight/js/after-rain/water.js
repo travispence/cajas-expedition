@@ -9,6 +9,9 @@ import {joinLevel} from './crossing.js';
 import {horizonGLSL,mistColourGLSL,filmGLSL} from '../alpine-light.js';
 import {cloudFogGLSL,volumeGLSL} from '../weather-volume.js';
 import {lakeJoinGLSL} from '../lake-margin.js';
+import {stageHeight} from '../hydrology/channel.js';
+import {spillSheets} from '../hydrology/cascades.js';
+import {shadowVertex,shadowFragment} from '../hydrology/surface.js';
 import {bankGLSL} from '../meadow-bank.js';
 
 function random(seed) {
@@ -66,14 +69,29 @@ const vertexShader=`
   }`;
 
 const waterOptics=`
+  uniform sampler2D grainMap,stoneTile;
+  vec4 grain(vec2 t){return texture2D(grainMap,t/256.);}
   #ifdef MAPPED_STREAM
     varying vec2 channel;
+    varying vec4 section;
+    varying float arrival;
+    flat varying float reachTime;
+    // A continuous train of stretched bubbles. The across-stream
+    // coordinate follows the banks, the other follows time of flight.
+    vec4 driftLines(vec2 uv,float moving) {
+      // One clock per triangle. Interpolating two tributaries' elapsed
+      // times across a join could invert the gradient at the storm peak.
+      vec2 t=vec2(uv.x,moving>.001 ? arrival-reachTime : uv.y);
+      vec2 fold=grain(t*vec2(1.85,1.24)).xy-.5;
+      vec2 q=t+vec2(.16,.08)*fold;
+      vec4 tongue=grain(q*vec2(4.1,2.24));
+      vec4 lace=grain((q+vec2(.035,.07)*(tongue.gb-.5))*vec2(16.5,6.1));
+      return vec4(tongue.r,lace.g,tongue.b*.58+lace.r*.42,lace.a);
+    }
   #endif
-  uniform sampler2D grainMap,stoneTile;
   uniform float time,rain;
   uniform vec3 sun,uSky,uDeep;
   uniform float uSunStrength;
-  vec4 grain(vec2 t){return texture2D(grainMap,t/256.);}
   // Two overlapping advections reset out of phase, so the noise travels
   // around the rock without indefinitely stretching each streak.
   vec4 carry(vec2 point,vec2 speed,float scale,float clock){
@@ -108,8 +126,12 @@ const waterOptics=`
         float gap=length(d)-age*1.18;
         slope+=normalize(d+.00001)*sin(gap*47.)*exp(-gap*gap*58.)*.86*foot.w;
       }
-      // The cross-wave travels with the local current through any bend.
-      slope+=.09*(wave.z-.5)*u/max(.3,speed);
+      vec4 run=driftLines(channel,speed);
+      vec2 axis=u/max(.3,speed);
+      slope*=.58+.19*rapids;
+      slope+=axis*((run.z-.5)*.26+(run.y-.5)*.085);
+      slope+=vec2(axis.y,-axis.x)*.068*(run.x-.5);
+
     #else
       slope.y+=.042*sin(w.y*38.+longWave.r*8.-time*6.);
     #endif
@@ -125,7 +147,8 @@ const waterOptics=`
     vec3 reflected=reflect(-V,N);
     float cosEye=clamp(dot(V,N),0.,1.);
     float fres=.034+.87*pow(1.-cosEye,4.5);
-    float path=depth/max(.22,V.y);
+    // Refraction limits the apparent path at a grazing angle.
+    float path=depth*inversesqrt(.44+.56*cosEye*cosEye);
     vec2 under=w+refract(-V,N,.752).xz*min(.9,path);
     vec3 gravel=sqrt(texture2D(stoneTile,under*.8).rgb)*(.66+.4*grain(under*21.).r);
     // Refract into a fixed bed of submerged cobbles. Each stone has its
@@ -148,22 +171,36 @@ const waterOptics=`
     vec3 tr=exp(-path*vec3(5.6,2.86,2.54));
     vec3 pool=mix(sqrt(uDeep)*vec3(.59,.86,.82),gravel*vec3(.94,1.06,1.04)*sqrt(uSky),tr);
     vec3 light=bounce(point,reflected);
-    vec3 c=mix(pool,light,clamp(fres+.073+.092*speed,0.,.95));
+    #ifdef MAPPED_STREAM
+      float bowl=smoothstep(.18,.78,depth);
+      pool+=sqrt(uSky)*vec3(.026,.082,.036)*(.32+.68*bowl);
+      pool*=mix(vec3(1.),vec3(.55,.72,.77),bowl);
+    #endif
+    vec3 c=mix(pool,light,clamp(fres+.065+.079*speed,0.,.94));
     float glint=pow(max(dot(reflected,sun),0.),148.);
     c+=vec3(1.,.953,.833)*uSunStrength*glint*1.36;
     float wisps=.27*longWave.x+.4*wave.w+.23*chop.y+.1*fizz.g;
     float line=1.-smoothstep(.004,.052,path);
     #ifdef MAPPED_STREAM
-      // Keep foam fine across a chute and stretched along its station axis.
-      vec2 streak=channel*vec2(15.,3.6)+vec2(1.6*longWave.r,.85*wave.b);
-      float threads=carry(streak,vec2(0.,speed*3.2),1.,clock*1.1).b;
-      wisps=mix(wisps,threads,.23*rapids);
+      float threads=.46*run.x+.54*run.y;
+      wisps=mix(wisps,.52*run.z+.48*run.w,.49+.29*rapids);
     #else
       float threads=grain(vec2(w.x*17.+1.73*longWave.r,w.y*4.-time*5.)).b;
     #endif
     float foam=smoothstep(.68,1.01,wisps*.87+rapids*.51+line*.08+(threads-.55)*.34);
     float flecks=smoothstep(.80,.99,fizz.x*chop.z)*clamp(speed,0.,1.);
     foam=clamp(foam+rapids*.107+flecks+line*.37,0.,1.);
+    #ifdef MAPPED_STREAM
+      float activeRun=smoothstep(.04,.24,speed);
+      float lace=smoothstep(.58,.85,run.x*.45+run.y*.43+fizz.z*.12);
+      float tongue=smoothstep(.24,.82,run.z+.14*(run.x-.5));
+      float frothing=section.z*(.22+.64*tongue+.32*lace);
+      float ribbons=section.w*(.09+.46*tongue+.3*threads);
+      foam=max(foam*.86,activeRun*max(frothing,ribbons)*smoothstep(.13,.89,rapids+.28*section.z));
+      foam+=activeRun*lace*(.109+.34*rapids+.36*section.z);
+      foam*=1.-section.w*(1.-smoothstep(.07,.71,rapids))*.54;
+      foam=clamp(foam,0.,1.);
+    #endif
     vec3 froth=mix(vec3(.50,.637,.665),vec3(1.,1.,.97),.14+.48*fizz.y+.22*chop.x+.22*threads);
     c=mix(c,froth*min(vec3(1.),sqrt(uSky)*1.14),foam);
     return mix(c,sqrt(uSky),.14*smoothstep(4.,25.,dist));
@@ -201,6 +238,13 @@ const fragmentShader=`
 // Network vertices keep their original banks, gravel bars and welded mouths.
 // Avoid adding a separate mesh or running a water solver for every catchment.
 const streamVertex=`
+  ${shadowVertex}
+  attribute vec4 hydraulic;
+  attribute float transit;
+  uniform float uFlowTime[5];
+  varying vec4 section;
+  varying float arrival;
+  flat varying float reachTime;
   attribute float bedrock,flowing,wetSide,margin,junction;
   attribute vec3 current;
   attribute vec4 river;
@@ -210,24 +254,29 @@ const streamVertex=`
   attribute float response;
   uniform vec4 uStages[5];
   varying vec4 localStage;
-  uniform vec2 fordCenter;
+  attribute float stageLift;
+  varying float waterRise;
   #include <fog_pars_vertex>
   void main(){
     profile=river;
+    section=hydraulic;
+    arrival=transit;
+    reachTime=uFlowTime[int(response)];
     channel=vec2(current.x*river.w*8.,current.y);
     bank=vec4(wetSide,margin,junction,bedrock);
     currentMask=vec2(current.z,flowing);
     point=position;
-    // The fine mesh at the crossing always ties back to its fixed end level.
-    float rise=smoothstep(10.6,16.,distance(point.xz,fordCenter));
     localStage=uStages[int(response)];
-    point.y+=localStage.x*.093*rise*(1.-abs(current.x))*(1.-junction);
+    waterRise=localStage.x*${stageHeight}*stageLift;
+    point.y+=waterRise;
+    waterShadowAt(point);
     vec4 mvPosition=modelViewMatrix*vec4(point,1.);
     gl_Position=projectionMatrix*mvPosition;
     #include <fog_vertex>
   }`;
 
 const streamFragment=`
+  ${shadowFragment}
   ${bankGLSL}
   #ifdef LAKE_MARGIN
     ${lakeJoinGLSL}
@@ -244,6 +293,7 @@ const streamFragment=`
   varying vec3 point;
   varying vec2 currentMask;
   varying vec4 localStage;
+  varying float waterRise;
   uniform vec2 uBar;
   uniform vec4 obstacles[12];
   uniform int obstacleCount;
@@ -262,32 +312,42 @@ const streamFragment=`
     vec3 V=eye/max(.001,dist);
     vec2 w=point.xz;
     float detail=1.-smoothstep(35.,100.,dist);
-    float motion=currentMask.y;
+    float motion=smoothstep(.35,.96,currentMask.y);
     float runoff=localStage.x;
     float grade=profile.z;
     float width=profile.w*16.;
     float pattern=grain(w*1.46).x;
-    vec4 contact=dist<42. ? bankSample(point) : vec4(4.,0.,0.,0.);
+    vec4 contact=dist<84. ? bankSample(point) : vec4(4.,0.,0.,0.);
     float ragged=.47*pattern+.31*grain(w*.68).b+.22*grain(w*6.8).a;
     float inset=smoothstep(.23,.78,ragged)*min(.26,.46/max(width,.2));
     float edge=abs(bank.x)*(1.04-.26*runoff+inset)+.055*(pattern-.5);
     float rim=smoothstep(.46,1.,edge);
     float fall=smoothstep(.035,.32,grade);
-    float broken=max(currentMask.x,fall*.73);
+    float broken=max(currentMask.x,max(fall*.62,section.w));
+    float bowl=smoothstep(.13,.68,section.x);
+    float lipShadow=(.37*section.z+.22*section.w)*(.72+.28*pattern);
     float rapids=clamp(broken*(.68+.53*pattern)+.54*runoff,0.,1.)*(1.-.76*rim)*motion;
+    // Roughness streaks bend with a channel, leaving dark, fast slots
+    // between the foaming tongues along a long continuous chute.
+    float chute=grain(w*.46+pattern*.15).b;
+    float slot=grain(vec2(channel.x*1.41+chute*.94,channel.y*.21)).g;
+    float comb=smoothstep(.28,.69,.47*chute+.53*slot);
+    rapids*=1.-section.w*(1.-comb)*.74;
+    rapids=max(rapids,.94*section.z*(1.-.91*rim)*motion);
     rapids*=1.-.37*bank.z;
     // From the air keep the broad pools and the white tongues over sills.
     // Temper the sqrt toe in deep twilight and night so distant rivers match dark hills.
     float nightDim=smoothstep(0.,.15,max(uSky.r,max(uSky.g,uSky.b))+.03);
     vec3 light=sqrt(uSky)*(.32+.68*nightDim);
     vec3 pool=mix(sqrt(uDeep)*vec3(.68,.89,.88)*(.32+.68*nightDim),light,.13+.21*pow(1.-abs(V.y),3.));
-    vec3 surface=mix(pool,light,rapids*.68);
+    pool*=mix(vec3(1.),vec3(.57,.71,.76),bowl);
+    vec3 surface=mix(pool,light,rapids*.74);
     if(detail>0. && edge<1.05 && bank.y<.62){
       vec2 dir=profile.xy/max(.001,length(profile.xy));
       vec2 crossDir=vec2(dir.y,-dir.x);
-      float breadth=smoothstep(.5,7.,width);
-      float speed=(.28+.19*breadth+2.25*sqrt(grade)+.46*broken+.84*runoff)*(1.-.61*rim);
-      float depth=(.165+.25*breadth+.17*runoff)*(1.-.51*fall)*(1.-.95*rim)*(.78+.38*pattern);
+      float speed=section.y*4.5*(1.+.68*runoff)*(1.-.61*rim);
+      float depth=1.2*section.x*pow(max(.001,1.-min(1.,edge)),1.24)+waterRise;
+      depth=(.043+max(.0,depth-.043))*(.91+.18*pattern);
       // Turn the surface around nearby rocks. A narrow wake broadens and
       // dissipates downstream, with calmer water in the lee of the stone.
       float deflect=0.,wake=0.;
@@ -302,6 +362,8 @@ const streamFragment=`
         float trail=(1.-smoothstep(.4,1.3+.22*max(0.,along),abs(side)))*
           smoothstep(-1.4,-.6,along)*(1.-smoothstep(.75,4.5,along));
         wake=max(wake,trail*influence);
+        float occlusion=1.-smoothstep(.77,1.75,length(delta+.59*sun.xz));
+        lipShadow=max(lipShadow,occlusion*.56*influence);
       }
       vec2 velocity=(dir*(1.-wake*.34)+crossDir*deflect)*speed*motion*(1.-.32*bank.z);
       rapids=clamp(rapids+.52*wake*motion,0.,1.);
@@ -315,7 +377,9 @@ const streamFragment=`
     float fringe=contact.w*(1.-smoothstep(.015,.23+.23*ragged,contact.x));
     dry=max(dry,fringe*smoothstep(.38,1.6,width)*(.91-.48*runoff));
     float wetLip=1.-smoothstep(.012,.14,abs(edge-.96));
-    surface*=1.-.23*wetLip;
+    float rimShade=max(1.-smoothstep(.0,.18+.32*ragged,contact.x),rim*.66);
+    surface*=1.-.21*wetLip;
+    surface*=mix(vec3(1.),vec3(.46,.57,.67),min(.92,.48*rimShade+lipShadow)*(1.-.48*rapids));
     surface+=light*.12*(1.-dry)*fringe*rapids;
     if(dry>0.){
       float rock=clamp(bank.w,0.,1.);
@@ -360,9 +424,7 @@ const streamFragment=`
     }
     if(uStepCount>0 && dist<13.)surface*=1.-.57*prints(w);
     surface*=1.-.58*contact.z*contact.w;
-    #ifdef LAKE_MARGIN
-      surface=mixLakeFlow(surface,point,uSky,time);
-    #endif
+    surface*=mix(vec3(1.),vec3(.54,.65,.77),waterShadow());
     gl_FragColor=vec4(surface,1.);
     #ifdef USE_AIR_MAP
       {
@@ -379,6 +441,10 @@ const streamFragment=`
         }
       }
     #endif
+    #ifdef LAKE_MARGIN
+      // Mix the two display colours at the same point in the light pass.
+      gl_FragColor.rgb=mixLakeFlow(gl_FragColor.rgb,point,uSky);
+    #endif
     #ifdef USE_AIR_MAP
       ${cloudFogGLSL}
     #else
@@ -386,21 +452,21 @@ const streamFragment=`
     #endif
   }`;
 
-export function createStreamSurface(lake,stone,rocks,ford) {
+export function createStreamSurface(lake,stone,rocks) {
   const grain=noiseMap();
   const obstacles=Array.from({length:12},()=>new T.Vector4());
   const uniforms={
     ...T.UniformsUtils.clone(T.UniformsLib.fog),
+    ...T.UniformsUtils.clone(T.UniformsLib.lights),
     grainMap:{value:grain},stoneTile:{value:stone},rain:{value:0},
     uBar:{value:new T.Vector2(1e6,1e6)},
-    fordCenter:{value:ford ? new T.Vector2(ford.cx,ford.cz) : new T.Vector2(1e6,1e6)},
     obstacles:{value:obstacles},obstacleCount:{value:0},pixels:{value:new T.Vector2()},
     uSky:lake.uSky,uDeep:lake.uDeep,uSunStrength:lake.uSunStrength,sun:lake.uSun,time:lake.uTime,uTime:lake.uTime,
     uMassif:lake.uMassif,uMapScale:lake.uMapScale,uDatum:lake.uDatum,uDetail:lake.uDetail,
     uCloudLight:lake.uCloudLight,uCloudDepth:lake.uCloudDepth,uCloudPixel:lake.uCloudPixel,uFrontCover:lake.uFrontCover,
   };
   const material=new T.ShaderMaterial({
-    name:'After the rain · mapped streams',uniforms,defines:{MAPPED_STREAM:1},
+    name:'After the rain · mapped streams',uniforms,lights:true,defines:{MAPPED_STREAM:1},
     // The stream already outputs display colours. Its mist pass supplies its own
     // exposure uniform and ACES conversion, so skip Three's tone mapping prefix.
     toneMapped:false,
@@ -487,15 +553,23 @@ function sprayCloud(uniforms,N,mapped=false){
         opacity=.86*(1.-f*f);
         #ifdef MAPPED_STREAM
           float runoff=uStages[int(chute.w)].x;
+          float fine=step(.71,seed.a);
+          drift*=1.16+.52*runoff+.34*fine;
           v.xz+=mat2(chute.y,-chute.x,chute.x,chute.y)*drift;
-          v.y+=lift*(.7+runoff*.8)+.04*runoff-chute.z*drift.y;
-          opacity*=(1.-smoothstep(13.,30.,distance(cameraPosition,v)))*(.63+.37*runoff);
+          v.y+=lift*(1.36+runoff*.83+fine*.94)+.057*runoff-chute.z*drift.y;
+          opacity*=(1.-smoothstep(14.,31.,distance(cameraPosition,v)))*(.61+.39*runoff)*(1.-.87*fine);
         #else
           v.xz+=drift;
           v.y+=lift;
         #endif
         gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);
-        gl_PointSize=clamp((.002+.013*seed.b)*pixels.y/gl_Position.w,1.,8.);
+        float size=(.002+.013*seed.b)*pixels.y/gl_Position.w;
+        #ifdef MAPPED_STREAM
+          size*=1.32+fine*(7.+10.*f);
+          gl_PointSize=clamp(size,1.,46.);
+        #else
+          gl_PointSize=clamp(size,1.,8.);
+        #endif
       }`,fragmentShader:`varying float opacity;uniform vec3 uSky;void main(){
         float d=length(gl_PointCoord-.5);gl_FragColor=vec4(sqrt(uSky),opacity*(1.-smoothstep(.21,.5,d)));}`}));
   dust.onBeforeRender=renderer=>renderer.getDrawingBufferSize(uniforms.pixels.value);
@@ -505,10 +579,11 @@ function sprayCloud(uniforms,N,mapped=false){
 // Keep one small particle pool for all falls. Bin only the broken lips,
 // then resample their actual cross-sections as the eye moves between valleys.
 function streamSpray(group,streams,uniforms){
-  const {position:p,river,current,flowing,wetSide,response}=streams.mesh.geometry.attributes;
+  const attributes=streams.mesh.geometry.attributes;
+  const {position:p,river,current,flowing,wetSide,response,hydraulic}=attributes;
   const bins=new Map(),cell=x=>Math.floor(x/36);
   for(let i=1;i<streams.sections*5;i+=5){
-    if(!flowing.getX(i) || current.getZ(i)<.52 || river.getZ(i)<.09)continue;
+    if(!flowing.getX(i) || (hydraulic.getZ(i)<.14 && (current.getZ(i)<.52 || river.getZ(i)<.09)))continue;
     const key=cell(p.getX(i))+65536*cell(p.getZ(i));
     if(!bins.has(key))bins.set(key,[]);
     bins.get(key).push(i);
@@ -521,7 +596,9 @@ function streamSpray(group,streams,uniforms){
   dust.frustumCulled=false;
   g.setDrawRange(0,0);
   group.add(dust);
+  const spills=spillSheets(group,streams,uniforms);
   return (eye,reduced)=>{
+    spills(eye);
     if(reduced){dust.visible=false;g.setDrawRange(0,0);last.x=Infinity;return;}
     if(last.distanceToSquared(eye)<9)return;
     const {x,y,z}=last.copy(eye);
@@ -535,11 +612,13 @@ function streamSpray(group,streams,uniforms){
     nearby.sort((a,b)=>a.d-b.d);
     let n=0;
     for(const {i} of nearby){
-      const rng=random(i),count=Math.ceil(16*river.getW(i)*8*current.getZ(i));
+      const impact=hydraulic.getZ(i),rng=random(i);
+      const count=Math.ceil((24*current.getZ(i)+54*impact)*river.getW(i)*8);
       for(let j=0;j<count && n<N;j++){
         const edge=i+(rng()>.5?1:-1);
         const t=.75*rng()/Math.abs(wetSide.getX(edge)||1);
         for(let k=0;k<3;k++)position.array[3*n+k]=p.array[3*i+k]*(1-t)+p.array[3*edge+k]*t;
+        if(attributes.studyCut)position.array[3*n+1]-=attributes.studyCut.getX(i)*(1-t)+attributes.studyCut.getX(edge)*t;
         chute.setXYZW(n++,river.getX(i),river.getY(i),river.getZ(i),response.getX(i));
       }
       if(n===N)break;

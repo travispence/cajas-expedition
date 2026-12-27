@@ -116,6 +116,14 @@ While fishing on foot, choose **Condor** or press **F** between casts. You can a
 
 Flying low over Toreadora or Luspa in Free Explore also brings up **Fish**. Press **K** to play there. Leaving returns you to your original flight, paused. On a controller, use D-pad down over the lake, the left stick to steer and the bottom face button to swoop. The top button switches games from bank fishing and the left button changes lakes.
 
+### Water and wetlands
+
+Open **Tools → Field walks → Streams → Water and wetlands** or [start at the rock steps](./?watch=water). The replay begins in fair weather and starts paused if you use reduced motion. Pick **Stream mouth** in the viewpoint menu to see where the current enters Toreadora. Watch the foam move and choose **Clearing** to compare depth and speed at the same point. At Luspa the line drawing shows the lake outline and the compass direction tells you where wind waves are travelling.
+
+Try [the high sedge pools](./?watch=water&site=bog), [the Totoras drainage basin](./?watch=water&site=outlet) and [the Llaviucu valley floor](./?watch=water&site=llaviucu). Compare **Dawn**, **Hail** and **Clearing**. Watch the pools between cushions and the soil wetness reading as the rain passes. Choose **Photo** to frame the view, then return to the same moment.
+
+The readings describe fixed points in the simulation. The source under a wetland reading identifies the mapped habitat. Pool limits, water depths and currents are estimates and cannot tell you where it is safe to cross. [How the game places wet ground](DATA-SOURCES.md#wet-meadows-and-peat-pools)
+
 ### The river remembers
 
 Open **Tools → Field walks → Streams → The river remembers** or [start at the Osohuaycu fork](./?watch=osohuaycu&walkView=first). Compare **Rain ends** and **Later**. The west branch is falling while the north branch is still rising. **Taller** opens the overhead study at the same simulated minute.

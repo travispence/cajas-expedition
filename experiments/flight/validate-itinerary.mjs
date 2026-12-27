@@ -5,6 +5,8 @@ import { PerspectiveCamera, Raycaster, Scene, Vector3 } from './vendor/three.mod
 import {bankFungiForms,ledgeForms} from './js/rock-habitat.js';
 import {fieldRockForms} from './js/field-props.js';
 import { courses } from './js/race-courses.js';
+import { curves } from './js/after-rain/memory.mjs';
+import { stageHeight } from './js/hydrology/channel.js';
 import { createWorld } from './js/world.js';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { mamamagLayout, buildMamamagStudy } from './js/mamamag-study.js';
@@ -312,15 +314,54 @@ for(const [x,z,wet] of [[5760.80,2838.61,false],[5767.10,2841.18,true]]) {
   assert.equal(hits.length,Number(wet),'Rounded confluence shoreline at '+[x,z]);
   if(wet)assert(hits[0].point.y>world.sampleBase(x,z),'Terrain masks the rounded inlet');
 }
-const station=world.streamMesh.geometry.attributes.current;
+const {current:station,transit,hydraulic,stageLift,response,margin:drySide}=world.streamMesh.geometry.attributes;
+// Count only connected, unclipped centre-to-centre edges, once per span.
+// Survey rises above and visible current below are different measurements.
+let connected=0,running=0,upstream=0,deep=0,maxBed=0,variable=0;
 for(let i=0;i<connections.length;i+=3)for(let k=0;k<3;k++) {
   const a=connections[i+k],b=connections[i+(k+1)%3];
   if(station.getX(a)!==0 || station.getX(b)!==0)continue;
   const [from,to]=station.getY(a)<station.getY(b)?[a,b]:[b,a];
   const rise=streamPosition.getY(to)-streamPosition.getY(from);
   const nearRise=studyCut ? rise-studyCut.getX(to)+studyCut.getX(from) : rise;
+  if(!sourceGround && a===from && to===from+5 && !drySide.getX(a) && !drySide.getX(b)
+      && station.getY(to)>station.getY(from)) {
+    const length=Math.hypot(streamPosition.getX(to)-streamPosition.getX(from),streamPosition.getZ(to)-streamPosition.getZ(from));
+    connected+=length;
+    assert(transit.getX(to)>transit.getX(from),'Travel time reversed on a connected channel');
+    if(flowing.getX(a) && flowing.getX(b)){
+      running+=length;
+      let worst=Math.max(rise,nearRise);
+      const head=stageLift.getX(from),tail=stageLift.getX(to);
+      const before=curves[response.getX(from)],after=curves[response.getX(to)];
+      // Equal lift and stage cannot change the grade. Else check all
+      // storm knots. The difference is linear between each pair.
+      if(head!==tail || before!==after){
+        variable++;
+        const base=worst;
+        for(let n=0;n<before.length;n++)
+          worst=Math.max(worst,base+stageHeight*(after[n].level*tail-before[n].level*head));
+      }
+      if(worst>.0021)upstream+=length;
+    }
+    const bed=hydraulic.getX(from)*1.2;
+    if(bed>.5)deep+=length;
+    maxBed=Math.max(maxBed,bed);
+  }
   if(station.getY(to)>station.getY(from) && Math.max(rise,nearRise)>.021)
     assert.equal(flowing.getX(from)+flowing.getX(to),0,'Current animates across an uphill seam');
+}
+if(!sourceGround){
+  console.log(`Current active at both ends of ${(running/1000).toFixed(2)} of ${(connected/1000).toFixed(2)} km checked, ${upstream.toFixed(1)} m uphill. Deep channel profiles over ${(deep/1000).toFixed(2)} km, maximum ${maxBed.toFixed(2)} m.`);
+  assert(connected>175000 && running>.86*connected && deep>1500 && maxBed>.70);
+  assert(variable>0);
+  console.log(`Checked all ${curves[0].length} storm stages on ${variable} spans with changing grade.`);
+  assert.equal(upstream,0,'Current climbing a seam over 2 mm');
+  const wetlandEnds=drainage.outlets.flatMap((outlet,i)=>outlet.type==='wetland'?[drainage.lines[i].at(-1)]:[]);
+  const mapped=world.wetlands.describe(10440,4742);
+  assert.equal(mapped.way,1122465174);
+  assert(wetlandEnds.length===11 && wetlandEnds.every(([x,z])=>world.wetlands.at(x,z)>.50));
+  console.log(`Wetland margins at all ${new Set(wetlandEnds.map(p=>p.join(','))).size} distinct drainage termini. Llaviucu way ${mapped.way} present.`);
 }
 const flow = world.streamMesh.geometry.attributes.current;
 assert(flow.count === world.streamMesh.geometry.attributes.position.count);

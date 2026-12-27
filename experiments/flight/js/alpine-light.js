@@ -62,18 +62,28 @@ float sunlightBlocked(vec4 air){return air.b+(1.-air.b)*air.a;}
 float mountain(vec2 p){
   return dot(texture2D(uMassif,(p-vec2(uMapScale.z,0.))*uMapScale.xy+.5).rg,vec2(256.,1.))*(255./8.)-uDatum;
 }
-float horizon(vec3 eye, vec3 ray){
-  float slope=-2.;
+// Keep the first intersection as well as the highest crest. Only the
+// lake uses the distance. Other shaders discard the second component.
+vec2 reliefTrace(vec3 eye, vec3 ray){
+  float slope=-2., hit=0., previous=0., prior=-4.;
   float stepLength=55.;
-  vec2 heading=ray.xz/max(.001,length(ray.xz));
+  float span=max(.001,length(ray.xz));
+  vec2 heading=ray.xz/span;
+  float rise=max(.007,ray.y/span);
   for(int i=0;i<11;i++){
     if(i>=7 && uDetail<.5)break;
     float h=mountain(eye.xz+heading*stepLength);
-    slope=max(slope,(h-eye.y-4.)/stepLength);
+    float offset=h-eye.y-4.;
+    slope=max(slope,offset/stepLength);
+    float crossing=offset-stepLength*rise;
+    if(hit==0. && crossing>=0.)hit=mix(previous,stepLength,-prior/max(.001,crossing-prior));
+    prior=crossing;
+    previous=stepLength;
     stepLength*=uDetail<.5?1.91:1.53;
   }
-  return slope*inversesqrt(1.+slope*slope);
+  return vec2(slope*inversesqrt(1.+slope*slope),hit);
 }
+float horizon(vec3 eye,vec3 ray){return reliefTrace(eye,ray).x;}
 `;
 // For the valley mist, integrate only the visible part of the view ray,
 // with density concentrated above the ground and below the cloud ceiling.

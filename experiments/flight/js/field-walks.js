@@ -16,6 +16,15 @@ const groups = [
         ],
       },
       {
+        name: 'Water and wetlands',
+        note: 'Measure the plunge pool, follow the current into Toreadora and compare wetland soils as a storm passes.',
+        starts: [
+          ['Rock steps', '?watch=water'],
+          ['High bog', '?watch=water&site=bog'],
+          ['Drainage basin', '?watch=water&site=outlet'],
+        ],
+      },
+      {
         name: 'Quebrada Coles Surcu',
         note: '987 m inside the park. Turn right at the junction, about 120 m downstream.',
         starts: [

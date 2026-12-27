@@ -3,6 +3,7 @@ import { drawWildFlora } from './wild-flora.js';
 import { paintSoftwareSky } from './night-renderer.js';
 import {rootRank} from './vegetation/quality.js';
 import {windAt} from './landscape-weather.js';
+import {FLOW} from './weather-field.js';
 import { PLANT } from './plant-art.js';
 import * as THREE from '../vendor/three.module.js';
 
@@ -37,7 +38,7 @@ const waterColors = Array.from({length: 256}, (_, i) => {
   const shelf = bank * bank * (3 - 2 * bank);
   const t = clamp((bank - .015) / .15, 0, 1);
   const wetEdge = 1 - t * t * (3 - 2 * t);
-  return mix([96 - 60*shelf, 110 - 38*shelf, 85 - 2*shelf], [80, 82, 65], wetEdge * .62);
+  return mix([91 - 65*shelf, 119 - 56*shelf, 106 - 31*shelf], [62, 66, 52], wetEdge * .8);
 });
 const packed = color => (255 << 24) | (clamp(Math.round(color[2]), 0, 255) << 16) | (clamp(Math.round(color[1]), 0, 255) << 8) | clamp(Math.round(color[0]), 0, 255);
 
@@ -74,12 +75,67 @@ function sampleTile(tile,x,y){
 
 // Cache a short length of the selected tracks in world metres. Repainting
 // every eight metres keeps route geometry out of the scan conversion loop.
+// Share the trail cache with two optional fields on the closest 64 m.
+// Compute distance to the *fitted* shoreline, including coves smaller than
+// a 5 m lake atlas cell. No water queries during scan conversion.
+function nearWater(target,mask,x,z) {
+  const {world,waterSurface}=target, edges=waterSurface?.edges;
+  mask.coast=null;
+  mask.join=null;
+  mask.mire=null;
+  if(edges){
+    const {cell,nx,ny,originX=(nx-1)/2}=world.meta;
+    const gx=originX+x/cell,gy=(ny-1)*.5-z/cell;
+    const radius=43/cell;
+    for(let i=0;i<edges.length;i+=5){
+      const ax=edges[i]-gx,ay=gy-edges[i+1],bx=edges[i+2]-gx,by=gy-edges[i+3];
+      if(Math.min(ax,bx)>radius || Math.max(ax,bx)<-radius ||
+         Math.min(ay,by)>radius || Math.max(ay,by)<-radius)continue;
+      const a=128+4*ax*cell,b=128+4*ay*cell,u=(bx-ax)*cell*4,v=(by-ay)*cell*4;
+      const left=Math.max(0,Math.floor(a+Math.min(0,u))-32),right=Math.min(255,Math.ceil(a+Math.max(0,u))+32);
+      const top=Math.max(0,Math.floor(b+Math.min(0,v))-32),bottom=Math.min(255,Math.ceil(b+Math.max(0,v))+32);
+      if(right<left || bottom<top)continue;
+      if(!mask.coast)mask.coast=(mask.distances??=new Uint8Array(65536)).fill(255);
+      const inverse=1/(u*u+v*v||1);
+      for(let j=top;j<=bottom;j++)for(let k=left;k<=right;k++) {
+        const t=clamp(((k-a)*u+(j-b)*v)*inverse,0,1);
+        const d2=(k-a-t*u)**2+(j-b-t*v)**2;
+        if(d2<1024){
+          const q=j*256+k;
+          mask.coast[q]=Math.min(mask.coast[q],Math.round(7.97*Math.sqrt(d2)));
+        }
+      }
+    }
+  }
+  if(mask.coast && target.streamSurface) {
+    // One nearby inlet or outlet on software graphics. Cache the search
+    // with the shore tile, leaving the current itself on the river clock.
+    let best=38*38;
+    for(const site of world.streams?.lakeJoins??[]) {
+      const distance=(site.x-x)**2+(site.z-z)**2;
+      if(site.width<=.04 || distance>=best)continue;
+      best=distance;
+      mask.join={site,x:site.x-x,z:site.z-z};
+    }
+  }
+  if(world.wetlands){
+    for(let j=0;j<256;j+=32)for(let i=0;i<256;i+=32){
+      const x0=x+i*.25-32,z0=z+j*.25-32;
+      if(world.wetlands.at(x0+4,z0+4)<.09)continue;
+      if(!mask.mire)mask.mire=(mask.pools??=new Uint8Array(65536)).fill(0);
+      for(let k=0;k<32;k++)for(let l=0;l<32;l++)
+        mask.mire[(j+k)*256+i+l]=Math.round(255*world.wetlands.saturation(x0+l*.25,z0+k*.25));
+    }
+  }
+}
+
 const treadScale=8, treadSize=512;
 function trailMask(target,eye){
   const x=Math.round(eye.x/8)*8,z=Math.round(eye.z/8)*8;
   const mask=target.tread;
   if(mask.x===x && mask.z===z)return mask;
   mask.x=x; mask.z=z;
+  nearWater(target,mask,x,z);
   const ctx=mask.ctx;
   ctx.resetTransform();
   ctx.clearRect(0,0,treadSize,treadSize);
@@ -93,22 +149,83 @@ function trailMask(target,eye){
   return mask;
 }
 
+// The fine bank and tread tile is intentionally small. For low flight,
+// keep a second 64 KiB rolling window at 1.5 m per sample. Each 24 m
+// square is rebuilt only on entry and only where the cover grid can
+// support pools. Reusing slots keeps fast glides free of per-pixel GIS.
+export function wetlandWindow(target,eye) {
+  const {meta,wetlands}=target.world;
+  if(!wetlands?.grid)return;
+  const x=Math.round(eye.x/24),z=Math.round(eye.z/24);
+  const win=target.wetlandView??={
+    pixels:new Uint8Array(65536),tags:new Float64Array(256).fill(Infinity),used:new Uint8Array(256),
+  };
+  if(win.x===x && win.z===z)return win.visible;
+  win.x=x;win.z=z;
+  const {nx,ny,cell,originX=(nx-1)/2}=meta;
+  const {grid}=wetlands;
+  let visible=false;
+  for(let j=z-8;j<z+8;j++)for(let i=x-8;i<x+8;i++){
+    const slot=(j&15)*16+(i&15),key=j*65536+i;
+    if(win.tags[slot]!==key) {
+      win.tags[slot]=key;
+      const gx=originX+i*24/cell,gy=(ny-1)/2-j*24/cell;
+      let wet=false;
+      for(let r=Math.max(0,Math.floor(gy-24/cell));r<=Math.min(ny-1,Math.ceil(gy));r++)
+        for(let c=Math.max(0,Math.floor(gx));c<=Math.min(nx-1,Math.ceil(gx+24/cell));c++)
+          wet ||= grid[r*nx+c]>127;
+      if(wet || win.used[slot]){
+        for(let k=0;k<16;k++){
+          const line=((j&15)*16+k)*256+(i&15)*16;
+          if(!wet)win.pixels.fill(0,line,line+16);
+          else for(let l=0;l<16;l++){
+            win.pixels[line+l]=Math.round(255*wetlands.saturation(i*24+l*1.5,j*24+k*1.5));
+          }
+        }
+      }
+      win.used[slot]=+wet;
+    }
+    visible ||= !!win.used[slot];
+  }
+  return win.visible=visible ? win.pixels : null;
+}
+
 // Reconstruct the surface from the same reciprocal depth drawn by the DEM.
 // Run once before water, cliffs, plants or characters can cover the ground.
-function drawGroundDetail(target,camera){
+function drawGroundDetail(target,camera,close,basin,brightness){
   const {width,height,pixels,depth,clouds,world}=target;
   const view=camera.matrixWorld.elements, lens=camera.projectionMatrix.elements;
-  const mask=trailMask(target,camera.position);
+  const mask=close ? trailMask(target,camera.position) : null;
   const damp=world.livingSky?.wetness??0;
+  const stored=world.wetlands?.charge??damp;
   const step=2/(width*lens[0]);
   for(let y=0;y<height;y++){
     const v=(1-(2*y+1)/height+lens[9])/lens[5];
     const xOffset=v*view[4]-view[8], zOffset=v*view[6]-view[10];
     let u=(1/width-1+lens[8])/lens[0];
     for(let i=y*width,end=i+width;i<end;i++,u+=step){
-      if(depth[i]<=1/28)continue;
+      if(depth[i]<=(basin?1/171:1/28))continue;
       const d=1/depth[i];
       const x=view[12]+(u*view[0]+xOffset)*d, z=view[14]+(u*view[2]+zOffset)*d;
+      if(basin && d>18) {
+        const wet=sampleTile(basin,x/1.5,z/1.5)*(.00392+.00065*stored);
+        if(wet>.35){
+          const lift=clamp((d-18)/10,0,1)*clamp((171-d)/47,0,1);
+          const peat=clamp((wet-.35)*2.1,0,1)*lift;
+          const rush=(sampleTile(clouds,x*5.3,z*5.3)-122)/255;
+          const pool=clamp((wet-.86+.15*rush)*10,0,1)*peat;
+          const c=pixels[i],r=c&255,g=(c>>8)&255,b=(c>>16)&255;
+          // Reflected sky spans neighbouring faces, even when the
+          // peat below crosses into a dark, steep bank.
+          const glint=(.53+.39*rush)*(.22*(g+r)+158*brightness);
+          const turf=1-peat*(.24-.22*rush);
+          const a=clamp((1-pool)*r*turf+.65*glint*pool,0,255);
+          const m=clamp((1-pool)*g*(turf+.12*peat)+.92*glint*pool,0,255);
+          const h=clamp((1-pool)*b*turf+1.11*glint*pool,0,255);
+          pixels[i]=(255<<24)|(h<<16)|(m<<8)|a;
+        }
+      }
+      if(!mask || d>=28)continue;
       const dx=x-mask.x,dz=z-mask.z;
       const fade=clamp((30-Math.max(Math.abs(dx),Math.abs(dz)))*.125,0,1)*Math.min(1,(28-d)*.15);
       if(!fade)continue;
@@ -124,9 +241,22 @@ function drawGroundDetail(target,camera){
       const grain=tufts*(1.12-.68*track)+chips*(1+.5*track)*clamp((13-d)*.125,0,1);
       const shade=1+fade*(grain-.24*damp);
       const c=pixels[i], wear=fade*track;
-      const r=Math.min(255,(c&255)*shade*(1+.21*wear));
-      const g=Math.min(255,((c>>8)&255)*shade*(1-.04*wear));
-      const b=Math.min(255,((c>>16)&255)*shade*(1+.12*wear));
+      let r=Math.min(255,(c&255)*shade*(1+.21*wear));
+      let g=Math.min(255,((c>>8)&255)*shade*(1-.04*wear));
+      let b=Math.min(255,((c>>16)&255)*shade*(1+.12*wear));
+      if(mask.mire || mask.coast) {
+        const a=128+4*dx,basis=128+4*dz;
+        const bank=mask.coast ? clamp(1-sampleTile(mask.coast,a,basis)/52,0,1)*fade*(1-track) : 0;
+        const wet=mask.mire ? sampleTile(mask.mire,a,basis)*(.00392+.00065*stored) : 0;
+        const peat=clamp(2.8*(wet-.28),0,1)*fade*(1-track);
+        const water=clamp((wet-.81+.15*tufts)*10,0,1)*peat;
+        const glint=(.39+clamp((grains-72)*.004,0,.43))*(g+r)*.67;
+        const turf=1-peat*.32-bank*.4;
+        r=r*turf*(1-water)+.72*glint*water;
+        g=g*(turf+.115*peat)*(1-water)+.96*glint*water;
+        b=b*turf*(1-water)+glint*water;
+        r=Math.min(255,r);g=Math.min(255,g);b=Math.min(255,b);
+      }
       pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
     }
   }
@@ -552,39 +682,89 @@ function boulderBatch(stone, geometry = stone.geometry) {
 
 // A wrapping ripple texture for the lightweight renderer. The lake atlas
 // below uses clamped rectangles instead, so only the stream needs a moving offset.
-function streamTexture(attr, wetSide, offset) {
-  const width=128, atlas=new Uint8Array(width*width);
+// More samples per second keep a steep chute from stretching one
+// texel over a third of a metre. The whole repeating map is 64 KiB.
+const streamRate=56;
+function streamTexture(attr, wetSide, margin, transit, hydraulic, offset) {
+  const width=256, atlas=new Uint8Array(width*width);
   for (let y=0;y<width;y++) for (let x=0;x<width;x++) {
     const u=2*Math.PI*x/width, v=2*Math.PI*y/width;
-    const wave=Math.sin(5*v+2*Math.sin(3*u+v)+Math.sin(u-5*v));
-    const broken=.5+.5*Math.cos(3*u-2*v+1.7*Math.sin(2*u+4*v));
-    const threads=.5+.5*Math.sin(17*u+3*v+2.7*wave);
-    const ripple=.5+.5*Math.sin(9*u-19*v+4*broken+wave);
-    atlas[y*width+x]=Math.round(255*(.04+.26*ripple+.34*broken*threads+.35*Math.max(0,wave)**2));
+    const wave=Math.sin(5*v+1.77*Math.sin(4*u+v)+Math.sin(u-5*v));
+    const broken=.5+.5*Math.cos(5*u-2*v+1.7*Math.sin(3*u+4*v));
+    const threads=.5+.5*Math.sin(24*u+3*v+2.7*wave);
+    const ripple=.5+.5*Math.sin(13*u-21*v+5*broken+wave);
+    const bubbles=.5+.5*Math.cos(47*u+13*v+3.1*ripple+4*threads);
+    const fleck=((Math.imul(x,374761393)^Math.imul(y,668265263))>>>0)/4294967296;
+    const turbulent=.20*ripple+.35*broken*threads+.26*Math.max(0,wave)**2+.22*bubbles*(.38+.91*fleck);
+    atlas[y*width+x]=Math.min(255,Math.round(255*(.028+turbulent)));
   }
   const coords=attr.array.slice();
   for(let i=0;i<coords.length;i+=3) {
-    coords[i]=(wetSide.getX(i/3)+1)*60;
-    coords[i+1]*=14;
+    coords[i]=(wetSide.getX(i/3)+1+margin.getX(i/3)*attr.getX(i/3)*.86)*60;
+    // Phase is travel time along the bend, shared with the WebGL pass.
+    coords[i+1]=(transit?.getX(i/3)??coords[i+1])*streamRate;
+    // Use the spare component for a continuous shade from the dark pool
+    // bed through clear shallows to aerated water over a sill. Adjacent
+    // triangles share both the shade and the travelling texture at a seam.
+    const depth=hydraulic ? clamp((hydraulic.getX(i/3)-.115)*2.86,0,1) : 0;
+    const foam=hydraulic ? hydraulic.getZ(i/3)+.71*hydraulic.getW(i/3) : 0;
+    const rough=clamp(coords[i+2]+(.84-.45*coords[i+2])*foam,0,1);
+    coords[i+2]=8*(1-depth)*(1-rough)+31*rough;
   }
-  return {atlas,width,coords,offset:offset*3,wrap:true,scroll:0,clocks:new Float64Array(5),time:0,edge:61};
+  return {atlas,width,coords,offset:offset*3,wrap:true,scroll:0,edge:61};
+}
+
+function tintPixel(a,b,f){
+  const af=1-f;
+  return (255<<24)|(((a>>>16&255)*af+(b>>>16&255)*f)<<16)|
+    (((a>>>8&255)*af+(b>>>8&255)*f)<<8)|((a&255)*af+(b&255)*f);
+}
+
+// Carry the stream's exact phase and colour through the fitted bank.
+// The same coordinates run in reverse for an outlet. Only the nearest
+// few metres of lake have to sample the second texture.
+function plumeColor(target,jet,x,z,color,fade) {
+  const {dx,dz,left,right,inflow}=jet.site;
+  const ax=x-jet.x,az=z-jet.z;
+  const along=ax*dx+az*dz;
+  if(along< -2 || along>jet.reach)return color;
+  const cross=ax*dz-az*dx,spread=Math.max(0,along);
+  const radius=Math.max(.25,cross<0?left:right)+spread*(inflow?.35:.18);
+  const side=cross/radius;
+  if(Math.abs(side)>1.35)return color;
+  const flow=inflow?1:-1;
+  const t=jet.phase+flow*along*jet.rate;
+  const current=sampleTile(target.streamSurface.atlas,120+120*flow*side,t);
+  const blend=clamp((along+2)*.76,0,1)*clamp(1.14*(1-spread/jet.reach),0,1)*
+    clamp((1.12-Math.abs(side)+(current-80)*.0016)*2.7,0,1);
+  return tintPixel(color,jet.palette[Math.round(current)],fade*blend);
 }
 
 // Perspective-correct lookup in the same shore-distance field used by the GPU.
-function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
+function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv, shade, ds) {
   const {pixels, depth} = target, {atlas, width, palette} = water;
-  for (let i = start; i <= end; i++, iz += dz, u += du, v += dv) {
+  for (let i = start; i <= end; i++, iz += dz, u += du, v += dv, shade += ds) {
     if (iz <= depth[i]) continue;
     if (water.wrap) {
-      const across=u/iz, along=v/iz, ix=Math.floor(across)&127;
+      const across=u/iz, along=v/iz, ix=Math.floor(across*2)&255;
       const bank=Math.abs(across-60);
-      if (bank>water.edge) {
-        const grain=(Math.imul(Math.floor(across*3),31)^Math.imul(Math.floor(along*1.7),71))&31;
-        pixels[i]=water.gravel[grain];
+      // The edge stays anchored to the bed while the foam travels.
+      const noise=bank>water.edge-17 ? sampleTile(atlas,across*.7,along*.28)-74 : 0;
+      const rim=bank+noise*.043;
+      if (water.apron || rim>water.edge) {
+        // Break up the apron with stationary shingle. Fade its outer
+        // edge onto the land already projected behind it.
+        const seed=Math.imul(Math.floor(across*3.6),73856093)^Math.imul(Math.floor(along*1.3),19349663);
+        const fleck=Math.imul(seed^(seed>>>16),0x7feb352d)>>>27;
+        const grain=clamp(Math.round(fleck*.58+noise*.11+4),0,31);
+        const edge=depth[i]>.87*iz ? clamp((rim-64+.09*noise)/48,0,1) : 0;
+        pixels[i]=tintPixel(water.gravel[grain],pixels[i],edge);
       } else {
-        const iy=Math.floor(along-water.scroll)&127;
-        const current=atlas[iy*width+ix];
-        pixels[i]=bank>water.edge-9 ? water.shallow[current] : palette[current];
+        const t=along-water.scroll;
+        const current=iz>.035 ? Math.round(sampleTile(atlas,across*2,t)) : atlas[(Math.floor(t)&255)*width+ix];
+        const tone=clamp(Math.round(shade/iz+water.surge),0,31);
+        const wash=clamp((rim-water.edge+13+noise*.024)/12,0,1);
+        pixels[i]=wash>0 ? tintPixel(palette[tone][current],water.shallow[current],wash) : palette[tone][current];
       }
       depth[i]=iz;
       continue;
@@ -593,26 +773,43 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv) {
     const j = iy * width + ix, fx = x - ix, fy = y - iy;
     const low = atlas[j] + (atlas[j + 1] - atlas[j]) * fx;
     const high = atlas[j + width] + (atlas[j + width + 1] - atlas[j + width]) * fx;
-    const shore=Math.round(low + (high - low) * fy);
+    let shore=low+(high-low)*fy;
+    const coast=target.tread?.coast;
+    if(coast && shore<115 && iz>.04){
+      const x0=water.cx+water.spacing*x,z0=water.cz-water.spacing*y;
+      if(Math.max(Math.abs(x0),Math.abs(z0))<30) {
+        const d=sampleTile(coast,128+4*x0,128+4*z0)/31.88;
+        shore+=(32+7.2*d-shore)*clamp((7.8-d)/5,0,1)*clamp((iz-.04)*44,0,1);
+      }
+    }
+    shore=Math.round(shore);
     const color=palette[shore];
     // The lake atlas runs east and north. Stretch a pair of ripple bands
     // across the wind and lose small highlights in the distant water.
-    if(shore>36 && iz>.002 && !target.world.nightSky){
-      const down=x*.857+y*.514, across=y*.857-x*.514;
-      const swell=sampleTile(target.clouds,down*5-target.waterPhase,across*1.6);
+    if(shore>8 && iz>.002 && !target.world.nightSky){
+      const down=x*FLOW.x-y*FLOW.z, across=y*FLOW.x+x*FLOW.z;
+      const swell=sampleTile(target.swell,down*30.72-target.waterPhase*13.15,across*30.72);
       const gust=clamp((swell-58)*.008,0,1);
       let wave=0;
       if(iz>.009){
-        const small=sampleTile(target.clouds,down*60-target.waterPhase*4,across*10+swell*.035);
+        const small=sampleTile(target.capillary,down*75.52-target.waterPhase*17.52,across*75.52+swell*.021);
         wave=(small-115)*clamp((iz-.009)*36,0,1);
       }
-      const light=(swell-120)*.14+wave*(.09+.28*gust);
-      const k=clamp((shore-36)/83,0,1)*Math.min(1,(iz-.002)*100);
+      // A narrow, intermittent lap. Keep the darker band underneath
+      // visible between crests and on sheltered water.
+      const foam=shore<67 ? Math.max(0,1-Math.abs(shore-30-.07*(swell-110))*.064)
+        * Math.max(0,swell+wave*.73-133) : 0;
+      const light=target.chop*((swell-120)*.12+wave*(.11+.21*gust)+foam*.73);
+      const k=clamp((shore-8)/22,0,1)*Math.min(1,(iz-.002)*100);
       const r=clamp((color&255)+k*light,0,255);
       const g=clamp(((color>>8)&255)+k*(light+4.),0,255);
       const b=clamp(((color>>16)&255)+k*(light+11.),0,255);
       pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
     }else pixels[i]=color;
+    if(water.jet && iz>.04 && shore<147) {
+      const fade=clamp((iz-.04)*50,0,1)*clamp((147-shore)*.03,0,1);
+      pixels[i]=plumeColor(target,water.jet,water.cx+water.spacing*x,water.cz-water.spacing*y,pixels[i],fade);
+    }
     depth[i] = iz;
   }
 }
@@ -650,7 +847,7 @@ function rasterTriangle(target, vertices, a, b, c, color, water, coverage) {
   const longSlope = (cx - ax) / (cy - ay);
   const upperSlope = by > ay ? (bx - ax) / (by - ay) : 0;
   const lowerSlope = cy > by ? (cx - bx) / (cy - by) : 0;
-  let ua, va, duX, duY, dvX, dvY;
+  let ua, va, duX, duY, dvX, dvY, sa=0, dsX=0, dsY=0;
   // Project the ribbon opacity with the same perspective correction as UVs.
   if (water || coverage) {
     const coords=coverage || water.coords, offset=coverage ? 0 : water.offset;
@@ -664,6 +861,12 @@ function rasterTriangle(target, vertices, a, b, c, color, water, coverage) {
       const vb = coords[j + 1] * bz - va, vc = coords[k + 1] * cz - va;
       dvX = (vb * (cy - ay) - vc * (by - ay)) / area;
       dvY = ((bx - ax) * vc - (cx - ax) * vb) / area;
+      if(water.wrap){
+        sa=coords[i+2]*az;
+        const sb=coords[j+2]*bz-sa, sc=coords[k+2]*cz-sa;
+        dsX=(sb*(cy-ay)-sc*(by-ay))/area;
+        dsY=((bx-ax)*sc-(cx-ax)*sb)/area;
+      }
     }
   }
   const { pixels, depth, width } = target;
@@ -684,7 +887,8 @@ function rasterTriangle(target, vertices, a, b, c, color, water, coverage) {
         blendSpan(target,offset,y*width+right-1,iz,dzX,color,u,duX);
       } else {
         const v = va + dvX * (start + .5 - ax) + dvY * (sy - ay);
-        drawWaterSpan(target, water, offset, y * width + end, iz, dzX, u, duX, v, dvX);
+        const shade=sa+dsX*(start+.5-ax)+dsY*(sy-ay);
+        drawWaterSpan(target, water, offset, y * width + end, iz, dzX, u, duX, v, dvX, shade, dsX);
       }
       continue;
     }
@@ -824,6 +1028,8 @@ export class SoftwareRenderer {
 
   setWorld(world, { compactTerrain = false } = {}) {
     this.world = world;
+    this.wetlandView=null;
+    if(this.tread)this.tread.x=Infinity;
     this.boulderCache = new WeakMap();
     this.distantBoulderCache = new WeakMap();
     this.rockCacheCentre = new THREE.Vector3(Infinity,Infinity,Infinity);
@@ -942,24 +1148,25 @@ export class SoftwareRenderer {
     };
     // Reuse the indexed ledges directly. Each corner is projected once.
     for (const mesh of [...world.summitGroup.children, ...(world.bankFringe ? [world.bankFringe] : []), ...(world.streamMesh ? [world.streamMesh] : [])]) {
-      const {current,flowing,wetSide,margin,bedrock} = mesh.geometry.attributes;
+      const {current,flowing,wetSide,margin,bedrock,transit,hydraulic} = mesh.geometry.attributes;
       const pool = [47,83,87], riffle = [105,144,143], whitewater = [176,194,187], rock = [100,99,95];
       const positions=mesh.geometry.attributes.position.array,indices=mesh.geometry.index.array,offset=this.points.length;
-      if (current) this.streamSurface=streamTexture(current,wetSide,offset);
+      if (current) this.streamSurface=streamTexture(current,wetSide,margin,transit,hydraulic,offset);
       for(let i=0;i<positions.length;i+=3)this.points.push([positions[i],positions[i+1],positions[i+2]]);
       for(let i=0;i<indices.length;i+=3) {
         const a=offset+indices[i],b=offset+indices[i+1],c=offset+indices[i+2];
-        const rough = current ? (current.getZ(indices[i])+current.getZ(indices[i+1])+current.getZ(indices[i+2]))/3 : 0;
+        const tone=this.streamSurface?.coords;
+        const rough=current ? (tone[3*indices[i]+2]+tone[3*indices[i+1]+2]+tone[3*indices[i+2]+2])/93 : 0;
         const fringe=mesh===world.bankFringe;
         const bank=margin && (margin.getX(indices[i])+margin.getX(indices[i+1])+margin.getX(indices[i+2]))>.001;
-        const color = fringe ? mesh.userData.colors[indices[i]] : bank ? (bedrock?.getX(indices[i])>.5 ? [64,69,68] : [95,82,65]) : current ? (rough>.64 ? whitewater : rough>.22 ? riffle : pool) : rock;
-        addToTile({a,b,c,fringe,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),response:current && mesh.geometry.attributes.response?.getX(indices[i]),stream:current && !bank ? Math.round(rough*7) : undefined,water:false});
+        const color = fringe ? mesh.userData.colors[indices[i]] : bank ? (bedrock?.getX(indices[i])>.5 ? [64,69,68] : [95,82,65]) : current ? (rough>.71 ? whitewater : rough>.41 ? riffle : pool) : rock;
+        addToTile({a,b,c,fringe,normal:triangleNormal(this.points[a],this.points[b],this.points[c]),color,still:current && !flowing.getX(indices[i]) && !flowing.getX(indices[i+1]) && !flowing.getX(indices[i+2]),response:current && mesh.geometry.attributes.response?.getX(indices[i]),stream:current ? (bank ? 1 : 0) : undefined,water:false});
       }
     }
     // These are the same triangulated, boundary-clipped polygons as WebGL uses.
     world.waterGroup.updateMatrixWorld(true);
     world.waterGroup.traverse(mesh => {
-      if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
+      if (!mesh.isMesh || !mesh.geometry?.attributes.lakeUv) return;
       const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
       const offset = this.points.length;
       const atlas = mesh.material.uniforms.uBanks.value.image;
@@ -968,7 +1175,13 @@ export class SoftwareRenderer {
         coords[j] = coords[j] * atlas.width - .5;
         coords[j + 1] = coords[j + 1] * atlas.height - .5;
       }
-      this.waterSurface = { atlas: atlas.data, width: atlas.width, coords, offset: offset * 3 };
+      const {shoreEdges:edges,atlasSpacing:spacing}=mesh.userData;
+      this.waterSurface = { atlas: atlas.data, width: atlas.width, coords, offset: offset * 3,edges,spacing };
+      // Repeat the two 128² slope layers into the Canvas sampling layout.
+      const waves=mesh.material.uniforms.uWaves.value.image.data;
+      const tile=channel=>Uint8Array.from({length:65536},(_,i)=>waves[4*((i&127)+((i>>1)&16256))+channel]);
+      this.swell=tile(0);
+      this.capillary=tile(2);
       for (let i = 0; i < attr.count; i++) {
         point.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld);
         this.points.push([point.x, point.y, point.z]);
@@ -1081,7 +1294,8 @@ export class SoftwareRenderer {
       const b = clamp(Math.round(color[2] * strength * blueLight + fogColor[2] * fog), 0, 255);
       return (255 << 24) | (b << 16) | (g << 8) | r;
     };
-    this.waterPhase=this.world.windTime*2.5;
+    this.waterPhase=this.world.windTime;
+    this.chop=clamp(.49+.51*(this.world.livingSky?.wind?.gain??1),.43,1.45);
     const water = this.waterSurface;
     const lighting = [key, fogNear, fogFar, brightness, daylight].join('/');
     if (lighting !== this.waterLighting) {
@@ -1106,26 +1320,24 @@ export class SoftwareRenderer {
     const stream=this.streamSurface;
     const runoff=this.world.streams?.runoff??0;
     const stages=this.world.streams?.climate?.levels;
-    if(stream) {
-      // Integrate the changing speed so a shower never jumps the texture.
-      const time=this.world.streamMesh.material.uniforms.uTime.value;
-      for(let i=0;i<stream.clocks.length;i++){
-        const rate=9+12*(stages?.[4*i]??runoff);
-        stream.clocks[i]=time>0 ? stream.clocks[i]+(time-stream.time)*rate : 0;
-      }
-      stream.time=time;
-    }
+    const clocks=this.world.streams?.climate?.clocks;
     if (this.streamLighting!==lighting) {
       this.streamLighting=lighting;
       if (stream) stream.gravel=Uint32Array.from({length:32},(_,i)=>
-        shade(mix([121,111,94],[165,151,125],i/31),[0,1,0],true,60));
-      this.streamPalettes=Array.from({length:8},(_,strength)=>Uint32Array.from({length:256},(_,i)=>{
-        const t=Math.min(1,(i/255)*(.39+1.28*strength/7)+.12*strength/7);
-        return shade(mix([30,68,72],[216,235,232],t),[0,1,0],true,60);
-      }));
+        shade(mix([63,60,52],[119,119,103],i/31),[0,1,0],false,60));
+      this.streamPalettes=Array.from({length:32},(_,id)=>{
+        const bottom=mix([13,43,51],[57,82,76],Math.min(1,id/8));
+        const strength=Math.max(0,(id-8)/23);
+        return Uint32Array.from({length:256},(_,i)=>{
+          const t=Math.min(1,(i/255)*(.32+1.25*strength)+.115*strength);
+          return shade(mix(bottom,[216,235,232],t),[0,1,0],true,60);
+        });
+      });
       if(stream)stream.shallow=Uint32Array.from({length:256},(_,i)=>
         shade(mix([72,76,65],[152,170,154],i/255),[0,1,0],true,60));
     }
+    let jet=null;
+    if(water)water.jet=null;
     // A five-corner reed silhouette can gain one corner on the near plane.
     const clippedScreen = new Float64Array(18);
     const clippedCoverage = new Float32Array(12);
@@ -1144,14 +1356,21 @@ export class SoftwareRenderer {
         clippedScreen[j + 1] = halfH - y * scaleY * inv;
         clippedScreen[j + 2] = inv;
         if (coverage) coverage[j]=opacity*clipped[i][3];
-        if (surface) { clippedWater.coords[j] = clipped[i][3]; clippedWater.coords[j + 1] = clipped[i][4]; }
+        if (surface) {
+          clippedWater.coords[j]=clipped[i][3];
+          clippedWater.coords[j+1]=clipped[i][4];
+          clippedWater.coords[j+2]=clipped[i][5]??0;
+        }
       }
       const average = distance / clipped.length;
       const fill = surface ? 0 : coverage ? packed(color) : shade(color, normal, false, average);
       if (surface) {
+        clippedWater.cx=surface.cx; clippedWater.cz=surface.cz;
+        clippedWater.jet=surface.jet;
         clippedWater.atlas=surface.atlas; clippedWater.width=surface.width;
         clippedWater.gravel=surface.gravel; clippedWater.wrap=surface.wrap; clippedWater.scroll=surface.scroll;
-        clippedWater.edge=surface.edge; clippedWater.shallow=surface.shallow;
+        clippedWater.surge=surface.surge;
+        clippedWater.apron=surface.apron; clippedWater.edge=surface.edge; clippedWater.shallow=surface.shallow;
         clippedWater.palette=surface.wrap ? surface.palette : paletteAt(average);
       }
       for (let i = 1; i < clipped.length - 1; i++) {
@@ -1193,16 +1412,27 @@ export class SoftwareRenderer {
         if (Math.max(da, db, dc) < near || Math.min(da, db, dc) > far) continue;
         const texturedStream=face.stream!==undefined && Math.min(da,db,dc)<150;
         const surface=face.water ? water : texturedStream ? stream : null;
+        if(face.water && this.tread?.coast) {
+          // Points were packed into XYZ triples when the scene loaded.
+          water.jet=jet && Math.abs(points[a+1]-jet.site.level)<.8 ? jet : null;
+          water.cx=points[a]-water.coords[a-water.offset]*water.spacing-this.tread.x;
+          water.cz=points[a+2]+water.coords[a-water.offset+1]*water.spacing-this.tread.z;
+        }
         if (texturedStream) {
           const level=stages?.[4*face.response]??runoff;
+          stream.apron=face.stream===1;
           stream.edge=61+9*level;
-          stream.palette=this.streamPalettes[Math.min(7,face.stream+Math.round(2*level))];
-          stream.scroll=face.still ? 0 : stream.clocks[face.response??0];
+          stream.surge=level*6.5;
+          stream.palette=this.streamPalettes;
+          stream.scroll=face.still ? 0 : streamRate*(clocks?.[face.response??0]??this.world.windTime);
         }
         if (Math.min(da, db, dc) < near) {
           const corners = [a,b,c].map(j => {
             const v = [view[j], view[j + 1], view[j + 2]];
-            if (surface) v.push(surface.coords[j - surface.offset], surface.coords[j - surface.offset + 1]);
+            if (surface) {
+              const k=j-surface.offset;
+              v.push(surface.coords[k],surface.coords[k+1],surface.coords[k+2]);
+            }
             return v;
           });
           paintFace(corners, face.color, face.normal, surface);
@@ -1228,13 +1458,27 @@ export class SoftwareRenderer {
     for (const range of this.ranges) {
       if (!range.length) continue;
       if (hasGeometry) this.depthTiles.capture(this.depth);
-      const close=this.tread && heightAboveGround<36 && range===this.ranges[0];
-      if(close){
+      const first=range===this.ranges[0];
+      const close=first && this.tread && heightAboveGround<36;
+      const basin=first && heightAboveGround<168 && wetlandWindow(this,camera.position);
+      if(close || basin){
         for(const batch of range)if(batch.ground)paintBatch(batch);
-        drawGroundDetail(this,camera);
+        drawGroundDetail(this,camera,close,basin,brightness);
+        if(close && this.tread.join){
+          jet=this.tread.join;
+          const {center,width}=jet.site;
+          const {hydraulic,response,flowing}=this.world.streams.mesh.geometry.attributes;
+          const type=response.getX(center),stage=stages?.[4*type]??runoff;
+          const speed=hydraulic ? hydraulic.getY(center)*4.5 : 1;
+          const active=flowing.getX(center);
+          jet.reach=Math.min(17,4+width*2+stage*4);
+          jet.rate=streamRate/Math.max(.35,speed);
+          jet.phase=stream.coords[center*3+1]-active*streamRate*(clocks?.[type]??this.world.windTime);
+          jet.palette=this.streamPalettes[clamp(Math.round(stream.coords[center*3+2]+stage*6.5),0,31)];
+        }
       }
       for (const batch of range) {
-        if(close && batch.ground)continue;
+        if((close || basin) && batch.ground)continue;
         if (!hasGeometry || !this.depthTiles.hides(batch.sphere, m, scaleX, scaleY,halfW,halfH)) paintBatch(batch);
       }
       hasGeometry = true;
@@ -1371,7 +1615,7 @@ export class SoftwareRenderer {
   }
 
   dispose() {
-    this.subject=this.background=null;
+    this.subject=this.background=this.wetlandView=null;
     this.points = []; this.faces = []; this.views = this.screen = this.projectedAt = this.areas = null;
     this.batches = []; this.ranges = []; this.world = this.waterSurface = this.waterPalettes = null;
   }
