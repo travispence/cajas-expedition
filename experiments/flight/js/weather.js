@@ -166,6 +166,7 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
   }
   return {
     update,reset,seek,
+    recenter(){anchor(observer());revision++;},
     snapshot:()=>({time,hour,origin:origin&&{...origin},front:front.value,paused:pause.checked}),
     restore(state){
       time=state.time;hour=state.hour;origin=state.origin&&{...state.origin};

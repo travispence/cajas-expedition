@@ -1,3 +1,5 @@
+import { stageHeight } from './hydrology/channel.js';
+import { shadeShingle } from './hydrology/surface.js';
 import { addBrushContact } from './brush-contact.js';
 import { plantWind } from './landscape-weather.js';
 import {bar,barOffset} from './after-rain/reach-weather.js';
@@ -16,7 +18,8 @@ export const bankSampleGLSL=`
   uniform sampler2D uBankMap;
   vec4 bankSample(vec3 p){
     vec2 d=p.xz-uBankCenter.xz;
-    float fade=uBankCenter.w*(1.-smoothstep(26.,40.,distance(cameraPosition,p)));
+    float fade=uBankCenter.w*(1.-smoothstep(26.,40.,distance(cameraPosition.xz,p.xz)))
+      *(1.-smoothstep(48.,73.,abs(cameraPosition.y-p.y)));
     if(fade<=0. || max(abs(d.x),abs(d.y))>47.)return vec4(4.,0.,0.,0.);
     vec4 data=texture2D(uBankMap,d/${span.toFixed(1)}+.5);
     float level=uBankCenter.y+dot(data.gb,vec2(255.,255./256.));
@@ -144,10 +147,11 @@ function shiftWindow(grid,dx,dz,empty,size){
 
 // Rasterize the final welded water triangles. The perimeter of their union
 // excludes old banks buried under the receiving river at a confluence.
-function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
+function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old,bed){
   const size=Math.sqrt(level.length),span=step*size;
-  const {position,wetSide,margin,river,current,junction}=streams.mesh.geometry.attributes;
+  const {position,wetSide,margin,river,current,junction,studyCut,hydraulic,stageLift}=streams.mesh.geometry.attributes;
   const xyz=position.array,wet=wetSide.array,shore=margin.array;
+  const high=i=>stageLift ? stageLift.getX(i) : (1-Math.abs(current.getX(i)))*(1-junction.getX(i));
   const xmax=x0+span,zmax=z0+span;
   const left=old.x-span/2,right=old.x+span/2,bottomEdge=old.z-span/2,topEdge=old.z+span/2;
   const moveX=Math.round((x0-left)/step-.5),moveZ=Math.round((z0-bottomEdge)/step-.5);
@@ -183,14 +187,21 @@ function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
         const x=x0+i*step,z=z0+j*step;
         const u=((x-ax)*ez-(z-az)*ex)/det,v=((z-az)*dx-(x-ax)*dz)/det,w=1-u-v;
         if(u<0 || v<0 || w<0 || Math.abs(wet[a]*w+wet[b]*u+wet[c]*v)>1)continue;
-        const h=xyz[3*a+1]*w+xyz[3*b+1]*u+xyz[3*c+1]*v;
+        const cut=studyCut ? studyCut.getX(a)*w+studyCut.getX(b)*u+studyCut.getX(c)*v : 0;
+        const h=xyz[3*a+1]*w+xyz[3*b+1]*u+xyz[3*c+1]*v-cut;
         if(ground(x,z)>h+.003)continue;
         const n=j*size+i;
         level[n]=h;
-        if(!rough)continue;
-        rough[n]=strength;
-        lift[n]=Math.round(255*(w*(1-Math.abs(current.getX(a)))*(1-junction.getX(a))+
-          u*(1-Math.abs(current.getX(b)))*(1-junction.getX(b))+v*(1-Math.abs(current.getX(c)))*(1-junction.getX(c))));
+        if(!source)continue;
+        if(rough)rough[n]=strength;
+        if(bed && hydraulic){
+          // Hold the stage at a confluence without making its central
+          // pool artificially shallow. Interpolate depth independently.
+          const rim=Math.abs(wet[a]*w+wet[b]*u+wet[c]*v);
+          const centre=hydraulic.getX(a)*w+hydraulic.getX(b)*u+hydraulic.getX(c)*v;
+          bed[n]=Math.round(255*centre*(1-rim)**1.24);
+        }
+        lift[n]=Math.round(255*(w*high(a)+u*high(b)+v*high(c)));
         source[n]=w>u && w>v?a:u>v?b:c;
       }
     }
@@ -199,23 +210,43 @@ function wetFootprint(streams,ground,level,rough,source,lift,x0,z0,old){
   return false;
 }
 
+// Both renderers sample the same wet triangles and storm stage. WebGL
+// can measure the fitted bed. Canvas retains the light terrain mesh,
+// so use its modelled cross-section when the ground has no incision.
+function readChannel(streams,x,z,base,id,lift,depthAtBase){
+  const {response,river,flowing,hydraulic}=streams.mesh.geometry.attributes;
+  if(!hydraulic)return {y:base};
+  const stages=streams.climate.levels;
+  const type=response.getX(id),stage=stages[4*type];
+  const dx=river.getX(id),dz=river.getY(id);
+  const y=base+stageHeight*stage*lift;
+  const speed=hydraulic.getY(id)*4.5*(1+.68*stage)*flowing.getX(id);
+  const depth=Math.max(0,depthAtBase+y-base);
+  const shingle=streams.climate.site && Math.abs(z-bar.z)<2.8 &&
+    Math.abs(barOffset(x,z))<.54+Math.max(0,Math.abs(z-bar.z)-.35)*.22 && stages[0]<barLimit;
+  return {x,z,y,base,dx,dz,type,speed,depth,impact:hydraulic.getZ(id),drop:hydraulic.getW(id),stage,shingle};
+}
+
 // Canvas has the water mesh but no shader window. Reuse the same
 // occlusion test on a 12 m square, allocated only when near a stream.
 export function makeShallowsProbe(streams,ground) {
   const width=64, radius=step*width/2, blank={x:Infinity,z:Infinity};
-  let level,centerX,centerZ;
+  let level,lift,source,bed,centerX,centerZ;
   return (x,z)=>{
     if(!streams.contains(x,z))return;
     if(!level || Math.abs(x-centerX)>radius-step || Math.abs(z-centerZ)>radius-step){
       level??=new Float32Array(width*width);
+      lift??=new Uint8Array(width*width);
+      source??=new Uint32Array(width*width);
+      bed??=new Uint8Array(width*width);
       centerX=Math.round(x/step)*step;
       centerZ=Math.round(z/step)*step;
-      wetFootprint(streams,ground,level,null,null,null,
-        centerX-radius+.5*step,centerZ-radius+.5*step,blank);
+      wetFootprint(streams,ground,level,null,source,lift,
+        centerX-radius+.5*step,centerZ-radius+.5*step,blank,bed);
     }
     const i=Math.floor((x-centerX+radius)/step),j=Math.floor((z-centerZ+radius)/step);
-    const y=level[i+width*j];
-    if(Number.isFinite(y))return {y};
+    const k=i+width*j;
+    if(Number.isFinite(level[k]))return readChannel(streams,x,z,level[k],source[k],lift[k]/255,Math.max(.043,bed[k]*(1.2/255)));
   };
 }
 
@@ -224,7 +255,7 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
   const lift=new Uint8Array(size*size),edges=[];
   const source=new Uint32Array(size*size),classes=new Uint8Array(size*size);
   const reachMap=new THREE.DataTexture(classes,size,size,THREE.RedFormat);
-  const {response,river,flowing}=streams.mesh.geometry.attributes;
+  const {response,river,hydraulic}=streams.mesh.geometry.attributes;
   const stages=streams.climate.levels;
   const data=new Uint8Array(size*size*4);
   const map=new THREE.DataTexture(data,size,size);
@@ -232,7 +263,7 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
   map.needsUpdate=true;
   const center=new THREE.Vector4(Infinity,0,Infinity,0);
   const shared={uBankMap:{value:map},uBankCenter:{value:center},uReachMap:{value:reachMap},
-    uStages:{value:stages},uSteps:{value:new Float32Array(12*4)},uStepCount:{value:0}};
+    uFlowTime:{value:streams.climate.clocks},uStages:{value:stages},uSteps:{value:new Float32Array(12*4)},uStepCount:{value:0}};
   const u=surface.material.uniforms;
   Object.assign(u,shared);
   if(streams.climate.site)u.uBar.value.set(bar.x,bar.z);
@@ -325,13 +356,7 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
     if(!center.w || i<0 || j<0 || i>=size || j>=size)return;
     const k=i+j*size;
     if(!Number.isFinite(level[k]))return;
-    const id=source[k],type=response.getX(id),stage=stages[4*type];
-    const dx=river.getX(id),dz=river.getY(id);
-    const y=level[k]+.093*stage*lift[k]/255;
-    const speed=(.28+2.25*Math.sqrt(river.getZ(id))+.46*rough[k]+.84*stage)*flowing.getX(id);
-    const shingle=streams.climate.site && Math.abs(z-bar.z)<2.8 &&
-      Math.abs(barOffset(x,z))<.54+Math.max(0,Math.abs(z-bar.z)-.35)*.22 && stages[0]<barLimit;
-    return {x,z,y,base:level[k],dx,dz,type,speed,stage,shingle};
+    return readChannel(streams,x,z,level[k],source[k],lift[k]/255,level[k]-ground(x,z));
   }
   function sound(p,heading){
     if(!center.w || !edges.length)return;
@@ -343,7 +368,7 @@ export function makeStreamBanks(streams,surface,{ground,water,trail,rocks,noise,
       const dz=center.z+(Math.floor(k/size)-size/2+.5)*step-p.z;
       const dist=Math.hypot(dx,dz,level[k]+1.85-p.y);
       if(dist>28)continue;
-      const e=Math.min(1,.13+rough[k]+river.getZ(id)*1.4+.68*stages[4*response.getX(id)]);
+      const e=Math.min(1,.13+rough[k]+river.getZ(id)*1.4+.54*hydraulic.getZ(id)+.68*stages[4*response.getX(id)]);
       const w=(1+e*2)/(3+dist*dist);
       near=Math.min(near,dist);
       pan+=w*(dx*c+dz*s)/Math.max(dist,1);
@@ -509,23 +534,7 @@ function bankDetails({ground,water,trail,rocks,noise,hash,terrainGroup,vegetatio
         if(shoal<1.)transformed*=1.-smoothstep(shoal-.065,shoal+.05,uStages[0].x);`}
         transformed*=1.-smoothstep(16.,24.,distance(cameraPosition,root));
       `);
-      if(!grass){
-        const vary='varying vec3 vShingle; varying float vCap;\n';
-        shader.vertexShader=vary+shader.vertexShader;
-        shader.uniforms.uStone=u.stoneTile;
-        shader.uniforms.uGrains=u.grainMap;
-        shader.fragmentShader=vary+'uniform sampler2D uStone,uGrains;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-          #include <color_fragment>
-          vec2 uv=vShingle.xz+vShingle.y*vec2(.58,.38);
-          vec3 mineral=texture2D(uStone,uv*.88).rgb;
-          float patina=texture2D(uGrains,uv*6.7/256.).b;
-          float fleck=texture2D(uGrains,uv*41./256.).r;
-          float crust=smoothstep(.47,.77,.59*patina+.31*fleck+.22*vCap);
-          diffuseColor.rgb*=.38+1.56*mineral+.35*fleck;
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.185,.198,.083)*(.61+.58*fleck),crust*.82);
-          diffuseColor.rgb*=.48+.55*smoothstep(-.27,.45,vCap);
-        `);
-      }
+      if(!grass)shadeShingle(shader,u.stoneTile,u.grainMap);
     };
     return mesh;
   }

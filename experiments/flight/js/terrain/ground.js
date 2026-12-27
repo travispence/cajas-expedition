@@ -20,7 +20,7 @@ export function makeGround(settings = expeditionTerrain, makeLevels) {
       if (lakes) {
         const lifts = new Float32Array(data.hills.samples.length);
         this.changes = shapeBasins(data,lifts,nearest);
-        if (data.field?.drainage) drainage = { lines:data.field.drainage.lines, lifts };
+        if (data.field?.drainage) drainage = { lines:data.field.drainage.lines, lifts, network:!!data.field.drainage.outlets };
       }
       if (makeLevels) this.levels = makeLevels(data,nearest);
     },
@@ -313,8 +313,8 @@ export function gradeDivides(data, drainage) {
 
 // Raising a lake approach can put a hump across a stream. Pool successive
 // uphill stations into a common grade, splitting the profile at every lake.
-// Skip reversals outside the affected basins and leave small rapids alone.
-function fitDrainage({ meta, shore, cutGrid, divisions }, { lines, lifts }, shelf, tiles, pass) {
+// Correct adverse grades in valley floors too. Keep the survey files intact.
+function fitDrainage({ meta, shore, cutGrid, divisions }, { lines, lifts, network }, shelf, tiles, pass) {
   const { nx, ny, cell } = meta;
   const columns = (nx-1)*divisions+1, rows = (ny-1)*divisions+1, step = cell/divisions;
   const shifts = new Map();
@@ -350,7 +350,8 @@ function fitDrainage({ meta, shore, cutGrid, divisions }, { lines, lifts }, shel
     }
     let changed = false;
     for (const { start, end, level, affected } of runs) {
-      if (!affected || points[end].h-points[start].h<.08) continue;
+      if (!affected && !network) continue;
+      if (points[end].h-points[start].h < (affected ? .054 : .17)) continue;
       changed = true;
       for (let j=start; j<=end; j++) points[j].target = level;
     }
@@ -423,6 +424,9 @@ function fitDrainage({ meta, shore, cutGrid, divisions }, { lines, lifts }, shel
           : shift*smooth(0,12,distance);
       }
     }
+    // Do not excavate a second channel through the hand-fitted stair
+    // or the confluence. Limit new corrections to the local drainage.
+    if(Math.abs(east-3982)<60)shift*=smooth(35,59,Math.hypot(east-3981.79,south+5810.36));
     if (Math.abs(shift)>.01) changes.set(i,shift);
   }
   return changes;
@@ -511,7 +515,7 @@ function anchorEdges(surface, shore, { nx,cell }) {
 // From a flight the game's small walking-distance texture has already faded.
 // Pack only tiles within 16 m of a lake or a mapped channel. Each of
 // the two layers has an extra pixel at every tile edge for filtering.
-export function bankAtlas({ nx, ny, cell, lakes, originX=(nx-1)/2 }, lines, maxSize, step = 2) {
+export function bankAtlas({ nx, ny, cell, lakes, originX=(nx-1)/2 }, lines, maxSize, step = 2, shores) {
   const side = 24, pitch = side + 2, band = 16/step;
   const width = Math.ceil((nx-1)*cell/step/side), height = Math.ceil((ny-1)*cell/step/side);
   const tiles = new Map();
@@ -521,34 +525,41 @@ export function bankAtlas({ nx, ny, cell, lakes, originX=(nx-1)/2 }, lines, maxS
       const x = (channel ? p[0]+originX*cell : p[0]*cell)/step;
       const y = (channel ? (ny-1)*cell/2-p[1] : p[1]*cell)/step;
       const dx = (q[0]-p[0])*(channel ? 1 : cell)/step, dy = (q[1]-p[1])*(channel ? -1 : cell)/step;
-      const length = dx*dx + dy*dy;
-      if (!length) continue;
-      const left = Math.ceil(Math.min(x,x+dx)-band), right = Math.floor(Math.max(x,x+dx)+band);
-      const bottom = Math.ceil(Math.min(y,y+dy)-band), top = Math.floor(Math.max(y,y+dy)+band);
-      for (let j=Math.max(0,Math.floor((bottom-1)/side)); j<=Math.min(height-1,Math.floor((top+1)/side)); j++) {
-        for (let k=Math.max(0,Math.floor((left-1)/side)); k<=Math.min(width-1,Math.floor((right+1)/side)); k++) {
-          const id = j*width + k, a = k*side-1, b = j*side-1;
-          if (!tiles.has(id)) tiles.set(id, new Uint8Array(2*pitch*pitch));
-          const data = tiles.get(id);
-          for (let v=Math.max(bottom,b); v<=Math.min(top,b+pitch-1); v++) {
-            for (let u=Math.max(left,a); u<=Math.min(right,a+pitch-1); u++) {
-              const t = clamp(((u-x)*dx+(v-y)*dy)/length);
-              const d = (u-x-t*dx)**2 + (v-y-t*dy)**2;
-              if (d >= band*band) continue;
-              const at = 2*((v-b)*pitch + u-a)+channel;
-              data[at] = Math.max(data[at], Math.round(255*(1-Math.sqrt(d)/band)));
-            }
+      drawSpan(x,y,dx,dy,channel);
+    }
+  }
+  function drawSpan(x,y,dx,dy,channel) {
+    const length = dx*dx + dy*dy;
+    if (!length) return;
+    const left = Math.ceil(Math.min(x,x+dx)-band), right = Math.floor(Math.max(x,x+dx)+band);
+    const bottom = Math.ceil(Math.min(y,y+dy)-band), top = Math.floor(Math.max(y,y+dy)+band);
+    for (let j=Math.max(0,Math.floor((bottom-1)/side)); j<=Math.min(height-1,Math.floor((top+1)/side)); j++) {
+      for (let k=Math.max(0,Math.floor((left-1)/side)); k<=Math.min(width-1,Math.floor((right+1)/side)); k++) {
+        const id = j*width + k, a = k*side-1, b = j*side-1;
+        if (!tiles.has(id)) tiles.set(id, new Uint8Array(2*pitch*pitch));
+        const data = tiles.get(id);
+        for (let v=Math.max(bottom,b); v<=Math.min(top,b+pitch-1); v++) {
+          for (let u=Math.max(left,a); u<=Math.min(right,a+pitch-1); u++) {
+            const t = clamp(((u-x)*dx+(v-y)*dy)/length);
+            const d = (u-x-t*dx)**2 + (v-y-t*dy)**2;
+            if (d >= band*band) continue;
+            const at = 2*((v-b)*pitch + u-a)+channel;
+            data[at] = Math.max(data[at], Math.round(255*(1-Math.sqrt(d)/band)));
           }
         }
       }
     }
   }
-  for (const lake of lakes) for (const ring of [lake.outline,...(lake.islands ?? [])]) draw(ring, 0);
+  if (shores) {
+    const scale=cell/step;
+    for(let i=0;i<shores.length;i+=5)drawSpan(shores[i]*scale,shores[i+1]*scale,
+      (shores[i+2]-shores[i])*scale,(shores[i+3]-shores[i+1])*scale,0);
+  } else for (const lake of lakes) for (const ring of [lake.outline,...(lake.islands ?? [])]) draw(ring, 0);
   for (const line of lines) draw(line, 1);
   const columns = Math.max(1, Math.ceil(Math.sqrt(tiles.size))), size = pitch*columns;
   if (columns>255 || size>maxSize) {
     if (step>=8) throw Error('The bank texture exceeds the GPU limit.');
-    return bankAtlas({nx,ny,cell,lakes},lines,maxSize,step+1);
+    return bankAtlas({nx,ny,cell,lakes,originX},lines,maxSize,step+1,shores);
   }
   const lookup = new Uint8Array(width*height*2), values = new Uint8Array(2*size*size);
   let slot = 0;

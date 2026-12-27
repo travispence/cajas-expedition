@@ -24,7 +24,19 @@ export function riverClimate(field,ground,water,cover){
   const levels=new Float32Array(curves.length*4);
   const junction=field.profiles?.[0].at(-1);
   const types=[];
-  let minute=-1;
+  let minute=-1, prior;
+  const clocks=new Float32Array(curves.length);
+  function advance(time) {
+    // Integrate changes in stage. Multiplying elapsed time by the new speed
+    // makes a river jump backwards when the rain lets up.
+    const dt=time-prior;
+    const seek=prior===undefined || dt<0;
+    for(let i=0;i<curves.length;i++){
+      const speed=1+.68*levels[4*i];
+      clocks[i]=seek ? time*speed : clocks[i]+dt*speed;
+    }
+    prior=time;
+  }
   function classify(line,index,stations,source=line){
     // Extra clipping stations must not change the sampled catchment cover.
     let type=responseFor(source,ground,water,cover,field.drainage?.outlets[index]);
@@ -47,8 +59,13 @@ export function riverClimate(field,ground,water,cover){
       levels[4*i]=level;levels[4*i+1]=wet;levels[4*i+2]=pools;levels[4*i+3]=wrack;
     }
   }
+  // Rain wets the moss at once. The slow wetland branch stays high
+  // through clearing. Sampling its stored water also makes seeks exact.
+  function wetlandWater(rain=0) {
+    return Math.min(1,.72*rain+1.37*levels[4*NORTH+1]);
+  }
   setMinute(0);
-  return {levels,types,classify,setMinute,get minute(){return minute;},site:!!junction};
+  return {levels,clocks,advance,types,classify,setMinute,wetlandWater,get minute(){return minute;},site:!!junction};
 }
 
 // The shingle bar is an authored walking challenge in the reconstructed

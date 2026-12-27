@@ -120,6 +120,14 @@ test('the light stream probe reuses visible water triangles and refreshes after 
   function nearBank(x){
     assert.ok(Math.abs(probe(x,0).y-banks.channel(x,0).base)<.005);
     assert.equal(probe(x,10),undefined);
+    const sample=probe(x,0);
+    assert.ok(sample.depth>.2 && sample.depth<1.2);
+    assert.equal(sample.speed,banks.channel(x,0).speed);
+    assert.ok(sample.dx>.94);
+    streams.climate.setMinute(21);
+    const raised=probe(x,0);
+    assert.ok(raised.y>sample.y && raised.speed>sample.speed);
+    streams.climate.setMinute(0);
   }
   const buried=makeShallowsProbe(streams,()=>101);
   assert.equal(buried(5,0),undefined);

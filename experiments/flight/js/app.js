@@ -12,6 +12,7 @@ import { createAutoQuality } from './auto-quality.js';
 import { createSoaring, thermalLift } from './soaring.js';
 import { livingWeather } from './weather.js';
 import { createWeatherPanel } from './weather-panel.js';
+import { createWaterStudy } from './hydrology/study.js';
 import { naturalist, lakeInFrame } from './naturalist.js';
 import { createSlalom } from './condor-slalom.js';
 import { makePhotoGallery } from './photo-gallery.js';
@@ -75,7 +76,8 @@ if (androidTv) {
 const params = new URLSearchParams(location.search);
 const webglPreview = androidTv && params.get('renderer') === 'webgl-preview';
 const streamCourse=courseForWalk(params.get('watch'));
-const stormStart=params.get('watch')==='storm';
+const waterStart=params.get('watch')==='water';
+const stormStart=waterStart || params.get('watch')==='storm';
 const surveyStart=params.get('watch')==='vegetation';
 const habitatStart=params.get('watch')==='habitats';
 const practiceSite=PRACTICE_SITES.find(site=>site.id===params.get('practice'));
@@ -3905,6 +3907,7 @@ async function init(){
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
     const guideStart = !skyControls.direct && !practice && params.get('watch')==='wildlife';
     const entryBook = !guideStart && !practice && !watching && !skyControls.direct && !params.has('explore') && !openWalks && !openAtlas;
+    const waterStudy=stormTour && waterStart ? createWaterStudy(world,pilot,params.get('site')) : null;
     function stormView(view,moment){
       if(expedition.active)return;
       // A narrow portrait frame can hold one end of the bow and its
@@ -3919,13 +3922,13 @@ async function init(){
       if(portrait && moment==='clearing')poses.east=[2640,-2230,978,2.22,-.1];
       if(portrait && moment==='dawn')poses.east=[2640,-2230,978,1.56,-.1];
       if(portrait && moment==='sunset')poses.ridge=[3380,-2270,1010,-1.52,-.11];
-      const [x,z,height,heading,pitch]=poses[view];
+      const [x,z,height,heading,pitch]=waterStudy?.pose(view,portrait)??poses[view];
       chase=false;
       preferences.walkFirstPerson=true;
       placePilot({mode:height?'flight':'walk',x,z,y:height||world.sampleHeight(x,z)+1.85,heading,pitch});
     }
     weatherPanel=createWeatherPanel({
-      weather,reduced:motionPref,open:()=>togglePanel('weather-panel'),close:closePanels,photo:openWeatherCamera,
+      weather,waterStudy,reduced:motionPref,open:()=>togglePanel('weather-panel'),close:closePanels,photo:openWeatherCamera,
       vantage:stormTour?stormView:null,canTravel:()=>!expedition.active && !watch && !travel?.phase,
       activate:()=>{
         riverWalk?.resumeSky();
@@ -3947,7 +3950,7 @@ async function init(){
       if(!params.has('site') || params.get('site')==='puya')await smallWildlife.preparePlant();
     }else if(stormTour){
       labelsOn=false;
-      stormView('ridge');
+      stormView(waterStudy?.start??'ridge');
       togglePanel('weather-panel',params.get('moment')||'approach');
     }else if (practice) {
       placePilot(practice);

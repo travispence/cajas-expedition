@@ -80,7 +80,7 @@ export function makeShoreHabitat(meta, routes, noise) {
       );
       peat[i] = bank * (0.35 + 0.65 * noise(x / 41, z / 41));
     }
-  return { hike, bounds, meadow, rock, peat, corridor };
+  return { hike, bounds, meadow, rock, peat, corridor, nearest, owner };
 }
 
 // Scatter pockets along a shoreline by metres of shoreline, independent of its vertex density.

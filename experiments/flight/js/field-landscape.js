@@ -1,3 +1,5 @@
+import { channelField, settlePools, fitMouth, wetlandApproach } from './hydrology/channel.js';
+import { naturalChannel } from './terrain/contact.js';
 import { riverClimate } from './after-rain/reach-weather.js';
 import { freezeStatic } from './alpine-light.js';
 import { joinStreamTriangles, roundConfluenceBanks } from './stream-junctions.js';
@@ -86,48 +88,6 @@ export function streamPath(line, width, ground, noise) {
   return samples;
 }
 
-// Tangent, downhill grade and wetted width in four signed bytes per vertex.
-// Use the fitted water levels, including the short drops over rocky sills.
-// Each original span has two half-channel quads and five vertices per bank row.
-function streamProfiles(positions,indices,wetSides) {
-  let data=new Int8Array(4*positions.length/3);
-  function row(first,tx,tz,grade) {
-    const p=3*first;
-    const half=i=>Math.hypot(positions[p+i]-positions[p+3],positions[p+i+2]-positions[p+5]);
-    const width=half(0)/Math.abs(wetSides[first])+half(6)/Math.abs(wetSides[first+2]);
-    const k=127/(Math.hypot(tx,tz)||1);
-    for(let j=4*first;j<4*(first+5);j+=4) {
-      data[j]=Math.round(tx*k);
-      data[j+1]=Math.round(tz*k);
-      data[j+2]=Math.round(Math.min(1,grade)*127);
-      data[j+3]=Math.round(Math.min(1,width/16)*127);
-    }
-  }
-  let last=-1,dx=0,dz=0,fall=0;
-  for(let i=0;i<indices.length;i+=12) {
-    const a=indices[i],b=indices[i+1],p=3*(a+1),q=3*(b+1);
-    const x=positions[q]-positions[p],z=positions[q+2]-positions[p+2];
-    const span=Math.max(.001,Math.hypot(x,z));
-    const tx=x/span,tz=z/span,grade=Math.max(0,(positions[p+1]-positions[q+1])/span);
-    if(a===last)row(a,tx+dx,tz+dz,(fall+grade)*.5);
-    else row(a,tx,tz,grade);
-    if(indices[i+12]!==b)row(b,tx,tz,grade);
-    last=b;dx=tx;dz=tz;fall=grade;
-  }
-  // New vertices from bank rounding and junction clipping must transport
-  // the same field as the triangles they split.
-  return {
-    interpolate(id,a,b,t) {
-      if(id*4>=data.length) {
-        const larger=new Int8Array(Math.ceil(data.length*1.4));
-        larger.set(data);data=larger;
-      }
-      for(let k=0;k<4;k++)data[id*4+k]=Math.round(data[a*4+k]*(1-t)+data[b*4+k]*t);
-    },
-    attribute:()=>new THREE.BufferAttribute(data.subarray(0,4*positions.length/3),4,true),
-  };
-}
-
 // Prepared stations may predate rounding of the lake polygons. Split
 // only the segments crossing today's water mask. Keep wet stations as
 // separators so the mesh never takes a shortcut across a lake.
@@ -139,7 +99,7 @@ export function fitLakeContacts(line, water) {
       const last = points.at(-1);
       const bank = inside ? last : p;
       let dry = bank, lake = inside ? p : last;
-      while (Math.hypot(lake[0]-dry[0],lake[1]-dry[1]) > .004) {
+      while (Math.hypot(lake[0]-dry[0],lake[1]-dry[1]) > .00025) {
         const mid = [(dry[0]+lake[0])/2, (dry[1]+lake[1])/2];
         if (water(...mid)) lake = mid;
         else dry = mid;
@@ -155,7 +115,7 @@ export function fitLakeContacts(line, water) {
   return {points, wet};
 }
 
-export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell, toreadoraPilot=true, mappedReaches=new Map(), surface=null, cover, fitWidth) {
+export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL, inCarvedCell, toreadoraPilot=true, mappedReaches=new Map(), surface=null, cover, fitWidth, wetlands) {
   const climate=riverClimate(field,ground,water,cover), responses=[];
   const positions = [], currents = [], wetSides = [], flowing = [], indices = [], ledges = [], gravelBars = [];
   const margin=[], bankIndices=[], widenedRows=new Set();
@@ -186,11 +146,17 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       else runs.push([lo,hi]);
     }
     const prepared = field.drainage;
-    const source = prepared ? line : streamPath(line, halfWidth, ground, noise);
+    const source = prepared
+      ? wetlandApproach(line,prepared.outlets?.[index],ground,water,prepared.crossings)
+      : streamPath(line,halfWidth,ground,noise);
     const {points, wet} = fitLakeContacts(source, water);
     const toreadora=toreadoraPilot && index===235 && points[0][0]===2273.5 && points[0][1]===-2739.1;
     const inCourse=station=>course && station>=course.entry && station<=course.bands.at(-1)[1]+.01;
-    const wetland = prepared?.outlets[index]?.type === 'wetland';
+    const wetland = prepared?.outlets?.[index]?.type === 'wetland';
+    const floodplain=wetlands && !patches.length && !toreadora;
+    // Where a feeder is intercepted by a larger river, the separate
+    // downstream slough still starts at its original wetland or spring.
+    const slough=floodplain && springs.has(index);
     let previous = null, along = 0, lastLedge = -60;
     // A bend has to persist across several metres to expose an inside bar.
     const stations = [0];
@@ -209,12 +175,13 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         const dx=x-last.point[0],dz=z-last.point[1],length=Math.hypot(dx,dz);
         const local=patchBetween(last.station,station);
         const corridor=inCourse(station) || inCourse(last.station);
-        const spacing=local ? .30 : corridor ? .65 : toreadora ? 1 : carved ? 1.25 : hillside ? 2 : Infinity;
+        const open=fitWidth && bendIndex<0 && naturalChannel(x,z)>.99 && !toreadora;
+        const spacing=local ? .30 : corridor ? .65 : toreadora ? 1 : carved ? 1.25 : hillside ? 2 : open ? (floodplain && wetlands.at(x,z)>.34 ? 1.65 : 3.3) : Infinity;
         const steps=Math.ceil(length/spacing);
         // Use the cross-section tangents to round steep turns between surveyed
         // stations. Keep the curve in a narrow corridor around the fitted bed.
         const limit=carved ? .22 : Math.min(.9,.45*last.width,.45*width);
-        const curved=hillside && !widenedRows.has(last.first+1) && bendIndex<0 && foam<.65 && last.foam<.65;
+        const curved=(hillside || open) && !widenedRows.has(last.first+1) && bendIndex<0 && foam<.65 && last.foam<.65;
         const normalX=length ? -dz/length : 0,normalZ=length ? dx/length : 0;
         const startBend=length*(-last.sz*normalX+last.sx*normalZ);
         const endBend=length*(-sz*normalX+sx*normalZ);
@@ -273,6 +240,8 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       let level=centerBed+depth;
       if(blend)level+=(pilot.level(s)-level)*blend;
       const banks=[];
+      const mire=floodplain && !retreat && crossSlope<.08 && grade<.10
+        ? Math.max(0,Math.min(1,(wetlands.at(x,z)-.23)*1.88))*naturalChannel(x,z) : 0;
       for (const side of [-1,0,1]) {
         const cut=side===-1 && retreat>0;
         const span=width+(cut ? retreat : 0);
@@ -301,6 +270,14 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         if(blend && !cut)edge+=(pilot.width(s)-edge)*blend;
         if (fitWidth && side && !cut && !toreadora && !blend && !inCourse(station)) {
           edge = fitWidth(x,z,side,edge,span,crossSlope);
+        }
+        // Let a peat shelf protrude over one bank, then the other.
+        // Narrow the actual channel, so the cut and boots match the
+        // grass above the water. Keep a wet central thread throughout.
+        if(mire && side && edge>.27){
+          const mat=noise((x+nx*edge)*.21+side*4.2,(z+nz*edge)*.21);
+          const lobe=Math.min(1,Math.max(0,(mat-.23)*1.74));
+          edge-=(edge-.27)*mire*(.53*lobe*lobe+.079);
         }
         const xx=x+nx*edge, zz=z+nz*edge;
         const edgeLevel=blend ? level+blend*(pilot.surface(s,side)-pilot.level(s)) : level;
@@ -331,12 +308,8 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       });
       const wetWidth=Math.max(width,blend ? (pilot.clearance?.(s)??pilot.width(s))*blend : 0)+retreat/2;
       if (previous) {
-        // The river is drawn on terrain triangles. Withhold visible current
-        // across a rising centre seam, including the approach to an illustrated lip.
-        const y = positions[3*(first+1)+1];
-        if (y > previous.y + .02) {
-          for (let j=0;j<3;j++) flowing[previous.first+j]=flowing[first+j]=0;
-        }
+        // The current mask is calculated after settling and welding.
+        // A rising raw station can belong to a level pool by then.
         // The ford draws its own changing shoreline. Retain the vegetation
         // exclusion under it, but omit both the static water and its apron.
         if (!pilot?.replaces?.(s-(station-previous.station)/2)) {
@@ -352,7 +325,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         // Shift the wet footprint toward the cut without clearing the gravel bank.
         reserve(previous.wetCenter,[x-sx*retreat/2,z-sz*retreat/2],Math.max(wetWidth,previous.wetWidth));
       }
-      previous = {first,apron,wetCenter:[x-sx*retreat/2,z-sz*retreat/2],wetWidth,point:[x,z],width,sx,sz,foam,station,bar,y:positions[3*(first+1)+1]};
+      previous = {first,apron,wetCenter:[x-sx*retreat/2,z-sz*retreat/2],wetWidth,point:[x,z],width,sx,sz,foam,station,bar};
     }
     for (let i=0;i<points.length;i++) {
       const [x,z]=points[i], [ax,az]=points[Math.max(0,i-1)], [bx,bz]=points[Math.min(points.length-1,i+1)];
@@ -372,12 +345,22 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
         }
       }
       const grade=(ground(x-4*tx,z-4*tz)-ground(x+4*tx,z+4*tz))/8;
-      const taper = wetland ? .25+.75*Math.min(1,Math.hypot(x-points.at(-1)[0],z-points.at(-1)[1])/18) : 1;
+      let taper = wetland ? .012+.988*Math.min(1,(stations.at(-1)-along)/20) : 1;
+      if(slough)taper*=.11+.89*Math.min(1,along/14);
       const width=halfWidth*taper*(.49+1.15*noise(x/40,z/40)+.49*noise(x/11,z/11));
       if (toreadora && grade>.075 && noise(x*.12,z*.12)>.46) {
         const side=noise(x*.35,z*.35)>.5 ? 1 : -1;
         const across=side*width*(.60+.55*noise(x*.5,z*.5));
         rockMargins.push({x:x+tz*across,z:z-tx*across,tx,tz,grade,side});
+      }
+      // Clusters of wet slabs break up broad rock slides. Choose them
+      // in world metres, keeping the surveyed crossings and lake toes free.
+      if (fitWidth && !toreadora && !inCourse(along) && !patchBetween(along-6,along+6) &&
+          grade>.34 && width>1 && !wet[i-1] && !wet[i+1] && along-lastLedge>9 &&
+          noise(x*.238,z*.238)>.62) {
+        const side=noise(x*.57,z*.31)>.5 ? 1 : -1;
+        const cross=side*width*(.29+.52*noise(z*.42,x*.73));
+        rockMargins.push({x:x+tz*cross,z:z-tx*cross,tx,tz,grade,side});
       }
       const window = Math.max(12,width*4);
       while (upstream+1<i && stations[upstream+1]<=along-window) upstream++;
@@ -420,18 +403,23 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     }
   }
   const lines=[...field.rivers.map(r=>r.line),...field.channels];
+  const springs=field.drainage?.springs??new Set();
   const visited=new Set();
   function addReach(i) {
     if(visited.has(i))return;
     visited.add(i);
-    const outlet=field.drainage?.outlets[i];
+    const outlet=field.drainage?.outlets?.[i];
     if(outlet?.type==='stream' && Number.isInteger(outlet.target))addReach(outlet.target);
+    if(!lines[i]?.length)return;
     const river=field.rivers[i];
     reach(lines[i],river ? (river.name.startsWith('Río') ? 3.1 : 1.9) : 1.05,i);
   }
   lines.forEach((_,i)=>addReach(i));
 
   const sections=positions.length/15;
+  if(fitWidth) {
+    settlePools(positions,indices,bedrock,(x,z)=>naturalChannel(x,z)<1);
+  }
   // Fit a gradual contraction on either side of a constriction. An isolated
   // flat terrain sample should not open a wide triangular bay on a steep run.
   function bankWidth(center,side) {
@@ -480,6 +468,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
 
   for (const site of lakeJoins) {
     site.width = bankWidth(site.center,-1) + bankWidth(site.center,1);
+    fitMouth(site,positions,water,ground);
     // Lose the artificial bed clearance at the last row. Keep a few
     // millimetres over the terrain and never push a bank below its bed.
     let highest=site.level;
@@ -491,7 +480,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
 
   // Give the exposed downhill bank a rounded shoulder and a soft toe where
   // it meets the hillside. Share shoulder vertices between adjacent faces.
-  const profiles=surface && streamProfiles(positions,indices,wetSides);
+  const profiles=(surface || fitWidth || field.drainage?.shoreContacts) && channelField(positions,indices,wetSides,flowing);
   const shoulders=new Map(),roundedBanks=[];
   function shoulder(edge,toe) {
     if(shoulders.has(edge))return shoulders.get(edge);
@@ -520,7 +509,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   // dark rim together on both sheets using distance in world coordinates.
   const mouths=new Map(),binSize=24;
   for(const [i,outlet] of (field.drainage?.outlets??[]).entries()) {
-    if(outlet.type!=='stream')continue;
+    if(outlet.type!=='stream' || !lines[i].length)continue;
     const [x,z]=lines[i].at(-1);
     for(let u=Math.floor((x-12)/binSize);u<=Math.floor((x+12)/binSize);u++)
       for(let v=Math.floor((z-12)/binSize);v<=Math.floor((z+12)/binSize);v++) {
@@ -559,7 +548,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     const a=joined[i+k],b=joined[i+(k+1)%3];
     if(margin[a] || margin[b])continue;
     const [lo,hi]=currents[3*a+1]<currents[3*b+1] ? [a,b] : [b,a];
-    if(currents[3*hi+1]>currents[3*lo+1]+.00001 && positions[3*hi+1]>positions[3*lo+1]+.02)
+    if(currents[3*hi+1]>currents[3*lo+1]+.00001 && positions[3*hi+1]>positions[3*lo+1]+.002)
       flowing[lo]=flowing[hi]=0;
   }
   const geometry=new THREE.BufferGeometry();
@@ -571,7 +560,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
   geometry.setAttribute('wetSide',new THREE.Float32BufferAttribute(wetSides,1));
   geometry.setAttribute('flowing',new THREE.Float32BufferAttribute(flowing,1));
   geometry.setAttribute('current',new THREE.Float32BufferAttribute(currents,3));
-  if(profiles)geometry.setAttribute('river',profiles.attribute());
+  profiles?.attach(geometry);
   geometry.setIndex(joined);
   const material=surface?.material ?? new THREE.ShaderMaterial({
     side:THREE.DoubleSide, fog:true, polygonOffset:true, polygonOffsetFactor:0, polygonOffsetUnits:-1,
@@ -723,6 +712,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
     tileGeometry.boundingBox=new THREE.Box3(new THREE.Vector3(minX,minY,minZ),new THREE.Vector3(maxX,maxY,maxZ));
     tileGeometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(mx,my,mz),Math.hypot(maxX-mx,maxY-my,maxZ-mz));
     const tileMesh=freezeStatic(new THREE.Mesh(tileGeometry,material));
+    tileMesh.receiveShadow=true;
     tileMesh.name='Mapped watercourses tile';
     chunks.add(tileMesh);
     tileRecords.push({mesh:tileMesh,geometry:tileGeometry,sphere:tileGeometry.boundingSphere,nearIndex,farIndex});
@@ -746,7 +736,7 @@ export function makeStreams(field, ground, water, noise, lakeUniforms, noiseGLSL
       if(tile.mesh.visible && tile.geometry.index!==index)tile.geometry.setIndex(index);
     }
   }
-  return {mesh, chunks, update, sections, climate, lakeJoins, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
+  return {mesh, chunks, update, sections, climate, network:field.drainage, lakeJoins, ledges, gravelBars, rockMargins, cutbank, contains:makeTrailFootprint([...widthBands.values()])};
 }
 
 // Synthesize a quiet loop locally; enable audio only from a player gesture.

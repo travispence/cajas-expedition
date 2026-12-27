@@ -1,4 +1,5 @@
 import * as T from '../../vendor/three.module.js';
+import { peatFunctions, mireBank } from '../hydrology/mire-material.js';
 
 // Install after the landscape's lighting, weather and field materials.
 function extend(material, key, apply) {
@@ -53,18 +54,7 @@ function shoreline(world, maps) {
   const water = world.waterGroup.getObjectByName('Mapped Cajas lakes');
   extend(water.material, 'shallows', shader => {
     maps.add(shader);
-    const anchor = 'col=valleyLight(col,vWorld,uSun,uTime);';
-    shader.fragmentShader = insert(shader.fragmentShader, anchor, `
-      float coast=bankDistances(p).x;
-      if(coast<15.) {
-        float shallows=1.-smoothstep(.35,5.+5.1*gust+2.4*drift,coast);
-        float contact=1.-smoothstep(.1,1.16+1.4*sediment,coast);
-        vec3 bottom=mix(vec3(.068,.158,.142),vec3(.132,.159,.086),sediment);
-        bottom*=sqrt(uSky)*(.62+.24*gust+.28*streak+.13*chop);
-        col=mix(col,bottom,shallows*(.32+.35*smoothstep(24.,210.,d)));
-        col*=1.-contact*(.24+.17*smoothstep(20.,145.,d));
-      }
-      ` + anchor);
+    shader.defines.COAST_ATLAS=1;
   });
 }
 
@@ -137,6 +127,7 @@ export function blendGround(world, fit, maps) {
   if (detail || banks) extend(material, 'grade-' + [fit.trails, fit.streams, fit.lakes].join('-'), shader => {
     if (banks) maps.add(shader);
     if (detail) {
+      shader.defines.FITTED_WETLANDS=1;
       const fields = 'varying vec3 vFit; varying float vContact;\n';
       shader.vertexShader = 'attribute vec4 studyFit; ' + fields + insert(shader.vertexShader,
         'vGroundWorld=(modelMatrix*vec4(position,1.0)).xyz;', `
@@ -161,15 +152,28 @@ export function blendGround(world, fit, maps) {
       point.y-=studyCut*nearby+margin*.115*(1.-junction);`);
     shader.fragmentShader = insert(shader.fragmentShader, 'float detail=1.-smoothstep(35.,100.,dist);',
       'float detail=1.-smoothstep(45.,158.,dist);');
+    const wetland=!!shader.uniforms.uShoreHabitat;
+    if(wetland)shader.fragmentShader=peatFunctions+
+      'uniform vec3 uGroundGrid; uniform sampler2D uShoreHabitat;\n'+shader.fragmentShader;
     shader.fragmentShader = insert(shader.fragmentShader, 'gl_FragColor=vec4(surface,1.);', `
-      float distanceFade=smoothstep(23.,122.,dist);
-      float mineralEdge=smoothstep(.38,1.,edge+.27*(ragged-.5));
-      vec3 reflection=mix(vec3(.23,.39,.37),vec3(.51,.64,.67),ragged)*light;
-      vec3 stone=mix(vec3(.27,.27,.21),vec3(.54,.48,.31),pattern)*light;
+      float distanceFade=smoothstep(21.,126.,dist);
+      // At flight height, retain wet, asymmetric, broken-up margins.
+      // Billow and bars stay in world space, even as the local bank
+      // atlas gives way to a coarser bed on the far side of the valley.
+      vec4 beach=grain(w*.42);
+      float barEdge=edge+.42*(ragged-.5)+.34*(beach.x-.5);
+      float mineralEdge=smoothstep(.48,1.,barEdge);
+      vec3 reflection=mix(vec3(.135,.255,.22),vec3(.52,.619,.618),.61*ragged+.39*beach.g)*light;
+      reflection*=1.-.27*bowl-.12*mineralEdge;
+      vec3 stone=mix(vec3(.185,.197,.123),vec3(.42,.43,.29),.48*pattern+.52*beach.b)*light;
       vec3 farStream=mix(reflection,stone,mineralEdge);
-      farStream+=light*.22*rapids*smoothstep(.3,.9,pattern);
+      farStream+=light*.59*rapids*(.25+.75*smoothstep(.15,.86,pattern));
+      float tuftEdge=smoothstep(.69,1.08,barEdge+.21*(beach.y-.5));
+      float marginFade=smoothstep(8.,60.,dist)*tuftEdge;
       surface=mix(surface,farStream,distanceFade*(.67+.21*mineralEdge));
+      surface=mix(surface,stone*.88,marginFade*.83);
       surface*=1.-dry*(.14+.18*bank.y)*(1.-distanceFade);
+      ${wetland ? mireBank : ''}
       gl_FragColor=vec4(surface,1.);`);
   });
 }

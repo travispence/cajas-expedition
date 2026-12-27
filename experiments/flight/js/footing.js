@@ -19,12 +19,22 @@ export const groundTypes=Object.freeze({
   stream:surface('stream','Shallow stream',.69,.82,.064,7,22),
 });
 
+// Reuse the splash, track and audio family. The hiker takes shorter
+// steps while wading, with a small extra drag in a fast current.
+const wading=Array.from({length:9},(_,i)=>surface('stream','Wading',
+  .69-.028*i,.82-.022*i,.064+.002*i,7-.16*i,22-i*.28));
+
 export function footingAt(world,x,z,y=world.sampleHeight(x,z)) {
   const g=groundTypes;
   const base=world.sampleBase?.(x,z) ?? y;
   const bank=world.streamBanks;
   const cell=bank?.channel(x,z) ?? world.shallowsAt?.(x,z);
-  if(cell && !cell.shingle && y<cell.y+.12 && y>cell.y-1.5) return g.stream;
+  if(cell && !cell.shingle && y<cell.y+.12 && y>cell.y-1.5) {
+    const depth=!bank && y<=base+.035 && cell.depth!==undefined ? cell.depth : cell.y-y;
+    if(depth<=.25)return g.stream;
+    const resistance=(depth-.25)*(10+Math.min(4,cell.speed??0));
+    return wading[Math.min(8,Math.round(resistance))];
+  }
   if(world.togllacocha?.heightAt(x,z)!=null) return g.peat;
   if(y>base+.035 || world.ford?.stoneAt?.(x,z)) return g.rock;
   if(cell?.shingle) return g.gravel;
@@ -38,6 +48,7 @@ export function footingAt(world,x,z,y=world.sampleHeight(x,z)) {
   if(code===COVER.built) return g.earth;
   if(code===COVER.pasture) return g.peat; // WorldCover herbaceous wetland
   if(code===COVER.nativeForest || code===COVER.plantation) return g.litter;
+  if(world.wetlands?.saturation(x,z,world.wetlands.charge)>.61)return g.peat;
   if(code===COVER.shrubAndHerb) return g.brush;
   if(code===COVER.paramo) return g.grass;
   return wet>.48 ? g.mud : g.earth;

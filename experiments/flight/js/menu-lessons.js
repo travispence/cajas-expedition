@@ -6,7 +6,7 @@ export const simulations = [
   {id:'flight', name:'Condor flight', title:'Catch the rising air', art:'condor',
     text:'Fly through gates, circle in a thermal or swoop for trout in a fantasy flight over Toreadora and Luspa.'},
   {id:'river', name:'Rivers & storms', title:'After the rain', art:'river',
-    text:'Release a leaf at Toreadora and watch the ford change. At Osohuaycu, replay the storm to see why two branches rise at different times.'},
+    text:'Watch rain fill a high bog, float a leaf across the Toreadora ford or compare the two branches of Osohuaycu as the storm passes.'},
   {id:'fauna', name:'Wildlife', title:'Life in the páramo', art:'wildlife',
     text:'Watch flowers, insects and grazing deer respond to a shower in Living habitats. Follow or place an animal with the Wildlife guide.'},
   {id:'close', name:'Close encounters', title:'One moment in the reeds', art:'metaltail',

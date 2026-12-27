@@ -40,7 +40,7 @@ function paths(groups) {
 // The cascade, rounded confluence and meadow cutbank already have their
 // own surveyed or hand-cut cross sections. Taper the generic fit around
 // each one so it doesn't cut a second bed or move an engineered corner.
-function naturalChannel(x,z) {
+export function naturalChannel(x,z) {
   if (Math.abs(x-3982)<44) return smooth(32,43,Math.hypot(x-3981.79,z+5810.36));
   if (Math.abs(x-5773)<41) return smooth(29,40,Math.hypot(x-5773,z-2841));
   if (Math.abs(x-5860)<44) return smooth(32,43,Math.hypot(x-5860.30,z-2905.04));
@@ -53,7 +53,45 @@ function naturalChannel(x,z) {
 export function fitWidth(x, z, side, edge, span, crossSlope) {
   const pocket = .37 + .094*Math.sin(.47*x-.33*z+side) + .075*Math.cos(.7*z+.23*x+2*side);
   const fitted = Math.max(edge, Math.min(span, pocket, .24/Math.max(.01,crossSlope)));
-  return mix(edge,fitted,naturalChannel(x,z));
+  // Shift the wetted margin inside its surveyed corridor. Opposite
+  // banks respond differently at a bend. Leave narrow, rock-bound chutes
+  // and the three engineered cross sections alone.
+  const bend=.55*Math.sin(.24*x+.157*z)+.45*Math.cos(.18*z-.23*x);
+  const notch=.43*Math.cos(.51*x-.29*z+side*1.97)+.57*Math.sin(.35*z+.29*x+side);
+  const bite=clamp(.37+.52*side*bend+.43*notch);
+  const free=smooth(.64,1,edge/Math.max(.001,span))*(1-smooth(.06,.20,crossSlope));
+  const trim=Math.min(.82,Math.max(0,fitted-.39)*.37)*bite*free;
+  return mix(edge,fitted-trim,naturalChannel(x,z));
+}
+
+// Incision tapers to zero at joins, lake shores and protected reaches.
+// A flat run must not climb out of that cut. Propagate its downstream
+// limit back to the previous station. Work on the welded triangle order,
+// including new vertices inserted during clipping. Existing falls and
+// crossing geometry remain fixed. Never deepen an individual cut.
+export function limitIncision(geometry,cut,sections) {
+  const {position:p,current,margin,transit}=geometry.attributes;
+  if(!transit || !sections)return;
+  // Share the lowest allowed cut across each row and its two shoulders.
+  for(let center=5*sections-4;center>=1;center-=5){
+    let depth=Math.min(cut[center-1],cut[center],cut[center+1]);
+    const next=center+5;
+    if(next<5*sections && transit.getX(next)>transit.getX(center)){
+      const fall=p.getY(center)-p.getY(next);
+      depth=Math.min(depth,cut[next]+Math.max(0,fall));
+    }
+    for(let j=center-1;j<=center+3;j++)cut[j]=Math.min(depth,cut[j]);
+  }
+  const faces=geometry.index.array,firstExtra=5*sections;
+  for(let k=faces.length-3;k>=0;k-=3){
+    if(faces[k]<firstExtra && faces[k+1]<firstExtra && faces[k+2]<firstExtra)continue;
+    for(let j=0;j<3;j++){
+      const a=faces[k+j],b=faces[k+(j+1)%3];
+      if(margin.getX(a) || margin.getX(b))continue;
+      const lo=current.getY(a)<current.getY(b)?a:b,hi=lo===a?b:a;
+      if(lo>=firstExtra)cut[lo]=Math.min(cut[lo],cut[hi]+Math.max(0,p.getY(lo)-p.getY(hi)));
+    }
+  }
 }
 
 // Keep the hand-authored cascades, crossing and mouths at their existing
@@ -72,6 +110,7 @@ function channelDepth(streams, ford, channelFit) {
     if (nearby) for (const join of nearby) amount *= smooth(4,14,Math.hypot(x-join.x,z-join.z));
     incision[i] = .205 * amount * channelFit(x,z);
   }
+  limitIncision(streams.mesh.geometry,incision,streams.sections);
   return incision;
 }
 
@@ -80,7 +119,7 @@ function channelDepth(streams, ford, channelFit) {
 function channels(streams, incision, editable) {
   const water = bins(), banks = bins();
   const { attributes, index: faces } = streams.mesh.geometry;
-  const { position, margin, current, flowing } = attributes;
+  const { position, margin, current, flowing, hydraulic } = attributes;
   // The live lake editor moves the display buffer. Keep the original
   // channel for generating new walking detail in the unshifted frame.
   const ids = faces.array, xyz = editable ? position.array.slice() : position.array, flow = current.array;
@@ -98,7 +137,7 @@ function channels(streams, incision, editable) {
       // current rule on the near surface as well as the distant sheet.
       if (flowing && flow[p+1] !== flow[q+1]) {
         const rise = flow[p+1] < flow[q+1] ? height(q)-height(p) : height(p)-height(q);
-        if (rise>.02) flowing.array[p/3] = flowing.array[q/3] = 0;
+        if (rise>.002) flowing.array[p/3] = flowing.array[q/3] = 0;
       }
       if (flow[p]*flow[q] < .998) continue;
       banks.add(k+j, Math.min(xyz[p],xyz[q]),Math.max(xyz[p],xyz[q]),
@@ -121,6 +160,10 @@ function channels(streams, incision, editable) {
       result.level = height(a)*(1-u-v) + height(b)*u + height(c)*v;
       const side = Math.abs(flow[a]*(1-u-v) + flow[b]*u + flow[c]*v);
       result.edge = -Math.max(0, 1-side);
+      if(hydraulic) {
+        const bed=hydraulic.array;
+        result.depth=(bed[4*(a/3)]*(1-u-v)+bed[4*(b/3)]*u+bed[4*(c/3)]*v)*(1.2/255);
+      }
       return;
     }
     const edges = banks.at(x,z);
@@ -184,6 +227,7 @@ export function contactField({ trails, streams, ground, water, ford, lines }, op
     out.tread = out.stone = out.bank = 0;
     out.edge = out.distance = Infinity;
     out.level = undefined;
+    out.depth = .183;
     const sections = track && track.at(x, z);
     if (river) river.sample(x, z, out);
     if (sections) {
@@ -227,7 +271,9 @@ export function contactField({ trails, streams, ground, water, ford, lines }, op
       // Keep the simulated ford's changing water and the tops of its stones.
       const clear = ford ? smooth(11, 16, Math.hypot(x-ford.cx, z-ford.cz)) : 1;
       const rise = .13 + .042 * Math.sin(.91*x+.66*z) + .029 * Math.sin(z*1.91-.47*x);
-      const depth = e <= 0 ? .043 - .14*e : 0;
+      // Interpolate the same pool floor as the optics. Keep the shallow
+      // toe and the slope into a ford, without raising the water plane.
+      const depth = e <= 0 ? .043 + (out.depth-.043)*(-e)*(1-.28*(1+e)) : 0;
       const toe = level - .043 + (.043+rise)*smooth(0, .61, e);
       const edgeY = e <= 0 ? level-depth : Math.max(toe, mix(toe, h, smooth(.12, 1.25, e)));
       const blend = clear * channelFit(x,z) * (1-smooth(.59, 2.95, e)) * (1-smooth(.8, 1.8, Math.abs(level-h)));
