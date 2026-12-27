@@ -29,7 +29,8 @@ import * as THREE from '../vendor/three.module.js';
 import {mineralGrain} from './mineral-grain.js';
 import {rockForm, sediment, fungusHabitat, barkForms, ledgeForms} from './rock-habitat.js';
 import { fieldRockForms, loadFieldProps, seatRock, colonyMatrices } from './field-props.js';
-import { canopyNames, forestBelt, forestTree } from './montane/trees.js';
+import { guanPerches } from './montane/guan-perch.js';
+import { canopyNames, forestBelt, forestTree, jayBoughs } from './montane/trees.js';
 import { cushionHabitat } from './montane/wetland.js';
 import { loadPolylepis, woodlandDetail } from './polylepis.js';
 import { closeTree, createGrassBlades, createLandscapePlants, loadPlantArtwork, PLANT, treeHabit, fillTussocks } from './plant-art.js';
@@ -1141,11 +1142,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const fieldTreeEnd = 52;
   const plants = createLandscapePlants(withPlantTextures);
   const belt=(i,x)=>forestBelt(x,heights[i],field?.zones[i],coverClasses?.[i]);
-  const firstLower=plants.trees.length;
+  const firstLower=plants.trees.length, montaneTrunks=[];
   // Keep the tree indices aligned across Canvas depth meshes, WebGL field
   // models, shadows and wildlife perches, including when textures fail.
   if(field && landCover)for(let i=0;i<canopyNames.length;i++){
     const tree=forestTree(i);
+    montaneTrunks.push(tree.trunkAt);
     plants.trees.push(closeTree(tree.model,withPlantTextures));
     fieldTrees?.forms.push(tree.parts);
   }
@@ -1164,12 +1166,19 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       * smoothstep(.29,.86,landCover.woodland[i]/255)*(1-lowland[i]/255);
   }
   const heightGain=(i,x,z)=>Math.max(belt(i,x)==='montane'?1.54:1,1+valleyWood(i,x,z)*.97);
-  function overhangsTrail(i,x,z,h) {
+  function overhangsTrail(i,x,z,h,turn) {
     if (!withEastValley || x<7550 || z<3200 || z>5300) return false;
     // High grove forms fork near the ground and can reach across a path.
     // The lower forest's upright trunks leave room under the canopy.
-    const reach=belt(i,x)==='montane' ? 1.6 : Math.max(2.1,h*.69);
-    return nearTrail.clearance(x,z)<reach;
+    const clearance=nearTrail.clearance(x,z);
+    if(belt(i,x)==='montane')return clearance<1.6;
+    if(clearance<Math.max(2.1,h*.69))return true;
+    if(clearance>1.25*h || treeHabit(x,z)!==2)return false;
+    // The reclining Polylepis has a long, low lateral fork. Check its
+    // actual direction so an equally close tree facing uphill can stay.
+    const c=Math.cos(turn)*h,s=Math.sin(turn)*h;
+    return [[-.72,.12],[-.90,.21],[-1.09,.29]].some(([dx,dz])=>
+      nearTrail.clearance(x+c*dx+s*dz,z+c*dz-s*dx)<.19*h);
   }
   // Ease long grass out of the line between a close lens and a small subject.
   const wildlifeFocus = {value:new THREE.Vector4(),flower:{value:new THREE.Vector4(0,0,0,0)}};
@@ -1914,6 +1923,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   stoneTiles.clear();
 
   const TILE = 1280, TREE_SPACING = 24, tileMap = new Map();
+  // These seeded Arrayanes carry birds along Ruta 7. Keep the live
+  // supporting trunks in the prefix drawn even on Low.
+  const perches=[
+    {x:8298.37,z:4120.97}, // jay pair
+    {x:8807.7035,z:4250.4856}, // feeding fork
+    {x:8808.5699,z:4261.8361}, // opposite shelter
+  ];
   for (let iz = Math.ceil((-depth / 2 + 45) / TREE_SPACING); !previewTerrain && iz < (depth / 2 - 45) / TREE_SPACING; iz++) {
     for (let ix = Math.ceil((-origin + 45) / TREE_SPACING); ix < (width - origin - 45) / TREE_SPACING; ix++) {
       const r = hash(ix + 401, iz + 19);
@@ -1942,11 +1958,20 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const seed=hash(ix+743+k*79,iz+401);
         const shelter=1+.25*smoothstep(1.16,1.85,forests[site]);
         const h=(3.6+seed*4.8)*shelter*(k?.78:1)*heightGain(site,px,pz);
-        if (overhangsTrail(site,px,pz,h)) continue;
+        const turn=hash(ix+k,iz+177)*Math.PI*2;
+        if (overhangsTrail(site,px,pz,h,turn)) continue;
         const tx=Math.floor((px+origin)/TILE), tz=Math.floor((pz+depth/2)/TILE), key=`${tx},${tz}`;
         if(!tileMap.has(key)) tileMap.set(key,{tx,tz,trees:[]});
-        tileMap.get(key).trees.push({x:px,z:pz,y:ground,r:seed,local,h,
-          turn:hash(ix+k,iz+177)*Math.PI*2,rank:hash(ix+911+k*67,iz+209)});
+        const tree={x:px,z:pz,y:ground,r:seed,local,h,
+          turn,rank:hash(ix+911+k*67,iz+209)};
+        if(withEastValley && px>8298 && px<8809 && pz>4120 && pz<4262){
+          const site=perches.find(p=>Math.abs(px-p.x)<.1 && Math.abs(pz-p.z)<.1);
+          if(site){
+            tree.rank=-1;
+            site.tree=tree;
+          }
+        }
+        tileMap.get(key).trees.push(tree);
       }
     }
     if (iz % 160 === 0) await yieldFrame();
@@ -2051,6 +2076,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     return mat;
   }
   const treeDepthMaterials = fieldTrees ? [makeTreeDepthMaterial(null), makeTreeDepthMaterial(fieldTrees.crown.map)] : null;
+  // Keep the bark and moss shader before adding the instanced distance pass.
+  const barkShader=fieldTrees?.wood.onBeforeCompile;
   const fieldMaterials = fieldTrees ? [distanceMaterial(fieldTrees.wood, 'field-wood'), distanceMaterial(fieldTrees.crown, 'field-crown')] : [];
   if(fieldTrees && plants.trees.length>firstLower)fieldMaterials.push(distanceMaterial(new THREE.MeshBasicMaterial({
     vertexColors:true,side:THREE.DoubleSide,
@@ -2458,8 +2485,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const cover = .21 + .62 * smoothstep(1.04, 1.7, forests[i]);
     if (nonVegetated(coverClasses?.[i]) || forests[i] <= 1.04 || slopes[i] >= 45 || variation > cover) return null;
     const size = heightGain(i,x,z)*(.50 + hash(x + 709, z + 761) * .45) * (1+.28*smoothstep(1.16,1.85,forests[i]));
-    if (overhangsTrail(i,x,z,5.8*size)) return null;
-    return { size, turn: variation * Math.PI * 2 };
+    const turn = variation * Math.PI * 2;
+    if (overhangsTrail(i,x,z,5.8*size,turn)) return null;
+    return {size,turn};
   }
 
   // Use the exact same candidate coordinates as wildlife queries. Mutable
@@ -2958,8 +2986,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     // Canvas has no instanced woodland. Draw the same nearby trees and
     // shrubs with its existing botanical atlas, at the actual game roots.
     canvasSites(cx,cz,add){
-      visitTreesNear(cx,cz,84,({x,y,z,h,turn})=>{
-        if(rootRank(x,z)<growing.share.wood)add('polylepis-3d',x,y,z,h,turn);
+      visitTreesNear(cx,cz,84,tree=>{
+        const {x,y,z,h,turn}=tree;
+        if(tree.rank<0 || rootRank(x,z)<growing.share.wood)add('polylepis-3d',x,y,z,h,turn);
       });
       scatterInfill(cx,cz,46,TUSSOCK_SPACING,(x,z,i,roll,y)=>{
         const plant=infillPlant(x,z,i,roll);
@@ -3270,6 +3299,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     hikerUniforms.uHikerSightlineDepth.value = hikerSightline && withPlantTextures && vegetationEnabled
       ? projectHikerSightline(camera, hikerSightline, hikerUniforms.uHikerSightline.value, hikerUniforms.uHikerSightlineBounds.value)
       : 0;
+    // Canvas returns before the instanced woodland pass. The supporting
+    // branches use the same depth range as the actual close-up tree.
+    if(jayTree)jayTree.group.visible=jayTree.inRange(camera.position) && !!world.jayTree;
+    if(guanSite){
+      const visible=guanSite.inRange(camera.position) && !!world.guanSite;
+      for(const fork of guanSite.forks)fork.group.visible=visible;
+    }
     if(wildFlora) {
       const lowEnough=camera.position.y-sampleBase(camera.position.x,camera.position.z)<120;
       wildFlora.update(camera,vegetationEnabled && lowEnough && (!withPlantTextures || growing.density.flower>0),scenery.vegetation);
@@ -3470,7 +3506,39 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     for(const g of [plants.woodland,plants.distant,...plants.trees])geometries.add(g);
     for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
   }
+  // Perching geometry follows the same trunk curve and transform as the
+  // forest mesh. Missing branches cannot support an encounter.
+  function liveTree({tree}){
+    if(!tree)return null;
+    const {x,y,z,turn,h}=tree;
+    const trunk=montaneTrunks[woodlandHabit(x,z)-firstLower];
+    if(!trunk)return null;
+    const tile=forestTiles.find(tile=>tile.trees.includes(tree));
+    const index=tile.trees.indexOf(tree);
+    const root=new THREE.Vector3(x,y,z);
+    const trunkAt=t=>trunk(t).applyAxisAngle(up,turn).multiplyScalar(h).add(root);
+    const wood=fieldTrees?.wood.clone() ?? new THREE.MeshStandardMaterial({color:0x655335});
+    if(barkShader)wood.onBeforeCompile=barkShader;
+    const living=()=>tile.activeCount>index && growing.share.wood>0 && vegetationEnabled &&
+      !distanceUniforms.uPlantArtwork.value && !plantCuts.at(x,z)?.felled;
+    return {x,z,h,root,trunkAt,wood,living};
+  }
+  const [lookout,feeding,shelter]=perches.map(liveTree);
+  const jayTree=lookout && jayBoughs(lookout,lookout.wood,!withPlantTextures);
+  if(jayTree){
+    const reach=withPlantTextures?42:13;
+    jayTree.inRange=eye=>lookout.root.distanceToSquared(eye)<reach*reach;
+    jayTree.group.visible=false;
+    vegetationGroup.add(jayTree.group);
+  }
+  const guanSite=feeding && shelter && guanPerches(feeding,shelter,!withPlantTextures);
+  if(guanSite)for(const fork of guanSite.forks){
+    fork.group.visible=false;
+    vegetationGroup.add(fork.group);
+  }
   const world = {
+    get jayTree(){return jayTree && lookout.living() ? jayTree : null;},
+    get guanSite(){return guanSite && feeding.living() && shelter.living() ? guanSite : null;},
     get windTime(){return wind.value;},
     onTrail,canGraze,brush,shallowsAt,disturbances,
     field,localZone,wetlands,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,centerX,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleCoverClass,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,

@@ -49,12 +49,13 @@ function foliage(tips,roll,habit){
   return crown;
 }
 
-function timber(axes,roll){
+export function timber(axes,roll,close=false){
   const pos=[],uv=[],cover=[],light=[],idx=[];
   // Transport the ring along each axis so bends preserve the grain. A
   // root flare and unequal ridges break the straight cylindrical profile.
-  for(const {curve,radius,tip,order} of axes){
-    const steps=[14,8,4,2][order],sides=[10,6,4,3][order];
+  for(const {curve,radius,tip,order,perchRadius} of axes){
+    const steps=close?[0,40,16,8][order]:[14,8,4,2][order];
+    const sides=close?[0,20,9,7][order]:[10,6,4,3][order];
     let side=v(1,0,0),dist=roll()*.25;
     const phase=roll()*tau;
     for(let j=0;j<=steps;j++){
@@ -62,11 +63,13 @@ function timber(axes,roll){
       const face=v().crossVectors(dir,side).normalize();
       side=v().crossVectors(face,dir).normalize();
       const flare=order===0?1+.34*Math.max(0,1-p.y/.09):1;
+      const grip=perchRadius ? T.MathUtils.smoothstep(t,.31,.45)*(1-T.MathUtils.smoothstep(t,.79,.95)) : 0;
       const r=(radius*(1-t)+tip*t)*(1+.13*Math.cos(6*t+phase))*flare;
       for(let i=0;i<=sides;i++){
         const angle=tau*i/sides;
         const n=side.clone().multiplyScalar(Math.cos(angle)).addScaledVector(face,Math.sin(angle));
-        const width=r*(1+.115*Math.cos(angle*3+2*t)+.068*Math.sin(angle*5-phase+7*t));
+        const ridge=r*(1+.115*Math.cos(angle*3+2*t)+.068*Math.sin(angle*5-phase+7*t));
+        const width=grip?T.MathUtils.lerp(ridge,perchRadius,grip*.97):ridge;
         const q=p.clone().addScaledVector(n,width);
         const k=pos.length/3;
         pos.push(q.x,q.y,q.z);uv.push(i/sides,dist);
@@ -173,4 +176,106 @@ export function lookoutBranch(){
     if(p.y>perch.y)perch.copy(p);
   }
   return {geometry,perch,tips:[limb,fork,twig].map(c=>c.getPoint(1))};
+}
+
+// The trail camera can fill the frame with a single shoot. Fold each
+// paired blade along a raised midrib and twist the tip independently.
+export function arrayanLeaf(mesh,base,angle,roll,young){
+  const length=.063+.053*roll(),width=length*(.18+.078*roll());
+  const rise=length*(roll()-.58+(young ? .31 : 0));
+  const bias=(roll()-.5)*1.05,curl=width*(roll()-.5)*2;
+  const start=base.clone().add(radial(angle,.013,rise*.12));
+  const leaf=young?0x768840:roll()<.5?0x486435:0x395a36;
+  const light=.69+.44*roll();
+  mesh.stem(base,start,.0016,.001,0x777445,4);
+  for(let j=0;j<=9;j++){
+    const t=j/9,arch=Math.sin(Math.PI*t);
+    const p=start.clone().add(radial(angle,length*t,rise*t+width*.71*arch));
+    const across=radial(angle+Math.PI*.5,1,bias*(.38+t)).normalize();
+    p.addScaledVector(across,curl*t*t);
+    const breadth=width*(.006+Math.pow(arch,.78)*(.91+.24*t));
+    for(const s of [-1,-.48,-.033,0,.033,.48,1]){
+      const q=p.clone().addScaledVector(across,s*breadth);
+      q.y+=breadth*(.31*s*s+(s===0 ? .056 : 0));
+      const k=mesh.point(q,s===0?0xa1ac61:leaf,light*(.78+.17*t+.19*roll()-.14*s));
+      if(j && s!==-1)mesh.quad(k-8,k-1,k,k-7);
+    }
+  }
+}
+
+export function footShadows(wood){
+  // The woodland uses baked bark lighting. Keep a small contact shadow
+  // on that surface, following each foot pair as it leaves the limb.
+  const feet=[v(),v()];
+  const barkShader=wood.onBeforeCompile;
+  wood.onBeforeCompile=shader=>{
+    barkShader(shader);
+    shader.uniforms.uFeet={value:feet};
+    shader.vertexShader='varying vec3 vBark;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vBark=(modelMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader=`varying vec3 vBark;
+      uniform vec3 uFeet[2];
+      float contact(vec3 anchor){
+        vec3 delta=anchor-vBark;
+        float d=length(delta.xz);
+        float shade=.23*(1.-smoothstep(.014,.083,d))+.28*(1.-smoothstep(.008,.029,d));
+        return shade*(1.-smoothstep(.004,.073,abs(delta.y)));
+      }\n`+shader.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n diffuseColor.rgb*=1.-contact(uFeet[0])-contact(uFeet[1]);');
+  };
+  return feet;
+}
+
+// Two swept boughs on the same Arrayán. Work in units of tree height
+// through the bark pass, then use metres for leaves and footholds.
+export function jayBoughs(tree,wood,compact=false){
+  const group=new T.Group(), limbs=[];
+  group.name='Llaviucu · Arrayán lookout';
+  const feet=footShadows(wood);
+  const green=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.84});
+  for(const [i,t,turn] of [[0,.496,-.78],[1,.637,1.16]]){
+    const origin=tree.trunkAt(t),size=tree.h*(i ? .86 : 1);
+    const roll=randomStream(1632+i);
+    const axis=new T.CatmullRomCurve3([v(),v(-.024,.027,-.033),v(-.055,.035,-.086),
+      v(-.047,.052,-.144),v(-.018,.053,-.153),v(.011,.053,-.154),
+      v(.040,.055,-.153),v(.066,.056,-.154),v(.096,.074,-.164)]);
+    const lateral=new T.CatmullRomCurve3([axis.getPoint(.25),v(-.072,.026,-.118),
+      v(-.081,.011,-.158),v(-.095,.025,-.18),v(-.119,.045,-.185)]);
+    const twig=new T.CatmullRomCurve3([axis.getPoint(.875),v(.085,.05,-.119),v(.110,.055,-.107)]);
+    const fork=new T.CatmullRomCurve3([lateral.getPoint(.75),v(-.092,.034,-.211),v(-.1,.053,-.229)]);
+    const radius=.034;
+    const bark=timber([{curve:axis,radius:.008,tip:.0015,order:1,perchRadius:radius/size},
+      {curve:lateral,radius:.004,tip:.0008,order:2},{curve:twig,radius:.002,tip:.0006,order:2},
+      {curve:fork,radius:.0016,tip:.0006,order:3}],roll,true);
+    const branch=new T.Mesh(bark,wood);
+    branch.scale.setScalar(size);
+    const leaves=plantMesh();
+    for(const c of [axis,lateral,twig,fork]){
+      for(let j=0;j<6;j++){
+        const p=c.getPoint(1-.027*j).multiplyScalar(size);
+        const angle=j*Math.PI*.54+roll()*.47;
+        for(const side of [0,Math.PI]){
+          if(compact)leaves.leaf(p,angle+side,.095,.045*roll()-.016,.019,0x4e7436,.76+.41*roll());
+          else arrayanLeaf(leaves,p,angle+side,roll,j<2);
+        }
+      }
+    }
+    const spray=new T.Mesh(leaves.finish('Arrayán shoots'),green);
+    for(const mesh of [branch,spray]){
+      mesh.position.copy(origin);
+      mesh.rotation.y=turn;
+      mesh.castShadow=mesh.receiveShadow=true;
+      group.add(mesh);
+    }
+    branch.updateMatrixWorld();
+    // Centre the pads over the limb instead of snapping the bird to the
+    // highest vertex (which can be well to one side of the branch axis).
+    const grips=[.5,.75].map(u=>{
+      const top=axis.getPoint(u).applyMatrix4(branch.matrixWorld);
+      top.y+=radius-.0009;
+      return top.add(v(0,0,-.0039).applyAxisAngle(v(0,1,0),turn));
+    });
+    limbs.push({grips,heading:-turn,branch,radius,feet:feet[i]});
+  }
+  return {group,limbs,x:tree.x,z:tree.z};
 }

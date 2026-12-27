@@ -33,6 +33,11 @@ test('both valley spellings find the walk and the main Ruta 7 entry starts on fo
   for(const word of ['llaviucu','llaviuco']){
     await search.fill(word);
     assert.ok(await page.locator('.walk-start[href="./llaviucu/index.html"]').isVisible());
+    assert.ok(await page.locator('.walk-alternates a[href="?watch=turquoise-jay"]').isVisible());
+  }
+  for(const word of ['Andean Guan','Pava andina','Llaviucu guan','Llaviuco guan']){
+    await search.fill(word);
+    assert.ok(await page.locator('.walk-alternates a[href="?watch=andean-guan"]').isVisible());
   }
   await search.fill('montane');
   await page.locator('.walk-start[href="?watch=montane"]').click();

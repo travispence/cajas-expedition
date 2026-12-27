@@ -28,6 +28,20 @@ export function valleyPose(mode,world,trail) {
     const [x,z,y]=glide[0];
     return {mode,x,z,y,heading:bearing({x,z},flightPath.points[1]),pitch:-.22};
   }
+  if(mode==='guan'){
+    const point=trail.at(1850.8),{x,z}=point,ground=world.sampleHeight(x,z);
+    const perch=world.guanSite?.forks[0].at(.085);
+    return {mode:'walk',x,z,y:ground+1.85,heading:perch?bearing(point,perch):1.83,
+      pitch:perch?Math.atan2(perch.y+.15-ground-1.63,distance(point,perch)):.07};
+  }
+  if (mode==='jay') {
+    const point=trail.at(1086.4),{x,z}=point,ground=world.sampleHeight(x,z);
+    const grips=world.jayTree?.limbs[0].grips;
+    const mid=grips?.[0].clone().lerp(grips[1],.5);
+    // The first-person lens sits 1.63 m above the path, below the pilot anchor.
+    return {mode:'walk',x,z,y:ground+1.85,heading:mid?bearing(point,mid):2.79,
+      pitch:mid?Math.atan2(mid.y+.08-ground-1.63,distance(point,mid)):-.10};
+  }
   const bank=mode==='lake', point=bank ? trail.end : trail.points[0];
   const {x,z}=point;
   return {mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,

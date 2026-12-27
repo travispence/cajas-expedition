@@ -127,7 +127,7 @@ let updateShadows, challenge, weather, weatherPanel, fordControls, riverWalk;
 scene.add(hemi, sun);
 const ambient = new THREE.AmbientLight(0xffffff, .15);
 scene.add(ambient);
-let renderer, world, routes, condor, hiker, trailContact, playerGroup, lagoonWildlife, wildlife, ready = false, elapsed = 0, previousTime = 0;
+let renderer, world, routes, condor, hiker, trailContact, playerGroup, lagoonWildlife, wildlife, trailBirds, ready = false, elapsed = 0, previousTime = 0;
 let fauna = null, guide = null, lab = null, soundscape = null, watch = null, chase = preferences.chase, labelsOn = preferences.labels, mapOn = false, suspended = false, quality = preferences.quality;
 let activeInput = {}, walkingFacing = 0, walkingSpeed = 0, lastPilotHeading = 0;
 const autoQuality = createAutoQuality({ androidTv });
@@ -228,12 +228,12 @@ function setButtonLabel(id, label) {
 }
 function syncWildlife() {
   const available = lens?.active || preferences.wildlife && sceneAtmosphere !== 'sky';
-  wildlife?.setEnabled(available);
+  (wildlife ?? trailBirds)?.setEnabled(available);
   fauna?.setEnabled(available);
   lagoonWildlife?.setEnabled(available || !!tealCameraObserver);
   if (!available) stopWatch();
   text('wildlife-note', sceneAtmosphere === 'sky' ? 'Return to daylight to watch wildlife' :
-    wildlife ? 'Show land animals, birds and lagoon flocks' : 'Show lagoon flocks in the Canvas preview');
+    wildlife ? 'Show land animals, birds and lagoon flocks' : trailBirds ? 'Show lagoon flocks and forest birds' : 'Show lagoon flocks in the Canvas preview');
 }
 function wildlifeUnavailable() {
   if (sceneAtmosphere === 'sky') return {message:'Wildlife is resting for the night.',label:'Return to daylight'};
@@ -302,7 +302,8 @@ function syncSound() {
     basicStarting = basicFailed = false;
     $('basic-audio-player').pause();
   }
-  lagoonWildlife?.setCalls(preferences.wildlifeCalls && !basic);
+  soundscape?.setCalls(preferences.wildlifeCalls);
+  lagoonWildlife?.setCalls(preferences.wildlifeCalls && preferences.sound && !document.hidden && !basic);
   if (basic) brook.level(0);
   $('sound-toggle').checked = preferences.sound;
   $('sound-volume').value = preferences.soundVolume;
@@ -322,7 +323,11 @@ async function renderSoundCredits() {
   list.replaceChildren(...credits.map(c => {
     const li = document.createElement('li');
     const link = Object.assign(document.createElement('a'), { href: c.page, target: '_blank', rel: 'noopener', textContent: c.title });
-    li.append(link, ` by ${c.author}, ${c.license}. ${c.where ? `${c.where}. ` : ''}Used for ${c.use}.`);
+    const license=c.licenseUrl ? Object.assign(document.createElement('a'), {
+      href:c.licenseUrl,target:'_blank',rel:'noopener',textContent:c.license
+    }) : c.license;
+    li.append(link,` by ${c.author}, `,license,`. ${c.where ? `${c.where}. ` : ''}Used for ${c.use}.`);
+    if(c.edits)li.append(' '+c.edits+'.');
     return li;
   }));
 }
@@ -331,9 +336,10 @@ function freeFlight(){
     !skyLook && sceneAtmosphere!=='sky' && !fieldCamera?.active && !slalom?.active;
 }
 function updateWildlife(dt, frameDt = dt) {
-  if (!wildlife?.enabled) return;
+  const birds=wildlife ?? trailBirds;
+  if (!birds?.enabled) return;
   const observer = pilot.mode === 'walk' ? {x:pilot.x, y:pilot.y - .3, z:pilot.z} : pilot.mode === 'orbit' ? camera.position : pilot;
-  wildlife.update(dt, elapsed, {observer, frameDt, animals:fauna?.animals, thermals:soaring.columns, formation:freeFlight() && pilot.cruising, flying: pilot.mode !== 'walk', camera, reducedMotion: motionPref});
+  birds.update(dt, elapsed, {observer, frameDt, animals:fauna?.animals, thermals:soaring.columns, formation:freeFlight() && pilot.cruising, flying: pilot.mode !== 'walk', camera, height:innerHeight, reducedMotion: motionPref});
 }
 const BIRD_WATCH_DISTANCE = 40, BIRD_WATCH_DWELL = 2.4, BIRD_CUE_DURATION = 5.5;
 const BIRD_WATCH_REARM_DISTANCE = BIRD_WATCH_DISTANCE + 2;
@@ -356,8 +362,9 @@ function birdWatchDistance(bird) {
 }
 function birdInView(bird) {
   if (!guide.alive(bird) || birdWatchDistance(bird) > BIRD_WATCH_DISTANCE) return false;
-  if (bird.profile ? !bird.visual.object.visible : bird.site ? bird.state!=='swim' : !bird.visible || bird.mode==='air' || bird.fleeing) return false;
-  if (!birdInAttentionCone(bird)) return false;
+  const onTrail = wildlife.trailCard(bird.kind);
+  if (bird.profile ? !bird.visual.object.visible : bird.site ? bird.state!=='swim' : !bird.visible || (bird.mode==='air' && !onTrail) || bird.fleeing) return false;
+  if (!birdInAttentionCone(bird,onTrail ? .14 : 0)) return false;
   for (let i=1;i<6;i++){
     birdScreenPoint.copy(camera.position).lerp(birdLookPoint,i/6);
     if (world.sampleHeight(birdScreenPoint.x,birdScreenPoint.z) > birdScreenPoint.y+.08) return false;
@@ -374,6 +381,11 @@ function nearbyCue() {
   }
   return cue;
 }
+function showBirdCue(species) {
+  text('wildlife-label-text', `Watch ${species.name}`);
+  text('wildlife-label-shortcut', lastPad?.status === 'ready' ? 'Bottom button' : 'N');
+  $('wildlife-label').hidden = false;
+}
 function updateBirdCue(blocked = birdCueBlocked()) {
   const button = $('wildlife-label');
   const moving = activeInput.forward || activeInput.strafe || activeInput.turn || activeInput.pitch || drag || walkingSpeed > .1;
@@ -386,6 +398,17 @@ function updateBirdCue(blocked = birdCueBlocked()) {
       if (!guide.alive(bird) || birdWatchDistance(bird) > BIRD_WATCH_REARM_DISTANCE || !birdInAttentionCone(bird, .12)) {
         offeredBirdCues.delete(bird);
       }
+    }
+  }
+  // The Ruta 7 perches briefly come into view above the moving trail.
+  // Give walkers the same optional Watch action without stopping the hike.
+  if (!blocked && wildlife.trailResidents.length) {
+    const bird = wildlife.trailResidents.find(t=>birdWatchDistance(t)<18 && birdInView(t));
+    if (bird) {
+      birdCueTarget = {bird,species:wildlife.trailCard(bird.kind)};
+      birdCueSince = elapsed;
+      showBirdCue(birdCueTarget.species);
+      return;
     }
   }
   if (blocked || moving || !birdCueReady) {
@@ -409,15 +432,8 @@ function updateBirdCue(blocked = birdCueBlocked()) {
     button.hidden = true;
     return;
   }
-  if (button.hidden) {
-    const {species} = birdCueTarget;
-    offeredBirdCues.add(birdCueTarget.bird);
-    text('wildlife-label-text', `Watch ${species.name}`);
-    button.hidden = false;
-  }
-  const shortcut = $('wildlife-label-shortcut');
-  const binding = lastPad?.status === 'ready' ? 'Bottom button' : 'N';
-  if (shortcut.textContent !== binding) shortcut.textContent = binding;
+  if (button.hidden) offeredBirdCues.add(birdCueTarget.bird);
+  showBirdCue(birdCueTarget.species);
 }
 function watchAttendedBird() {
   const button = $('wildlife-label');
@@ -491,8 +507,12 @@ function measureWatchFrame() {
   watch.targetShiftX = side ? 1-width/innerWidth : 0;
   watch.targetShift = side ? 0 : clamp((top+bar.top)/innerHeight-1,-.73,0);
   const broad = watch.target.profile || watch.target.isSoarer;
+  // Some small animals interact with things beyond the body's outline.
+  // Keep those in the initial shot on portrait screens, preserving manual zoom.
+  const {frameWidth, camera:distance} = watch.view;
+  const span = frameWidth ? frameWidth/(2*distance*Math.tan(25*Math.PI/180)) : broad ? 1.03 : .7;
   watch.targetFit = clamp(Math.max((broad ? .75 : .56)*innerHeight/room,
-    (broad ? 1.03 : .7)*innerHeight/width),1,2.65);
+    span*innerHeight/width),1,2.65);
 }
 function zoomWatch(factor) {
   watch.distance = clamp(watch.distance*factor,.5,160);
@@ -512,12 +532,15 @@ function updateWatchCamera(dt) {
   const t = watch.target;
   const snap = firstFrame || motionPref;
   const goal = tmp.set(t.x, watchHeight(t,watch.view), t.z);
-  if (snap) watchFocus.copy(goal); else watchFocus.lerp(goal, 1 - Math.exp(-14 * dt));
+  // Keep short, fast crossings framed at close range. Smooth the orbit
+  // relative to the animal so camera lag cannot outrun the field of view.
+  if (!snap && t.frameScale) watchCamera.sub(watchFocus).add(goal);
+  if (snap || t.frameScale) watchFocus.copy(goal); else watchFocus.lerp(goal, 1 - Math.exp(-14 * dt));
   const angle = (watch.chase ? t.heading : 0) + watch.yaw;
   const blend = snap ? 1 : 1-Math.exp(-13*dt);
   watch.fit += (watch.targetFit-watch.fit)*blend;
   watch.shiftX += (watch.targetShiftX-watch.shiftX)*blend;
-  const d = watch.distance * watch.fit;
+  const d = watch.distance * watch.fit * (t.frameScale ?? 1);
   desiredCamera.set(watchFocus.x - Math.sin(angle) * Math.cos(watch.pitch) * d, watchFocus.y + Math.sin(watch.pitch) * d, watchFocus.z + Math.cos(angle) * Math.cos(watch.pitch) * d);
   const floor = Math.max(world.sampleHeight(desiredCamera.x, desiredCamera.z), world.sampleWaterLevel?.(desiredCamera.x, desiredCamera.z) ?? -Infinity);
   desiredCamera.y = Math.max(desiredCamera.y, floor + .25);
@@ -1262,7 +1285,7 @@ function visitValley(mode, direct=false) {
     else preferences.walkFirstPerson=params.get('walkView')!=='follow';
   }
   placePilot(pose);
-  if (mode!=='lake') descent.start(mode);
+  if (mode!=='lake') descent.start(pose.mode);
   updateModeUI();updateHud();
 }
 
@@ -2324,7 +2347,7 @@ function setupControls(){
   });
   on($('wildlife-calls-toggle'), 'change', event => {
     preferences.wildlifeCalls = event.target.checked;
-    lagoonWildlife.setCalls(preferences.wildlifeCalls && !preferences.basicAudio);
+    syncSound();
     if (preferences.wildlifeCalls) lagoonWildlife.unlockCalls();
     savePreferences(preferences);
   });
@@ -2881,7 +2904,10 @@ function setupExpedition(rawRoutes) {
   let returnLight, returnOpening;
   challenge=naturalist({world,grove:makeHike(rawRoutes).at(600),toast});
   encounters=createEncounters({scene,world,camera,hiker,reduced:motionPref,
-    shoreFlowers:{x:descent.trail.end.x+3.6,z:descent.trail.end.z-2.4},
+    flowerBeds:[
+      {x:descent.trail.end.x+3.6,z:descent.trail.end.z-2.4},
+      {x:8799.6,z:4253.3}, // Right verge beside the guan viewpoint
+    ],
     chime:(n,accent)=>soundscape.chime(n,accent),splash:n=>soundscape.plink(n)});
   fishing=createFishing({world,camera,pilot,condor,hiker,reduced:motionPref,challenge,sound:soundscape,androidTv,
     place:()=>nearbyLakeLabel(pilot),
@@ -3071,7 +3097,7 @@ function setupExpedition(rawRoutes) {
     habitat:frame=>lens.active ? {place:nearbyLakeLabel(camera.position),caption:lens.caption(frame)} : null,
     draw:()=>{world.update(0,elapsed,camera,motionPref,0,null,focusedAnimal());lens.draw(true);},
     identify:(copy,frame)=>identifySubjects({
-      subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife,fauna,flora:world.wildFlora,camera,nearby:smallWildlife?.targets}), locate:photoPlace,
+      subjects:fieldSubjects({lagoon:lagoonWildlife,wildlife:wildlife??trailBirds,fauna,flora:world.wildFlora,camera,nearby:smallWildlife?.targets}), locate:photoPlace,
       camera,frame,preferred:watch?.target??lens.animal,source:renderer.domElement,copy,redraw:()=>lens.draw(true),
     }),
     sunsetLake:frame=>(sceneAtmosphere==='golden' || weather.frame?.sunset) && lakeInFrame(camera,frame,world),
@@ -3704,10 +3730,12 @@ async function init(){
     scene.add(routes.group);
     renderer.setWorld?.(world, { compactTerrain: terrainDetail === 'preview' });
     loading(88,'Placing lake names and preparing your map…');
-    if(fullScenery) wildlife=createWildlife(scene,world,{lagoonAt:lagoonWildlife.lagoonAt});
+    if(fullScenery) wildlife=createWildlife(scene,world,{lagoonAt:lagoonWildlife.lagoonAt,canCall:kind=>soundscape?.canCall(kind)});
+    else if(renderer.isSoftwareRenderer && world.wildFlora)
+      trailBirds=createWildlife(scene,world,{trailOnly:true});
     $('lab-toggle').hidden=!wildlife;
     $('watch-teals').hidden=!!wildlife;
-    soundscape=createSoundscape({world,wildlife,onStatus:syncSoundStatus});
+    soundscape=createSoundscape({world,wildlife:wildlife??trailBirds,onStatus:syncSoundStatus});
     if(fullScenery){
       fauna=createFauna(scene,world);
       const observer=()=> pilot.mode==='orbit'
@@ -3896,7 +3924,7 @@ async function init(){
     }
     // The original ?watch=llaviucu is the Mamamag outlet, upstream.
     const valleyStart=!skyControls.direct && !practice && ({
-      'llaviucu-descent':'walk','llaviuco-descent':'walk','llaviucu-flight':'flight',
+      'andean-guan':'guan','turquoise-jay':'jay','llaviucu-descent':'walk','llaviuco-descent':'walk','llaviucu-flight':'flight',
       'llaviuco-flight':'flight','llaviucu-lake':'lake','llaviuco-lake':'lake',llaviuco:'lake',
     })[bankKey];
     const atValley=typeof valleyStart==='string';
@@ -4061,7 +4089,7 @@ async function init(){
       getSound:()=>soundscape ? {...soundscape.diagnostics(),
         mode:preferences.basicAudio ? 'basic' : 'full',
         basicPlaying:!$('basic-audio-player').paused && !basicStarting && !basicFailed} : null,
-      getBirds:()=>({...(wildlife?.diagnostics()??{enabled:false}),watching:watchedAnimal()})
+      getBirds:()=>({...((wildlife??trailBirds)?.diagnostics()??{enabled:false}),watching:watchedAnimal()})
     }),configurable:false});
     if(plantTour)togglePanel('plant-panel');
     else if (habitatTour) togglePanel('habitat-panel',params.get('site')||'puya');
@@ -4099,6 +4127,14 @@ async function init(){
         !world.vegetationEnabled ? 'Turn on Plants & woodland in Graphics to cut or chop.' :
         hold ? 'Hold '+action+' to chop the tree' :
         gamepad ? 'Walk toward the '+plants+' and press '+action : 'Press '+action+' to cut the '+plants,5500,'tool');
+    }
+    if (valleyStart==='jay' || valleyStart==='guan') {
+      const jays=valleyStart==='jay';
+      if (!wildlife && !trailBirds) toast('These birds need the full forest. You can still follow the trail to Llaviucu.',7000);
+      else if (!preferences.wildlife || !world.vegetationEnabled)
+        toast('Turn on Wildlife and Plants & woodland in Settings to see the birds.',7000);
+      else if (!(jays?world.jayTree:world.guanSite)) toast('Check the native woodland or return after the trees regrow.',7000);
+      else if (trailBirds) toast('Open Camera and choose 6× to see the '+(jays?'Turquoise Jays.':'Andean Guan.'),6000);
     }
     if(atStones && fishStart)fishing.open(bankKey==='condor-fishing');
     if(closeStart)void closeUps.open(closeStart);

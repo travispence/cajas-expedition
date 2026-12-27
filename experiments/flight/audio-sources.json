@@ -293,6 +293,186 @@
    "recordist": "Niels Krabbe",
    "locality": "Río Quijos at El Salado, Napo, Ecuador",
    "type": "call"
+  },
+  {
+   "id": "XC949140",
+   "species": "andean-guan",
+   "roles": [
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/TGBFXDVERJ/XC949140-Penelope-montagi_cajas_MixPre-5793.wav",
+   "page": "https://xeno-canto.org/949140",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "recordist": "Gabriel Leite",
+   "locality": "Lago Llaviucu, El Cajas NP, Azuay, Ecuador",
+   "type": "perched calls",
+   "highpass": 470,
+   "lowpass": 5950,
+   "gain": 0.52,
+   "windows": [
+    [
+     0.056,
+     1.396
+    ],
+    [
+     1.909,
+     2.926
+    ],
+    [
+     3.151,
+     3.891
+    ],
+    [
+     5.455,
+     6.82
+    ]
+   ],
+   "sha256": "bd7557df6f3d2a15dc40ed3d30887c0e96f06c530dd2ee0a3c20dbe3ea45c08d"
+  },
+  {
+   "id": "XC238789",
+   "species": "andean-guan",
+   "roles": [
+    "rattle"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238789-Penelope_montagnii17cut1B.mp3",
+   "page": "https://xeno-canto.org/238789",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "recordist": "Niels Krabbe",
+   "locality": "Tungurahua: nw-slope of Volcán Tungurahua, Ecuador",
+   "type": "display wing rattle",
+   "highpass": 168,
+   "lowpass": 544,
+   "gain": 0.44,
+   "windows": [
+    [
+     1.166,
+     2.814
+    ]
+   ],
+   "sha256": "3ebe98f15c0a5af6a0c254ba3a8dc8fcaca7e6f553f9eca5d22c62497e9da7c7"
+  },
+  {
+   "id": "XC242483",
+   "species": "turquoise-jay",
+   "roles": [
+    "call"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242483-Cyanolyca_turcosa32cut5A.mp3",
+   "page": "https://xeno-canto.org/242483",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "recordist": "Niels Krabbe",
+   "locality": "Azuay: Arenales, right bank of Río Paute, Ecuador",
+   "type": "short whistles",
+   "highpass": 1170,
+   "lowpass": 6150,
+   "gain": 0.46,
+   "windows": [
+    [
+     1,
+     1.67
+    ],
+    [
+     3.55,
+     4.23
+    ],
+    [
+     6.5,
+     7.21
+    ]
+   ],
+   "sha256": "0f4786ca8f28a52a5bdbc70b8a2a5af811e6291acc1c3359b1f5e9da6dab196f"
+  },
+  {
+   "id": "XC242485",
+   "species": "turquoise-jay",
+   "roles": [
+    "reply"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242485-Cyanolyca_turcosa38cut8A.mp3",
+   "page": "https://xeno-canto.org/242485",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "recordist": "Niels Krabbe",
+   "locality": "Azuay: se-slope Cerro Quillotuñi, Ecuador",
+   "type": "whistled calls",
+   "highpass": 875,
+   "lowpass": 3750,
+   "gain": 0.29,
+   "windows": [
+    [
+     11.24,
+     12.16
+    ],
+    [
+     13.49,
+     14.42
+    ],
+    [
+     45.98,
+     46.78
+    ]
+   ],
+   "sha256": "7f160835adf3803ea877d62f71c46faf23bcea179ef739a20359303b3f235fd6"
+  },
+  {
+   "id": "XC242487",
+   "species": "turquoise-jay",
+   "roles": [
+    "rasp"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242487-Cyanolyca_turcosa26cut11B.mp3",
+   "page": "https://xeno-canto.org/242487",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "recordist": "Niels Krabbe",
+   "locality": "Azuay: Sural 8 km SW Molleturo, Ecuador",
+   "type": "rasping calls",
+   "highpass": 735,
+   "lowpass": 3100,
+   "gain": 0.39,
+   "windows": [
+    [
+     5.36,
+     6.18
+    ],
+    [
+     16.44,
+     17.28
+    ]
+   ],
+   "sha256": "1c40f9602a703dde1cb9acdef77d6de5026a2624788cf2081bf536f556f673de"
+  },
+  {
+   "id": "XC242488",
+   "species": "turquoise-jay",
+   "roles": [
+    "alarm"
+   ],
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242488-Cyanolyca_turcosa27cut12B.mp3",
+   "page": "https://xeno-canto.org/242488",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "recordist": "Niels Krabbe",
+   "locality": "Azuay: Sural 8 km SW Molleturo, Ecuador",
+   "type": "alarm calls",
+   "highpass": 1300,
+   "lowpass": 7650,
+   "gain": 0.46,
+   "windows": [
+    [
+     1.485,
+     2.7
+    ],
+    [
+     3.29,
+     4.59
+    ]
+   ],
+   "sha256": "9dcc8a560368ad308879a43e4d0bc32542d499519d77bffb581298567c29d21c"
   }
  ],
  "ambient": [

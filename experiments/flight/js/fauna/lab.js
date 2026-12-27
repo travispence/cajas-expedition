@@ -361,7 +361,7 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
     $('watch-cycle').disabled = live.length<2;
     if (!open) return;
     const actions = guide.source(t).behaviours(t);
-    const key = actions.map(a=>a.id).join();
+    const key = actions.map(a=>a.id+':'+a.label).join() || t.pendingAction || '';
     if (key!==actionKey) {
       actionKey = key;
       const lostFocus = $('watch-actions').contains(document.activeElement);
@@ -376,7 +376,7 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
         b.onclick = ()=>request(a.id);
         return b;
       }));
-      if (!actions.length) text($('watch-actions'),'Actions return after landing.');
+      if (!actions.length) text($('watch-actions'),t.pendingAction || 'Actions return after landing.');
       if (lostFocus) $('watch-more').focus({preventScroll:true});
     }
     const active = info.action ?? (t.state==='manual' ? t.manual?.action : t.act);

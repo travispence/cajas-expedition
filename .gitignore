@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .venv/
 .taller-build-*/
+/experiments/flight/dist/audio-sources/
+/experiments/flight/dist/audio-qa/

@@ -1602,6 +1602,9 @@ export class SoftwareRenderer {
     paintActors(scene.getObjectByName('Trail contacts'));
     paintActors(scene.getObjectByName('Player characters'));
     paintActors(scene.getObjectByName('Lagoon wildlife'), true);
+    paintActors(this.world.jayTree?.group, true);
+    for(const fork of this.world.guanSite?.forks ?? [])paintActors(fork.group,true);
+    paintActors(scene.getObjectByName('Cajas wildlife'), true);
     paintActors(scene.getObjectByName('Botanical specimens'), true);
     if(night)paintSoftwareSky(this,camera,night);
     else if(weather)weatherSky(this,camera,fogColor,weather);

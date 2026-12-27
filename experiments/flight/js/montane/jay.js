@@ -1,13 +1,13 @@
-// A perched Turquoise Jay study for the Llaviucu walk. Reuse the Expedition
-// bird rig and metres so a later flight pass can keep the same proportions.
+// Shared by the Llaviucu field walk and the pair along Ruta 7.
 import * as T from '../../vendor/three.module.js';
+import {feather,featherMaterial} from './plumage.js';
 import {createBird} from '../birds.js';
 import {plantMesh,randomStream,v} from './mesh.js';
 
 const tint=(hex,gain=1)=>new T.Color(hex).multiplyScalar(gain);
 export const jayProfile={
   name:'Turquoise Jay',local:'Urraca turquesa',latin:'Cyanolyca turcosa',
-  length:.32,halfSpan:.198,body:[.043,.046,.078],legHeight:.04,legWidth:.0036,
+  visible:38,length:.32,halfSpan:.198,body:[.043,.046,.078],legHeight:.04,legWidth:.0036,
   head:{r:.034,up:.023,forward:.018,neck:.027},
   beak:{length:.032,r:.0103,color:'#171c22'},
   wing:{rootChord:.088,tipChord:.068,sweep:.034,round:.86,inner:.47,camber:.011},
@@ -94,7 +94,8 @@ function mantle(body,head,{sides,rings}){
       uv.push(.5-.5*u,T.MathUtils.clamp((f.y+20)/67,0,1));
       const shade=.77+.23*grain+.06*u+.05*Math.cos(19*a-y*.66);
       const pigment=tint(0x167f98).lerp(tint(0x20a6b8),.72*smooth(y,-34,39)+.18*u)
-        .lerp(tint(0x67cbd9),smooth(f.y,-19,14)).lerp(tint(0x93deed),smooth(f.y,20,41));
+        .lerp(tint(0x67cbd9),smooth(f.y,-19,14)).lerp(tint(0x93deed),smooth(f.y,20,41))
+        .lerp(tint(0xe1f1f0),smooth(f.y,30,46)*smooth(u,.23,.93));
       const n=m.point(p,pigment,shade);
       const h=smooth(y-.25*Math.max(0,z+46),14,61);
       weights.push(1-h,h,0,0);joints.push(0,h>0?1:0,0,0);
@@ -118,67 +119,26 @@ function mantle(body,head,{sides,rings}){
   body.remove(body.children[0]);
   body.add(plumage);
 }
-function bill([steps,sides]){
-  const m=plantMesh();
-  // A tapered bill with a curved culmen, darker at the seam.
+function bill([steps,sides],lower=false){
+  const m=plantMesh(),half=sides/2,ring=half+1;
+  // Both halves close along the same curved seam. The dark face across
+  // each half is visible when the mandible drops during a whistle.
   for(let j=0;j<=steps;j++){
     const t=j/steps;
-    for(let i=0;i<sides;i++){
-      const a=2*Math.PI*i/sides;
+    for(let i=0;i<ring;i++){
+      const a=Math.PI*(i/half+(lower?1:0));
       const depth=(1-t**1.42)*(.83+.17*Math.cos(3*t));
-      const k=m.point(v(10.5*Math.cos(a)*depth,18.2-5.4*t**3+Math.sin(a)*depth*9.7,-44-41*t)
-        .multiplyScalar(.001),i===0||i===sides/2?0x0b0d13:0x273440,1+.36*Math.sin(a));
+      const k=m.point(v(10.5*Math.cos(a)*depth,-5.4*t**3+Math.sin(a)*depth*9.7,-41*t)
+        .multiplyScalar(.001),i===0||i===half?0x0b0d13:0x273440,1+.36*Math.sin(a));
       if(j>0){
-        const n=i===sides-1?k+1-sides:k+1;
-        m.quad(k-sides,k,n,n-sides);
+        const n=i===half?k-half:k+1;
+        m.quad(k-ring,k,n,n-ring);
       }
     }
   }
-  return m.finish('Bill');
+  return m.finish(lower?'Mandible':'Culmen');
 }
 
-function featherMaterial(){
-  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.82});
-  material.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 featherSpace;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nfeatherSpace=position;');
-    shader.fragmentShader=`varying vec3 featherSpace;
-      float barb(vec2 a){
-        vec2 i=floor(a),u=fract(a);
-        u=u*u*(3.-2.*u);
-        vec4 p=fract(sin(dot(i,vec2(69.,27.))+vec4(0.,69.,27.,96.))*19381.153);
-        return mix(mix(p.x,p.y,u.x),mix(p.z,p.w,u.x),u.y);
-      }\n`+shader.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        vec3 p=1000.*featherSpace;
-        float shaft=p.y+.26*p.z+1.28*sin(p.z*.14+p.y*.17+.11*p.x);
-        float fibre=barb(vec2(shaft*1.54+p.x*.33,p.z*.19-p.x*.087));
-        float grain=barb(vec2(p.x*1.47+p.y*.76,p.z*.22-p.y*.26));
-        float variation=barb(vec2(shaft*.29+.23*p.x,p.z*.11-p.x*.12));
-        float wash=1.-smoothstep(.88,2.6,length(fwidth(p)));
-        diffuseColor.rgb*=1.+wash*((fibre-.5)*.47+(grain-.5)*.29+(variation-.5)*.33);
-        totalEmissiveRadiance+=.16*diffuseColor.rgb;
-      `);
-  };
-  return material;
-}
-
-// Curved, overlapping vanes with a narrow highlight along the shaft. The
-// closed-wing coverts ride on the body, the crown and mask follow the head.
-function feather(m,base,tip,width,across,normal,hex,gain,steps){
-  let previous;
-  for(let i=0;i<=steps;i++){
-    const t=i===steps?1:1-(1-i/steps)**1.6;
-    const mid=base.clone().lerp(tip,t);
-    const w=width*(.096+Math.sin(Math.PI*t**1.4)**.36)*(.88+.25*t);
-    const light=gain*(.68+.42*t);
-    const k=m.point(mid.clone().addScaledVector(across,-w),hex,light*.74);
-    m.point(mid.clone().addScaledVector(normal,w*.31),hex,light*1.19);
-    m.point(mid.clone().addScaledVector(across,w),hex,light*.91);
-    if(i){m.quad(previous,k,k+1,previous+1);m.quad(previous+1,k+1,k+2,previous+2);}
-    previous=k;
-  }
-}
 // A curved fan of primaries and shorter coverts resting on the flanks.
 // Sample the same sections as the breast so each vane follows its surface.
 function foldedWing(m,side,roll,level){
@@ -222,13 +182,19 @@ function foldedWing(m,side,roll,level){
     }
   }
 }
-function plumage(bird,level){
+function plumage(bird,level,gripRadius){
   const body=plantMesh(),tail=plantMesh(),roll=randomStream(813);
   const material=featherMaterial();
   bird.group.traverse(m=>{if(m.isMesh)m.material=material;});
   const head=bird.group.getObjectByName('Head');
-  head.children[0].geometry=bill(level.bill);
+  const upper=head.children[0],jaw=new T.Mesh(bill(level.bill,true),material);
+  upper.geometry=bill(level.bill);
+  upper.name='Culmen';jaw.name='Mandible';
+  upper.position.set(0,.0182,-.044);
+  jaw.position.copy(upper.position);
+  head.add(jaw);
   mantle(bird.group.getObjectByName('Body'),head,level);
+  const eyes=[];
   const iris=new T.MeshStandardMaterial({color:0x21150d,roughness:.26});
   const pupil=new T.MeshStandardMaterial({color:0x060609,roughness:.14});
   const catchlight=new T.MeshBasicMaterial({color:0xfff5e2});
@@ -237,7 +203,7 @@ function plumage(bird,level){
   for(const hip of bird.group.children.filter(g=>g.name==='Leg')){
     const foot=plantMesh();
     const side=Math.sign(hip.position.x),ankle=v(0,-.013,.012);
-    const pad=v(side*.001,-.038,side*.006);
+    const pad=v(side*.001,-.038,side*(gripRadius ? .0015 : .006));
     const faces=level===detail.close?7:4;
     foot.stem(v(0,.012,-.001),ankle,.006,.0039,0x364851,faces);
     foot.stem(ankle,pad,.0034,.0026,0x342f32,faces);
@@ -246,7 +212,12 @@ function plumage(bird,level){
       const reach=a===0?.025:.019;
       for(let i=1;i<=level.toe;i++){
         const t=i/level.toe;
-        const q=pad.clone().add(v(Math.sin(a)*reach*t,-.002*t-.004*t**3,-Math.cos(a)*reach*t));
+        // Keep the pad and each toe on the cylindrical top of the bough.
+        // The last, dark segment hooks just below the bark.
+        const dz=-Math.cos(a)*reach*t;
+        const drop=gripRadius ? gripRadius-Math.sqrt(gripRadius**2-(pad.z+dz)**2)
+          +.0016*t+.0027*t**5 : .002*t+.004*t**3;
+        const q=pad.clone().add(v(Math.sin(a)*reach*t,-drop,dz));
         foot.stem(p,q,.0022-.0012*t,t===1?.0003:.0017,t===1?0x1e2126:0x534541,level===detail.close?5:3);
         p=q;
       }
@@ -260,7 +231,7 @@ function plumage(bird,level){
         [.00094,catchlight,.0359,.029,-.029]]){
       if(level!==detail.close && mat===pupil || level===detail.distant && mat===catchlight)continue;
       const eye=new T.Mesh(new T.SphereGeometry(radius,level.eye,Math.round(level.eye*.67)),mat);
-      eye.position.set(side*x,y,z);head.add(eye);
+      eye.position.set(side*x,y,z);head.add(eye);eyes.push(eye);
     }
   }
   for(let i=-4;i<=4;i++){
@@ -274,42 +245,97 @@ function plumage(bird,level){
   const wings=new T.Mesh(body.finish('Folded wings'),material);
   wings.name='Folded wings';
   trunk.add(wings);
+  return {eyes,jaw};
 }
-export function createJay(resolution='close'){
+export function createJay(resolution='close',gripRadius){
   const bird=createBird('turquoise-jay',0,jayProfile);
-  plumage(bird,detail[resolution]);
+  const {eyes,jaw}=plumage(bird,detail[resolution],gripRadius);
+  const legs=bird.group.children.filter(g=>g.name==='Leg');
   bird.group.traverse(mesh=>{if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true;});
-  function scan(time){
+  function scan(time,motion={}){
     const p=bird.pose;
     const tilt=.5+.5*Math.sin(time*1.21);
-    p.bodyPitch=pitch+.021*Math.sin(time*2.2);
-    p.headYaw=-.08-.57*Math.tanh(3.9*Math.sin(time*1.05+.93));
+    p.crouch=motion.crouch??0;
+    p.legTuck=motion.tuck??0;
+    p.bodyRoll=motion.roll??0;
+    p.bodyPitch=pitch+.021*Math.sin(time*2.2)+(motion.tip??0);
+    p.headYaw=-.08-.57*Math.tanh(3.9*Math.sin(time*1.05+.93))+(motion.look??0);
     p.headPitch=.08-.18*tilt+.09*Math.cos(time*2.03);
-    p.tailPitch=.064+.035*Math.sin(time*1.68);
+    if(motion.glance){
+      const {yaw,pitch,weight}=motion.glance;
+      p.headYaw=lerp(p.headYaw,yaw,weight);
+      p.headPitch=lerp(p.headPitch,pitch,weight);
+    }
+    p.tailPitch=.064+.035*Math.sin(time*1.68)+(motion.tail??0);
     bird.apply(p);
+    jaw.rotation.x=-.325*(motion.call??0);
+    const blink=Math.abs((time+.22*Math.sin(time*.77))%4.7-3.8);
+    const open=smooth(blink,0,.081);
+    for(const eye of eyes){
+      eye.scale.y=.06+.94*open;
+      // The catchlight follows the iris under the closing lid.
+      if(eye.material.isMeshBasicMaterial)eye.position.y=.027+.002*open;
+    }
+    // The stock ground bird shortens its leg as it bends. Leave these
+    // toes fixed on the grip until both legs tuck for the airborne phase.
+    if(p.crouch)for(const hip of legs){
+      hip.position.y=jayProfile.legHeight;
+      hip.scale.y=1;
+    }
   }
   scan(0);
   return {bird,scan};
 }
 
-// The field walk zooms as it approaches the perch. Use projected length,
-// including the lens and viewport height, instead of distance alone.
-export function perchedJay(){
+// The Canvas renderer consumes vertex colours. Sample the same painted
+// face map once on its lightweight mesh so it keeps the mask and collar.
+function bakeMask(bird){
+  const mantle=bird.group.getObjectByName('Mantle');
+  const {uv,color}=mantle.geometry.attributes;
+  const {width,height,data}=mantle.material.map.image;
+  const ink=new T.Color();
+  for(let i=0;i<uv.count;i++){
+    const x=Math.round(uv.getX(i)*(width-1)),y=Math.round(uv.getY(i)*(height-1));
+    const j=4*(x+y*width);
+    ink.setRGB(data[j]/255,data[j+1]/255,data[j+2]/255,T.SRGBColorSpace);
+    color.setXYZ(i,ink.r*color.getX(i),ink.g*color.getY(i),ink.b*color.getZ(i));
+  }
+  mantle.material.map=null;
+}
+
+// Use projected length, including the lens and viewport height.
+export function perchedJay(gripRadius,software=false){
   const group=new T.Group(),levels=new Map();
   group.name='Llaviucu perch';
   let active;
-  function update(seconds,distance,fov,height){
+  function update(seconds,distance,fov,height,motion){
     const pixels=height*jayProfile.length/(2*Math.max(distance,.01)*Math.tan(fov*Math.PI/360));
-    const key=pixels>=180?'close':pixels>=56?'branch':'distant';
-    if(!levels.has(key))levels.set(key,createJay(key));
+    const key=software?'distant':pixels>=180?'close':pixels>=56?'branch':'distant';
+    if(!levels.has(key)){
+      const model=createJay(key,gripRadius);
+      if(software)bakeMask(model.bird);
+      levels.set(key,model);
+    }
     const view=levels.get(key);
     if(active!==view){
       group.clear();
       group.add(view.bird.group);
       active=view;
     }
-    view.scan(seconds);
+    view.scan(seconds,motion);
     return key;
   }
-  return {group,update};
+  function dispose(){
+    // The hidden flight wings and shared face map belong to the rig cache.
+    const owned=new Set();
+    for(const {bird} of levels.values())bird.group.traverseVisible(m=>{
+      if(m.isSkinnedMesh)m.skeleton.dispose();
+      if(m.isMesh){owned.add(m.geometry);owned.add(m.material);}
+    });
+    for(const resource of owned)resource.dispose();
+    group.clear();
+    levels.clear();
+    active=null;
+  }
+  return {group,update,dispose,restBodyY:jayProfile.legHeight+jayProfile.body[1]*.82};
 }

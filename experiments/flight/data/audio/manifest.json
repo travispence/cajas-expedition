@@ -664,6 +664,112 @@
      "source": "XC251039"
     }
    ]
+  },
+  "andean-guan": {
+   "call": [
+    {
+     "file": "birds/andean-guan-xc949140-1.mp3",
+     "duration": 1.34,
+     "source": "XC949140",
+     "gain": 0.52
+    },
+    {
+     "file": "birds/andean-guan-xc949140-2.mp3",
+     "duration": 1.02,
+     "source": "XC949140",
+     "gain": 0.52
+    },
+    {
+     "file": "birds/andean-guan-xc949140-3.mp3",
+     "duration": 0.74,
+     "source": "XC949140",
+     "gain": 0.52
+    },
+    {
+     "file": "birds/andean-guan-xc949140-4.mp3",
+     "duration": 1.36,
+     "source": "XC949140",
+     "gain": 0.52
+    }
+   ],
+   "rattle": [
+    {
+     "file": "birds/andean-guan-xc238789-1.mp3",
+     "duration": 1.65,
+     "source": "XC238789",
+     "gain": 0.44
+    }
+   ]
+  },
+  "turquoise-jay": {
+   "call": [
+    {
+     "file": "birds/turquoise-jay-xc242483-1.mp3",
+     "duration": 0.67,
+     "source": "XC242483",
+     "gain": 0.46
+    },
+    {
+     "file": "birds/turquoise-jay-xc242483-2.mp3",
+     "duration": 0.68,
+     "source": "XC242483",
+     "gain": 0.46
+    },
+    {
+     "file": "birds/turquoise-jay-xc242483-3.mp3",
+     "duration": 0.71,
+     "source": "XC242483",
+     "gain": 0.46
+    }
+   ],
+   "reply": [
+    {
+     "file": "birds/turquoise-jay-xc242485-1.mp3",
+     "duration": 0.92,
+     "source": "XC242485",
+     "gain": 0.29
+    },
+    {
+     "file": "birds/turquoise-jay-xc242485-2.mp3",
+     "duration": 0.93,
+     "source": "XC242485",
+     "gain": 0.29
+    },
+    {
+     "file": "birds/turquoise-jay-xc242485-3.mp3",
+     "duration": 0.8,
+     "source": "XC242485",
+     "gain": 0.29
+    }
+   ],
+   "rasp": [
+    {
+     "file": "birds/turquoise-jay-xc242487-1.mp3",
+     "duration": 0.82,
+     "source": "XC242487",
+     "gain": 0.39
+    },
+    {
+     "file": "birds/turquoise-jay-xc242487-2.mp3",
+     "duration": 0.84,
+     "source": "XC242487",
+     "gain": 0.39
+    }
+   ],
+   "alarm": [
+    {
+     "file": "birds/turquoise-jay-xc242488-1.mp3",
+     "duration": 1.22,
+     "source": "XC242488",
+     "gain": 0.46
+    },
+    {
+     "file": "birds/turquoise-jay-xc242488-2.mp3",
+     "duration": 1.3,
+     "source": "XC242488",
+     "gain": 0.46
+    }
+   ]
   }
  },
  "ambient": {
@@ -933,6 +1039,78 @@
    "use": "gull",
    "where": "Río Quijos at El Salado, Napo, Ecuador",
    "clips": 5
+  },
+  {
+   "id": "XC949140",
+   "title": "XC949140 · perched calls",
+   "author": "Gabriel Leite",
+   "license": "CC BY-NC-SA 4.0",
+   "page": "https://xeno-canto.org/949140",
+   "use": "Andean Guan",
+   "where": "Lago Llaviucu, El Cajas NP, Azuay, Ecuador",
+   "clips": 4,
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "edits": "Trimmed, filtered, faded and levelled"
+  },
+  {
+   "id": "XC238789",
+   "title": "XC238789 · display wing rattle",
+   "author": "Niels Krabbe",
+   "license": "CC BY-NC-SA 3.0",
+   "page": "https://xeno-canto.org/238789",
+   "use": "Andean Guan",
+   "where": "Tungurahua: nw-slope of Volcán Tungurahua, Ecuador",
+   "clips": 1,
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "edits": "Trimmed, filtered, faded and levelled"
+  },
+  {
+   "id": "XC242483",
+   "title": "XC242483 · short whistles",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/242483",
+   "use": "Turquoise Jay",
+   "where": "Azuay: Arenales, right bank of Río Paute, Ecuador",
+   "clips": 3,
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "edits": "Trimmed, filtered, faded and levelled"
+  },
+  {
+   "id": "XC242485",
+   "title": "XC242485 · whistled calls",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/242485",
+   "use": "Turquoise Jay",
+   "where": "Azuay: se-slope Cerro Quillotuñi, Ecuador",
+   "clips": 3,
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "edits": "Trimmed, filtered, faded and levelled"
+  },
+  {
+   "id": "XC242487",
+   "title": "XC242487 · rasping calls",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/242487",
+   "use": "Turquoise Jay",
+   "where": "Azuay: Sural 8 km SW Molleturo, Ecuador",
+   "clips": 2,
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "edits": "Trimmed, filtered, faded and levelled"
+  },
+  {
+   "id": "XC242488",
+   "title": "XC242488 · alarm calls",
+   "author": "Niels Krabbe",
+   "license": "CC BY-SA 4.0",
+   "page": "https://xeno-canto.org/242488",
+   "use": "Turquoise Jay",
+   "where": "Azuay: Sural 8 km SW Molleturo, Ecuador",
+   "clips": 2,
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "edits": "Trimmed, filtered, faded and levelled"
   },
   {
    "id": "wind-pines",

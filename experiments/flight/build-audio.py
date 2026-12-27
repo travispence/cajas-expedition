@@ -3,11 +3,12 @@
 
   python3 experiments/flight/build-audio.py --download   # fetch missing raw files
   python3 experiments/flight/build-audio.py              # trim and encode clips
+  Add --trail to either command for just the Llaviucu guan and jays.
 
 Raw recordings go to dist/audio-sources/ (git-ignored). Clips and a manifest
-with every credit go to data/audio/. Needs FFmpeg and NumPy.
+with every credit go to data/audio/. Needs FFmpeg, NumPy and Pillow.
 """
-import json, subprocess, sys, time, urllib.request
+import hashlib, json, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -18,15 +19,20 @@ RAW = ROOT / 'dist' / 'audio-sources'
 QA = ROOT / 'dist' / 'audio-qa'
 OUT = ROOT / 'data' / 'audio'
 BIRD_RATE, AMBIENT_RATE = 32000, 32000
+TRAIL_BIRDS = {'andean-guan': 'Andean Guan', 'turquoise-jay': 'Turquoise Jay'}
+
+def trail_sources():
+    return [s for s in SOURCES['birds'] if s['species'] in TRAIL_BIRDS]
 
 def raw_path(item):
     suffix = Path(item['url'].split('?')[0]).suffix.lower() or '.bin'
     return RAW / f"{item['id']}{suffix}"
 
-def download():
+def download(trail_only=False):
     RAW.mkdir(parents=True, exist_ok=True)
     failed = []
-    for item in SOURCES['birds'] + SOURCES['ambient'] + SOURCES.get('frogs', []):
+    items = trail_sources() if trail_only else SOURCES['birds'] + SOURCES['ambient'] + SOURCES.get('frogs', [])
+    for item in items:
         target = raw_path(item)
         if target.exists() and target.stat().st_size:
             continue
@@ -126,10 +132,10 @@ def find_calls(mono, rate, role, skip=(), threshold_db=10):
             chosen.append(c)
     return sorted(chosen, key=lambda c: c['start']), floor
 
-def cut(mono, rate, start, end, pre=.06, post=.14):
+def cut(mono, rate, start, end, pre=.06, post=.14, fades=(.015, .05)):
     a, b = max(0, int((start - pre) * rate)), min(len(mono), int((end + post) * rate))
     clip = mono[a:b].copy()
-    fade_in, fade_out = int(.015 * rate), int(.05 * rate)
+    fade_in, fade_out = (int(seconds * rate) for seconds in fades)
     clip[:fade_in] *= np.linspace(0, 1, fade_in)[:, None]
     clip[-fade_out:] *= np.linspace(1, 0, fade_out)[:, None]
     peak = np.abs(clip).max()
@@ -188,30 +194,65 @@ def best_loop(stereo, rate, length, crossfade=2.0):
 
 AMBIENT_LENGTH = {'wind': 28, 'lake': 24, 'stream': 20, 'rain': 22}
 
-def build():
-    # Locally mixed effects ship with the game and need no remote source.
-    manifest = {'originals': SOURCES['originals'], 'birds': {}, 'ambient': {}, 'credits': []}
-    for item in SOURCES['birds']:
+def build_birds(manifest, items):
+    for item in items:
         path = raw_path(item)
         species = item['species']
-        hp = HIGHPASS[species]
-        lp = LOWPASS[species]
+        hp = item.get('highpass') or HIGHPASS[species]
+        lp = item.get('lowpass') or LOWPASS[species]
+        if 'sha256' in item and hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
+            raise ValueError(f"{item['id']}: source changed, check the licence and listen again before cutting")
         mono = decode(path, BIRD_RATE, 1, f'highpass=f={hp},highpass=f={hp},lowpass=f={lp},lowpass=f={lp}')
-        role_for_search = 'song' if 'song' in item['roles'] else item['roles'][0]
-        calls, _ = find_calls(mono[:, 0], BIRD_RATE, role_for_search, item.get('skip', ()), item.get('threshold_db', 10))
+        if 'windows' in item:
+            # Hand-picked boundaries include the quiet gaps and avoid the
+            # next phrase or another species. Keep each phrase's own rhythm.
+            calls = [{'start': start, 'end': end} for start, end in item['windows']]
+            if not calls or not all(0 <= c['start'] < c['end'] <= len(mono) / BIRD_RATE for c in calls):
+                raise ValueError(f"{item['id']}: invalid trim interval")
+        else:
+            role_for_search = 'song' if 'song' in item['roles'] else item['roles'][0]
+            calls, _ = find_calls(mono[:, 0], BIRD_RATE, role_for_search, item.get('skip', ()), item.get('threshold_db', 10))
         spectrogram_png(mono, BIRD_RATE, calls, QA / f"{item['id']}.png", f"{item['id']} {species} {item['type']}")
         files = []
         for i, c in enumerate(calls):
-            clip = cut(mono, BIRD_RATE, c['start'], c['end'])
+            if 'windows' in item:
+                # Longer ramps on the jays keep the recording's background
+                # from switching in and out around a single whistled note.
+                fades = (.075, .115) if species == 'turquoise-jay' else (.048, .069)
+                clip = cut(mono, BIRD_RATE, c['start'], c['end'], 0, 0, fades)
+            else:
+                clip = cut(mono, BIRD_RATE, c['start'], c['end'])
             name = f"birds/{species}-{item['id'].lower()}-{i + 1}.mp3"
             encode(clip, BIRD_RATE, OUT / name, '64k')
             files.append({'file': name, 'duration': round(len(clip) / BIRD_RATE, 2), 'source': item['id']})
+            if 'gain' in item:
+                files[-1]['gain'] = item['gain']
         for role in item['roles']:
             manifest['birds'].setdefault(species, {}).setdefault(role, []).extend(files)
         manifest['credits'].append({'id': item['id'], 'title': f"{item['id']} · {item['type']}", 'author': item['recordist'],
-            'license': item['license'], 'page': item['page'], 'use': species, 'where': item['locality'], 'clips': len(files)})
+            'license': item['license'], 'page': item['page'], 'use': TRAIL_BIRDS.get(species, species), 'where': item['locality'], 'clips': len(files)})
+        if 'licenseUrl' in item:
+            manifest['credits'][-1].update(licenseUrl=item['licenseUrl'], edits='Trimmed, filtered, faded and levelled')
         spans = ', '.join(f"{c['start']:.1f}-{c['end']:.1f}s" for c in calls)
         print(f"{item['id']:10} {species:10} {len(files)} clips  {spans}")
+
+def build_trail():
+    # Reuse the shipped ambience and older clips without downloading or
+    # re-encoding them. Preserve the order of a complete build.
+    path = OUT / 'manifest.json'
+    manifest = json.loads(path.read_text())
+    for key in TRAIL_BIRDS:
+        manifest['birds'].pop(key, None)
+    manifest['credits'] = [c for c in manifest['credits'] if c['use'] not in TRAIL_BIRDS.values()]
+    build_birds(manifest, trail_sources())
+    order = {s['id']: i for i, s in enumerate(SOURCES['birds'])}
+    manifest['credits'].sort(key=lambda c: order.get(c['id'], len(order)))
+    path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + '\n')
+
+def build():
+    # Locally mixed effects ship with the game and need no remote source.
+    manifest = {'originals': SOURCES['originals'], 'birds': {}, 'ambient': {}, 'credits': []}
+    build_birds(manifest, SOURCES['birds'])
     for item in SOURCES['ambient']:
         path, layer = raw_path(item), item['layer']
         stereo = decode(path, AMBIENT_RATE, 2)
@@ -253,6 +294,8 @@ def build():
 
 if __name__ == '__main__':
     if '--download' in sys.argv:
-        download()
+        download('--trail' in sys.argv)
+    elif '--trail' in sys.argv:
+        build_trail()
     else:
         build()

@@ -7,9 +7,13 @@ import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js';
 import {plants,plantSubject,showsFlowers} from '../botanical/plants.js';
 import {SPECIES_ORDER} from '../js/birds.js';
 import {colonyContacts} from '../js/field-props.js';
+import {createGuanEncounter} from '../js/montane/guan-encounter.js';
+import {guanPerches} from '../js/montane/guan-perch.js';
+import {guanModel} from '../js/montane/guan.js';
+import {createJayEncounter} from '../js/montane/jay-encounter.js';
 import {createJay,perchedJay} from '../js/montane/jay.js';
 import {forestPlants,forestPlant} from '../js/montane/plants.js';
-import {forestBelt,forestTree,lookoutBranch,montaneStart} from '../js/montane/trees.js';
+import {forestBelt,forestTree,jayBoughs,lookoutBranch,montaneStart} from '../js/montane/trees.js';
 import {cushionHabitat,wetlandPlant,wetlandPlants} from '../js/montane/wetland.js';
 import {closeTree} from '../js/plant-art.js';
 import {COVER} from '../js/scenery.js';
@@ -283,5 +287,189 @@ test('a zoomed jay keeps the pose, foothold and silhouette across three levels o
     assert.ok(first.head.equals(head));
     assert.deepEqual(toes,first.toes);
     for(const corner of ['min','max'])assert.ok(bounds[corner].distanceTo(first.bounds[corner])<.009);
+  }
+});
+
+test('each jay springs between its own grips, with both feet on the bark at rest',t=>{
+  const tree={x:8298,z:4121,h:7.67,trunkAt:u=>new T.Vector3(8298,370+7.67*u,4121)};
+  const jayTree=jayBoughs(tree,new T.MeshBasicMaterial({side:T.DoubleSide}));
+  jayTree.inRange=()=>true;
+  const pair=createJayEncounter(new T.Group(),{jayTree});
+  t.after(()=>pair.dispose());
+  const camera=new T.PerspectiveCamera(50,1.6,.075,500);
+  const step=dt=>pair.update(dt,camera,900,true,null);
+  camera.position.copy(jayTree.limbs[0].grips[0]).add(new T.Vector3(0,.1,.7));
+  step(.01);
+  const ray=new T.Raycaster(undefined,new T.Vector3(0,-1,0));
+  function planted(b){
+    b.model.group.updateMatrixWorld(true);
+    const hips=b.model.group.children[0].children.filter(c=>c.name==='Leg');
+    assert.equal(hips.length,2);
+    for(const hip of hips){
+      const side=Math.sign(hip.position.x);
+      const pad=hip.localToWorld(new T.Vector3(side*.001,-.038,side*.0015));
+      ray.ray.origin.copy(pad);ray.ray.origin.y+=.01;
+      const [bark]=ray.intersectObject(b.limb.branch);
+      assert.ok(bark,'both toes over wood');
+      close(bark.point.y,pad.y,.003);
+    }
+    assert.ok(b.limb.feet.equals(b.model.group.position));
+  }
+  for(const b of pair.residents){
+    camera.position.copy(b.limb.grips[0]);camera.position.z+=.7;
+    step(.04);
+    assert.equal(b.detail,'close');
+    for(let i=0;i<2;i++){
+      const from=b.limb.grips[b.index],to=b.limb.grips[1-b.index];
+      planted(b);
+      assert.ok(pair.hop(b));
+      const actions=new Set();
+      let high=0;
+      for(let frame=0;frame<60;frame++){
+        step(1/50);
+        actions.add(b.act);
+        high=Math.max(high,b.y-from.y);
+        if(b.mode==='perch')planted(b);
+        assert.ok(pair.residents.filter(t=>t.mode==='air').length<=1);
+      }
+      assert.deepEqual([...actions],['push','hop','settle','look']);
+      assert.ok(high>.18 && high<.23);
+      assert.ok(b.model.group.position.equals(to));
+    }
+  }
+  for(const b of pair.residents)assert.equal(b.hop,null);
+  const hopped=new Set();
+  for(let i=0;i<420;i++){
+    pair.update(.05,camera,900,false,null);
+    for(const b of pair.residents)if(b.mode==='air')hopped.add(b);
+    assert.ok(pair.residents.filter(t=>t.hop!==null).length<=1);
+  }
+  assert.equal(hopped.size,2);
+});
+
+test('camera zoom preserves the guan’s pose, plumage and footholds at all three resolutions',t=>{
+  const model=guanModel(),seen=new Map(),p=new T.Vector3();
+  t.after(()=>model.dispose());
+  let first;
+  for(const [fov,key,limit] of [[70,'distant',1600],[36,'branch',5000],[10,'close',43000],[70,'distant',1600]]){
+    assert.equal(model.update(1.95,7.2,fov,800,{}),key);
+    const {group,mouth,legs}=model.active;
+    if(seen.has(key))assert.equal(group,seen.get(key));
+    seen.set(key,group);
+    group.updateMatrixWorld(true);
+    let triangles=0;
+    const bounds=new T.Box3();
+    group.traverseVisible(mesh=>{
+      if(!mesh.isMesh)return;
+      const g=mesh.geometry;
+      checkMesh(g);
+      triangles+=g.index.count/3;
+      for(const [attr,targets] of Object.entries(g.morphAttributes)){
+        assert.equal(targets[0].count,g.attributes[attr].count);
+        assert.ok(targets[0].array.every(Number.isFinite));
+      }
+      for(let i=0;i<g.attributes.position.count;i++)
+        bounds.expandByPoint(mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld));
+    });
+    assert.ok(triangles>0 && triangles<=limit);
+    const length=bounds.max.z-bounds.min.z;
+    assert.ok(length>.53 && length<.59,'resting bill-to-tail length in metres');
+    const coat=group.getObjectByName('Mantle');
+    assert.ok(coat.isSkinnedMesh && coat.material.map?.isDataTexture);
+    const pose=[mouth,...legs.map(l=>l.toes)].map(m=>m.matrixWorld.clone());
+    first??={pose,coat:coat.material.map,bounds};
+    assert.deepEqual(pose,first.pose);
+    assert.equal(coat.material.map,first.coat);
+    for(const key of ['min','max'])assert.ok(bounds[key].distanceTo(first.bounds[key])<.01);
+  }
+});
+
+function guanFixture(t){
+  const host=(x,y,z)=>({x,z,h:12,trunkAt:()=>new T.Vector3(x,y,z),
+    wood:new T.MeshBasicMaterial({side:T.DoubleSide})});
+  const site=guanPerches(host(8,11,5),host(9,10.5,16),false);
+  const [home,shelter]=site.forks;
+  const encounter=createGuanEncounter(new T.Group(),{guanSite:site});
+  t.after(()=>encounter.dispose());
+  const camera=new T.PerspectiveCamera(50,1.6,.075,500);
+  const tick=dt=>{
+    camera.position.copy(encounter.residents[0]?.model.group.position??home.rest);
+    camera.position.x-=.89;
+    encounter.update(dt,camera,800,true,null);
+  };
+  tick(.01);
+  const [b]=encounter.residents;
+  const ray=new T.Raycaster(undefined,new T.Vector3(0,-1,0));
+  function gaps(fork){
+    return b.model.active.legs.map(({toes},i)=>{
+      const pad=toes.getWorldPosition(new T.Vector3());
+      assert.ok(pad.distanceTo(fork.feet[i])<.0001);
+      ray.ray.origin.copy(pad);ray.ray.origin.y+=.04;
+      const [hit]=ray.intersectObject(fork.branch);
+      assert.ok(hit,'the grip is over a real branch');
+      return pad.y-hit.point.y;
+    });
+  }
+  return {b,encounter,home,shelter,tick,gaps};
+}
+
+test('the guan takes two steps, grips the flexing branch and eats only fruit it can reach',t=>{
+  const {b,encounter,home,tick,gaps}=guanFixture(t);
+  assert.equal(encounter.remaining(),3);
+  for(const [i,fruit] of home.fruit.entries()){
+    assert.ok(encounter.trigger(b,'feed'));
+    assert.ok(!encounter.trigger(b,'feed'));
+    const steps=new Set();
+    for(let frame=1;frame<=260;frame++){
+      tick(.02);
+      const feet=gaps(home);
+      assert.ok(Math.abs(Math.min(...feet))<.004,'one foot stays planted');
+      if(b.act==='step' && Math.max(...feet)>.025)steps.add(feet.indexOf(Math.max(...feet)));
+      if(frame===96 || frame===98){
+        const tip=b.model.active.mouth.getWorldPosition(new T.Vector3());
+        assert.ok(tip.distanceTo(fruit.getWorldPosition(new T.Vector3()))<.0001);
+        assert.equal(fruit.visible,frame===96);
+        const mouthful=b.model.group.getObjectByName('Plucked berry');
+        assert.equal(mouthful.visible,!fruit.visible);
+        if(mouthful.visible)assert.ok(mouthful.getWorldPosition(new T.Vector3()).distanceTo(tip)<.0001);
+      }
+    }
+    assert.equal(steps.size,2);
+    assert.equal(encounter.remaining(),2-i);
+    assert.equal(b.task,null);
+    assert.ok(!b.model.group.getObjectByName('Plucked berry').visible);
+  }
+  assert.ok(!encounter.trigger(b,'feed'));
+  encounter.clear();
+  assert.ok(home.fruit.every(f=>f.visible));
+});
+
+test('a queued glide waits for the berry, flares at the opposite tree and returns to the feeding fork',t=>{
+  const {b,encounter,home,shelter,tick,gaps}=guanFixture(t);
+  assert.ok(encounter.trigger(b,'feed'));
+  assert.ok(encounter.trigger(b,'glide'));
+  assert.ok(!encounter.trigger(b,'glide'));
+  for(const [target,index] of [[shelter,1],[home,0]]){
+    if(!index)assert.ok(encounter.trigger(b,'return'));
+    const phases=new Set();
+    for(let i=0;i<320 && b.task;i++){
+      tick(.02);
+      phases.add(b.act);
+      if(b.mode==='air'){
+        assert.equal(encounter.remaining(),2);
+        assert.deepEqual(encounter.actions(b),[]);
+        for(const fork of [home,shelter])assert.ok(fork.feet.every(p=>!p.lengthSq()));
+      }
+      if(b.act==='glide'){
+        assert.equal(b.model.group.getObjectByName('Left wing').morphTargetInfluences[0],1);
+        for(const {toes} of b.model.active.legs)assert.ok(toes.position.y>.08);
+      }
+    }
+    for(const act of ['launch','glide','brake','land'])assert.ok(phases.has(act));
+    assert.ok(phases.has(index?'swallow':'turn'));
+    assert.equal(b.index,index);
+    assert.equal(b.task,null);
+    assert.ok(b.model.group.position.distanceTo(target.at())<.001);
+    for(const gap of gaps(target))assert.ok(Math.abs(gap)<.004);
   }
 });

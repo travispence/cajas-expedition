@@ -3,6 +3,9 @@ import { createBird, createFloweringShrub, neutralPose, SPECIES, speciesCard } f
 import { createCondor } from './characters.js';
 import { COVER } from './scenery.js';
 import { floweringCover, usableCover } from './fauna/placement.js';
+import { createGuanEncounter, guanCard } from './montane/guan-encounter.js';
+import { createJayEncounter, jayCard } from './montane/jay-encounter.js';
+import { canVocalize } from './montane/calls.js';
 import { sip } from './habitat-cycle.js';
 
 // Ambient Cajas birds. Three layers, after Reynolds's split between action
@@ -65,9 +68,16 @@ export function createWildlife(scene, world, options = {}) {
   const group = new THREE.Group();
   group.name = 'Cajas wildlife';
   scene.add(group);
-  const autoPopulate = options.autoPopulate !== false;
-  const withCondors = options.condors !== false;
+  const trailOnly = !!options.trailOnly;
+  const autoPopulate = !trailOnly && options.autoPopulate !== false;
+  const withCondors = !trailOnly && options.condors !== false;
   const cells = new Map(), birds = new Set(), soarers = [], ripples = [];
+  const jays=createJayEncounter(group,world,trailOnly);
+  const guan=createGuanEncounter(group,world,trailOnly);
+  const sites=new Map([[jayCard.id,jays],[guanCard.id,guan]]);
+  const trailCard=kind=>kind===jayCard.id?jayCard:kind===guanCard.id?guanCard:null;
+  const cardFor=b=>trailCard(b.kind)??speciesCard(b.kind);
+  function* fieldBirds(){yield* birds;yield* jays.residents;yield* guan.residents;}
   const sightings = new Map(), staged = new Set();
   let neighbours = [];
   let enabled = true, now = 0, spawnClock = 0, reduced = false;
@@ -1219,6 +1229,10 @@ export function createWildlife(scene, world, options = {}) {
     thermals=ctx.thermals??[];
     if (withCondors && soarers.length < 2 && world.width > 3000) addSoarer();
     const cam = ctx.camera?.position ?? observer;
+    if(autoPopulate || trailOnly)for(const site of sites.values()){
+      site.update(dt,ctx.camera??{position:observer,fov:60},ctx.height??800,reduced,pinned,calm?null:observer);
+      for(const b of site.residents)if(b.visible && b.model.group.position.distanceTo(cam)<17)noteSighting(b);
+    }
     const revision=(world.plantCuts?.revision??0)+(world.rockSmash?.revision??0);
     if(perchRevision!==revision){
       perchRevision=revision;
@@ -1242,18 +1256,21 @@ export function createWildlife(scene, world, options = {}) {
   function noteSighting(b) {
     if (sightings.has(b.kind)) return;
     sightings.set(b.kind, now);
-    options.onSighting?.(speciesCard(b.kind), b);
+    options.onSighting?.(cardFor(b), b);
   }
   function nearest(maxDistance = 60, cam = observer, matches) {
     let best = null, bestD = maxDistance;
-    for (const b of birds) {
+    for (const b of fieldBirds()) {
       if (!b.visible) continue;
       const d = Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z);
       if (d < Math.min(bestD, b.sp.visible * .5) && (!matches || matches(b))) { best = b; bestD = d; }
     }
-    return best && { species: speciesCard(best.kind), activity: activityLabel(best), distance: bestD, bird: best };
+    return best && { species: cardFor(best), activity: activityLabel(best), distance: bestD, bird: best };
   }
   function activityLabel(b) {
+    if(b.calling)return 'calling';
+    if(b.kind===guanCard.id)return b.label;
+    if(b.kind===jayCard.id)return {look:'watching from an Arrayán',notice:'looking toward the trail',push:'crouching to hop',hop:'hopping along the branch',settle:'balancing on the branch'}[b.act];
     if(b.act==='shelter')return b.mode==='perch'?'sheltering on a perch':'crouching in the rain';
     if (b.mode === 'perch' && b.slot) {
       const on = b.slot.treeName ?? PERCH_NAMES[b.slot.kind] ?? 'perch';
@@ -1265,10 +1282,11 @@ export function createWildlife(scene, world, options = {}) {
   function setEnabled(value) {
     enabled = !!value;
     group.visible = enabled;
-    if (!enabled) { observer.ready = false; pinned = null; }
+    if (!enabled) { for(const site of sites.values())site.clear(); observer.ready = false; pinned = null; }
   }
   function clear() {
     clearStaged();
+    for(const site of sites.values())site.clear();
     slots.clear(); perchCache.clear();
     for (const b of [...birds]) removeBird(b);
     for (const cell of cells.values()) for (const prop of cell.props) prop.removeFromParent();
@@ -1276,18 +1294,22 @@ export function createWildlife(scene, world, options = {}) {
   }
   function diagnostics() {
     const bySpecies = {};
-    for (const b of birds) bySpecies[b.kind] = (bySpecies[b.kind] ?? 0) + 1;
+    const all=[...fieldBirds()];
+    for (const b of all) bySpecies[b.kind] = (bySpecies[b.kind] ?? 0) + 1;
     return {
-      enabled, clock: Math.round(now * 10) / 10, observer: { speed: Math.round(observer.speed * 100) / 100, flying: observer.flying }, birds: birds.size, visible: [...birds].filter(b => b.visible).length, cells: cells.size,
+      enabled, clock: Math.round(now * 10) / 10, observer: { speed: Math.round(observer.speed * 100) / 100, flying: observer.flying }, birds: all.length, visible: all.filter(b => b.visible).length, cells: cells.size,
       condors: soarers.map(s => ({ mode: s.mode, distance: Math.round(Math.hypot(s.x - observer.x, s.z - observer.z)), height: Math.round(s.y - groundY(s.x, s.z)) })),
       bySpecies, seen: [...sightings.keys()],
       perched: [...birds].filter(b => b.mode === 'perch' && b.slot).map(b => `${b.kind} on ${b.slot.kind}`),
-      nearby: [...birds].map(b => ({ kind: b.kind, mode: b.mode, act: b.act, label: activityLabel(b), t: Math.round(b.actT * 10) / 10, bearing: Math.round((headingTo(b.x - observer.x, b.z - observer.z) * 180 / Math.PI + 360) % 360), distance: Math.round(Math.hypot(b.x - observer.x, b.z - observer.z) * 10) / 10, fear: Math.round(b.fear * 10) / 10 }))
+      guan:guan.residents.map(({x,y,z,act,detail,index,task})=>({x,y,z,act,detail,index,task,berries:guan.remaining()})),
+      jays:jays.residents.map(({x,y,z,act,detail,index})=>({x,y,z,act,detail,index})),
+      nearby: all.map(b => ({ kind: b.kind, mode: b.mode, act: b.act, label: activityLabel(b), t: Math.round(b.actT * 10) / 10, bearing: Math.round((headingTo(b.x - observer.x, b.z - observer.z) * 180 / Math.PI + 360) % 360), distance: Math.round(Math.hypot(b.x - observer.x, b.z - observer.z) * 10) / 10, fear: Math.round(b.fear * 10) / 10 }))
         .sort((a, c) => a.distance - c.distance).slice(0, 12),
     };
   }
   function dispose() {
     clear();
+    for(const site of sites.values())site.dispose();
     for (const s of soarers) s.model.dispose();
     for (const r of ripples) r.mesh.material.dispose();
     rippleGeometry.dispose();
@@ -1297,7 +1319,7 @@ export function createWildlife(scene, world, options = {}) {
   const CONDOR_CARD = { id: 'condor', name: 'Andean condor', local: 'Cóndor andino', latin: 'Vultur gryphus',
     notes: 'Circles for minutes in rising air over the ridges, then glides to the next thermal with barely a wingbeat.' };
   const HOME_RADIUS = { teal: 30, grebe: 22, gull: 70, cinclodes: 14, finch: 16, lapwing: 22, caracara: 28, metaltail: 9 };
-  const alive = t => !!t && (t.isSoarer ? soarers.includes(t) : birds.has(t));
+  const alive = t => !!t && (t.isSoarer ? soarers.includes(t) : birds.has(t) || !!sites.get(t.kind)?.residents.includes(t));
   const nearestOf = (list, p) => list.reduce((best, t) => {
     const d = Math.hypot(t.x - p.x, t.z - p.z);
     return d < best.d ? { t, d } : best;
@@ -1329,6 +1351,7 @@ export function createWildlife(scene, world, options = {}) {
   // suitable habitat within about two kilometres.
   function find(kind, near = observer) {
     if (kind === 'condor') return nearestOf(soarers, near);
+    if (sites.has(kind)) return nearestOf(sites.get(kind).residents,near);
     const existing = nearestOf([...birds].filter(b => b.kind === kind), near);
     if (existing && Math.hypot(existing.x - near.x, existing.z - near.z) < 900) return existing;
     const cx = Math.floor(near.x / CELL), cz = Math.floor(near.z / CELL), list = [];
@@ -1351,10 +1374,15 @@ export function createWildlife(scene, world, options = {}) {
   function describe(t) {
     if (!t) return null;
     if (t.isSoarer) return { species: CONDOR_CARD, activity: ACTIVITY_LABELS[t.mode] };
-    return { species: speciesCard(t.kind), activity: activityLabel(t) };
+    return { species: cardFor(t), activity: activityLabel(t), action:t.calling?'call':undefined };
   }
   // Where a watcher can stand without being noticed, and how far the camera sits.
   function viewing(t) {
+    if (t.kind===guanCard.id)return {standOff:6,camera:.913,frameWidth:.956,yaw:-1.44,pitch:.145,height:t.model.restBodyY};
+    if (t.kind === jayCard.id) {
+      const lower = t === t.flock[0];
+      return { standOff: 4, camera: .69, yaw: lower ? 1.82 : -2.07, pitch: lower ? .115 : .21, height: t.model.restBodyY };
+    }
     if (t.isSoarer) return { standOff: 0, camera: 13, height: 0 };
     const sp = t.sp;
     return { standOff: calm ? Math.max(5, sp.flush * .8) : sp.flush * 2.4 + 2,
@@ -1363,17 +1391,23 @@ export function createWildlife(scene, world, options = {}) {
   }
   function* visibleBirds() {
     if (!enabled) return;
-    for (const bird of birds) if (bird.model.group.visible && bird.mode !== 'under') yield bird;
+    for (const bird of fieldBirds()) if (bird.model.group.visible && bird.mode !== 'under') yield bird;
     for (const condor of soarers) if (condor.model.group.visible) yield condor;
   }
   function targets(near = observer) {
     if (!enabled) return [];
-    return [...birds].filter(b => b.mode !== 'under').concat(soarers)
+    return [...fieldBirds()].filter(b => b.mode !== 'under').concat(soarers)
       .map(t => ({ t, d: Math.hypot(t.x - near.x, t.z - near.z) })).filter(e => e.d < 3500 || e.t.source === 'lab' || e.t === pinned).sort((a, b) => a.d - b.d).map(e => e.t);
   }
   const B = (id, label) => ({ id, label });
   function behaviours(t) {
     if (!alive(t)) return [];
+    if(sites.has(t.kind)){
+      const actions=t.kind===guanCard.id ? guan.actions(t) :
+        jays.residents.some(b=>b.hop!==null)?[]:[B('hop','Hop along branch')];
+      if(canVocalize(t) && options.canCall?.(t.kind))actions.push(B('call','Call'));
+      return actions;
+    }
     if (t.isSoarer) return [B('glide', 'Glide on'), B('soar', 'Circle here'), B('flap', 'Flap')];
     if (t.mode === 'under') return [B('surface','Surface')];
     if (t.mode === 'air') return t.kind === 'gull' && t.act === 'patrol' ? [B('land', 'Land on the water')] : [];
@@ -1394,6 +1428,9 @@ export function createWildlife(scene, world, options = {}) {
   }
   function trigger(t, id) {
     if (!behaviours(t).some(item => item.id === id)) return false;
+    if(id==='call'){t.callRequested=true;return true;}
+    if(t.kind===guanCard.id)return guan.trigger(t,id);
+    if(t.kind===jayCard.id)return jays.hop(t);
     if (t.isSoarer) {
       if (id === 'glide' && t.mode === 'soar') t.t = t.dur;
       else if (id === 'soar') { t.mode = 'soar'; t.cx = t.x + Math.sin(t.heading + 1.57) * 90; t.cz = t.z - Math.cos(t.heading + 1.57) * 90; t.radius = 90; t.angle = Math.atan2(t.z - t.cz, t.x - t.cx); t.dir = 1; t.t = 0; t.dur = rand(45, 110); t.ceiling = groundY(t.cx, t.cz) + rand(380, 620); }
@@ -1445,6 +1482,9 @@ export function createWildlife(scene, world, options = {}) {
   function setTimeScale(value) { timeScale = value === 0 ? 0 : clamp(Number(value) || 1, .05, 2); }
   function pin(t) { pinned = t && !t.isSoarer && alive(t) ? t : null; }
   return { group, update, prewarm, stage, removeStaged, clearStaged,
+    get jays() { return jays.residents; },
+    get trailResidents() { return guan.residents.length ? guan.residents : jays.residents; },
+    trailCard,
     get placed() { return [...staged].flatMap(batch=>batch.birds); }, setEnabled, visitShrubs, spawnGroup, find, describe, viewing, targets, visibleBirds, behaviours, trigger, alive, pin, setCalm, setTimeScale,
-    get calm() { return calm; }, get timeScale() { return timeScale; }, condorCard: CONDOR_CARD, nearest, diagnostics, dispose, activityLabel, get birds() { return birds; }, get enabled() { return enabled; } };
+    get calm() { return calm; }, get timeScale() { return timeScale; }, condorCard: CONDOR_CARD, jayCard, nearest, diagnostics, dispose, activityLabel, get birds() { return birds; }, get enabled() { return enabled; } };
 }

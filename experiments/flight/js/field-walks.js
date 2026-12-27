@@ -88,8 +88,8 @@ const groups = [
     walks: [
       {
         name: 'Down to Llaviucu · Páramo to forest',
-        note: 'Walk from the high grassland through montane forest to Laguna Llaviucu (Llaviuco), or glide down from Mamamag. Follow the route or steer yourself.',
-        starts: [['Walk downhill', '?watch=llaviucu-descent'], ['Fly the valley', '?watch=llaviucu-flight'], ['Start at the lake', '?watch=llaviucu-lake']],
+        note: 'Follow Ruta 7 into the montane forest. Look for Turquoise Jays, then an Andean Guan (Pava andina) about 760 m farther down. Or fly from Mamamag to Laguna Llaviucu (Llaviuco).',
+        starts: [['Walk downhill', '?watch=llaviucu-descent'], ['Turquoise Jays', '?watch=turquoise-jay'], ['Andean Guan', '?watch=andean-guan'], ['Fly the valley', '?watch=llaviucu-flight'], ['Start at the lake', '?watch=llaviucu-lake']],
       },
       {
         name: 'Ruta 7 · Upper montane forest',

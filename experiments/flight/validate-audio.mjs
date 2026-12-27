@@ -28,11 +28,26 @@ const boots=manifest.originals?.footsteps;
 if (boots?.file !== footstepBank.file || boots?.duration !== footstepBank.duration ||
     boots?.source !== sources.originals?.footsteps?.source) failures.push('Missing or outdated boot sounds');
 if (boots) checkClip(boots, 'footsteps', true);
-for (const kind of SPECIES_ORDER) {
+const trailRoles = {'andean-guan':['call','rattle'],'turquoise-jay':['call','reply','rasp','alarm']};
+for (const kind of [...SPECIES_ORDER,...Object.keys(trailRoles)]) {
   const roles = manifest.birds[kind];
   if (!roles) { failures.push(`${kind}: no clips`); continue; }
-  for (const role of ['call', 'alarm']) if (!roles[role]?.length && !roles.call?.length) failures.push(`${kind}: no ${role} clips`);
+  for (const role of trailRoles[kind] ?? ['call','alarm']) {
+    if (!roles[role]?.length && (trailRoles[kind] || !roles.call?.length)) failures.push(`${kind}: no ${role} clips`);
+  }
   for (const [role, clips] of Object.entries(roles)) for (const clip of clips) checkClip(clip, `${kind}/${role}`);
+}
+for(const item of sources.birds.filter(b=>trailRoles[b.species])){
+  const credit=credited.get(item.id);
+  if(!credit?.edits || credit.license!==item.license || credit.licenseUrl!==item.licenseUrl ||
+      credit.author!==item.recordist || credit.page!==item.page || !item.licenseUrl?.startsWith('https://creativecommons.org/licenses/'))
+    failures.push(`${item.id}: missing licence, credit or edit information`);
+  for(const role of item.roles){
+    const clips=manifest.birds[item.species]?.[role]?.filter(c=>c.source===item.id)??[];
+    if(clips.length!==item.windows.length || clips.some((clip,i)=>
+      Math.abs(clip.duration-(item.windows[i][1]-item.windows[i][0]))>.01 || clip.gain!==item.gain))
+      failures.push(`${item.id}: ${role} clips do not match their listening selections`);
+  }
 }
 for (const layer of ['wind', 'lake', 'stream', 'rain', 'thunder']) {
   if (!manifest.ambient[layer]?.length) failures.push(`ambient ${layer}: no clips`);

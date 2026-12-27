@@ -15,14 +15,14 @@ export function createWildlifeGuide({world, birds, fauna, lagoon, observer}) {
   const source = t => t?.site ? lagoon.watch : t?.profile ? fauna.watch : birds;
   const alive = t => !!t && birds.enabled && source(t).alive(t);
   const kind = t => t.speciesId ?? t.kind;
-  const card = k => k === 'condor' ? birds.condorCard : SPECIES[k] ? speciesCard(k) : profileFor(k);
+  const card = k => k === 'condor' ? birds.condorCard : birds.trailCard?.(k) ?? (SPECIES[k] ? speciesCard(k) : profileFor(k));
   const placed = () => [...fauna.animals.filter(t=>t.source==='lab'),...birds.placed];
   const range = (from,t) => Math.hypot(t.x-from.x,t.z-from.z);
   const roster = [...MANDATORY,...SPECIES_ORDER,'condor'];
   const occupied = () => [
     ...fauna.animals,
     ...fauna.food.plants.map(p=>({x:p.x,z:p.z,spacing:2.8})),
-    ...[...birds.targets(observer()),...lagoon.watch.targets()].filter(t=>!t.isSoarer && t.mode!=='air')
+    ...[...birds.targets(observer()),...lagoon.watch.targets()].filter(t=>!t.isSoarer && !birds.trailCard?.(t.kind) && t.mode!=='air')
       .map(t=>({x:t.x,z:t.z,spacing:placementProfile(kind(t)).spacing})),
   ];
   const origin = t => t.profile?.catalog ? 'Library preview' : t.source === 'lab' ? 'Placed' :
@@ -66,6 +66,7 @@ export function createWildlifeGuide({world, birds, fauna, lagoon, observer}) {
   function command(t,action) {
     if (!alive(t)) return 'That animal has moved away. Choose another in the guide.';
     if (!source(t).trigger(t,action)) {
+      if (action==='feed' && t.kind==='andean-guan') return 'Wait for the guan to settle by the fruit.';
       if (action==='feed') return 'No reachable puya is free. Try Bear and puya under Place.';
       if (action==='perch' || action==='lookout') return 'No free perch nearby. Try another bird.';
       if (action==='walk' || action==='run') return 'No clear path. Try another patch of ground.';

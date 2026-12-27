@@ -10,6 +10,7 @@
 import { thunderTrack } from './weather-field.js';
 import { createFootsteps } from './footsteps.js';
 import { createFrogChorus, FROG_SPECIES } from './frogs.js';
+import { billOpening, canVocalize, createTrailCalls, wingStrokes } from './montane/calls.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -27,7 +28,8 @@ const CALL_RATES = {
   gull: { idle: [14, 40], watch: [6, 14], air: [4, 10] },
 };
 // Distance at which each species plays at full level; louder birds carry farther.
-const REFERENCE = { caracara: 14, lapwing: 16, cinclodes: 6, finch: 5, metaltail: 3.5, teal: 10, grebe: 8, gull: 12 };
+const REFERENCE = { caracara: 14, lapwing: 16, cinclodes: 6, finch: 5, metaltail: 3.5, teal: 10, grebe: 8, gull: 12,
+  'turquoise-jay': 8, 'andean-guan': 10 };
 const IDLE_ROLES = { song: .55, call: .45 };
 const MAX_VOICES = 10, BIRD_RANGE = 140, MAX_FROG_VOICES = 8;
 
@@ -36,6 +38,8 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   let ambientState = 'loading', resumeError = null, unsupported = false;
   const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = [];
   const chorus = world ? createFrogChorus(world) : null;
+  const trailCalls = createTrailCalls(), lastPhrase = new WeakMap();
+  let lastTrailSound = null, trailCount = 0, nearSpecies = null, callsEnabled = true;
   let frogBus = null, lastAtmosphere = 'daylight';
   const layers = {};
   let forwardVector = null, waterDistance = Infinity, streamFactor = 0, probeClock = 0, hum = null;
@@ -50,7 +54,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   function buffer(file) {
     if (!buffers.has(file)) {
       buffers.set(file, fetch(new URL(file, base)).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data))
-        .catch(error => { console.warn('Sound clip failed:', file, error.message); return null; }));
+        .catch(error => { buffers.delete(file); console.warn('Sound clip failed:', file, error.message); return null; }));
     }
     return buffers.get(file);
   }
@@ -129,43 +133,76 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
 
   /* ----------------------------------------------------------- bird calls */
-  function playCall(bird, role, timeScale, distance) {
-    if (!ctx || ctx.state !== 'running' || !manifest) return false;
+  function guanWings(role) {
+    const samples=wingStrokes(ctx.sampleRate,role==='launch');
+    const sound=ctx.createBuffer(1,samples.length,ctx.sampleRate);
+    sound.copyToChannel(samples,0);
+    return sound;
+  }
+  function playCall(bird, role, timeScale, distance, trail = false) {
+    if (!callsEnabled || !ctx || ctx.state !== 'running' || !manifest) return false;
     const clips = manifest.birds[bird.kind];
-    const options = clips?.[role]?.length ? clips[role] : clips?.call?.length ? clips.call : null;
-    if (!options) return false;
+    const wing=trail && (role==='launch' || role==='brake');
+    const options=clips?.[role]?.length ? clips[role] : !trail && clips?.call;
+    if (!wing && !options?.length) return false;
     if (voices.length >= MAX_VOICES) {
       // Replace the most distant voice rather than dropping a close call.
       const far = voices.reduce((a, b) => (a.distance > b.distance ? a : b));
       if (far.distance < distance) return false;
       stopVoice(far);
     }
-    const clip = pick(options);
-    const voice = { bird, distance, end: Infinity, source: null };
+    const clip = wing ? {file:null} : pick(trail && options.length>1 ? options.filter(c=>c!==lastPhrase.get(bird)) : options);
+    const voice = { bird, distance, end: Infinity, source: null, trail, vocal:trail && !wing && role!=='rattle' };
+    if (voice.vocal) bird.calling=true;
     voices.push(voice);
-    buffer(clip.file).then(audio => {
+    const loaded=wing ? Promise.resolve(guanWings(role)) : buffer(clip.file);
+    loaded.then(audio => {
       if (!audio || !voices.includes(voice)) return removeVoice(voice);
       const source = ctx.createBufferSource();
       source.buffer = audio;
-      source.playbackRate.value = clamp(timeScale, .1, 2) * rand(.97, 1.03);
+      source.playbackRate.value = clamp(timeScale, .1, 2) * (trail ? 1 : rand(.97, 1.03));
       const gain = ctx.createGain(); gain.gain.value = clip.gain ?? 1;
-      const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: REFERENCE[bird.kind] ?? 8, rolloffFactor: 1.15, maxDistance: 600 });
-      setPosition(panner, bird);
+      const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: wing ? 4.5 : REFERENCE[bird.kind] ?? 8, rolloffFactor: 1.15, maxDistance: 600 });
+      setPosition(panner, bird, trail);
       source.connect(gain).connect(panner).connect(birdBus);
       source.onended = () => removeVoice(voice);
       source.start();
-      Object.assign(voice, { source, panner, end: ctx.currentTime + audio.duration / source.playbackRate.value });
+      Object.assign(voice, { source, panner, gain, end: ctx.currentTime + audio.duration / source.playbackRate.value });
+      if(trail){
+        if(voice.vocal)lastPhrase.set(bird,clip);
+        voice.time=ctx.currentTime;voice.offset=0;
+        recordTrailSound(bird,role,clip.file);
+      }
     });
     return true;
   }
-  function setPosition(panner, bird) {
+  function setPosition(panner, bird, initial=false) {
     const t = ctx.currentTime, y = bird.y + (bird.model?.restBodyY ?? 0);
+    if(initial){
+      // The valley is several km from the origin. Starting a short whistle
+      // there and interpolating to the perch would lose the first notes.
+      panner.positionX.value=bird.x;panner.positionY.value=y;panner.positionZ.value=bird.z;
+      return;
+    }
     panner.positionX.setTargetAtTime(bird.x, t, .03);
     panner.positionY.setTargetAtTime(y, t, .03);
     panner.positionZ.setTargetAtTime(bird.z, t, .03);
   }
-  function stopVoice(voice) { try { voice.source?.stop(); } catch {} removeVoice(voice); }
-  function removeVoice(voice) { const i = voices.indexOf(voice); if (i >= 0) voices.splice(i, 1); }
+  function stopVoice(voice) {
+    if(voice.trail && voice.gain && enabled){
+      const t=ctx.currentTime;
+      voice.gain.gain.cancelScheduledValues(t);
+      voice.gain.gain.setTargetAtTime(0,t,.006);
+      voice.source.stop(t+.03);
+    }else try { voice.source?.stop(); } catch {}
+    removeVoice(voice);
+  }
+  function removeVoice(voice) {
+    const i=voices.indexOf(voice);
+    if(i<0)return;
+    voices.splice(i,1);
+    if(voice.vocal){voice.bird.calling=false;voice.bird.callLevel=0;}
+  }
 
   // Short synthesized effects: wingbeats on take-off and splashes on water.
   let noise = null;
@@ -200,6 +237,44 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     setPosition(panner, bird);
     source.connect(filter).connect(gain).connect(panner).connect(birdBus);
     source.start(t, Math.random() * .5, length + .05);
+  }
+
+  function recordTrailSound(bird,role,file){
+    lastTrailSound={kind:bird.kind,role,file,index:bird.index};
+    trailCount++;
+  }
+  function canCall(kind){
+    return enabled && callsEnabled && volume>0 && ctx?.state==='running' && !!manifest?.birds[kind]?.call?.length;
+  }
+  function updateTrail(dt, listener, timeScale, light) {
+    const residents=wildlife?.trailResidents;
+    const active=!!(callsEnabled && residents?.length && wildlife.enabled && volume>0 && timeScale>0);
+    // Unlike the free population, the whole encounter may disappear at
+    // once when a supporting tree is cut or the player leaves the grove.
+    for(let i=voices.length-1;i>=0;i--){
+      const v=voices[i];
+      if(!v.trail)continue;
+      const b=v.bird;
+      if(!active || !residents.includes(b) || (v.vocal && !canVocalize(b))){stopVoice(v);continue;}
+      if(!v.source)continue;
+      setPosition(v.panner,b);
+      const rate=v.source.playbackRate;
+      v.offset+=(ctx.currentTime-v.time)*rate.value;v.time=ctx.currentTime;
+      rate.value=clamp(timeScale,.1,2);
+      if(v.vocal)b.callLevel=billOpening(v.source.buffer,v.offset);
+    }
+    if(!active){nearSpecies=null;trailCalls.reset();return;}
+    if(nearSpecies!==residents[0].kind){
+      // Load this grove only. The first call and take-off can be very short.
+      nearSpecies=residents[0].kind;
+      for(const bank of Object.values(manifest.birds[nearSpecies]??{}))
+        for(const clip of bank)buffer(clip.file);
+    }
+    trailCalls.update(Math.min(dt,.1)*timeScale,residents,listener,light,(bird,role)=>{
+      for(const v of [...voices])if(v.trail && v.vocal)stopVoice(v);
+      const d=Math.hypot(bird.x-listener.x,bird.y-listener.y,bird.z-listener.z);
+      return playCall(bird,role,timeScale,d,true);
+    });
   }
 
   function updateBirds(dt, listener, timeScale) {
@@ -412,12 +487,22 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     const birdsPlaying = wildlife?.enabled && state.timeScale !== 0;
     birdBus.gain.setTargetAtTime(birdsPlaying ? 1-.72*(world.livingSky?.cover??0) : 0, t, .3);
     if (birdsPlaying) updateBirds(dt, listener, state.timeScale ?? 1);
+    updateTrail(dt,listener,state.timeScale ?? 1,state.atmosphere);
     updateAmbient(dt, { listener, speed: state.speed ?? 0, atmosphere: state.atmosphere });
     lastAtmosphere = state.atmosphere;
-    const frogsPlaying = state.frogs !== false && state.timeScale !== 0;
+    const frogsPlaying = callsEnabled && state.frogs !== false && state.timeScale !== 0;
     frogBus.gain.setTargetAtTime(frogsPlaying ? .9 : 0, t, .4);
     if (chorus && manifest.frogs && frogsPlaying) {
       for (const caller of chorus.update(dt*(state.timeScale ?? 1), { listener, observer: state.observer ?? listener, atmosphere: state.atmosphere })) playFrog(caller);
+    }
+  }
+  function setCalls(value) {
+    if (callsEnabled === !!value) return;
+    callsEnabled = !!value;
+    if (!callsEnabled) {
+      trailCalls.reset();
+      for (const v of [...voices]) stopVoice(v);
+      for (const b of wildlife?.trailResidents ?? []) b.callRequested = false;
     }
   }
   function setEnabled(value) {
@@ -425,7 +510,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     enabled = !!value;
     if (ctx) {
       if (enabled) void resumeContext();
-      else { silenceStorm();thunder.reset();footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+      else { silenceStorm();thunder.reset();trailCalls.reset();footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
     }
     onStatus();
   }
@@ -439,6 +524,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
   function diagnostics() {
     return {
+      callsEnabled,trailCount,lastTrailSound,
       thunderCount,lastThunder,hail:pellets?.gain.gain.value??0,
       footsteps:footsteps?.count ?? 0,bootsReady:!!footsteps?.ready,
       state: ctx?.state ?? 'locked', enabled, volume, failed, resumeError, ambientState, unsupported, voices: voices.length, loadedClips: buffers.size,
@@ -584,5 +670,5 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   function footstep(contact) {
     if(enabled && ctx?.state==='running')footsteps.play(contact);
   }
-  return { chime, plink, fishing, useTool, footstep, unlock, update, setEnabled, setVolume, credits, diagnostics, get ready() { return !!manifest; } };
+  return { chime, plink, fishing, useTool, footstep, unlock, update, setEnabled, setCalls, setVolume, credits, diagnostics, canCall, get ready() { return !!manifest; } };
 }

@@ -1,12 +1,12 @@
 # Llaviucu wildlife modeling plan
 
-**Next build** · Give the Turquoise Jay a second usable branch and a short, believable hop between them. Then use the same branch system for a much heavier bird, the Andean Guan. The first ground-level encounter should be a small mouse emerging from cover beneath a fern.
+**On the trail** · [Watch the Turquoise Jays](../../experiments/flight/?watch=turquoise-jay), then follow the descent about 760 m to the [Andean Guan](../../experiments/flight/?watch=andean-guan). Both encounters use the same main game terrain. The first planned forest-floor encounter is a mouse beneath a fern.
 
-[See the perched jay](../../experiments/flight/llaviucu/index.html?stop=jay) · [Walk Ruta 7](../../experiments/flight/?watch=montane) · [Inspect the current wildlife controls](../../experiments/flight/FAUNA.md)
+[Compare the original jay study](../../experiments/flight/llaviucu/index.html?stop=jay) · [Walk the full descent](../../experiments/flight/?watch=llaviucu-descent) · [Inspect the wildlife controls](../../experiments/flight/FAUNA.md)
 
 ## Where the animals belong
 
-The main player now connects the [páramo and evergreen forest](../../experiments/flight/?watch=llaviucu-descent) to the [wet meadow and open water](../../experiments/flight/?watch=llaviucu-lake). Ruta 7 ends before the lake, where mapped paths continue around the banks. Use the [glide from Mamamag](../../experiments/flight/?watch=llaviucu-flight) to judge how animals read at a distance. Keep the upstream Mamamag outlet, the lake and the separate G12 moraine study distinct in captions, spawn rules and photo records. The staged jay remains in the G12 study.
+The main player now connects the [páramo and evergreen forest](../../experiments/flight/?watch=llaviucu-descent) to the [wet meadow and open water](../../experiments/flight/?watch=llaviucu-lake). Ruta 7 ends before the lake, where mapped paths continue around the banks. Use the [glide from Mamamag](../../experiments/flight/?watch=llaviucu-flight) to judge how animals read at a distance. Keep the upstream Mamamag outlet, the lake and the separate G12 moraine study distinct in captions, spawn rules and photo records. The single perched jay in G12 shares its model with the pair on Ruta 7.
 
 The [ETAPA bird guide, Llaviucu section](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173#page=23) distinguishes forest birds from birds of Laguna Llaviucu. The guide supports the locality. Each perch, group size and animation proposed below is an artistic choice. Do not treat any of these encounters as a field sighting.
 
@@ -20,37 +20,51 @@ Open [the hiker view](../../experiments/flight/?watch=llaviucu-descent&walkView=
 | ---: | ---: | --- |
 | 4.83 km | 3,681 m | Check the open skyline and the hiker’s scale against tall tussocks. A dense band of canopy birds here would hide the change in habitat. |
 | 4.05 km | 3,435 m | Compare a small hummingbird against flowering shrubs, grasses and open sky. Recheck its silhouette from the path as the background changes. |
-| 3.74 km | 3,370 m | Try the jay on a side branch above the understory. Look for convincing foot contact and a clear view of the tail between branches. |
-| 2.98 km | 3,269 m | Compare the guan on a stronger limb with the mouse under ferns. Walk into shade and back out to check how cover hides both animals. |
+| 3.75 km | 3,371 m | Watch the lower jay on the right, then choose **Next** for the bird higher in the same tree. Compare both landings and check the tail against the canopy. |
+| 2.98 km | 3,269 m | Look for the guan feeding on the left. Watch it glide to the tree on the right or pause to photograph it. |
 | 1.90 km | 3,189 m | At the river bend, check that low-flying birds clear the sedges. Keep open water distinct from the adjoining wet grass. |
 | 0.30 km | 3,156 m | Watch how a future coot emerging from the fringe would read against reed shadows and reflections. |
 | South bank | 3,146 m | Use the existing teal to check swimming, landing, occlusion, camera zoom and notebook entries. Fly back up the valley to check the transition to distant models. |
 
 ## First three encounters
 
+**Trail audio** · Click or tap in the game to start audio. Use the full soundscape under **Settings → Sound**. In WebGL, press **N** to watch an animal. In Canvas, listen from the trail. [Recording credits and edits](../../experiments/flight/DATA-SOURCES.md#llaviucu-bird-calls) cover both species.
+
 ### 1 · Turquoise Jay · *Cyanolyca turcosa*
 
-**Built** · One staged, silent bird on the Llaviucu walk. The [jay models](../../experiments/flight/js/montane/jay.js) use the existing bird rig. A flexible neck keeps the mask and collar joined when the bird turns its head. The folded feathers follow the flanks, the tail adjusts and the toes stay on the branch. Its low perch gives the viewer a clear look. It is outside the free-roaming species list. Two park records.
+**Built** · A pair on an Arrayán about 1.09 km into the main descent, plus the original single bird in the separate Llaviucu field walk. The [shared model](../../experiments/flight/js/montane/jay.js) uses the Expedition bird rig. A flexible neck keeps the mask and collar joined through head turns. Each bird in the [trail encounter](../../experiments/flight/js/montane/jay-encounter.js) holds its own limb with two footholds. They take turns crouching, pushing off, tucking their feet and correcting the tail as they land. The upper bird is partly concealed from the trail. Two park records.
 
-The walk chooses the model from the projected length of a 32 cm bird. This accounts for the lens as well as the distance. All three versions use the same perch, time and head pivot.
+**Approach** · The upper jay can notice a walker first. The lower bird glances toward the path a few metres later if it has finished hopping. Each holds the bearing briefly, then resumes scanning the canopy. **Ignore me** and reduced motion suppress the response. The game uses the walker’s position, so swinging the camera around a bird leaves it undisturbed.
+
+**Try it** · Choose **Field walks → Woods & rocks → Down to Llaviucu → Turquoise Jays** or walk downhill until the guide reads 3.7 km remaining. Press **N** or choose **Watch Turquoise Jay** to pause the walk. **Next** switches birds. Under **Controls**, choose **Hop along branch** or press **1**. With reduced motion the birds wait for that command. **P** opens the camera and **C** takes a photograph. To spot the bird directly from the starting point, try **6×** without Watch. Return to the trail and choose **Follow trail** to continue.
+
+WebGL chooses detail by the projected length of a 32 cm bird, so zooming brings back fine feathers. All three versions use the same perch, clock and head pivot. The Canvas preview uses the lightest mesh with a painted mask and supports photography from the trail. The Watch controls use WebGL.
 
 | Projected length | Visible triangles | Detail |
 | --- | ---: | --- |
-| Under 56 px | 1,468 | Dark eye mask, pale crown, closed wing and tail outline |
-| 56 to under 180 px | 4,268 | Three rows of folded feathers, eye highlights and bent toes |
-| 180 px and above | 35,776 | Fine collar margin, pupils, individual vanes and curled toes |
+| Under 56 px | 1,484 | Dark eye mask, pale crown, closed wing and tail outline |
+| 56 to under 180 px | 4,296 | Three rows of folded feathers, eye highlights and bent toes |
+| 180 px and above | 35,840 | Fine collar margin, pupils, individual vanes and curled toes |
 
-**Next** · Keep the profile readable under backlighting. Animate a weight shift, two-foot push, short arc and tail correction on landing. Add an open-wing pose before introducing longer flights. Use a pair in the middle canopy with staggered movements. The second bird should sometimes remain hidden. Start with a scripted observation, then test less predictable encounters.
+**Next** · Add an open-wing pose and check the landing path before testing longer flights. Keep the pair local to the trail while testing other clear branches. The encounter stays outside the general spawning and placement lists.
 
-**Ready when** · The head can turn without separating the collar, the toes land on wood from both camera angles and a cut tree releases both reservations. Retain the pale crown and dark mask at a distance. Compare the [Sibundoy field guide, Corvidae](https://www.birds.cornell.edu/latam/wp-content/uploads/2023/09/Aves-de-sibundoy-2014-1.pdf#page=280) and [Peru Aves](https://www.peruaves.org/corvidae/turquoise-jay-cyanolyca-turcosa/) for appearance and canopy use.
+**Listen** · The lower jay whistles and the upper bird answers from its own branch. In Watch, choose **Controls → Call** on either perched bird to start an exchange. Watch for the beak opening on each note. A walker who catches their attention can trigger a brief alarm. The game uses ten clips from four Azuay recordings by Niels Krabbe under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Listen to the [Río Paute whistles](https://xeno-canto.org/242483), [Cerro Quillotuñi replies](https://xeno-canto.org/242485), [Sural rasp](https://xeno-canto.org/242487) and [Sural alarm](https://xeno-canto.org/242488). The exchange between these two birds is staged.
+
+**Checks** · Compare both grips in daylight, mist and low sun. Confirm that the toes meet wood and the black collar follows the head. Check the lower branch at every woodland quality. Removing the tree must clear both birds even during a hop. See the [Sibundoy field guide, Corvidae](https://www.birds.cornell.edu/latam/wp-content/uploads/2023/09/Aves-de-sibundoy-2014-1.pdf#page=280) and [Peru Aves](https://www.peruaves.org/corvidae/turquoise-jay-cyanolyca-turcosa/) for appearance and canopy use.
 
 ### 2 · Andean Guan · *Penelope montagnii*
 
-**Why here** · ETAPA describes a large forest bird that visitors often hear before they see it. Three park records. The [guide’s guan account](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173#page=8) gives a length of 53–59 cm. Start with a 56 cm study.
+**Built** · One [Andean Guan](../../experiments/flight/?watch=andean-guan) on a thick Arrayán fork at about 1.85 km along the main descent. Look left just before the path turns. The second tree stands across the path on the right, roughly 9 m from the feeding perch. The bird stays local to these trees. Removing either support clears the encounter until the wood returns.
 
-**Build** · Broad torso, long tail, articulated neck and sturdy feet on a thick fork. Start partly obscured in mature woodland. Have the guan take two deliberate steps, reach for a fruit, pause, then glide into cover when approached. Let branch motion give away its position. Reserve a perch with room for the whole tail and both wingtips.
+**Field reference** · [ETAPA’s Cajas bird guide](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173#page=8) describes a 53–59 cm forest bird that eats fruit and tender leaves. [Peru Aves](https://www.peruaves.org/cracidae/andean-guan-penelope-montagnii/) shows the dark plumage, fine pale streaks, red eye and hanging throat skin. The park sample has three records. The [56 cm model](../../experiments/flight/js/montane/guan.js) and its [two living perches](../../experiments/flight/js/montane/guan-perch.js) are original game geometry. The tree choice, berries, route across the trail and response distances are staged.
 
-**Ready when** · A player on the trail can distinguish the bird’s outline through crown gaps, a zoomed camera sees the bill meet the fruit, and an escape clears the next trunk. Keep the fruit interaction idle until a visible food source is available.
+**Listen** · The guan calls between feeding visits. Choose **Controls → Call** while it rests to hear another of four phrases recorded by Gabriel Leite at Lago Llaviucu on 9 November 2024 ([XC949140](https://xeno-canto.org/949140), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)). The outbound flight has two soft wingbeats and a landing sound. Select **Golden hour**, then **Return to fruit** to hear the display wing rattle recorded in Tungurahua by Niels Krabbe ([XC238789](https://xeno-canto.org/238789), [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/)). [Birds of Bolivia](https://birdsofbolivia.org/species-fact-sheets-2/guans-and-chachalacas-pavas-y-afines/penelope-montagnii/) describes the display. Its timing and flight path here are game choices.
+
+**Watch it** · Choose **Field walks → Woods & rocks → Down to Llaviucu → Andean Guan**. To approach on foot, continue about 760 m downhill from the jay start. Look for the low branch at **3.0 km to Llaviucu**. With ordinary motion enabled, a walker can see the guan take two steps to a berry, swallow and launch toward the other side. Faster approaches can interrupt foraging. **Ignore me** prevents the approach response. Reduced motion leaves feeding and flight to the player.
+
+**Try it** · Press **N** or choose **Watch Andean Guan**, then **Controls**. **Pick a berry** uses one of three reachable fruits. **Glide to cover** sends the guan to the other tree. You can queue the glide during feeding. **Return to fruit** brings the same bird back. Leave the grove and revisit to reset the fruit. **P** opens the camera and **C** saves a photograph. Close Watch and choose **Follow trail** to continue. In the Canvas preview, use the camera at **6×** directly from the trail.
+
+**Detail** · WebGL selects a mesh by projected body length. The distant bird and Canvas use 1,548 triangles, the middle view uses 4,804 and the close view uses 41,160, measured at rest. The feet, bill, neck and wing movements use the same [encounter clock](../../experiments/flight/js/montane/guan-encounter.js). The berry comes off its stem when the bill reaches it. The tail spreads to brake and the supporting branch flexes on landing.
 
 ### 3 · Forest-floor mouse · *Akodon mollis* as reported in the survey
 

@@ -73,7 +73,7 @@ function collection(){
   return {found,record};
 }
 
-function createVisitors({world,camera,hiker,reduced,chime,root,shoreFlowers}){
+function createVisitors({world,camera,hiker,reduced,chime,root,flowerBeds=[]}){
   const cluster=new T.Group();
   cluster.name='Butterfly visitors';
   const butterflies=makeButterflies(9), glove=makeGlove();
@@ -87,11 +87,11 @@ function createVisitors({world,camera,hiker,reduced,chime,root,shoreFlowers}){
   let startled=0,releaseHeight=0;
   function change(next){ phase=next; age=0; }
   function spawn(p){
-    // On the final bank, keep the visitors by the flowers and the view
-    // out to the swimming birds clear. The hand interaction still works.
-    const d=3.3, flowers=shoreFlowers && distance(p,shoreFlowers)<7;
-    const x=flowers?shoreFlowers.x:p.x+Math.sin(p.heading)*d;
-    const z=flowers?shoreFlowers.z:p.z-Math.cos(p.heading)*d;
+    // Beside a bird viewpoint, start the butterflies among the flowers
+    // instead of directly in the lens. Offering a hand still draws one in.
+    const d=3.3, flowers=flowerBeds.find(bed=>distance(p,bed)<7);
+    const x=flowers?.x ?? p.x+Math.sin(p.heading)*d;
+    const z=flowers?.z ?? p.z-Math.cos(p.heading)*d;
     const floor=world.sampleHeight(x,z);
     pattern=butterflyHabitat(world,p.x,p.z);
     site={x,z,y:flowers?floor+.78:Math.max(floor+.57,Math.min(floor+2.4,p.y-.4+clamp(p.pitch,-.25,.17)*d))};

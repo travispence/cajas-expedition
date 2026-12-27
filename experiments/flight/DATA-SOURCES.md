@@ -240,9 +240,24 @@ Frog calls come from iNaturalist research-grade observations, found through GBIF
 
 [`boots.mp3`](data/audio/boots.mp3) contains original game effects generated with OpenAI Sound. Boot impacts, brush, grit, mud and splashes were trimmed, layered and levelled by ear. Three half-second variations per surface share one file. The ten surface classes, traction, jumps and tread marks are gameplay approximations. These effects do not document field conditions or identify safe crossings.
 
-[`audio-sources.json`](audio-sources.json) lists every field recording with its recordist, locality, licence and source page, and the game reads the same credits from `data/audio/manifest.json` for **Sound credits** in the help panel. [`build-audio.py`](build-audio.py) finds individual calls in each recording, keeping bursts at least 10 dB above the recording's background, and cuts them into clips with short fades. It turns the steadiest 20–28 seconds of each ambient recording into a seamless crossfaded loop. Neither the selection nor the loops were checked by ear; the spectrograms in `dist/audio-qa/` show which parts were used.
+[`audio-sources.json`](audio-sources.json) lists every field recording with its recordist, locality, licence and source page, and the game reads the same credits from `data/audio/manifest.json` for **Sound credits** in the help panel. [`build-audio.py`](build-audio.py) finds individual calls in each recording, keeping bursts at least 10 dB above the recording's background, and cuts them into clips with short fades. It turns the steadiest 20–28 seconds of each ambient recording into a seamless crossfaded loop. The earlier automatic selections and ambient loops were checked visually. The Llaviucu bird clips use the hand-picked intervals below. The spectrograms in `dist/audio-qa/` show which parts were used.
 
 Licences: most bird recordings are CC BY-NC-SA, which allows non-commercial use with credit and requires the trimmed clips to keep the same licence. A few are CC BY-SA. No-derivatives (ND) recordings were excluded because clips are trimmed, including the Andean teal recording XC76269 in `data/XC76269.mp3`. The frog recordings are CC BY or CC BY-NC. The ambient sources are CC BY, CC BY-SA, Free Art License or public domain. A commercial release would need the NC recordings replaced or licensed separately.
+
+### Llaviucu bird calls
+
+For the two [Ruta 7 encounters](../../docs/gameplay/LLAVIUCU-WILDLIFE.md), six recordings were auditioned and trimmed by ear into 15 mono clips. The game places each voice at its bird in 3D. Each edit retains the licence of its source. The non-commercial guan tracks require replacement or separate permission for a commercial release.
+
+| Sound | Recording and recordist | Licence |
+| --- | --- | --- |
+| Four Andean Guan phrases | [XC949140 · Lago Llaviucu, Azuay](https://xeno-canto.org/949140) by Gabriel Leite | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| Display wing rattle | [XC238789 · Volcán Tungurahua](https://xeno-canto.org/238789) by Niels Krabbe | [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/) |
+| Turquoise Jay whistles and answers | [XC242483 · Río Paute](https://xeno-canto.org/242483) and [XC242485 · Cerro Quillotuñi](https://xeno-canto.org/242485) by Niels Krabbe | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Turquoise Jay rasp and alarm | [XC242487](https://xeno-canto.org/242487) and [XC242488](https://xeno-canto.org/242488) from Sural by Niels Krabbe | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+
+The edits filter rumble and hiss, fade the edges and balance levels. At normal speed the clips keep their recorded pitch and rhythm. The ordinary guan wingbeats and landing use [filtered noise](js/montane/calls.js) timed to the animation. The call exchanges and the golden-hour return display are staged.
+
+[`audio-sources.json`](audio-sources.json) includes the source checksums, trim intervals in seconds, filter frequencies and playback gains. To rebuild just these two birds from the project root, run `python3 experiments/flight/build-audio.py --download --trail`, then `python3 experiments/flight/build-audio.py --trail` and `node experiments/flight/validate-audio.mjs`.
 
 ## From the páramo to Laguna Llaviucu
 
@@ -268,6 +283,10 @@ To rebuild the terrain excerpt, run `python tools/build-llaviucu.py DEM.tif ETAP
 ### Upper montane forest
 
 [ETAPA’s Cajas route guide](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/rutas_editado.pdf?ver=2018-11-07-074845-667#page=21) describes the evergreen forest on the eastern side of the park around Llaviucu and Mazán at roughly 2,900–3,400 m. The [Ruta 7 start](./?watch=montane) is on an existing OSM trail segment above Llaviucu. In the main player the eastern half of the grid, that elevation band, ecosystem 4 and WorldCover tree cover must coincide for the taller trees. Shrubland in that band gets a lighter edge mix. WorldCover describes cover only. The east–west split, heights, spacing and individual tree choices are simulation rules.
+
+The [Turquoise Jays on Ruta 7](./?watch=turquoise-jay) use the same original model as the G12 study. The [Peru Aves account](https://www.peruaves.org/corvidae/turquoise-jay-cyanolyca-turcosa/) informed the pale forehead, dark mask, throat marking and use of the canopy. The pair, their Arrayán and the timing of each hop are staged for the game. See the [Llaviucu wildlife plan](../../docs/gameplay/LLAVIUCU-WILDLIFE.md) for the distinction between park records and modeled positions.
+
+For the [Andean Guan on Ruta 7](./?watch=andean-guan), [ETAPA’s Cajas bird guide](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173#page=8) provides the forest locality, 53–59 cm size range and diet. The photographs in [Peru Aves](https://www.peruaves.org/cracidae/andean-guan-penelope-montagnii/) informed the plumage and facial markings. The mesh, feather textures and movements were made for the game. The two trees, fruit cluster and flight are illustrative. The three park-wide records in GeoData Workbench’s `inaturalist-cajas.json` carry no perch locations. The [perched call](#llaviucu-bird-calls) was recorded at Lago Llaviucu.
 
 The [Llaviucu walk](llaviucu/index.html) uses its own G12 terrain. Two slopes carry dense bands of trees with scrub descending toward an open meadow, informed by the field photographs and the [Llaviucu study in Universidad Verdad 63](https://www.uazuay.edu.ec/sites/default/files/public/publicaciones/UV-63.pdf#page=54). Its first three stops are staged views of the forest edge, a perched jay and a bromeliad. The [ETAPA bird guide](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173#page=23) lists the Turquoise Jay (*Cyanolyca turcosa*) in the forest. Its plumage follows the [Sibundoy guide](https://www.birds.cornell.edu/latam/wp-content/uploads/2023/09/Aves-de-sibundoy-2014-1.pdf#page=280). The bird and all plant positions are invented for the walk.
 
