@@ -349,6 +349,7 @@ export function fieldEncounters(scene,world,routes,{software=false}={}){
   }
   function inView(camera){
     const point=new THREE.Vector3();
+    if(world.illincocha?.shallowsInView(camera,point))return 'shallows';
     for(const target of targets) {
       if(camera.position.distanceToSquared(target.center)>12**2)continue;
       point.copy(target.center).project(camera);

@@ -226,7 +226,7 @@ test('a photo unlocks a bird, calls and a model, keeping later observations and 
   assert.match(await el('discovery-stage').innerText(),/New field record/i);
   assert.match(await el('discovery-title').innerText(),/Tawny Antpitta/i);
   await page.locator('#photo-discovery[data-painted=true]').waitFor();
-  assert.equal(await el('discovery-total').innerText(),'1 / 183 found');
+  assert.equal(await el('discovery-total').innerText(),'1 / 187 found');
   assert.equal(await el('photo-discovery').evaluate(b=>b.getAnimations({subtree:true}).length),0);
   await shot(page,'identified');
   await el('photo-discovery').click();
@@ -263,7 +263,7 @@ test('a photo unlocks a bird, calls and a model, keeping later observations and 
   await page.keyboard.press('c');
   await waitForShot(page,2);
   assert.equal(await el('discovery-stage').innerText(),'Observation saved');
-  assert.equal(await el('discovery-total').innerText(),'1 / 183 found');
+  assert.equal(await el('discovery-total').innerText(),'1 / 187 found');
   assert.ok(await el('discovery-color').isHidden());
   await page.keyboard.press('j');
   await el('notebook-choices').locator('button[data-photo="2"][aria-pressed="true"]').waitFor();
@@ -496,7 +496,7 @@ test('a botanical walk opened from a silhouette returns to the same player with 
   assert.equal(await walk.locator('#name').innerText(),'A woolly tower');
   await record.click();
   await walk.locator('#open-notebook').waitFor();
-  assert.match(await walk.locator('#record-status').innerText(),/New field record.*1 \/ 183/);
+  assert.match(await walk.locator('#record-status').innerText(),/New field record.*1 \/ 187/);
   assert.equal(await walk.locator('#name').innerText(),'Puya clava-herculis');
   await walk.locator('#plant-reveal').waitFor();
   await shot(page,'plant-discovery');
@@ -513,8 +513,8 @@ test('a botanical walk opened from a silhouette returns to the same player with 
   assert.equal(await el('notebook-name').innerText(),'Orange cones');
   assert.ok(await el('notebook-mark').isHidden());
   await el('notebook-home-tab').click();
-  assert.equal(await el('notebook-total').innerText(),'1 / 183 found');
-  assert.match(await el('notebook-plants').innerText(),/1 \/ 29/);
+  assert.equal(await el('notebook-total').innerText(),'1 / 187 found');
+  assert.match(await el('notebook-plants').innerText(),/1 \/ 32/);
 });
 
 test('one hummingbird encounter can earn the flower and the bird together',{skip:!gpu},async t=>{
@@ -528,12 +528,14 @@ test('one hummingbird encounter can earn the flower and the bird together',{skip
   await page.getByRole('button',{name:'Take photo'}).click();
   await el('close-notebook').filter({hasText:'View entry'}).waitFor();
   await page.locator('#close-frame .find-stamp[data-painted=true]').waitFor();
-  assert.match(await el('close-badge').innerText(),/2 new field records · 2 \/ 183 found/);
+  assert.match(await el('close-badge').innerText(),/2 new field records · 2 \/ 187 found/);
   await shot(page,'hummingbird-discovery');
   await el('close-notebook').click();
   await page.locator('#notebook-companions button').click();
   assert.equal(await el('notebook-species').inputValue(),'plant:puya-clava-herculis');
-  assert.ok(await page.locator('#notebook-print .first-find').isVisible());
+  // The stamp is sized against a fresh blob URL after swapping subjects.
+  await el('notebook-image').evaluate(image=>image.decode());
+  await page.locator('#notebook-print .first-find').waitFor({state:'visible'});
   await page.locator('#notebook-companions button').click();
   assert.equal(await el('notebook-species').inputValue(),'metaltail');
   await page.keyboard.press('Escape');
@@ -575,7 +577,7 @@ test('a full life list from older notebook pages keeps the first stamp, notes an
     makeWildlifeNotebook({world,locate:()=>'Toreadora',currentPoint:()=>({x:2890,z:-2260,mode:'walk'})}).open('journal');
   });
   await el('notebook-home').waitFor();
-  assert.equal(await el('notebook-total').innerText(),'183 / 183 found');
+  assert.equal(await el('notebook-total').innerText(),'187 / 187 found');
   assert.match(await el('notebook-lead').innerText(),/life list is complete/i);
   await el('notebook-latest').click();
   assert.equal(await el('notebook-species').inputValue(),'rabbit');
@@ -583,9 +585,9 @@ test('a full life list from older notebook pages keeps the first stamp, notes an
   assert.ok(await page.locator('#notebook-print .first-find').isVisible());
   assert.equal(await el('notebook-note').inputValue(),'Old field note');
   await el('notebook-suggestion').click();
-  assert.equal(await el('notebook-grid').locator('button').count(),183);
+  assert.equal(await el('notebook-grid').locator('button').count(),187);
   await el('notebook-search').fill('Toreadora');
-  assert.equal(await el('notebook-grid').locator('button').count(),183);
+  assert.equal(await el('notebook-grid').locator('button').count(),187);
 });
 
 test('the five shrub clues lead to the real perch or nectar plant in a bird habitat',async t=>{

@@ -1,12 +1,14 @@
 import { birdById, birdGuide } from './guide.js';
 import { ranges } from './ranges.js';
+import { birdStops } from '../illincocha/site.js';
 import { localWatchSite, clueFor, discovery, isMystery } from './journal.js';
 
 const normalize = value => String(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
   .replace(/[^a-z0-9]/g,'');
+const siteName=entry=>birdStops[entry.id] || entry.illincocha ? 'Illincocha Izhincocha' : '';
 const serial = b=>String(b.number).padStart(3,'0');
 const birdSearch = new Map(birdGuide.map(b=>[b.id,normalize([
-  serial(b), b.name, b.local, b.latin, ranges[b.number][0], b.habitat, ...b.sites,
+  serial(b), b.name, b.local, b.latin, ranges[b.number][0], b.habitat, ...b.sites, siteName(b),
 ].join(' '))]));
 
 // Lookups include historic names so the printed 2012 guide is searchable
@@ -17,14 +19,14 @@ export function matchingEntries({pages,mine,query,zone,missing,personal=false,he
   return list.filter(entry=>{
     if (!mine && ((zone && (entry.zone??entry.habitat)!==zone) || (missing && pages.has(entry.id)))) return false;
     if (!mine && !entry.number) {
-      const text=[entry.title,entry.hint,entry.habitat];
+      const text=[entry.title,entry.hint,entry.habitat,siteName(entry)];
       if (pages.has(entry.id)) text.push(entry.name,entry.local,entry.latin);
       return !search || normalize(text.join(' ')).includes(search);
     }
     if (!mine && personal && isMystery(discovery(entry,pages,hearings))) {
       const call=hearings.get(entry.id);
       if (heardOnly && !call) return false;
-      return !search || normalize([serial(entry),entry.habitat,...entry.sites,call?.place,
+      return !search || normalize([serial(entry),entry.habitat,...entry.sites,siteName(entry),call?.place,
         clueFor(entry).title,clueFor(entry).hint].join(' ')).includes(search);
     }
     if (heardOnly) return false;

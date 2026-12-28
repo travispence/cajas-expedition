@@ -2,7 +2,7 @@
 // Library previews stay in My records but never inflate the Cajas checklist.
 import {birdGuide, birdById} from './avifauna/guide.js';
 import {clueFor} from './avifauna/journal.js';
-import {journalPlants} from '../botanical/plants.js';
+import {journalPlants,illincochaPlants} from '../botanical/plants.js';
 import {FAUNA} from './fauna/species.js';
 import {fish} from './fishing/round.js';
 
@@ -44,6 +44,15 @@ export const animals=animalClues.map(([id,title,hint],index)=>{
     habitat:FAUNA[id]?'Páramo grassland':id==='red-dragonfly'?'Reed bed':'Catch and release'};
 });
 
+animals.push({
+  id:'hyalella-cajasi',name:'Cajas amphipod',latin:'Hyalella cajasi',group:'animals',
+  habitat:'Illincocha shallows',illincocha:'shallows',behaviors:['Clinging','Swimming'],
+  area:{name:'hyalella-cajasi',l:0,t:0,width:1,height:1},
+  title:'A comma in the current',
+  hint:'Look beneath the watermilfoil at Illincocha. Magnify a curved, dark speck until you can see moving legs.',
+  notes:'This freshwater crustacean has a dark, curved body and two pairs of antennae. The upper pair is shorter. Males can reach 9 mm.',
+});
+
 // Same order as the botanical walk, followed by the forest, wetland and
 // bird-habitat models. Keep the field marks for the unlocked page.
 const plantTitles=[
@@ -63,6 +72,8 @@ const shrubs={
   'hesperomeles-obtusifolia':['brown-backed-chat-tyrant','Look along a high lookout branch for tiny fruits between the thorns.'],
 };
 export const plants=journalPlants.map((plant,i)=>{
+  if (plant.illincocha) return {...plant,id:'plant:'+plant.id,notes:plant.mark,group:'plants',
+    habitat:'Illincocha',area:cell('illincocha-plants',illincochaPlants.indexOf(plant),1)};
   const stop=Number.isFinite(plant.metres);
   const habitat=stop?'Ruta 1':i<22?'Montane forest':i<24?'High wetland':i<26?'Flowering shrubs':'Fruiting shrubs';
   const hint=stop?'On the Botanical walk, look at stop '+(i+1)+', '+plant.metres+' m from the start of Ruta 1.':

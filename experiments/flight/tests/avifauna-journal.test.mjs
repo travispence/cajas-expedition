@@ -131,10 +131,10 @@ test('behavior marks reflect the movement and activity in the actual exposure',(
   assert.deepEqual(observedBehaviors({animal:{mode:'water'},activity:'Dabbling in the shallows'}),['Swimming','Feeding']);
 });
 
-test('life list matches the camera identities and all 183 original illustrations fit their sheets',()=>{
-  assert.equal(species.size,183);
+test('life list matches the camera identities and all 187 original illustrations fit their sheets',()=>{
+  assert.equal(species.size,187);
   const files=JSON.parse(readFileSync(new URL('../../../files.json',import.meta.url)));
-  const all=[...birdGuide.map(b=>b.id),...Object.keys(FAUNA),'red-dragonfly',
+  const all=[...birdGuide.map(b=>b.id),...Object.keys(FAUNA),'red-dragonfly','hyalella-cajasi',
     ...Object.values(fish).map(f=>f.id),...journalPlants.map(p=>plantSubject(p.id).id)];
   assert.deepEqual(new Set(species.keys()),new Set(all));
   const cells=new Set();
@@ -155,7 +155,7 @@ test('life list matches the camera identities and all 183 original illustrations
   for (const item of shrubs) {
     assert.ok(['flowers','scrub'].includes(birdById.get(item.shrubWatch)?.zone),item.id);
   }
-  assert.deepEqual(progress(species),{birds:145,animals:9,plants:29,total:183});
+  assert.deepEqual(progress(species),{birds:145,animals:10,plants:32,total:187});
 });
 
 test('prior photos count once across groups, preview models and calls do not, and clues run to completion',()=>{
@@ -201,13 +201,13 @@ test('first exposures can complete individual sections or the full list, once',(
     assert.equal(photoReward([],known).message,'');
     assert.equal(award.total,known.size-1);
   }
-  assert.equal(photoReward([],known).tally,'183 / 183 found');
-  assert.equal(photoReward(['rabbit','deer'],new Set(['rabbit','deer'])).message,'2 new field records · 2 / 183 found');
+  assert.equal(photoReward([],known).tally,'187 / 187 found');
+  assert.equal(photoReward(['rabbit','deer'],new Set(['rabbit','deer'])).message,'2 new field records · 2 / 187 found');
 });
 
 test('suggestions skip unrendered mammals in Canvas without counting them as found',()=>{
   const known=new Set([...species.values()].filter(e=>!e.mammal).map(e=>e.id));
-  assert.equal(progress(known).total,178);
+  assert.equal(progress(known).total,182);
   assert.equal(nextFind(known,new Map(),[],null,{mammals:false}),undefined);
   assert.equal(nextFind(known,new Map(),[]).id,'rabbit');
   known.delete('red-dragonfly');

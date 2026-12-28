@@ -1574,6 +1574,7 @@ body:has(#wildlife-notebook[open]) #journey-book::backdrop {background:transpare
 }
 .journal-spread>* {min-width:0;}
 #notebook-home[data-valley=forest] {--valley:url('./data/avifauna/llaviucu.webp');}
+#notebook-home[data-valley=illincocha],#notebook-hints[data-zone=illincocha] {--valley:url('./data/avifauna/illincocha.webp');}
 #notebook-home[data-valley=grass] {--valley:url('./data/avifauna/toreadora.webp');}
 .journal-landscape {display:flex;flex-direction:column;}
 #notebook-conditions,#notebook-tip {font:500 .94rem/1.45 var(--font);color:var(--faint);}
@@ -1675,6 +1676,9 @@ body:has(#wildlife-notebook[open]) #journey-book::backdrop {background:transpare
 #wildlife-notebook #notebook-latin {font:italic 1em var(--serif);}
 #wildlife-notebook .notebook-writing > :is(#notebook-field-mark,#notebook-hints) {border-top:1px solid var(--rule);margin-top:.9em;padding-top:.85em;}
 #notebook-entry .notebook-writing p {text-wrap:pretty;}
+#wildlife-notebook #notebook-place-note {margin-top:.55em;font-size:.96em;}
+#notebook-place-note strong {color:var(--clay);}
+#notebook-place-note a {white-space:nowrap;font:600 .84rem/1.45 var(--font);color:var(--ink);text-underline-offset:.18em;}
 #wildlife-notebook #notebook-entry.recorded #notebook-hints {border:0;margin-top:.85em;padding-top:0;}
 #notebook-entry .notebook-plate .journal-mount {
   display:inline-block;position:relative;max-width:98%;background:#fffdf8;border:8px solid #fffdf8;

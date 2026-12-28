@@ -36,6 +36,7 @@ import { createCloseUps, closeUpNames } from './close-up/encounters.js';
 import { createGameMenu } from './game-menu.js';
 import { createMouseLook, createMouseLock } from './mouse-look.js';
 import { makeFieldCamera } from './field-camera.js';
+import { lakeId as illincochaId, lakeTitle as illincochaName, viewpoint as illincochaView } from './illincocha/site.js';
 import { fieldLessons, setLessonLink } from './field-lessons.js';
 import { createCompass } from './hud-compass.js';
 import { renderFieldWalks } from './field-walks.js';
@@ -805,6 +806,11 @@ function dryPoint(x, z) {
   return {x: w.x, z: w.z};
 }
 function chooseView(lake, walking) {
+  if(lake.sourceId===illincochaId && walking){
+    const p=illincochaView(world,'shore');
+    return {x:(p.x+world.width/2-world.centerX)/world.meta.cell,y:(world.depth/2-p.z)/world.meta.cell,
+      heading:p.heading*180/Math.PI};
+  }
   if (lake.sourceId===4690) {
     const {x,z}=walking ? descent.trail.end : {x:10890,z:4140};
     return {x:(x+world.width/2-world.centerX)/world.meta.cell,y:(world.depth/2-z)/world.meta.cell,
@@ -1390,11 +1396,12 @@ function populatePlaces() {
     const list=$('places-list'); if(!list)return;
     const query=searchKey($('places-search')?.value||'');
     if (featured) featured.hidden=!!query;
-    const matches=named.filter(l=>searchKey(l.name).includes(query));
+    const matches=named.filter(l=>searchKey(l.name).includes(query) ||
+      (l.sourceId===illincochaId && searchKey(illincochaName).includes(query)));
     list.replaceChildren();
     for(const lake of matches){
       const btn=document.createElement('button');btn.type='button';btn.className='place-item';btn.dataset.lake=String(lake.index);
-      const label=document.createElement('span');label.className='place-name';label.textContent=lake.name;
+      const label=document.createElement('span');label.className='place-name';label.textContent=lake.sourceId===illincochaId ? illincochaName+' · '+lake.name : lake.name;
       const detail=document.createElement('small');detail.textContent=`${lakeElevationLabel(lake)} · ${(lake.area/10000).toFixed(1)} ha`;
       btn.append(label,detail);on(btn,'click',()=>jumpToLake(lake));list.append(btn);
     }
@@ -1406,8 +1413,8 @@ function populatePlaces() {
   labelLayer.style.cssText='position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2';
   $('scene').after(labelLayer);
   for(const lake of named){
-    if(lake.area<25000 || Math.abs(lake.worldX-world.centerX)>world.width/2-80 || Math.abs(lake.worldZ)>world.depth/2-80)continue;
-    const el=document.createElement('span');el.className='lake-label';el.textContent=lake.name;el.style.display='none';labelLayer.append(el);lakeLabels.push({lake,el});
+    if((lake.area<25000 && lake.sourceId!==illincochaId) || Math.abs(lake.worldX-world.centerX)>world.width/2-80 || Math.abs(lake.worldZ)>world.depth/2-80)continue;
+    const el=document.createElement('span');el.className='lake-label';el.textContent=lake.sourceId===illincochaId?illincochaName:lake.name;el.style.display='none';labelLayer.append(el);lakeLabels.push({lake,el});
   }
 }
 function populateRoutes() {
@@ -1616,7 +1623,7 @@ function nearbyLakeLabel(point,descriptive=false) {
     const metres = Math.hypot(point.x - lake.worldX, point.z - lake.worldZ);
     if (metres < distance) { distance = metres; closest = lake; }
   }
-  return closest ? 'Near ' + closest.name : 'Cajas massif';
+  return closest ? 'Near ' + (closest.sourceId===illincochaId?illincochaName:closest.name) : 'Cajas massif';
 }
 
 function syncAimPoint(){
@@ -2997,6 +3004,21 @@ function visitBoulderBank(view, lesson = fieldLessons.boulders) {
     pitch:Math.atan2(view.target.y-ground-1.63,Math.hypot(dx,dz))}, lesson);
   return true;
 }
+function visitIllincocha(site) {
+  const pose=illincochaView(world,site);
+  if(pose.mode==='walk')preferences.walkFirstPerson=true;
+  else chase=false;
+  placePilot(pose,['shore','mist','shallows'].includes(site)?fieldLessons.shore:fieldLessons.woodland);
+  if(site==='mist' || site==='dusk'){
+    // Only the two named twilight visits change the time. The visit
+    // session restores the original weather when the observer returns.
+    weather.returnToWeather();
+    weather.seek(0,{sunHour:site==='mist'?6.48:17.95,recenter:true});
+    atmosphere('living',false);
+  }
+  toast(pose.hint,7000);
+  return true;
+}
 function visitTogllacocha(view,shoreline=false) {
   const bend=world.togllacocha;
   if(!bend)return false;
@@ -3343,7 +3365,7 @@ function setupExpedition(rawRoutes) {
   });
   on($('camera-encounter'),'click',()=>{
     const id=smallWildlife?.inView(camera);
-    if(id)void closeUps.open(id);
+    if(id)void closeUps.open(id,id==='shallows'?{x:pilot.x,z:pilot.z}:undefined);
   });
   on($('book-notebook'), 'click', () => notebook.open('journal'));
   on($('camera-notebook'), 'click', () => {
@@ -3367,7 +3389,7 @@ function setupExpedition(rawRoutes) {
   const photoPlace=p=>byRuta7(p.x,p.z) && world.vegetation.habitat(p.x,p.z).forestBelt
     ? 'Ruta 7 · Upper montane forest' : regionAt(p.x,p.z) || nearbyLakeLabel(p,true);
   const subjectsInView=()=>fieldSubjects({lagoon:lagoonWildlife,wildlife:wildlife??trailBirds,studyTarget:birdStudy?.target,
-    fauna,flora:world.wildFlora,camera,nearby:smallWildlife?.targets,focus:lens.active?0:fieldCamera.focusDistance()});
+    fauna,flora:world.wildFlora,illincocha:world.illincocha,camera,nearby:smallWildlife?.targets,focus:lens.active?0:fieldCamera.focusDistance()});
   fieldCamera=makeFieldCamera({camera,renderer,world,subjectsInView,cue:action=>soundscape?.cameraCue(action),locate:photoPlace,redraw:()=>lens.draw('probe'),mouseLook:()=>preferences.mouseMode==='follow',
     offscreenPoint:animal=>animal.kind==='teal' && lagoonWildlife.watch.alive(animal)
       ? {x:animal.x,y:animal.y+.12,z:animal.z} : null,
@@ -4358,7 +4380,9 @@ async function init(){
     const stormTour=stormStart && !skyControls.direct && !practice;
     const habitatTour=habitatStart && !skyControls.direct && !practice;
     const plantTour=surveyStart && !skyControls.direct && !practice;
-    const watching = mireStart || groveStart || ridgeStart || mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const atIllincocha=!skyControls.direct && !practice && shoreWatch==='illincocha' &&
+      visitIllincocha(params.get('site'));
+    const watching = atIllincocha || mireStart || groveStart || ridgeStart || mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
@@ -4593,6 +4617,10 @@ async function init(){
             world.streams.climate.challenge=true;
             riverWalk.start(view,options.get('riverMinute'));
             break;
+          case 'illincocha':
+            visitIllincocha(options.get('site'));
+            if(options.get('site')==='shallows')void closeUps.open('shallows');
+            break;
           case 'ridges':case 'groves':case 'wetlands':
             visitFlight(kind,options.get('site'));
             break;
@@ -4698,6 +4726,7 @@ async function init(){
       getFooting:()=>({...trailContact.diagnostics(),surface:pilot.mode==='walk' ? footingAt(world,pilot.x,pilot.z).id : null,
         barrier:pilot.walkBarrier,stepHeight:pilot.stepHeight,playing:!!trailPractice?.playing,
         jump:pilot.jump && {time:pilot.jump.time,velocity:pilot.jump.velocity,height:pilot.y-1.85-pilot.jump.floor}}),
+      getIllincocha:()=>world.illincocha?.diagnostics()??null,
       getGrassCuts:()=>world.plantCuts.stats(),
       getRockSmash:()=>({...world.rockSmash.stats(),finds:fieldFinds.counts('rock')}),
       getDigging:()=>({...world.digging.stats(),finds:fieldFinds.counts('soil')}),
@@ -4785,7 +4814,8 @@ async function init(){
     }
     if(atStones && fishStart)fishing.open(bankKey==='condor-fishing');
     if(atStones && wildStart)void openBackpack(true);
-    if(closeStart)void closeUps.open(closeStart);
+    if(atIllincocha && params.get('site')==='shallows')void closeUps.open('shallows');
+    else if(closeStart)void closeUps.open(closeStart);
     if(fieldStart)inspectStop(site,plantVisit);
     function inspectStop(site,plantVisit){
       if(!site)void closeUps.open(plantVisit?'puya':'dragonfly');

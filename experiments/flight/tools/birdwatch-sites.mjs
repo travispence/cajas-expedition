@@ -70,6 +70,9 @@ function shortlist(bird, firstChoices) {
   // Prefer different parts of the basin. Relax spacing for narrow habitats.
   for (const gap of [5, 3, 1]) {
     for (const p of options) {
+      // One ambient atlas resident per cell. A small named woodland can
+      // otherwise give two species the same first entry and erase one.
+      if (!chosen.length && firstChoices.has(p.ix+','+p.iz)) continue;
       if (chosen.some(q => Math.hypot(q.ix-p.ix, q.iz-p.iz)<gap)) continue;
       chosen.push(p);
       if (chosen.length===3) return chosen;

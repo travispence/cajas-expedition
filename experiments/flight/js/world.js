@@ -41,6 +41,8 @@ import { loadPolylepis, woodlandDetail } from './polylepis.js';
 import { closeTree, createGrassBlades, createLandscapePlants, loadPlantArtwork, PLANT, treeHabit, fillTussocks } from './plant-art.js';
 import { BED_DIVISIONS, COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, streambedSurface, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, prefetchScenery, woodlandSuitability } from './scenery.js';
 import { makeLakeMargin, lakeEdgeGLSL, lakeSampleGLSL } from './lake-margin.js';
+import { createIllincocha } from './illincocha/habitat.js';
+import { understory as illincochaTurf } from './illincocha/site.js';
 import { createLakeSurface } from './lake-surface.js';
 import { makeReedHabitat, makeShoreHabitat, makeTrailPlantTiles, visitBankSites } from './shore-habitat.js';
 import { createReedSites, createShoreReeds, createWetlandFringe } from './shore-reeds.js';
@@ -2544,6 +2546,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const wet=Math.max(mat,wetlands.at(x,z))*(.63+.73*hollowAt(x,z,noise));
       fen=1-.91*smoothstep(.43,1.03,wet);
     }
+    if(withFieldSites && Math.abs(x-2100)<130 && Math.abs(z+2280)<79)fen=Math.min(fen,illincochaTurf(x,z));
     if(togllacocha && Math.abs(x)<180 && Math.abs(z+150)<125){
       const turf=meadowCover(x,z);
       if(turf>0)return Math.min(1-.79*turf,fen);
@@ -3601,6 +3604,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const growthRate=world.habitats?.growthAt;
     if(disposed)return;
     woodCover.value=vegetationEnabled?growing.share.wood:0;
+    if(world.illincocha){
+      world.illincocha.update(camera.position,vegetationEnabled,growing);
+      waterMaterial.uniforms.uMilfoilRow.value=vegetationEnabled && growing.share.shore>0 ? world.illincocha.row : -1;
+    }
     shadeEnabled.value=0;
     lead.update(camera.position,dt);
     terrainSurface?.update?.(camera,lead.reading());
@@ -3900,6 +3907,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
     stats:{mireCells:mats?.counts,terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,groves:groves?.stats,globalRocks,summitCrags:crags.summits.length,mountainGroups,mountainBlocks,ridgeStats},
   };
+  if(withFieldSites && !previewTerrain)world.illincocha=createIllincocha(world,!withPlantTextures,plants.texture);
   let terrainSurface;
   if (groundFit && walkingDetail) {
     onProgress(86,'Fitting paths and banks');

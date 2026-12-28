@@ -5,12 +5,14 @@ import { encodePhoto, savePhoto } from '../photo-storage.js';
 
 export const closeUpNames = Object.freeze({
   puya: 'Hummingbird watch', dragonfly: 'Reed patrol', frogs: 'Frog chorus',
+  shallows: 'Beneath the watermilfoil',
 });
 
 const activities = {
   puya: () => import('./puya.js'),
   dragonfly: () => import('./patrol.js'),
   frogs: () => import('./chorus.js'),
+  shallows: () => import('../illincocha/underwater.js'),
 };
 
 const $ = id => document.getElementById('close-'+id);
@@ -59,7 +61,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
     if (dialog.open) dialog.close();
     end();
   }
-  async function open(id) {
+  async function open(id,point) {
     if (!Object.hasOwn(activities,id)) return;
     end();
     session = new AbortController();
@@ -70,7 +72,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
     ui.task.textContent = 'Preparing the encounter…';
     const local = ['localhost','127.0.0.1'].includes(location.hostname);
     const base = local ? 'http://'+location.hostname+':8788/' : 'https://travispence.github.io/taller-del-paramo/';
-    $('study').hidden = id==='frogs';
+    $('study').hidden = id==='frogs' || id==='shallows';
     $('study').href = base+'lab/'+(id==='puya'?'puya-watch':'reed-patrol')+'/';
     $('notebook').hidden = $('gallery').hidden = id==='frogs';
     if (!dialog.open) dialog.showModal();
@@ -100,7 +102,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
       try { localStorage.setItem(record,JSON.stringify(data));return true; }
       catch { return false; }
     }
-    async function photograph({place, subjects, zoom=1, source=canvas}) {
+    async function photograph({place, subjects, zoom=1, source=canvas, gamePoint}) {
       // Freeze before encoding. A second render must never change the evidence.
       const copy = document.createElement('canvas');
       const k = Math.min(1,1600/Math.max(source.width,source.height));
@@ -109,8 +111,8 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
       copy.getContext('2d').drawImage(source,0,0,copy.width,copy.height);
       const takenAt = Date.now();
       const images = await encodePhoto(copy);
-      const {added,known,photoId}=await savePhoto({ ...images, takenAt, place, zoom, subjects:subjects.map(({id,name,latin,activity}) =>
-        ({ speciesId:id, name, latin, activity, place, origin:'Close encounters' })) });
+      const {added,known,photoId}=await savePhoto({ ...images, takenAt, place, zoom, subjects:subjects.map(({id,name,latin,activity,behaviors}) =>
+        ({ speciesId:id, name, latin, activity, place, ...(behaviors && {behaviors}), ...(gamePoint && {gamePoint}), origin:'Close encounters' })) });
       if (!signal.aborted) {
         const {finds,message}=photoReward(added,known);
         lastEntry={id:finds[0]??subjects[0].id,photoId};
@@ -132,7 +134,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
         url.search=new URLSearchParams(options);
         $('study').href=url.href;
       }
-      const next = await mod.create({ ...ui, button, canvas, signal, reduced, load, save, photograph, award, study, workshop });
+      const next = await mod.create({ ...ui, button, canvas, signal, reduced, load, save, photograph, award, study, workshop, point });
       if (signal.aborted) { next.dispose?.(); return; }
       activity = next;
       const resize = () => {
@@ -154,7 +156,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
       ui.task.textContent = 'Could not load this encounter';
       ui.hint.textContent = 'Try loading the local artwork again or return to the game.';
       ui.actions.replaceChildren();
-      button('Try again',()=>open(id),ui.actions,true);
+      button('Try again',()=>open(id,point),ui.actions,true);
     }
   }
 

@@ -306,10 +306,13 @@ export default function profiles(base) {
     {back:0x727d8d,belly:0xb04e28,cap:0x687481,throat:chestnut,wing:0x536271,tail:slate,
       face:(x,y,z)=>y>.12&&y<.49&&z<.43?0x6d3426:y<.13&&z<.45&&x>.41?white:null},
     {zone:'polylepis',bill:.136,legs:.229,stance:.385,tail:.29});
+  // Pivot to the bill tip when prying bark. A conebill keeps its ordinary
+  // three forward toes and one rear toe, even while climbing a trunk.
+  birds['giant-conebill'].gripReach=.036;
 
   // Tanager relatives, grosbeak, cacique and siskin · checklist 55–56
   add('streaked-dacnis',121,'Streaked Dacnis','Xenodacnis listado','Xenodacnis petersi',14,'tanager',
-    'Look among the piquil leaves in high woodland. Males are deep blue and females have warm underparts and blue cheeks. ETAPA calls this bird Tit-like Dacnis.',
+    'Males are deep blue. Females have warm underparts and blue cheeks. Watch for an upward stretch beneath a broad leaf. ETAPA calls this bird Tit-like Dacnis.',
     {back:0x294b9c,belly:0x2f48a6,cap:0x3854a2,wing:0x2d4581,tail:0x263b71,bill:ink,
       body:(x,y,z)=>y<-.32&&Math.cos(26*x+z)>.5?0x4658ac:null},
     {zone:'polylepis',social:flock,bill:.064,tail:.30,female:{

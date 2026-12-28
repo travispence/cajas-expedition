@@ -33,11 +33,23 @@ const birdPlants = [
   {id:'miconia-salicifolia',name:'Miconia salicifolia',mark:'Look for narrow, paired leaves along the upright stems and clusters of small blue-green or purple fruits.'},
   {id:'hesperomeles-obtusifolia',name:'Hesperomeles obtusifolia',local:'Casha jalo',mark:'Small leaves alternate along thorn-tipped branches. Look for red or dark fruits beside the spines.'},
 ];
-export const journalPlants = [...plants,...forestPlants,...wetlandPlants,...birdPlants];
+// The park guide identifies quishuar to genus. These are off the fixed Ruta 1 walk.
+export const illincochaPlants = [
+  {id:'quishuar',name:'Buddleja sp.',local:'Quishuar',illincocha:'leaves',
+    title:'Two sides of a leaf',hint:'At Illincocha, look for narrow leaves with silver backs to the right of the leaf watch.',
+    mark:'Leaves grow in opposite pairs. Look for pale, woolly undersides and clusters of tiny orange flowers at the woodland edge.'},
+  {id:'myriophyllum-quitense',name:'Myriophyllum quitense',local:'Milhojas de agua',illincocha:'shore',
+    title:'Feathers in the shallows',hint:'From Illincocha’s south shore, look down into the green mats around the openings in the water.',
+    mark:'Fine leaves form whorls under water. Follow the stems to reddish tips just above the surface. Large mats can cover much of Illincocha.'},
+  {id:'ranunculus-limoselloides',name:'Ranunculus limoselloides',illincocha:'shore',
+    title:'White stars on the water',hint:'Look for tiny white flowers between the floating leaves at the edge of Illincocha.',
+    mark:'Small oval leaves float on the surface. Look for five white petals around a bright yellow centre, held just above the water.'},
+];
+export const journalPlants = [...plants,...forestPlants,...wetlandPlants,...birdPlants,...illincochaPlants];
 const plantPages = new Map(journalPlants.map(plant => ['plant:' + plant.id, plant]));
 // The cushion is modeled in leaf. Real Plantago can flower, but there
 // are no blossoms on this mesh for an animal to visit.
-const withoutBlooms = new Set(['polylepis-3d','forest-fern','firmoss','plantago-rigida','miconia-salicifolia','hesperomeles-obtusifolia']);
+const withoutBlooms = new Set(['myriophyllum-quitense','polylepis-3d','forest-fern','firmoss','plantago-rigida','miconia-salicifolia','hesperomeles-obtusifolia']);
 export function showsFlowers(id) { return !withoutBlooms.has(id); }
 export function notebookPlant(id) { return plantPages.get(id); }
 export function plantSubject(id) {

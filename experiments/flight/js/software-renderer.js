@@ -1,3 +1,4 @@
+import { softwareBeds } from './illincocha/milfoil.js';
 import { boltSegments } from './lightning.js';
 import { drawWildFlora } from './wild-flora.js';
 import { paintSoftwareSky } from './night-renderer.js';
@@ -848,6 +849,12 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv, shade, d
       const b=clamp(((color>>16)&255)+k*(light+11.),0,255);
       pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
     }else pixels[i]=color;
+    if(water.beds && iz>.0015) {
+      const amount=water.beds(water.bedX+water.spacing*x,water.bedZ-water.spacing*y);
+      const fleck=sampleTile(target.capillary,x*41,y*53)/255;
+      const green=tintPixel(0xff233924,0xff4a8591,fleck);
+      pixels[i]=tintPixel(pixels[i],green,.74*amount*clamp((iz-.0015)*850,0,1));
+    }
     if(water.jet && iz>.04 && shore<147) {
       const fade=clamp((iz-.04)*50,0,1)*clamp((147-shore)*.03,0,1);
       pixels[i]=plumeColor(target,water.jet,water.cx+water.spacing*x,water.cz-water.spacing*y,pixels[i],fade);
@@ -1240,7 +1247,8 @@ export class SoftwareRenderer {
       for (let i = 0; i + 2 < count; i += 3) {
         const ids = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
         const a = offset + ids[0], b = offset + ids[1], c = offset + ids[2];
-        addToTile({ a, b, c, normal: [0, 1, 0], color: null, water: true });
+        const milfoil=Math.abs(coords[3*ids[0]+2]-world.illincocha?.row)<.00001;
+        addToTile({ a, b, c, normal: [0, 1, 0], color: null, water: true, milfoil });
       }
     });
     for (const faces of surfaceTiles.values()) {
@@ -1465,6 +1473,13 @@ export class SoftwareRenderer {
         if (Math.max(da, db, dc) < near || Math.min(da, db, dc) > far) continue;
         const texturedStream=face.stream!==undefined && Math.min(da,db,dc)<150;
         const surface=face.water ? water : texturedStream ? stream : null;
+        if(face.water) {
+          water.beds=face.milfoil && this.world.vegetationEnabled && !this.world.nightSky && (water.cover??=softwareBeds());
+          if(water.beds){
+            water.bedX=points[a]-water.coords[a-water.offset]*water.spacing;
+            water.bedZ=points[a+2]+water.coords[a-water.offset+1]*water.spacing;
+          }
+        }
         if(face.water && this.tread?.coast) {
           // Points were packed into XYZ triples when the scene loaded.
           water.jet=jet && Math.abs(points[a+1]-jet.site.level)<.8 ? jet : null;
@@ -1649,6 +1664,7 @@ export class SoftwareRenderer {
     paintActors(this.world.digging.effects,true);
     paintActors(scene.getObjectByName('Wilderness · temporary objects'),true);
     paintActors(this.world.plantCuts.stumps,true);
+    paintActors(this.world.illincocha?.group,true);
     paintActors(this.world.llaviucuBoulders?.fringe,true);
     paintActors(this.world.streamBoulders?.fringe,true);
     paintActors(scene.getObjectByName('Free Explore encounters'),true);

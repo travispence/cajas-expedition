@@ -3,6 +3,7 @@ import {clamp} from './motion.js';
 import {patterns, makeButterflies, makeGlove} from './butterflies.js';
 import {createWindFlock} from './wind-flock.js';
 import {createSkipping} from './stone-skipping.js';
+import {atIllincocha} from './illincocha/site.js';
 
 const key='cajas-free-explore-wings-v1';
 const formations=new Set(['llaviucu-bank','inside-bend','low-bank','steep-bank']);
@@ -90,11 +91,13 @@ function createVisitors({world,camera,hiker,reduced,chime,root,flowerBeds=[]}){
     // Beside a bird viewpoint, start the butterflies among the flowers
     // instead of directly in the lens. Offering a hand still draws one in.
     const d=3.3, flowers=flowerBeds.find(bed=>distance(p,bed)<7);
-    const x=flowers?.x ?? p.x+Math.sin(p.heading)*d;
-    const z=flowers?.z ?? p.z-Math.cos(p.heading)*d;
+    // Leave a clear line of sight to the feeding branches and the lake.
+    const side=atIllincocha(p.x,p.z)?4:0;
+    const x=flowers?.x ?? p.x+Math.sin(p.heading)*d+Math.cos(p.heading)*side;
+    const z=flowers?.z ?? p.z-Math.cos(p.heading)*d+Math.sin(p.heading)*side;
     const floor=world.sampleHeight(x,z);
     pattern=butterflyHabitat(world,p.x,p.z);
-    site={x,z,y:flowers?floor+.78:Math.max(floor+.57,Math.min(floor+2.4,p.y-.4+clamp(p.pitch,-.25,.17)*d))};
+    site={x,z,y:flowers || side?floor+.78:Math.max(floor+.57,Math.min(floor+2.4,p.y-.4+clamp(p.pitch,-.25,.17)*d))};
     cue.style.setProperty('--wing',patterns[pattern].colour);
     change('flutter');
     travel=0; hand=0; time=0;startled=0;
@@ -250,7 +253,8 @@ export function createEncounters(options){
     if(mode==='walk'){
       skipping.frame(p,dt,{...input,visible:input.visible && !visitors.busy});
       const sky=options.world.livingSky;
-      const sheltered=sky && (sky.cover>.45 || sky.day<.55);
+      const sheltered=sky && (sky.cover>.45 || sky.day<.55 ||
+        (sky.hour<8 || sky.hour>17) && atIllincocha(p.x,p.z));
       if(input.wildlife && (!sheltered || visitors.busy))visitors.frame(p,dt,{...input,disturb:skipping.busy || input.cutting});
       else visitors.reset();
     }else if(input.wildlife)flock.frame(p,dt,input);

@@ -18,7 +18,7 @@ export function* fieldSubjects(options) {
   }
 }
 
-function* sceneSubjects({ lagoon, wildlife, fauna, flora, camera, studyTarget, nearby = [] }) {
+function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, camera, studyTarget, nearby = [] }) {
   yield* nearby;
   for (const duck of lagoon.photoTargets()) {
     yield { ...duck, species: speciesCard('teal'), activity: duck.activity ?? tealActions[duck.state] ?? 'On the lake', origin: 'Field' };
@@ -69,6 +69,7 @@ function* sceneSubjects({ lagoon, wildlife, fauna, flora, camera, studyTarget, n
       objects: [top], center: top.localToWorld(new Vector3(0, plant.flower.remainingHeight * .5, 0)), radius: height * .5 };
   }
   if (flora) yield* flora.photoTargets(camera);
+  if (illincocha) yield* illincocha.photoTargets(camera);
 }
 
 export function photoRegion(subject, camera, frame) {
@@ -163,7 +164,7 @@ export function observedBehaviors({animal,activity=''}) {
   if (mode==='air' || mode==='hover' || animal?.isSoarer || /flying|soaring|gliding|landing|taking off/i.test(activity)) seen.push('In flight');
   if (mode==='water' || /swimming|paddling|drifting/i.test(activity)) seen.push('Swimming');
   if (/gliding|soaring|circling/i.test(activity)) seen.push('Gliding');
-  if (/feeding|dabbling|foraging|catching|probing|eating|picking|nipping/i.test(activity)) seen.push('Feeding');
+  if (/feeding|dabbling|upending|foraging|catching|probing|eating|picking|nipping/i.test(activity)) seen.push('Feeding');
   if (/preening/i.test(activity)) seen.push('Preening');
   if (/calling|singing/i.test(activity)) seen.push('Calling');
   return seen;
@@ -232,7 +233,10 @@ export function viewfinderCandidates(subjects, camera, frame, preferred) {
   for (const subject of subjects) {
     const area = photoRegion(subject,camera,frame);
     if (!area || Math.max(area.rx,area.ry) < .006) continue;
-    const score = Math.hypot(area.x-.5,area.y-.5) - Math.min(.15,area.ry) -
+    // A whole tree has a much wider silhouette than its visitor. Let
+    // the bird take the brackets first when the two share the reticle.
+    const plant=subject.backgroundPlant ? .24 : 0;
+    const score = plant + Math.hypot(area.x-.5,area.y-.5) - Math.min(.15,area.ry) -
       (preferred && subjectIdentity(subject) === preferred ? .2 : 0);
     candidates.push({subject,area,score});
   }

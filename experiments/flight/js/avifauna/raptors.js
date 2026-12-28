@@ -110,7 +110,7 @@ function plumage({ bodyParts, headParts, sphere, at, sp }) {
   const { r, up, forward, neck } = sp.head;
   // Sample along the bird's axis to draw regular bars across the breast,
   // with one uninterrupted contour from throat to tapering rump.
-  const body = sphere(20, 22).rotateX(Math.PI / 2);
+  const body = (sp.levelHead?sphere(36,52):sphere(20,22)).rotateX(Math.PI / 2);
   const p = body.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const z = p.getZ(i), taper = 1 - .15 * z;
@@ -183,11 +183,39 @@ function owlFace(ctx) {
     });
     oval(.394, .065, .805, .54, .61, .27, rim);
     oval(.394, .07, .85, .482, .533, .26, disc);
+    if(sp.levelHead){
+      // Short radial feathers break the outer edge of each dark disc.
+      for(let j=0;j<14;j++){
+        const a=(j/13-.5)*3.67;
+        oval(.385+.438*Math.cos(a),.053+.501*Math.sin(a),.922,
+          .103,.073,.052,j%3?'#443428':'#645039',a);
+      }
+      // Pale supercilium over the eyes and a white bib below the bill.
+      oval(.385,.447,.969,.437,.136,.132,rim,.37);
+      if(side===1)oval(0,-.657,.606,.62,.226,.226,'#e6e0cc');
+    }
     oval(.405, .135, 1.09, .246, .254, .104, sp.eye);
     oval(.404, .135, 1.163, .154, .163, .062, '#121015');
     oval(.445, .201, 1.217, .042, .047, .029, white);
     oval(.371, .416, 1.00, .418, .072, .095, brow, .37);
-    if (tuft) {
+    if (sp.levelHead) {
+      // Overlapping feather tips form two tufts above the crown.
+      for(let j=0;j<5;j++){
+        const h=tuft*(.79+.27*Math.sin((j+.5)*.69));
+        const feather=new THREE.CylinderGeometry(.019*r,.208*r,h*r,7,5);
+        const points=feather.attributes.position;
+        for(let k=0;k<points.count;k++){
+          const f=.5+points.getY(k)/(h*r);
+          points.setX(k,points.getX(k)+side*r*(.07*f*f-.081*Math.sin(Math.PI*f)));
+          points.setZ(k,points.getZ(k)+r*.14*f*f);
+        }
+        feather.computeVertexNormals();
+        headParts.push({geometry:feather,
+          matrix:at(side*r*(.541+.041*j),up+r*(.775+.113*Math.sin(.68*j)),
+            -forward-r*(.35-.054*j),1,1,.89,.08+j*.053,0,-side*(.42+.079*j)),
+          paint:(x,y)=>c(y>h*r*.26?rim:side*x<-.1*r?'#947859':j%3===1?'#644e3b':'#3b3029')});
+      }
+    }else if (tuft) {
       headParts.push({ geometry: new THREE.ConeGeometry(.19 * r, tuft * r, 8),
         matrix: at(side * r * .674, up + r * .814, -forward - .24 * r, 1, 1, .68, .26, 0, -side * .72),
         paint: solid(rim) });
@@ -384,9 +412,18 @@ export default function profiles(base) {
     }),
     'paramo-horned-owl': owl({
       guide: 32, zone: 'polylepis', name: 'Páramo Horned Owl', local: 'Cuscungo coronado', latin: 'Bubo nigrescens',
-      length: .515, span: 1.21, tuft: .78, eye: '#eebc3a',
+      length: .515, span: 1.21, tuft: .91, eye: '#f6c741',levelHead:true,
       disc: '#634f3c', rim: '#29262a', brow: '#ded3bc', back: '#403a38', breast: '#cabda5', barsColor: '#64594e',
-      notes: 'Tall feather tufts and a black border around the face stand out on this large owl. It hunts around rocky openings and high Polylepis woodland, mostly at night.',
+      bodyColor:(x,y,z)=>{
+        // Throat and finely broken transverse bars, with buff feather
+        // edges over darker upperparts. Follow the curve of the breast.
+        if(y>.12)return c(fleck(x,y,z)>.38?'#907855':'#403930');
+        if(z<-.65 && y<-.06 && Math.abs(x)<.51)return c('#e8e3ce');
+        const f=fleck(x,y,z),line=z+.132*x*x+.023*f+.029*Math.sin(18*x+3*z);
+        if(y<-.31 && z>-.52)return c(bars(line,6.1)?'#493d30':f>.23?'#967d5d':'#c4b494');
+        return c(f>.32?'#9d8a67':f<-.33?'#312c27':'#635441');
+      },
+      notes: 'Tall feather tufts, yellow eyes, a dark rim around the face and a white throat mark this large owl. At dusk, scan rocky openings beside high Polylepis woodland.',
     }),
     'andean-pygmy-owl': owl({
       guide: 33, name: 'Andean Pygmy-Owl', local: 'Mochuelo andino', latin: 'Glaucidium jardinii',

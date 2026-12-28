@@ -531,7 +531,12 @@ export function createBird(id, variant = 0, profile=SPECIES[id]) {
     const crouchDrop = sp.legHeight * .38 * p.crouch;
     body.position.y = restBodyY - crouchDrop + p.bodyLift;
     body.rotation.set(p.bodyPitch, 0, p.bodyRoll);
-    head.rotation.set(p.headPitch - p.bodyPitch * .55, p.headYaw, 0);
+    if(sp.levelHead){
+      // A horned owl holds its facial disc upright while swivelling on
+      // the neck. Cancel the breast pitch before turning, then look down.
+      head.rotation.set(-p.bodyPitch,p.headYaw,0,'XYZ');
+      head.rotateX(p.headPitch);
+    }else head.rotation.set(p.headPitch - p.bodyPitch * .55, p.headYaw, 0);
     tail.rotation.x = -p.tailPitch - (sp.tailPitch ?? 0) * fold;
     if (sp.barkReach && p.cling>0) {
       // Solve for the tail angle that keeps the central feather against
@@ -541,6 +546,8 @@ export function createBird(id, variant = 0, profile=SPECIES[id]) {
       const angle=Math.acos(clamp((-sp.barkReach-pivot)/Math.hypot(y,z),-1,1))-Math.atan2(y,z);
       tail.rotation.x=lerp(tail.rotation.x,angle-p.bodyPitch,p.cling);
     }
+    // The conebill grips with its feet and keeps its flexible tail clear.
+    if (sp.gripReach && p.cling>0)tail.rotation.x=lerp(tail.rotation.x,1.94-p.bodyPitch,p.cling);
     tail.scale.x = 1 + p.tailSpread * .9;
     const s = Math.sin(p.wingPhase), s2 = Math.sin(p.wingPhase - .7);
     for (const w of wings) {
@@ -573,9 +580,10 @@ export function createBird(id, variant = 0, profile=SPECIES[id]) {
       leg.hip.visible = legsVisible;
       leg.hip.position.y = sp.legHeight - crouchDrop * .4 + p.bodyLift * .8;
       leg.hip.rotation.x = -1.35 * p.legTuck + .75 * p.legReach + p.legSwing * Math.sin(p.legPhase + (leg.side > 0 ? Math.PI : 0));
-      if (sp.barkReach) {
+      const plane=sp.barkReach??sp.gripReach;
+      if (plane) {
         const grip=p.cling??0;
-        leg.hip.position.z=lerp(bl*.05,sp.legHeight-sp.barkReach,grip);
+        leg.hip.position.z=lerp(bl*.05,sp.legHeight-plane,grip);
         leg.hip.rotation.x=lerp(leg.hip.rotation.x,Math.PI/2,grip);
       }
       leg.hip.scale.y = 1 - .3 * p.crouch - .45 * p.legTuck;

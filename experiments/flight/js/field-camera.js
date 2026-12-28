@@ -406,7 +406,10 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     const seen=view.examined;
     if (seen) {
       const box=brackets.getBoundingClientRect();
-      if (clientX>=box.left-8 && clientX<=box.right+8 && clientY>=box.top-8 && clientY<=box.bottom+8) {
+      // Large plant brackets can span the whole grove at high zoom.
+      // A tap through the crown still aims at the point the player chose.
+      const broadPlant=seen.subject.backgroundPlant && box.width>rect.width*.18;
+      if (!broadPlant && clientX>=box.left-8 && clientX<=box.right+8 && clientY>=box.top-8 && clientY<=box.bottom+8) {
         mark(seen.subject);
         cue?.('focus');
         projected.copy(seen.subject.center).sub(camera.position).normalize();

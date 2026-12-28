@@ -39,7 +39,7 @@ export const studySites = {
   38: [[-49,2],[-59,2],[-63,-59]], // lesser-violetear
   39: [[79,31],[74,30],[68,31]], // sparkling-violetear
   40: [[-61,-64],[-65,-49],[-63,-58]], // speckled-hummingbird
-  41: [[-20,-31],[-17,33],[82,-15]], // ecuadorian-hillstar
+  41: [[13,-16],[-20,-31],[-17,33]], // ecuadorian-hillstar
   42: [[77,30],[72,32],[84,32]], // northern-giant-hummingbird
   43: [[70,30],[77,34],[62,29]], // shining-sunbeam
   44: [[57,-17],[74,30],[62,-7]], // mountain-velvetbreast
@@ -58,7 +58,7 @@ export const studySites = {
   57: [[14,-19],[23,-16],[23,-11]], // metaltail
   58: [[70,32],[58,28],[64,30]], // tyrian-metaltail
   59: [[-43,7],[-39,1],[-29,-1]], // rainbow-bearded-thornbill
-  60: [[0,-7],[-20,21],[-17,33]], // blue-mantled-thornbill
+  60: [[14,-16],[0,-7],[-20,21]], // blue-mantled-thornbill
   61: [[66,0],[66,30],[72,32]], // white-bellied-woodstar
   62: [[63,29],[72,32],[83,31]], // masked-trogon
   63: [[68,30],[74,32],[83,31]], // mountain-toucan
@@ -66,20 +66,20 @@ export const studySites = {
   65: [[11,50],[30,55],[22,-21]], // bar-bellied-woodpecker
   66: [[-56,2],[-64,-60],[-57,-28]], // powerful-woodpecker
   67: [[-46,46],[18,-17],[-3,22]], // cinclodes
-  68: [[25,-13],[15,-16],[20,-13]], // stout-billed-cinclodes
+  68: [[25,-13],[16,-16],[20,-13]], // stout-billed-cinclodes
   69: [[1,6],[-37,43],[17,-19]], // andean-tit-spinetail
   70: [[65,30],[73,32],[83,31]], // azaras-spinetail
   71: [[5,64],[53,26],[63,30]], // white-browed-spinetail
   72: [[-63,-24],[-66,-49],[-64,-60]], // line-cheeked-spinetail
-  73: [[-37,43],[41,23],[17,-19]], // mouse-colored-thistletail
-  74: [[22,-21],[19,-13],[14,-15]], // many-striped-canastero
+  73: [[14,-15],[-37,43],[41,23]], // mouse-colored-thistletail
+  74: [[22,-21],[19,-13],[25,-15]], // many-striped-canastero
   75: [[67,30],[75,33],[-65,-49]], // streaked-tuftedcheek
   76: [[39,61],[43,45],[0,60]], // pearled-treerunner
   77: [[53,26],[58,-17],[62,-7]], // flammulated-treehunter
   78: [[42,-15],[-49,13],[58,-17]], // undulated-antpitta
   79: [[68,31],[76,33],[-57,2]], // chestnut-crowned-antpitta
   80: [[-50,3],[57,28],[83,19]], // equatorial-antpitta
-  81: [[13,-16],[22,-14],[24,-20]], // tawny-antpitta
+  81: [[22,-14],[17,-16],[13,-19]], // tawny-antpitta
   82: [[62,-7],[58,-16],[55,25]], // blackish-tapaculo
   83: [[-55,-30],[-64,-60],[-52,4]], // black-capped-tyrannulet
   84: [[67,31],[83,31],[75,33]], // tawny-rumped-tyrannulet
@@ -91,7 +91,7 @@ export const studySites = {
   90: [[-39,1],[-58,-7],[-62,8]], // streak-necked-flycatcher
   91: [[66,30],[-54,3],[-56,-29]], // cinnamon-flycatcher
   92: [[74,31],[-54,3],[64,30]], // black-phoebe
-  93: [[18,-16],[24,-21],[13,-15]], // brown-backed-chat-tyrant
+  93: [[18,-16],[24,-21],[23,-15]], // brown-backed-chat-tyrant
   94: [[66,31],[83,31],[75,33]], // rufous-breasted-chat-tyrant
   95: [[72,31],[64,30],[80,31]], // chestnut-bellied-chat-tyrant
   96: [[6,57],[36,-14],[31,57]], // crowned-chat-tyrant
@@ -99,26 +99,26 @@ export const studySites = {
   98: [[22,-12],[16,-15],[25,-19]], // red-rumped-bush-tyrant
   99: [[86,32],[86,23],[-59,2]], // streak-throated-bush-tyrant
   100: [[75,33],[83,31],[64,30]], // smoky-bush-tyrant
-  101: [[24,-12],[13,-17],[22,-20]], // black-billed-shrike-tyrant
-  102: [[13,-35],[-21,-24],[-59,44]], // paramo-ground-tyrant
+  101: [[24,-12],[15,-20],[22,-20]], // black-billed-shrike-tyrant
+  102: [[13,-35],[-20,-31],[-21,-24]], // paramo-ground-tyrant
   103: [[58,28],[79,56],[67,2]], // red-crested-cotinga
   105: [[-65,-60],[-65,-49],[-65,-65]], // nightingale-thrush
   106: [[1,7],[-17,41],[26,6]], // great-thrush
   107: [[73,30],[-65,-49],[-56,-29]], // glossy-black-thrush
   108: [[-4,4],[-37,12],[39,15]], // white-capped-dipper
   109: [[22,4],[-59,44],[26,8]], // brown-bellied-swallow
-  110: [[-35,52],[30,55],[7,58]], // grass-wren
+  110: [[-35,52],[-37,43],[30,55]], // grass-wren
   111: [[-54,3],[-63,-19],[64,30]], // mountain-wren
   112: [[-64,-58],[-62,-49],[-64,-24]], // gray-breasted-wood-wren
   113: [[26,5],[-11,45],[82,-13]], // paramo-pipit
   114: [[-59,2],[-66,-64],[-65,-49]], // slate-throated-whitestart
-  115: [[36,-16],[38,-10],[-38,45]], // spectacled-whitestart
+  115: [[-37,43],[36,-16],[38,-10]], // spectacled-whitestart
   116: [[79,17],[73,50],[72,9]], // black-crested-warbler
   117: [[-63,-58],[83,31],[-65,-49]], // russet-crowned-warbler
   118: [[80,15],[59,-15],[79,52]], // cinereous-conebill
   119: [[58,29],[62,-8],[-57,-8]], // blue-backed-conebill
-  120: [[-39,49],[0,-5],[41,43]], // giant-conebill
-  121: [[0,9],[0,-4],[-36,53]], // streaked-dacnis
+  120: [[13,-15],[-39,49],[0,-5]], // giant-conebill
+  121: [[15,-15],[0,9],[0,-4]], // streaked-dacnis
   122: [[63,30],[61,-12],[58,-17]], // masked-flowerpiercer
   123: [[64,30],[73,32],[77,37]], // black-flowerpiercer
   124: [[-65,-49],[-58,3],[-64,-24]], // white-sided-flowerpiercer
@@ -136,7 +136,7 @@ export const studySites = {
   136: [[42,61],[-36,13],[-6,3]], // plain-colored-seedeater
   137: [[72,7],[57,-16],[73,50]], // paramo-seedeater
   138: [[-64,-60],[-64,-24],[-63,-49]], // band-tailed-seedeater
-  139: [[22,-14],[14,-18],[22,-20]], // finch
+  139: [[14,-18],[23,-15],[22,-20]], // finch
   140: [[71,31],[80,30],[64,31]], // yellow-breasted-brushfinch
   141: [[-66,-64],[-63,-49],[-54,-65]], // white-winged-brushfinch
   142: [[57,27],[78,14],[77,54]], // gray-browed-brushfinch

@@ -1,5 +1,6 @@
 // Stable observation IDs keep previously saved photographs valid across
 // taxonomic revisions. Site associations refer to valleys, never to perches.
+import { atIllincocha } from '../illincocha/site.js';
 import { GUIDE_IDS, SPECIES } from '../birds.js';
 import { jayCard } from '../montane/jay-encounter.js';
 import { guanCard } from '../montane/guan-encounter.js';
@@ -46,6 +47,7 @@ export const birdZones = Object.fromEntries(Object.keys(habitats).map(zone=>[zon
   b=>b.zone===zone && SPECIES[b.id])]));
 
 export function regionAt(x,z){
+  if (atIllincocha(x,z)) return 'Illincocha';
   if (Math.hypot((x-10940)*.68,z-4860)<1250) return 'Llaviucu';
   if (Math.hypot(x-2890,z+2260)<1150) return 'Toreadora';
   return '';

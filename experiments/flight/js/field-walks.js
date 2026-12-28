@@ -97,6 +97,19 @@ const groups = [
     lesson: fieldLessons.boulders,
     walks: [
       {
+        name: 'Laguna Illincocha · Izhincocha',
+        note: 'Follow the south bank from floating flowers to a sheltered grove. Watch the undersides of leaves or magnify the tiny animals among the watermilfoil. The observation points are simulated.',
+        lesson: fieldLessons.woodland,
+        starts: [
+          ['Leaf watch', '?watch=illincocha'], ['Lagoon edge', '?watch=illincocha&site=shore'],
+          ['Flowering slope', '?watch=illincocha&site=flowers'], ['Paper bark', '?watch=illincocha&site=bark'],
+          ['Low thicket', '?watch=illincocha&site=thicket'], ['Lake of mist at dawn', '?watch=illincocha&site=mist'],
+          ['Beneath the watermilfoil', '?watch=illincocha&site=shallows'],
+          ['West bank', '?watch=illincocha&site=turf'], ['Quinua at dusk', '?watch=illincocha&site=dusk'],
+          ['Fly over the lake', '?watch=illincocha&site=ridge'],
+        ],
+      },
+      {
         name: 'Botanical walk · Toreadora to Unidas',
         note: 'Examine 18 plants and record a specimen. Walk Ruta 1 from the selected stop.',
         starts: [['Botanical walk', './botanical/index.html']],

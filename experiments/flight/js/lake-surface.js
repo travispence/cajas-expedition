@@ -1,5 +1,6 @@
 import { shadowVertex, shadowFragment, lakeDisturbances, ringGLSL, waveSlopes } from './hydrology/surface.js';
 import { rainRippleGLSL, windGLSL } from './landscape-weather.js';
+import { milfoilGLSL } from './illincocha/milfoil.js';
 import { cloudFogGLSL } from './weather-volume.js';
 import { alpineGLSL, freezeStatic } from './alpine-light.js';
 import { lakeEdgeGLSL, lakeJoinGLSL } from './lake-margin.js';
@@ -29,6 +30,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
   }]);
   Object.assign(uniforms,disturbances.uniforms);
   uniforms.uWaves={value:waveSlopes()};
+  uniforms.uMilfoilRow={value:-1};
   uniforms.uBanks = { value: banks };
   uniforms.uRidges = { value: ridges };
   const material = new THREE.ShaderMaterial({
@@ -59,6 +61,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       ${shadowFragment}
       ${ringGLSL}
       ${noiseGLSL}
+      ${milfoilGLSL}
       ${rainRippleGLSL}
       ${windGLSL}
       ${alpineGLSL}
@@ -304,6 +307,9 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
             col*=1.-fade*min(.79,root*.5+stemShade*.42*directSun);
           }
         #endif
+        if(abs(vLake.z-uMilfoilRow)<.00001){
+          col=floatingBeds(col,p,footprint,directSun,gradient);
+        }
         col*=mix(vec3(1.),vec3(.34,.47,.61),shade);
         col+=splash*(.51+.88*hail)*uSky;
         col=valleyLight(col,vWorld,uSun,uTime);

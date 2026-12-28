@@ -59,7 +59,7 @@ Choose **Night sky → Time → Live now** to follow the current sky over Cajas.
 
 Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select a badge for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
 
-Open [Tools → Field journal](experiments/flight/?notebook=journal) and choose a silhouette. A clear photo reveals the name, illustration, field marks and a clue for the next find. Your life list has 145 birds, 9 other animals and 29 plants. The Botanical Walk saves to the same journal. Select **My records** to write a note or choose a favorite photograph.
+Open [Tools → Field journal](experiments/flight/?notebook=journal) and choose a silhouette. A clear photo reveals the name, illustration, field marks and a clue for the next find. Your life list has 145 birds, 10 other animals and 32 plants. The Botanical Walk saves to the same journal. Select **My records** to write a note or choose a favorite photograph.
 
 Open **[Tools → Wildlife](experiments/flight/?watch=wildlife)** with **B**. Choose a nearby animal, visit the [Toreadora meadow](experiments/flight/?watch=meadow) or watch an Andean teal at the lagoon. The camera follows the animal while your hiker or condor stays in place. **Next** or **N** moves through the group. Open **Controls** for actions, slow motion and other individuals. Press **P** for a photograph or **Esc** to return.
 

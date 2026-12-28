@@ -2,6 +2,7 @@
 // Keep the first audible recording, including its actual location in the game.
 import { birdById, birdGuide, regionAt } from './guide.js';
 import { clues } from './clues.js';
+import { stops, birdStops } from '../illincocha/site.js';
 import { studySites } from './study-sites.js';
 
 const heardKey='cajas.bird-hearings.1';
@@ -53,14 +54,14 @@ export function valleyAt(point,world,place) {
   const valley=region || (ruta7 ? 'Ruta 7' : place?.startsWith('Near ') ? place.slice(5):'Cajas');
   return {valley,forest,elevation,region,
     title:region?'Laguna '+region:ruta7?'Ruta 7 · Llaviucu':valley==='Cajas'?'Parque Nacional Cajas':place,
-    habitat:forest?'Montane forest':'High páramo'};
+    habitat:region==='Illincocha'?'Lakeshore and quinua woodland':forest?'Montane forest':'High páramo'};
 }
 
 // Five nearby plates anchor a spread. Keep personally photographed or
 // heard species near the front when returning from a walk in that valley.
 export function valleyBirds(context,pages,heard,latest) {
   const {valley,forest,region}=context;
-  const preferred=region==='Llaviucu'?[4,17,104,63,5]:region==='Toreadora'?[2,67,81,57,13]:
+  const preferred=region==='Illincocha'?[121,60,73,120,41]:region==='Llaviucu'?[4,17,104,63,5]:region==='Toreadora'?[2,67,81,57,13]:
     forest?[24,25,63,104,110]:[2,67,81,57,13];
   const close=row=>{
     if (!row) return false;
@@ -87,19 +88,21 @@ export function valleyBirds(context,pages,heard,latest) {
 }
 
 export function localWatchSite(world,bird) {
+  const stop=stops[birdStops[bird.id]??bird.illincocha];
+  if (world.illincocha && stop) return {x:stop.x,z:stop.z};
   const cell=studySites[bird.number]?.[0];
   if (cell) return {x:(cell[0]+.5)*150,z:(cell[1]+.5)*150};
   if (bird.id==='turquoise-jay') return world.jayTree;
   if (bird.id==='andean-guan') return world.guanSite?.forks[0]?.rest;
 }
 
-export function behaviorList(bird,observed=[]) {
-  const typical={
+export function behaviorList(entry,observed=[]) {
+  const typical=entry.behaviors??{
     water:['Swimming','Feeding','In flight'],shore:['On the ground','Feeding','In flight'],
     stream:['Perched','Feeding','In flight'],grass:['On the ground','Feeding','In flight'],
     sky:['Gliding','In flight','Perched'],cliff:['Perched','Gliding','In flight'],
     flowers:['Perched','Feeding','In flight'],
-  }[bird.zone]??['Perched','Feeding','In flight'];
+  }[entry.zone]??['Perched','Feeding','In flight'];
   const logged=new Set(observed.filter(Boolean));
   return [...new Set([...typical,...logged])].map(label=>({label,observed:logged.has(label)}));
 }

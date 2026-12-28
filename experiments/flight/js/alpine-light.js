@@ -121,6 +121,22 @@ vec2 valleyMist(vec3 point,vec3 sun,float time){
   float basin=(1.-smoothstep(510.,1240.,point.y))*smoothstep(320.,2600.,d);
   float air=max(0.,d-420.)*(.000029+.000062*uMist)*(1.-.52*high+.61*basin);
   float optical=air+mist*path*(.00059+.00078*uMist)*uMist*smoothstep(180.,720.,d);
+  // A shallow pocket of mist at Izhincocha. Integrate a second, shorter
+  // section of the same ray. Long rays should not step over a 200 m lake.
+  vec3 eye=cameraPosition-vec3(2111.,3983.-uDatum,-2346.);
+  if(uMist>.54 && dot(eye,eye)<160000.){
+    float reach=min(d,335.);
+    float lowMist=0.;
+    for(int k=0;k<4;k++){
+      vec3 q=eye+dir*(reach*(float(k)+.5)/4.);
+      float lake=1.-smoothstep(.42,1.,length(q.xz/vec2(130.,132.)));
+      float drift=n2((q.xz-vec2(1.9,-.78)*time)*.038);
+      float height=1.-smoothstep(1.,5.+11.*drift,abs(q.y-3.));
+      lowMist+=lake*height*(.28+.83*drift);
+    }
+    optical+=.00187*lowMist*reach*smoothstep(.54,.97,uMist)*smoothstep(60.,118.,d)
+      *(1.-smoothstep(290.,400.,length(eye)));
+  }
   float veil=min(.94,1.-exp(-optical));
   return vec2(veil,min(.24,rays*path*.00018*viewLight*uMist));
 }

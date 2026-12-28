@@ -19,12 +19,13 @@ Walking to a lake pin leaves you on dry ground. Scan across the water with the z
 
 The first suggested area gives the bird a chance to settle before other flocks arrive. Listen and scan the surroundings. A small bird can be out of sight from the middle of a 150 m square. Visit dusk species in golden light. Spotted Sandpiper is a December–April visitor in the simulation, Baird’s Sandpiper a September–November visitor. A pin records a location and never summons a bird. An old photo or call can point to a spot the animal has since left.
 
-## Three outings
+## Four outings
 
 | Outing | What to look and listen for |
 | --- | --- |
 | [Llaviucu forest](../../experiments/flight/?notebook=mountain-toucan) | Study the Gray-breasted Mountain-Toucan’s multicolored bill and listen to [Jonas Nilsson’s local recording](https://xeno-canto.org/275725). Try the lake for coots and Andean Ducks. The forest of Ruta 7 has a jay and guan with dedicated behaviors. |
 | [Toreadora grassland](../../experiments/flight/?notebook=tawny-antpitta) | Find the Tawny Antpitta’s long legs and short tail between tussocks. Compare its shape and call with the two cinclodes. Look for hovering birds at the woodland edge. |
+| [Illincocha woodland](../../experiments/flight/?watch=illincocha) | Look under tucshi leaves for Streaked Dacnis and Blue-mantled Thornbill. Try the [west bank](../../experiments/flight/?watch=illincocha&site=turf) for Andean Lapwing. At [dusk](../../experiments/flight/?watch=illincocha&site=dusk) check the broken limb for a Páramo Horned Owl. The [site notes](birds/illincocha-research.md) distinguish the six birds named by ETAPA in 2012, the earlier owl report and two species recorded at the lake. |
 | [Running water](../../experiments/flight/?notebook=white-capped-dipper) | Follow a stream bank to a stone above the water. Look for the White-capped Dipper’s pale cap against its dark back. A Black Phoebe uses similar lookouts. Streambank positions are simulated. |
 
 ## Using the camera
@@ -43,7 +44,7 @@ Use **J** in the camera, the top face button on a controller or **View entry** t
 
 The notebook searches the original scientific names alongside the game names. The historical *Cinclodes fuscus* row uses the existing regional *C. albidiventris* model. This is a regional interpretation of an older grouping. The [CERO Ecuador list](https://ceroecuador.wordpress.com/wp-content/uploads/2026/11/ecuador_lista-simple-final_2026_v1.xlsx.pdf) and [Avibase park checklist](https://avibase.bsc-eoc.org/checklist.jsp?region=ECaz01) help reconcile names and ranges. Individual model notes record unresolved identifications.
 
-The CSV keeps printed and simulated elevation bands separate. P means páramo, Ma shrubs, B forest, Bq quinua woodland, Ps pasture, Lg lake and Ar running water. A blank site means the mapping uses habitat evidence alone. ETAPA’s descriptions on printed pages 44–49 support the named sites. Exact encounters, timing, relative frequencies and eastern and western sectors are simulation choices. Illincocha remains a guide reference because the game lacks a verified match there. The [terrain notes](birds/terrain.md) detail the 20,904-cell survey and a shortlist of 426 places to try. None of these are field observation coordinates.
+The CSV keeps printed and simulated elevation bands separate. P means páramo, Ma shrubs, B forest, Bq quinua woodland, Ps pasture, Lg lake and Ar running water. A blank site means the mapping uses habitat evidence alone. ETAPA’s descriptions on printed pages 44–49 support the named sites. Exact encounters, timing, relative frequencies and eastern and western sectors are simulation choices. The name [Illincocha](birds/illincocha-research.md) corresponds to Izhincocha in the lake inventory. Both spellings work in Places and the field journal. The [terrain notes](birds/terrain.md) detail the 20,904-cell survey and a shortlist of 426 places to try. None of these are field observation coordinates.
 
 The [range rules](../../experiments/flight/js/avifauna/guide.js) use revised limits for rows 5, 28, 62, 103 and 104 from CERO, the guide accounts for 48 and 101, and a simulated high woodland band for 120. The Ruta 7 jay perch at about 3,370 m falls inside the [CERO 2026 range for Cyanolyca turcosa, row 1342](https://ceroecuador.wordpress.com/wp-content/uploads/2026/11/ecuador_lista-simple-final_2026_v1.xlsx.pdf#page=18). Elevation bands apply to habitat. A bird can climb above the band in flight or at a treetop. The 2012 list is a historical scope for the collection. More recent park inventories can differ.
 
