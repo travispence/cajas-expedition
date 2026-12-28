@@ -22,6 +22,10 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
   let clock = createSkyClock(preferences.sky, reduced);
   let previousSky = null;
   let active = false;
+  let events, loadingEvents = false, tabName;
+  const eventLabels = new Map();
+  const directEvent = params.has('planet') ? 'planets' : params.has('shower') ? 'meteors' : null;
+  let pendingAim = false, initialAim = true;
   let figure = SKY_FIGURES.find(f => f.id === (params.get('figure') || preferences.sky.figure)) || SKY_FIGURES[0];
   let guides = preferences.sky.guides;
   let direct = false;
@@ -76,6 +80,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     ) {
       lastFrame = skyAt(ms, geo.lat, geo.lon);
       lastFrame.trace = reduced ? -1 : (((ms / 7200000) % 1) + 1) % 1;
+      events?.populate(lastFrame,geo);
       lastGeo = geo;
       light = lightForSky(lastFrame);
     }
@@ -94,8 +99,11 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     $('sky-now').setAttribute('aria-pressed', String(clock.source === 'live'));
     $('sky-tonight').setAttribute('aria-pressed', String(clock.source === 'tonight'));
   }
+  const tabs = ['time', 'guide', 'planets', 'meteors'];
   function openTab(tab, focus = false) {
-    for (const name of ['time', 'guide']) {
+    tabName = tab;
+    events?.refresh(tab,true);
+    for (const name of tabs) {
       const active = tab === name,
         button = $('sky-tab-' + name);
       button.setAttribute('aria-selected', String(active));
@@ -104,19 +112,20 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
       if (active && focus) button.focus();
     }
   }
-  for (const name of ['time', 'guide']) {
+  for (const name of tabs) {
     const button = $('sky-tab-' + name);
     button.addEventListener('click', () => openTab(name));
     button.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       openTab(
-        event.key === 'Home' ? 'time' : event.key === 'End' ? 'guide' : name === 'time' ? 'guide' : 'time',
+        event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) :
+          tabs[(tabs.indexOf(name) + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length],
         true,
       );
     });
   }
-  openTab(direct && params.has('figure') ? 'guide' : 'time');
+  openTab(direct ? directEvent || (params.has('figure') ? 'guide' : 'time') : 'time');
   function chooseFigure() {
     const group = traditions.get(figure.tradition);
     neighbors = [figure, ...group.filter(item => item !== figure)];
@@ -158,6 +167,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     persist();
   }
   function aimSelected() {
+    events?.clear();
     let { vec, useful } = visibleChoice();
     if (!useful) {
       const time = nextDarkView(figure, clock.read(), observer());
@@ -169,12 +179,43 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     look(vec);
   }
   function aimSky() {
+    if (events?.reAim()) return;
+    if (initialAim && directEvent && direct && !previousSky && !isLooking()) {
+      initialAim = false;
+      if (!events) pendingAim = true;
+      else if (events.aimDirect(directEvent)) return;
+    }
     const frame = sample();
     let dir = figureDirection(figure, frame);
     if (dir.y < 0.16 || frame.sunAltitude > -8) dir = figureDirection(SKY_FIGURES[0], frame);
     look(dir);
   }
+  async function loadEvents() {
+    if (loadingEvents || events) return;
+    loadingEvents = true;
+    try {
+      const {createEvents} = await import('./sky-event-controls.js');
+      events = createEvents({observer, sample, look, params, reduced, chooseTime(ms) {
+        clock.choose(ms,Date.now(),0);
+        resetTimeUI();
+      }});
+      lastFrame = null;
+      $('sky-event-error').hidden = true;
+      if (active) {
+        events.refresh(tabName,true);
+        if (pendingAim && !previousSky && isLooking()) events.aimDirect(directEvent);
+      }
+    } catch (error) {
+      console.warn('Night sky events unavailable',error);
+      $('sky-event-error').textContent = 'Planet and shower data unavailable. Reopen the sky viewer to retry.';
+      $('sky-event-error').hidden = false;
+    } finally {
+      loadingEvents = false;
+      pendingAim = false;
+    }
+  }
   async function load() {
+    void loadEvents();
     if (atlas || loading) return;
     loading = true;
     try {
@@ -216,6 +257,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
   });
   function select(item) {
     if (!item) return;
+    events?.clear();
     figure = item;
     chooseFigure();
     visibleChoice();
@@ -236,9 +278,12 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
   $('sky-view-time').addEventListener('click', aimSky);
   $('sky-browse').addEventListener('click', () => {
     $('sky-toggle').click();
-    openTab('guide', true);
+    openTab(events?.selected ? events.tab : 'guide', true);
   });
-  $('sky-watch').addEventListener('click', () => (isLooking() ? look(null) : aimSky()));
+  $('sky-watch').addEventListener('click', () => {
+    if (isLooking()) { events?.clear(); look(null); }
+    else aimSky();
+  });
   $('sky-leave').addEventListener('click', leave);
   chooseFigure();
   writeTime(true);
@@ -304,17 +349,32 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
   function updateLabels(camera, world) {
     const frame = sample();
     labelPositions.length = 0;
-    drawTrace(frame, camera, world);
-    for (const item of neighbors) {
-      const label = labels.get(item);
+    for (const label of eventLabels.values()) label.hidden = true;
+    if (events?.selected) for (const label of labels.values()) label.hidden = true;
+    if (events?.selected) trace.removeAttribute('d');
+    else drawTrace(frame, camera, world);
+    const moving = events?.labels(frame) || [];
+    const items = events?.selected ? moving : [figure, ...moving, ...neighbors.slice(1)];
+    for (const item of items) {
+      let label = labels.get(item);
+      if (item.dir) {
+        if (!eventLabels.has(item.name)) {
+          const tag = document.createElement('span');
+          tag.className = 'sky-object sky-event';
+          tag.textContent = item.name + (item.id ? ' · radiant' : '');
+          $('sky-labels').append(tag);
+          eventLabels.set(item.name,tag);
+        }
+        label = eventLabels.get(item.name);
+      }
       label.hidden = true;
-      if (!guides || frame.dark < 0.18) continue;
-      const dir = labelDirection(item, frame, camera);
+      if (!guides || (!item.dir && frame.dark < 0.18)) continue;
+      const dir = item.dir || labelDirection(item, frame, camera);
       if (!dir || dir.y < 0.035) continue;
       projected.copy(dir).multiplyScalar(20000).add(camera.position).project(camera);
       if (projected.z >= 1 || projected.z <= -1 || Math.abs(projected.x) > 0.93 || Math.abs(projected.y) > 0.84)
         continue;
-      const width = item.name.length * 8 + 18;
+      const width = label.textContent.length * 8 + 18;
       const anchorX = (projected.x * 0.5 + 0.5) * innerWidth;
       const x = item === figure && traceRight + width + 16 < innerWidth
         ? Math.max(anchorX, traceRight) + 8 : anchorX + 8;
@@ -339,6 +399,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
         previousSky={clock,figure,guides};
         clock=createSkyClock({},reduced);
       }
+      events?.clear();
       clock.choose(ms,Date.now(),0);
       figure=SKY_FIGURES.find(item=>item.id==='yacana');
       guides=true; lastFrame=null; dirty=false;
@@ -353,7 +414,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     },
     observingYacana(camera,world) { return this.observedFigure(camera,world)==='yacana'; },
     observedFigure(camera,world) {
-      if (!active || !isLooking() || !atlas || sample().sunAltitude>=-12) return null;
+      if (events?.selected || !active || !isLooking() || !atlas || sample().sunAltitude>=-12) return null;
       const dir=figureDirection(figure,sample());
       projected.copy(dir).multiplyScalar(20000).add(camera.position).project(camera);
       return dir.y>0 && Math.abs(projected.x)<.88 && Math.abs(projected.y)<.80 && Math.abs(projected.z)<1 && aboveTerrain(dir,camera,world) ? figure.id : null;
@@ -376,6 +437,8 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
         void load();
         writeTime(true);
       } else {
+        events?.clear();
+        for (const label of eventLabels.values()) label.hidden = true;
         clock.leave();
         if (!previousSky) preferences.sky = {...clock.settings(), figure:figure.id, guides};
         trace.removeAttribute('d');
@@ -384,12 +447,16 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     },
     update(camera, world) {
       writeTime();
-      if (!$('sky-panel').hidden) visibleChoice();
+      if (!$('sky-panel').hidden) {
+        visibleChoice();
+        events?.refresh(tabName);
+      }
       updateLabels(camera, world);
     },
     state() {
       const frame = sample();
-      return { frame, atlas, light, guides: guides && figure.tradition === ANDEAN };
+      events?.animate(frame,isLooking());
+      return { frame, atlas, light, guides: guides && !events?.selected && figure.tradition === ANDEAN };
     },
     diagnostics() {
       return {
@@ -401,6 +468,10 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
         guides,
         atlas: !!atlas,
         sunAltitude: sample().sunAltitude,
+        target: events?.selected ?? null,
+        planets: sample().planets?.map(({name,altitude,mag,visible})=>({name,altitude,mag,visible})),
+        showers: sample().showers?.filter(s=>s.active).map(({id,altitude,visible})=>({id,altitude,visible})),
+        meteor: !!sample().streak?.head.w,
       };
     },
   };

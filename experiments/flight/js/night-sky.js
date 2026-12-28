@@ -50,7 +50,9 @@ export function parseSkyDate(value) {
   const offsets = new Set();
   for (const instant of [approximate - DAY, approximate + DAY]) {
     const parts = Object.fromEntries(dateFields.formatToParts(instant).map(p => [p.type, p.value]));
-    offsets.add(Date.parse(localSkyDate(instant) + ':' + parts.second + 'Z') - instant);
+    // A probe one day past the last input date can have a five-digit year.
+    const probe = Date.parse(localSkyDate(instant) + ':' + parts.second + 'Z');
+    if (Number.isFinite(probe)) offsets.add(probe - instant);
   }
   const matches = [...offsets].map(offset => wall - offset).filter(instant => localSkyDate(instant) === value);
   return matches.length === 1 ? matches[0] : NaN;

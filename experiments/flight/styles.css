@@ -154,6 +154,24 @@ body[data-stargazing="true"] #sky-watchbar{left:50%;top:auto;bottom:max(22px,env
 .sky-tabs{display:flex;gap:3px;margin:-3px 0 18px;border-bottom:1px solid #89958a55}
 .sky-panel .sky-tabs button:not(.close-button){border:0;border-radius:0;border-bottom:2px solid transparent;padding:8px 13px;background:none;color:#b7c6ba}
 .sky-panel .sky-tabs button[aria-selected=true]{border-bottom-color:#e2cc92;color:#f6ecd3}
+#sky-panel .sky-tabs{justify-content:space-between;gap:0}
+#sky-panel .sky-tabs button{padding-inline:clamp(3px,1.3vw,9px);font-size:.94rem}
+.sky-events time{display:block;color:#e6ce97;font-size:.87rem;font-variant-numeric:tabular-nums;margin:0 0 12px}
+.sky-events p,#sky-event-error{font-size:.91rem;line-height:1.42;color:#dce3d9;margin:12px 0}
+.sky-events .primary-button,#shower-jump{width:100%;justify-content:center}
+#shower-jump{margin-top:8px}
+#planet-list{display:grid;gap:3px}
+#sky-panel #planet-list button{display:flex;align-items:center;gap:10px;border:1px solid transparent;text-align:left;min-height:34px;padding:6px 9px;font-size:.93rem;color:#f4efdd}
+#planet-list button:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--orb);box-shadow:0 0 6px var(--orb)}
+#sky-panel #planet-list button:is(:hover,[aria-pressed=true]){border-color:#b99e65;background:#ddbd7520}
+#planet-list small{margin-left:auto;font-size:.82rem;color:#d7dfd1;font-variant-numeric:tabular-nums}
+#planet-list button[data-visible=false]:before{opacity:.42;box-shadow:none}
+#planet-list button[data-visible=false] small{color:#b4bfb5}
+.sky-forecast{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:13px 0;border-block:1px solid #7c8c7559;font-size:.86rem;color:#d0dccf}
+.sky-forecast strong{text-align:right;font-weight:500;color:#f8dca0;font-variant-numeric:tabular-nums}
+#sky-labels .sky-event{color:#f5de9e;font-weight:600}
+#sky-labels .sky-event:before{border-color:#ffdc92}
+@media(max-width:365px){#sky-panel .sky-tabs button{font-size:.82rem}}
 #sky-view-time{width:100%;justify-content:center}
 .sky-guide{border:0;padding:0}.sky-guide[hidden]{display:none}
 body[data-stargazing="true"] :is(.camera-toggle,#compass){display:none}

@@ -122,6 +122,14 @@ The **Sky guide** opens with the Andes and also offers a selection of other publ
 
 **Compare stories** groups entries by a common point in the sky. For example, [Guyra nhandu](https://biblioteca.funai.gov.br/media/pdf/LIVROS/MFN-46896.pdf#page=181) and [Gawarrgay](https://pursuit.unimelb.edu.au/articles/coins-and-constellations) both use the Coalsack to locate the head of a much larger figure. Circles mark landmarks. The connecting lines are original visual aids projected from approximate J2000 star positions. The [IAU](https://www.iau.org/IAU/Astronomy-FAQs/Constellations.aspx) defines constellation boundaries separately from these familiar line patterns.
 
+### Planets and meteor showers
+
+The night viewer loads [Astronomy Engine 2.1.19](https://www.npmjs.com/package/astronomy-engine/v/2.1.19) locally. Don Cross’s MIT licence is included in [the module](vendor/astronomy.js). The camera’s latitude and longitude and a representative 4,000 m elevation set the observer. The seven planets use apparent topocentric J2000 directions and modelled visual magnitudes. The viewer updates orbital positions each minute and rotates the sky with the Cajas clock. Planet colours, halos and detectability in twilight are illustrative. Uranus and Neptune are brightened for play. Viewing suggestions assume a clear horizon. The rendered landscape can still hide low objects.
+
+[Sky tests](tests/sky-events.test.mjs) compare all seven directions with [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) airless observer tables for 16 January 2026 at 02:00 UTC, or 21:00 the preceding evening in Cajas. The game makes no astronomy service calls.
+
+The [International Meteor Organization’s 2026 calendar](https://www.imo.net/files/meteor-shower/cal2026.pdf#page=25), tables 5 and 6, supplies nominal peak solar longitudes, activity windows, radiant positions, rates and speeds for 15 annual showers. The viewer estimates the return each year from solar longitude, approximates radiant drift and looks for a dark local window near the peak. Moonlight and radiant altitude affect activity. The dates are estimates for typical returns, and outbursts can differ. Streaks are simulated in real seconds even on a held date. Watching a shower compresses the gaps. Reduced motion leaves the radiant labelled and suppresses streaks.
+
 The vendored Three.js runtime is distributed under its [MIT licence](vendor/THREE-LICENSE.txt). The data and artwork retain their respective terms.
 
 ## Field photographs, streams and mapped zones

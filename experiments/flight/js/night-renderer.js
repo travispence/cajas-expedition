@@ -26,6 +26,12 @@ export function lightForSky(frame) {
   };
 }
 
+// Mercury through Neptune, omitting the observer's planet.
+export const planetColors = ['#ffe5c5','#fff6df','#ff9970','#ffe4be','#ffe0a1','#9edfdc','#80aaff'];
+const planetTints = planetColors.map(hex=>new THREE.Color(hex));
+const noMeteor = new THREE.Vector4(0,0,0,0);
+const noTail = new THREE.Vector3();
+
 export function nightUniforms() {
   return {
     uDated: { value: 0 },
@@ -39,6 +45,10 @@ export function nightUniforms() {
     uGuides: { value: 0 },
     uTwilight: { value: 0 },
     uTrace: { value: -1 },
+    uPlanets: { value: planetColors.map(()=>new THREE.Vector4(0,0,0,0)) },
+    uPlanetTint: { value: planetTints },
+    uMeteorHead: { value: noMeteor },
+    uMeteorTail: { value: noTail },
   };
 }
 
@@ -47,7 +57,33 @@ export const nightShader = `
   uniform mat3 uToStars;
   uniform vec3 uMoon;
   uniform sampler2D uStars;
+  uniform vec3 uPlanetTint[7], uMeteorTail;
+  uniform vec4 uPlanets[7], uMeteorHead;
+  vec3 movingLights(vec3 ray) {
+    float pixel=max(.0008,length(fwidth(ray))*.65);
+    if(ray.y<=0.)return vec3(0.);
+    vec3 light=vec3(0.);
+    for(int i=0;i<7;i++){
+      vec4 body=uPlanets[i];
+      if(body.w>0. && dot(ray,body.xyz)>.998){
+        float r=distance(ray,body.xyz)/max(pixel,.0012+.0016*body.w);
+        float core=1.-smoothstep(.35,1.25,r);
+        light+=uPlanetTint[i]*body.w*(core*2.8+.35*exp(-r*.73));
+      }
+    }
+    if(uMeteorHead.w>0.){
+      vec3 path=uMeteorHead.xyz-uMeteorTail;
+      float f=clamp(dot(ray-uMeteorTail,path)/max(dot(path,path),1.e-9),0.,1.);
+      vec3 spot=normalize(uMeteorTail+f*path);
+      float r=distance(ray,spot)/max(pixel,.0012);
+      float streak=(1.-smoothstep(.12,1.2,r))+.26*exp(-.65*r);
+      float flash=1.-smoothstep(.0,.0035,distance(ray,uMeteorHead.xyz));
+      light+=vec3(.73,.88,1.)*uMeteorHead.w*(streak*f+2.*flash);
+    }
+    return light;
+  }
   vec3 datedSky(vec3 ray) {
+    vec3 lights=movingLights(ray);
     float up=max(0.,ray.y);
     float transmission=smoothstep(-.006,.22,ray.y);
     vec3 sky=mix(uHorizon,uTop,pow(up,.43));
@@ -64,7 +100,7 @@ export const nightShader = `
     sky+=atlas.rgb*1.45*visibility*(1.-uMoonlight*(.38+.42*pow(facingMoon,6.)));
     float line=(1.-atlas.a)*2.18*uGuides;
     if(uTrace>=0.)line*=.68+.32*pow(.5+.5*cos(6.28318531*(uv.x*9.-uTrace)),3.);
-    sky+=vec3(.64,.39,.13)*line*visibility;
+    sky+=vec3(.64,.39,.13)*line*visibility+lights;
     if(ray.y>-.006 && uMoon.y>-.012) {
       sky+=vec3(.10,.15,.24)*uMoonlight*(.11*pow(facingMoon,20.)+.5*pow(facingMoon,450.));
       if(facingMoon>.9999) {
@@ -83,6 +119,14 @@ export const nightShader = `
 
 export function bindNight(uniforms, frame, atlas, guides) {
   uniforms.uDated.value = 1;
+  uniforms.uPlanets.value.forEach((v,i)=>{
+    const body = frame.planets?.[i];
+    if (body) v.set(body.dir.x,body.dir.y,body.dir.z,body.light);
+    else v.set(0,0,0,0);
+  });
+  // These two vectors are mutated every render, even when the clock is paused.
+  uniforms.uMeteorHead.value = frame.streak?.head ?? noMeteor;
+  uniforms.uMeteorTail.value = frame.streak?.tail ?? noTail;
   uniforms.uStars.value = atlas?.texture ?? null;
   uniforms.uHasStars.value = atlas?.texture ? 1 : 0;
   uniforms.uToStars.value.copy(frame.starsFromWorld);
@@ -169,4 +213,47 @@ export function paintSoftwareSky(renderer, camera, night) {
       pixels[pixel] = (255 << 24) | (byte(b) << 16) | (byte(g) << 8) | byte(r);
     }
   }
+  if (frame.planets) paintMovingLights(renderer,camera,frame);
+}
+
+// Rasterize only the small patches around the projected sources. Preserve
+// the terrain depth mask and avoid seven extra tests per background pixel.
+function paintMovingLights({width,height,pixels,depth},camera,frame) {
+  const eye = camera.matrixWorldInverse.elements, p = camera.projectionMatrix.elements;
+  function screen({x,y,z}) {
+    const front = -(eye[2]*x+eye[6]*y+eye[10]*z);
+    if (front <= .01) return null;
+    return [(1-p[8]+p[0]*(eye[0]*x+eye[4]*y+eye[8]*z)/front)*width/2,
+            (1+p[9]-p[5]*(eye[1]*x+eye[5]*y+eye[9]*z)/front)*height/2];
+  }
+  function glow([cx,cy],size,tint,strength) {
+    const extent=size*4;
+    for(let y=Math.max(0,Math.floor(cy-extent));y<Math.min(height,cy+extent);y++){
+      for(let x=Math.max(0,Math.floor(cx-extent));x<Math.min(width,cx+extent);x++){
+        const i=y*width+x;
+        if(depth[i])continue;
+        const r=Math.hypot(cx-x-.5,cy-y-.5)/size;
+        const a=strength*(Math.max(0,1.45-r)+.35*Math.exp(-r));
+        const c=pixels[i];
+        pixels[i]=(255<<24)|(byte(((c>>16)&255)+tint.b*a)<<16)|
+          (byte(((c>>8)&255)+tint.g*a)<<8)|byte((c&255)+tint.r*a);
+      }
+    }
+  }
+  frame.planets.forEach(({dir,light},i)=>{
+    if (!light) return;
+    const xy=screen(dir);
+    if (xy) glow(xy,1+light*.65,planetTints[i],235*Math.sqrt(light));
+  });
+  const {head,tail}=frame.streak;
+  if (!head.w) return;
+  const a=screen(tail), b=screen(head);
+  if (!a || !b) return;
+  const n=Math.min(1024,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])));
+  const tint={r:.73,g:.88,b:1};
+  for(let j=1;j<=n;j++){
+    const t=j/n;
+    glow([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],.74,tint,125*t*head.w);
+  }
+  glow(b,1.3,tint,220*head.w);
 }

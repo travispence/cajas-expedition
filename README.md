@@ -55,6 +55,8 @@ Press **Y** or choose **Tools → Weather** to bring a storm to your current vie
 
 [Look up at Orion](experiments/flight/?sky=2026-01-15T21:00&figure=orion) and open **Sky guide**. Choose **Compare stories** to keep the same three belt stars in view as you switch traditions. Try the [Pleiades](experiments/flight/?sky=2026-01-15T21:00&figure=pleiades) or the [Coalsack](experiments/flight/?sky=2026-01-16T01:30&figure=yutu) next. Each entry links to its source. **Find a dark viewing time** advances the simulation if your selection is below the horizon or the sky is too bright.
 
+Choose **Night sky → Time → Live now** to follow the current sky over Cajas. **Planets** shows which planets are up and finds another viewing time for those out of sight. **Meteors** lists 15 annual showers and suggests a dark local viewing time. Try [Jupiter above the mountains](experiments/flight/?sky=2026-01-15T21:00&planet=jupiter) or [watch the Geminids](experiments/flight/?sky=2026-12-14T02:30&shower=geminids). Individual meteors are simulated. Watch mode shortens the wait between streaks.
+
 Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select a badge for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
 
 Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.

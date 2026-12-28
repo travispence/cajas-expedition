@@ -771,6 +771,8 @@
       <div class="sky-tabs" role="tablist" aria-label="Sky settings">
         <button id="sky-tab-time" type="button" role="tab" aria-controls="sky-time-pane" aria-selected="true">Time</button>
         <button id="sky-tab-guide" type="button" role="tab" aria-controls="sky-guide-pane" aria-selected="false" tabindex="-1">Sky guide</button>
+        <button id="sky-tab-planets" type="button" role="tab" aria-controls="sky-planets-pane" aria-selected="false" tabindex="-1">Planets</button>
+        <button id="sky-tab-meteors" type="button" role="tab" aria-controls="sky-meteors-pane" aria-selected="false" tabindex="-1">Meteors</button>
       </div>
       <div id="sky-time-pane" role="tabpanel" aria-labelledby="sky-tab-time">
       <form id="sky-date-form" aria-label="Set sky time">
@@ -791,6 +793,26 @@
         <p id="sky-visibility"></p>
         <button type="button" class="primary-button" id="sky-find">Look toward figure</button>
       </div>
+      <div id="sky-planets-pane" class="sky-events" role="tabpanel" aria-labelledby="sky-tab-planets" hidden>
+        <time class="event-clock"></time>
+        <div id="planet-list" aria-label="Planets above and below the horizon" role="group"></div>
+        <p id="planet-info" aria-live="polite">Calculating planet positions…</p>
+        <button class="primary-button" id="planet-find" type="button" disabled>Look for planet</button>
+      </div>
+      <div id="sky-meteors-pane" class="sky-events" role="tabpanel" aria-labelledby="sky-tab-meteors" hidden>
+        <time class="event-clock"></time>
+        <label for="shower-list">Annual meteor shower</label>
+        <select id="shower-list"></select>
+        <p id="shower-info" aria-live="polite">Checking shower activity…</p>
+        <div class="sky-forecast">
+          <span>Estimated peak</span><strong id="shower-peak"></strong>
+          <span>Viewing time</span><strong id="shower-time"></strong>
+        </div>
+        <p id="shower-note"></p>
+        <button class="primary-button" id="shower-find" type="button" disabled>Watch shower</button>
+        <button id="shower-jump" type="button" hidden>Go to viewing time</button>
+      </div>
+      <p id="sky-event-error" role="status" hidden></p>
       <p id="sky-error" role="status" hidden></p>
       <button type="button" id="sky-leave">Return to daylight</button>
     </section>
