@@ -114,6 +114,21 @@ const groups = [
         ],
       },
       {
+        name: 'Fly the Polylepis groves',
+        note: 'Explore the denser woodland across Cajas. Compare three flights with the original tree cover.',
+        starts: [
+          ['Southern forest', '?watch=groves&site=south'],
+          ['Eastern slopes', '?watch=groves&site=east'],
+          ['Northern valley', '?watch=groves&site=north'],
+          ['Lagunas Unidas', '?watch=groves&site=unidas'],
+          ['Barrancos', '?watch=groves&site=barrancos'],
+          ['Hunanchi', '?watch=groves&site=hunanchi'],
+          ['Unidas · original', '?watch=groves&site=unidas&groves=off'],
+          ['Barrancos · original', '?watch=groves&site=barrancos&groves=off'],
+          ['Hunanchi · original', '?watch=groves&site=hunanchi&groves=off'],
+        ],
+      },
+      {
         name: 'Fly the broken ridges',
         note: 'Glide toward new cliff faces modeled from the terrain. Steer through the saddles or pause to study the skyline.',
         starts: [

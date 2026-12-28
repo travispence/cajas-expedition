@@ -10,22 +10,22 @@ const ease=x=>clamp(x)**2*(3-2*clamp(x));
 function slab(form,hash){
   const points=[],colors=[],indices=[];
   const cap=[
-    [.38,.84,1,.54],    // broad cap
-    [.26,.52,1,.31],    // high tooth
-    [.86,.42,.62,.22],  // joint
-    [.12,.37,.83,.94],  // tilted shelf
-    [.28,.93,.68,.28],  // low broken foot
+    [.55,.91,1,.65],    // broad cap
+    [.49,.87,.98,.58],  // weathered buttress
+    [.88,.81,.66,.40],  // joint
+    [.35,.69,.92,.99],  // tilted shelf
+    [.48,.89,.82,.48],  // low broken foot
   ][form];
-  // Stagger both ends of each fracture. The crown narrows towards the
-  // exposed face and the lower benches fan out into the foot of the cliff.
-  const lip=[.17,-.22,.04,.25,.07][form];
-  const rows=[[-1,-2],[-.63,.42],[lip,1],[lip+.25,.46],[.66,.29],[.87,-.12],[1,-2]];
+  // Give each crown two rows across the slope so it reads as a worn
+  // ledge even in profile. Reuse the former upper face row for the lip.
+  const lip=[.17,-.10,.04,.25,.07][form];
+  const rows=[[-1,-2],[-.66,.56],[lip-.20,.96],[lip+.15,1],[.66,.38],[.87,-.12],[1,-2]];
   const vertices=rows.map(([cross,lift],j)=>Array.from({length:6},(_,i)=>{
     const end=i===0||i===5;
     const rand=n=>hash(i*37+form*149+25,n+form*69);
     const x=(i-2.5)*.4+(end?0:(rand(1)-.5)*.24)+cross*.105;
     const z=cross*(end?.48:.66+.33*rand(6))+(rand(3)-.5)*.24;
-    const y=end?-2:lift<0?lift:cap[i-1]*lift*(.81+.34*rand(13+j));
+    const y=end?-2:lift<0?lift:cap[i-1]*lift*(.92+.14*rand(13+j));
     return [x,y,z];
   }));
   const tint=[1.04,1.48,1.24,1.21,.96,.78];
@@ -46,6 +46,19 @@ function slab(form,hash){
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  // Soften the two upper shoulders, retaining the seams lower down.
+  // The two copies of a shared vertex belong to adjacent strips.
+  const normals=geometry.attributes.normal;
+  for(let j=1;j<=3;j++)for(let i=1;i<=4;i++){
+    const a=(j-1)*12+2*i+1,b=a+11;
+    const u=new T.Vector3().fromBufferAttribute(normals,a);
+    const v=new T.Vector3().fromBufferAttribute(normals,b);
+    const mid=u.clone().add(v).normalize();
+    u.lerp(mid,.64).normalize();
+    v.lerp(mid,.64).normalize();
+    normals.setXYZ(a,u.x,u.y,u.z);
+    normals.setXYZ(b,v.x,v.y,v.z);
+  }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;
@@ -91,7 +104,7 @@ export function mountainRock({meta,heights,habitat,ground,blocked,hash,noise,sur
     const size=2+Math.floor(rand(8)*3);
     const type=Math.floor(rand(9)*4);
     let placed=false;
-    // Overlapping horns share a strike and dip. Step the lower slabs out
+    // Overlapping ledges share a strike and dip. Step the lower slabs out
     // toward the fall line, leaving gullies through the broken band.
     const fragments=2+Math.floor(3*rand(10)+field);
     for(let k=0;k<size+fragments;k++){
@@ -113,7 +126,11 @@ export function mountainRock({meta,heights,habitat,ground,blocked,hash,noise,sur
         if(blocked(a+c*p+s*q,b-s*p+c*q)){veto=true;break}
       }
       if(veto)continue;
-      const rise=Math.max(2.5,lift*factor*(.68+.56*rand(n+6)));
+      // Taper the tallest outliers without shrinking the footprint.
+      // A narrow slab should never stretch into a freestanding needle.
+      const rawRise=Math.max(2.5,lift*factor*(.68+.56*rand(n+6)));
+      const limit=1.24*Math.min(l,w);
+      const rise=Math.min(rawRise,limit*(.93+.07*rand(n+6)));
       const shape=foot?4:rand(n+7)<.6?type:Math.floor(rand(n+8)*4);
       const set=sets[shape];
       const y=ground(a,b);

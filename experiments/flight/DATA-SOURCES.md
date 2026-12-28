@@ -334,6 +334,14 @@ Rebuild from the [S03 W080 tile](https://copernicus-dem-30m.s3.amazonaws.com/Cop
 python3 tools/build-togllacocha-ridge.py glo.tif aerial.tif municipal-40cm.tif ../taller-del-paramo/lab/togllacocha/ridge.webp
 ```
 
+### Polylepis grove flights
+
+Full WebGL includes the regional highland groves by default. Fly over the [southern forest](./?watch=groves&site=south), [eastern slopes](./?watch=groves&site=east) or [northern valley](./?watch=groves&site=north). The original study views at [Lagunas Unidas](./?watch=groves&site=unidas), [Barrancos](./?watch=groves&site=barrancos) and [Hunanchi](./?watch=groves&site=hunanchi) use the same regional layer. Add `&groves=off` to compare the previous distribution on the same course. Software and terrain previews retain their previous woodland.
+
+The [builder](../../tools/build-polylepis-groves.mjs) reads the local Taller del Páramo canopy study. Run `node tools/build-polylepis-groves.mjs ../taller-del-paramo/output/groves` from the game root. The study uses colour and texture from the municipal 2010 Catastro survey cited under Regional rock outcrops, with satellite fill excluded. Terrain, mapped ecosystems and the ESA WorldCover 2021 tree fractions above narrow the candidates. Travis Pence’s field photographs inform the visual interpretation. The two trail photos near Lagunas Unidas show trees on both sides of a tree-cover cell boundary. The conifers at Dos Chorreras illustrate the uncertainty of species identification.
+
+The game stores only horizontal runs of supported 10 m cells in [grove-rows.js](js/vegetation/grove-rows.js). Across the full 23.2 × 19.88 km map, the builder keeps 626 connected patches of at least nine cells, totalling 836.79 ha before placement checks. The review tier in Taller stays out of the game. The code models Polylepis as an artistic interpretation of highland canopy. The 2010 and 2021 layers differ in registration and date. Individual species, stems, heights and current forest extent have not been surveyed. Seeded placement thins the edges and checks existing trees, trails, wet ground, rock and steep terrain before adding trees to the usual woodland rendering and interaction system.
+
 ### Regional rock outcrops
 
 [Toreadora](./?watch=outcrop&rock=b52f2c27de), [Manga Cocha](./?watch=outcrop&rock=bf97b8dfc8) and [Del Diablo](./?watch=outcrop&rock=effc7f6aec) show three of the initial 27 interpreted traces outside the Togllacocha study. Taller del Páramo’s `lab/outcrops` scan de586a14ab98 used the 1.5 m municipal 2010 Catastro mosaic, Copernicus GLO-30 slope and elevation, ESA WorldCover 2021 and mapped trail proximity. This pass uses no pixels from the separate 40 cm layer.
@@ -350,7 +358,7 @@ Fuente: [Portal de Datos Abiertos del Gobierno Autónomo Descentralizado Municip
 
 [Maximum](./?watch=mountains&rocks=extreme), [dense](./?watch=mountains&rocks=dense), [light](./?watch=mountains&rocks=light) and [original](./?watch=mountains&rocks=off) open the same western valley. Add `&site=high`, `&site=north`, `&site=diablo` or `&site=luspa` for another view. Full WebGL starts at Maximum on desktop and Dense on devices with a coarse primary pointer. Android TV and Low quality default to Light. Software and preview rendering omit this layer.
 
-These are invented formations. [Mountain rock](js/terrain/mountain-rock.js) uses slope, height above the surrounding hillsides and seeded variation to break up the 40 m game grid derived from Copernicus GLO-30. Larger slabs follow contours and smaller fragments collect downhill. The game checks land cover, trees, wet ground, water and trails, and reserves space for Togllacocha and the reviewed ledges. All densities share the same terrain elevations and reviewed traces. The new layer uses no additional imagery and supplies no geological observations. Walking uses the drawn rock triangles.
+These are invented formations. [Mountain rock](js/terrain/mountain-rock.js) uses slope, height above the surrounding hillsides and seeded variation to break up the 40 m game grid derived from Copernicus GLO-30. Larger slabs follow contours and smaller fragments collect downhill. Two broad rows form a worn cap. The nominal rise is limited to 1.24 times the shorter half-axis to prevent narrow spires. Lighting blends across the top shoulders while the lower seams remain distinct. The game checks land cover, trees, wet ground, water and trails, and reserves space for Togllacocha and the reviewed ledges. All densities share the same terrain elevations and reviewed traces. The new layer uses no additional imagery and supplies no geological observations. Walking uses the drawn rock triangles.
 
 ### Fractured ridgelines
 

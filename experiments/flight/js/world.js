@@ -252,7 +252,7 @@ async function loadStreamAssets(withTextures) {
 }
 
 export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData, hillRelief,
-  groundFit, rockDensity = 'off', withRidges = false, withEastValley = false, terrainTextureSize = 0, worldStyle } = {}) {
+  groundFit, rockDensity = 'off', withRidges = false, withGroves = false, withEastValley = false, terrainTextureSize = 0, worldStyle } = {}) {
   const previewTerrain = terrainDetail === 'preview';
   const walkingDetail = terrainTextureSize && withTerrainMesh && !previewTerrain;
   // Keep the player's feet on the geometry this renderer can draw. Taller
@@ -2052,6 +2052,32 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     if (iz % 160 === 0) await yieldFrame();
   }
+  // Use the finished surface so mapped outcrops, ridges and wet beds
+  // have priority. Extra tiles keep the old quality subsets unchanged.
+  let groves, extraCapacity=()=>0;
+  if(withGroves && !previewTerrain){
+    const {plantGroves,groveSpacing}=await import('./vegetation/groves.js');
+    onProgress(68,'Growing Polylepis across the highlands…');
+    groves=await plantGroves({tiles:tileMap,hash,noise,yieldFrame,
+      ground(x,z,h){
+        if(Math.abs(x-centerX)>width/2-45 || Math.abs(z)>depth/2-45)return;
+        const i=Math.round((depth/2-z)/cell)*nx+Math.round((x+origin)/cell);
+        const land=coverClasses?.[i];
+        if(nonVegetated(land) || land===COVER.pasture || land===COVER.agriculture ||
+           slopes[i]>=45 || wetlands?.field[i]>93 || banks.peat[i]>.49 ||
+           banks.meadow[i]>.45 || nearTrail.clearance(x,z)<Math.max(2,h*.64))return;
+        return turfAt(x,z);
+      },
+      add(tree){
+        const tx=Math.floor((tree.x+origin)/TILE),tz=Math.floor((tree.z+depth/2)/TILE);
+        const key='grove:'+tx+','+tz;
+        if(!tileMap.has(key))tileMap.set(key,{tx,tz,trees:[]});
+        tileMap.get(key).trees.push(tree);
+      }
+    });
+    const count=groves.stats.trees;
+    extraCapacity=range=>Math.min(count,infillCapacity(range,groveSpacing));
+  }
   onProgress(70, 'Keeping near and distant woodland in place');
   let forestTileIndex = 0;
   for (const data of tileMap.values()) {
@@ -2124,7 +2150,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     bufferedMesh(geometry, rosetteMaterial, puyaCapacity, i ? 'Flowering Puya' : 'Basal Puya rosette'),
   );
   const modelMaterial = distanceMaterial(plants.material('close'), 'tree-infill');
-  const treeCapacity = MAX_INFILL.trees + (withEastValley?7:2) * infillCapacity(INFILL_RANGES.high.trees + 16, TREE_SPACING);
+  const treeCapacity = MAX_INFILL.trees + extraCapacity(INFILL_RANGES.high.trees) + (withEastValley?7:2) * infillCapacity(INFILL_RANGES.high.trees + 16, TREE_SPACING);
   const modeledTrees = plants.trees.map((g, i) =>
     bufferedMesh(g, modelMaterial, treeCapacity, i>=firstLower
       ? 'Montane woodland '+canopyNames[i-firstLower] : `Forked Polylepis ${i + 1}`),
@@ -2158,7 +2184,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   if(fieldTrees && plants.trees.length>firstLower)fieldMaterials.push(distanceMaterial(new THREE.MeshBasicMaterial({
     vertexColors:true,side:THREE.DoubleSide,
   }),'field-crown'));
-  const fieldCapacity = infillCapacity(fieldTreeEnd, INFILL_TREE_SPACING) + (withEastValley?7:2) * infillCapacity(fieldTreeEnd+16, TREE_SPACING);
+  const fieldCapacity = extraCapacity(fieldTreeEnd) + infillCapacity(fieldTreeEnd, INFILL_TREE_SPACING) + (withEastValley?7:2) * infillCapacity(fieldTreeEnd+16, TREE_SPACING);
   const fieldBatches = fieldTrees?.forms.map((parts, i) => parts.map((g, j) => {
     const label=i<firstLower ? `Taller Polylepis ${i+1}` : 'Montane woodland '+canopyNames[i-firstLower];
     const batch = bufferedMesh(g, fieldMaterials[j], fieldCapacity, label+' '+['wood','crown','epiphytes'][j]);
@@ -2250,11 +2276,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   let activeNearTiles=0,activeFarTiles=0;
   const treeArtwork = variation => variation < .55 ? 'polylepis-zigzag-3' : 'polylepis-windswept-42';
   function visitResidentTrees(cx, cz, range, visit) {
+    // A dense grove can contain thousands of roots. Reject whole tiles
+    // in the horizontal plane before scanning the active quality subset.
+    const rangeSq=range*range;
     for (const tile of forestTiles) {
-      if (Math.hypot(cx - tile.sphere.center.x, cz - tile.sphere.center.z) > range + tile.sphere.radius) continue;
+      const {min,max}=tile.bounds;
+      if(cx+range<min.x || cx-range>max.x || cz+range<min.z || cz-range>max.z)continue;
       for (let i = 0; i < tile.activeCount; i++) {
         const tree = tile.trees[i];
-        if (Math.hypot(tree.x - cx, tree.z - cz) <= range) visit(tree,tile);
+        const dx=tree.x-cx,dz=tree.z-cz;
+        if (dx*dx+dz*dz <= rangeSq) visit(tree,tile);
       }
     }
   }
@@ -2432,8 +2463,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     for (const batch of barkFungi) batch.count=0;
     for (const mesh of fieldMeshes) mesh.count = 0;
     for (const tree of fieldCandidates) {
-      if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) > distanceUniforms.uFieldEnd.value + 3) continue;
-      if (Math.hypot(tree.x-eye.x, tree.y-eye.y, tree.z-eye.z) < 16 && tree.fungus >= 0 && !plantCuts.cutAt(tree)?.felled) {
+      const distanceSq=(tree.x-eye.x)**2+(tree.y-eye.y)**2+(tree.z-eye.z)**2;
+      if (distanceSq > (distanceUniforms.uFieldEnd.value + 3)**2) continue;
+      if (distanceSq < 16**2 && tree.fungus >= 0 && !plantCuts.cutAt(tree)?.felled) {
         const batch=barkFungi[tree.fungus];
         for (const mount of colonyMatrices(fieldTrees.forms[tree.habit][0],tree.matrix,true)) {
           batch.setMatrixAt(batch.count++,mount);
@@ -2564,6 +2596,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   function infillTree(i, x, z, variation) {
     const cover = .21 + .62 * smoothstep(1.04, 1.7, forests[i]);
     if (nonVegetated(coverClasses?.[i]) || forests[i] <= 1.04 || slopes[i] >= 45 || variation > cover) return null;
+    if(groves?.occupied(x,z))return null;
     const size = heightGain(i,x,z)*(.50 + hash(x + 709, z + 761) * .45) * (1+.28*smoothstep(1.16,1.85,forests[i]));
     const turn = variation * Math.PI * 2;
     if (overhangsTrail(i,x,z,5.8*size,turn)) return null;
@@ -3627,7 +3660,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,lightPlants,lightRocks,lightTrails,trackSurface,treesNear,canopyCover,setTreeShadows,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
-    stats:{terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,globalRocks,summitCrags:crags.summits.length,mountainGroups,mountainBlocks,ridgeStats},
+    stats:{terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,groves:groves?.stats,globalRocks,summitCrags:crags.summits.length,mountainGroups,mountainBlocks,ridgeStats},
   };
   let terrainSurface;
   if (groundFit && walkingDetail) {

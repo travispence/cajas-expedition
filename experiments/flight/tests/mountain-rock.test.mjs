@@ -84,3 +84,21 @@ test('walking contact matches ray hits on each drawn profile',()=>{
     assert.ok(hits>25);
   }
 });
+
+test('each ledge has a broad crown and caps the exposed rise of narrow blocks',()=>{
+  const {sets}=build('extreme');
+  for(const {geometry} of sets){
+    const v=geometry.attributes.position,top=geometry.boundingBox.max.y;
+    // A single high row reads as a pointed fin from the side.
+    const high=[];
+    for(let i=0;i<v.count;i++)if(v.getY(i)>.75*top)high.push(i);
+    const span=f=>Math.max(...high.map(f))-Math.min(...high.map(f));
+    assert.ok(span(i=>v.getX(i))>.2 && span(i=>v.getZ(i))>.15);
+    assert.equal(geometry.index.count,180);
+  }
+  for(const {matrix} of transforms(sets)){
+    const e=matrix.elements;
+    const rise=e[13]+e[5]-slope(e[12],e[14]);
+    assert.ok(rise<=1.24*Math.min(Math.hypot(e[0],e[2]),Math.hypot(e[8],e[10]))+.001);
+  }
+});
