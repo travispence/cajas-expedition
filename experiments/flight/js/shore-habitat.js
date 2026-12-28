@@ -209,7 +209,7 @@ function reedFootprint(patch, x, z) {
 }
 
 /** Illustrative emergent reed cover along the fitted lakes, including island shores. */
-export function makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLevel, sampleBankHeight = sampleHeight }) {
+export function makeReedHabitat(meta, { mats, sampleHeight, sampleWater, sampleWaterLevel, sampleBankHeight = sampleHeight }) {
   const patches = [], tiles = new Map();
   const tile = coordinate => Math.floor(coordinate / reedTileSize);
   const key = (x, z) => x + ',' + z;
@@ -254,19 +254,22 @@ export function makeReedHabitat(meta, { sampleHeight, sampleWater, sampleWaterLe
         if (!gentle) continue;
         const fetch = reedFetch(bank, surface, sampleWaterLevel);
         const shelter = 1 - smooth(22, 180, fetch);
-        const suitability = gentle * (0.12 + 0.72 * shelter);
+        // Broken rush beds extend out from the low mats. Test the land
+        // behind this bank, then retain the usual water checks on every root.
+        const marsh=mats ? Math.max(...[5,12,20].map(d=>mats.at(bank.x-bank.nx*d,bank.z-bank.nz*d))) : 0;
+        const suitability = gentle * Math.min(.94,0.12 + 0.72 * shelter + .64*marsh);
         if (reedRoll(seed, 2) >= suitability) continue;
 
         // One patch per slot, with its ends held well inside the slot. A rejected
         // site opens the full slot. The fitted water mask trims every query.
         const halfLength = Math.min(10, 0.65 * Math.min(offset, slotLength - offset),
           2.7 + 7 * (0.28 + 0.72 * shelter) * (0.42 + 0.58 * reedRoll(seed, 3)));
-        const halfWidth = 0.55 + 1.18 * gentle * (0.25 + 0.75 * shelter) * reedRoll(seed, 4);
+        const halfWidth = 0.55 + .82*marsh + 1.18 * gentle * (0.25 + 0.75 * shelter) * reedRoll(seed, 4);
         const inset = halfWidth + 0.33 + 0.42 * reedRoll(seed, 5);
         const cx = bank.x + bank.nx * inset, cz = bank.z + bank.nz * inset;
         const y = sampleWaterLevel(cx, cz);
         if (!sampleWater(cx, cz) || !Number.isFinite(y) || Math.abs(y - surface) > 0.08) continue;
-        const density = 0.32 + 0.58 * gentle * (0.25 + 0.75 * shelter) * (0.55 + 0.45 * reedRoll(seed, 6));
+        const density = 0.32 + .1*marsh + 0.58 * gentle * (0.25 + 0.75 * shelter) * (0.55 + 0.45 * reedRoll(seed, 6));
         add({
           x: cx, z: cz, y, ux, uz, halfLength, halfWidth, density, seed,
           lakeIndex, lakeName: lake.name, ringIndex, shoreStation, bankGrade, fetch,

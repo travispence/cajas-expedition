@@ -44,6 +44,7 @@ import { makeFieldPhotos, drawFieldMap } from './field-photos.js';
 import { nearbyRiver, streamAmbience } from './field-landscape.js';
 import { createDescent, valleyPose } from './llaviucu-descent.js';
 import { createWorld } from './world.js';
+import { wetlandFlight } from './hydrology/mire-trial.js';
 import { groveFlight } from './vegetation/groves.js';
 import { ridgeFlight } from './terrain/fractured-ridges.js';
 import { createLagoonWildlife } from './lagoon-wildlife.js';
@@ -3729,6 +3730,8 @@ async function init(){
     const [loadedWorld, routeData] = await Promise.all([
       createWorld(scene,{trailData,withEastValley:true,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
         terrainDetail,worldStyle,rockDensity:fullScenery ? rockDensity : 'off',
+        wetlandMode:!fullScenery || params.get('mats')==='off' ? 'off' :
+          params.get('mats')==='pilot' ? 'pilot' : 'regional',
         withGroves:fullScenery && params.get('groves')!=='off',
         withRidges:fullScenery && params.get('ridges')!=='off',
         withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
@@ -3974,8 +3977,9 @@ async function init(){
     const mountains=!skyControls.direct && !practice && shoreWatch==='mountains';
     const ridgeStart=!skyControls.direct && !practice && shoreWatch==='ridges';
     const groveStart=!skyControls.direct && !practice && shoreWatch==='groves';
-    if(ridgeStart || groveStart){
-      const pose=groveStart?groveFlight(params.get('site')):ridgeFlight(params.get('site'));
+    const mireStart=!skyControls.direct && !practice && shoreWatch==='wetlands';
+    if(ridgeStart || groveStart || mireStart){
+      const pose=mireStart?wetlandFlight(params.get('site')):groveStart?groveFlight(params.get('site')):ridgeFlight(params.get('site'));
       pose.y=Math.max(pose.y,world.sampleHeight(pose.x,pose.z)+55);
       chase=false;
       placePilot(pose);
@@ -4005,7 +4009,7 @@ async function init(){
     const stormTour=stormStart && !skyControls.direct && !practice;
     const habitatTour=habitatStart && !skyControls.direct && !practice;
     const plantTour=surveyStart && !skyControls.direct && !practice;
-    const watching = groveStart || ridgeStart || mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const watching = mireStart || groveStart || ridgeStart || mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);

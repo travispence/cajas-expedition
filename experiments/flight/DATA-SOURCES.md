@@ -366,6 +366,16 @@ Rebuild from the [S03 W080 tile](https://copernicus-dem-30m.s3.amazonaws.com/Cop
 python3 tools/build-togllacocha-ridge.py glo.tif aerial.tif municipal-40cm.tif ../taller-del-paramo/lab/togllacocha/ridge.webp
 ```
 
+### Simulated wetland flights
+
+Full WebGL uses the regional wetland treatment by default. Fly over the [western lakes](./?watch=wetlands&site=west), [northern drainage](./?watch=wetlands&site=north), [eastern valley](./?watch=wetlands&site=east), [southern confluence](./?watch=wetlands&site=south) or [central valley](./?watch=wetlands&site=valley). Append `&mats=pilot` to compare the same route with just the three original sites. Use `&mats=off` for the earlier ground and plants.
+
+The [hand-shaped mats](js/hydrology/mire-trial.js) at [Taitachugo–Mamamag](./?watch=wetlands&site=mamamag), [Togllacocha](./?watch=wetlands&site=togllacocha) and the [summit pools](./?watch=wetlands&site=pools) retain their 4 m spacing and take priority in their 640 m squares. Elsewhere [regional mats](js/hydrology/mire-region.js) use the 10 m Taller study across the 23.2 × 19.88 km game extent, including the eastern valley. Both spacings describe simulated detail. They do not increase elevation accuracy.
+
+Run `node tools/build-wetland-mats.mjs ../taller-del-paramo/output --check` from the game root with the local wetland and grove studies. Omit `--check` to rebuild. The [builder](../../tools/build-wetland-mats.mjs) retains 66,398 open-ground samples from existing wetland potential and proposed additions. It excludes tree candidates, uncertain additions, disputed shores and open water. Only [row spans](js/hydrology/mire-rows.js) enter the game. The player fits them to ground slope and checks land cover, channels, trails and lake water at sample centres. The runtime count includes only samples with mat strength above half. It measures the simulated footprint, including overlap with the earlier wetland field.
+
+The study uses the game wetland sources above, the municipal Catastro 2010 mosaic credited under Regional rock outcrops, ESA WorldCover 2021, Copernicus terrain and field photographs by Travis Pence. Colour, terrain and drainage guided placement. The game invents the fine shapes and uses no new aerial or photo pixels. Mossy mats interrupt the tall grass and encourage broken reed beds on gentle lake banks. Reflective pools are visual effects. The original elevation, stream routing, walking surface, fishing locations and wetland survey field remain unchanged.
+
 ### Polylepis grove flights
 
 Full WebGL includes the regional highland groves by default. Fly over the [southern forest](./?watch=groves&site=south), [eastern slopes](./?watch=groves&site=east) or [northern valley](./?watch=groves&site=north). The original study views at [Lagunas Unidas](./?watch=groves&site=unidas), [Barrancos](./?watch=groves&site=barrancos) and [Hunanchi](./?watch=groves&site=hunanchi) use the same regional layer. Add `&groves=off` to compare the previous distribution on the same course. Software and terrain previews retain their previous woodland.

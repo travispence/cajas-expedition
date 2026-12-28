@@ -23,6 +23,10 @@ export const peatFunctions=`
     return .26*fold+.48*band+.26*peatNoise(p*.425+vec2(.63,-.44)*band);
   }
   uniform float uMireWater;
+  uniform vec2 uShoreRows;
+  vec2 shoreUv(vec2 uv){
+    return vec2(uv.x,min(uv.y*uShoreRows.x,uShoreRows.y));
+  }
 `;
 
 export const mireNoise=ringGLSL+peatFunctions+'uniform vec3 uMireSky;\n';
@@ -31,7 +35,7 @@ export const mireNoise=ringGLSL+peatFunctions+'uniform vec3 uMireSky;\n';
 // ground. This field remains available beyond the moving 96 m bank map.
 // Only slow flats sample the finer folds. Retain a connected core of water.
 export const mireBank=`
-  float habitat=texture2D(uShoreHabitat,(w-vec2(uGroundGrid.z,0.))*uGroundGrid.xy+.5).a;
+  float habitat=texture2D(uShoreHabitat,shoreUv((w-vec2(uGroundGrid.z,0.))*uGroundGrid.xy+.5)).a;
   float fen=smoothstep(.13,.62,habitat)*(1.-smoothstep(.024,.129,grade));
   if(fen>.01 && dist<1100.){
     float groove=peatHollow(w);
@@ -67,6 +71,15 @@ export const mireBank=`
 // On inclined peat retain only wet soil. Swales expand as the mire wets.
 export const mireGround=`
   vec4 mireReflection=vec4(0.);
+  #ifdef MIRE_TRIAL
+    bool pilotMire;
+    vec2 bog=mireDetail(p,pilotMire);
+    float cushionCover=bog.r;
+    if(cushionCover>.0){
+      float edgeBreak=.23*(hummock-.5)+.18*(tuft-.5);
+      shore.a=max(shore.a,clamp(cushionCover+.25*bog.g+edgeBreak,0.,1.));
+    }
+  #endif
   if(shore.a>.065) {
     float inclination=abs(normalize(vSlopeNormal).y);
     float level=smoothstep(.923,.989,inclination)*(1.-wall);
@@ -85,9 +98,32 @@ export const mireGround=`
     vec3 peat=mix(vec3(.026,.020,.013),vec3(.088,.059,.028),.64*tuft+.36*drift);
     float margin=smoothstep(.69,.98,wet+.095*(tuft-.5));
     vec3 mirePatch=mix(fen,peat,margin*(.68+.29*hummock));
+    #ifdef MIRE_TRIAL
+      // Broad lime and ochre rafts separated by sinuous peat seams.
+      // Leaves and rain ripples resolve only on the close approach.
+      if(cushionCover>.01){
+        float braid=peatNoise(p*vec2(.062,.094)+1.72*broad+.46*drift);
+        float raft=smoothstep(.21,.79,.5*braid+.29*mat+.21*tuft);
+        vec3 moss=mix(vec3(.064,.103,.028),vec3(.292,.294,.068),raft);
+        moss=mix(moss,vec3(.304,.205,.065),.73*straw);
+        float seam=smoothstep(.63,.84,.52*hollow+.27*braid+.21*bog.g);
+        mirePatch=mix(mirePatch,mix(moss,peat,seam),smoothstep(.0,.72,cushionCover));
+        wet+=.12*bog.g*(.4+.6*braid);
+      }
+    #endif
     mirePatch*=.81+.31*litter.g+.27*mat;
     ground=mix(ground,mirePatch,open*(.84+.13*closeGround));
     float quiet=smoothstep(.987,.9995,inclination)*level;
+    #ifdef MIRE_TRIAL
+      // Keep broad still pools visible above the fine ripple cutoff.
+      // A fitted channel can cut a steep face into an otherwise flat DEM
+      // cell. Leave it mossy but fade out standing reflections on the bank.
+      if(!pilotMire)quiet*=smoothstep(.993,.9992,abs(faceNormal.y));
+      quiet*=1.-.72*cushionCover*(1.-smoothstep(.993,.999,inclination));
+      float ribbon=smoothstep(.42,.86,bog.g+.32*(hollow-.5));
+      float glint=ribbon*quiet*smoothstep(.3,1.6,footprint);
+      mireReflection=vec4(mix(vec3(.033,.065,.051),uMireSky,.26),glint*.84);
+    #endif
     if(wet>.78 && quiet>.0 && footprint<2.7){
       float pores=n2(p*3.22);
       float grit=n2(p*27.6);
@@ -119,10 +155,14 @@ export const mireGround=`
       vec3 poolColor=mix(poolBed,mirror,.13+.39*angle+.069*wave.y);
       poolColor*=vec3(.65,.91,1.1)*(.9+.2*grit);
       poolColor+=.46*splash*uMireSky;
-      poolColor+=vec3(1.,.91,.69)*pow(max(0.,dot(look,uWeatherSun)),184.)*.44;
+      float sparkle=.44;
+      #ifdef MIRE_TRIAL
+        sparkle*=1.-.64*cushionCover*smoothstep(.05,.4,footprint);
+      #endif
+      poolColor+=vec3(1.,.91,.69)*pow(max(0.,dot(look,uWeatherSun)),184.)*sparkle;
       ground*=1.-.41*stain;
       ground=mix(ground,poolBed,pool*.87);
-      mireReflection=vec4(poolColor,pool*.88);
+      mireReflection=vec4(poolColor,max(mireReflection.a,pool*.88));
     }
   }
 `;

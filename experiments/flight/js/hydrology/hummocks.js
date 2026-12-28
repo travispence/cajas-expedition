@@ -48,10 +48,11 @@ function tuft() {
 
 const spacing=1.04, margin=5, maxRadius=21;
 const capacity=Math.ceil(Math.PI*((maxRadius+margin)/spacing+Math.SQRT2)**2);
-export function mireTurf({wetlands,plots,light,parent,quality,noise,hash,ground,suitable,turf}) {
+export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,ground,suitable,turf}) {
   const grid=plots('Peat hummocks',spacing,80,(x,z,i,rank)=>{
-    if(wetlands.field[i]<57 || !suitable(x,z,i))return;
-    const amount=wetlands.at(x,z);
+    const mat=mats?.at(x,z)??0;
+    if((wetlands.field[i]<57 && mat<.34) || !suitable(x,z,i))return;
+    const amount=Math.max(mat,wetlands.at(x,z));
     if(amount<.34)return;
     const hollow=hollowAt(x,z,noise),wet=amount*(.63+.73*hollow);
     if(wet>.991 || wet<.31)return;
