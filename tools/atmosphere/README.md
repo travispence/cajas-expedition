@@ -1,5 +1,7 @@
 # Rebuilding the Cajas satellite studies
 
+In [Free Explore](../../experiments/flight/?explore&scene=sunset), open **Weather → Satellite skies** to choose any of the five archived studies or load a local `recent.bin` using the browser’s file picker. **Satellite map** samples the nearest source scan. The player reads the selected file locally and keeps it out of the game package and saved position.
+
 Run from the Cajas Expedition root. The five archived replays are included in the game. Generation is an optional authoring step and needs network access for the first import. The runtime reads one study at a time. See [the date and product table](../../experiments/flight/DATA-SOURCES.md#satellite-skies).
 
 ```sh

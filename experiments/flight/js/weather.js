@@ -130,15 +130,40 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
   const $=id=>document.getElementById(id);
   const range=$('weather-clock'), label=$('weather-hour'), pause=$('weather-pause'), front=$('weather-front');
   let hour=START_HOUR, time=0, frame=null, archive=null, origin=null, strikes=null;
-  let revision=0, lightning=!reduced;
+  let revision=0, lightning=!reduced, reference=false, beforeArchive=null;
   const light=weatherLighting({scene,hemi,sun,ambient,sunDirection,reduced,software});
   pause.checked=reduced;
   function releaseArchive(){
     if(!archive)return;
-    archive.map.dispose();
+    archive.dispose();
     archive=null;
+    beforeArchive=null;
+    reference=false;
     if(front.value==='satellite')front.value='auto';
     front.querySelector('[value=satellite]')?.remove();
+  }
+  function snapshot(){
+    return {time,hour,archive,reference,beforeArchive,origin:origin&&{...origin},front:front.value,paused:pause.checked};
+  }
+  function bindArchive(sequence){
+    if(sequence===archive)return;
+    const previous=beforeArchive??snapshot();
+    releaseArchive();
+    if(!sequence)return;
+    beforeArchive=previous;
+    archive=sequence;
+    // A visit can restore a previously released GPU texture from its retained bytes.
+    archive.map.needsUpdate=true;
+    const option=new Option('Satellite replay','satellite');
+    option.disabled=true;
+    front.add(option);
+    front.value='satellite';
+  }
+  function restore(state){
+    bindArchive(state.archive);
+    ({time,hour,reference,beforeArchive}=state);
+    origin=state.origin&&{...state.origin};
+    strikes=null;front.value=state.front;pause.checked=state.paused;revision++;
   }
   range.oninput=()=>{releaseArchive();hour=+range.value/60;pause.checked=true;revision++;};
   front.onchange=()=>{releaseArchive();revision++;};
@@ -173,7 +198,7 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
     }
     const eye=observer();
     if(active){
-      frame=sampleSequence(active,time,eye);
+      frame=sampleSequence(active,time,eye,reference);
       hour=frame.hour;
     }
     const minutes=clockMinutes(hour);
@@ -193,30 +218,22 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
     frame.replay=Boolean(replay);
     const canopy=world.canopyCover?.(eye.x,eye.z)??0;
     frame.shelter=canopy ? canopy*(1-THREE.MathUtils.smoothstep(eye.y-world.sampleHeight(eye.x,eye.z),3,10)) : 0;
-    light.apply(world,frame,distance,active?.map);
+    light.apply(world,frame,distance,reference?null:active?.map);
   }
   return {
     update,reset,seek,
     observe(sequence,second,play=false){
-      if(sequence!==archive){
-        releaseArchive();
-        archive=sequence;
-        const option=new Option('Satellite replay','satellite');
-        option.disabled=true;
-        front.add(option);
-        front.value='satellite';
-      }
+      bindArchive(sequence);
       time=Math.min(DURATION,Math.max(0,second));
       pause.checked=!play;
       revision++;
     },
     get archive(){return archive;},
     recenter(){anchor(observer());revision++;},
-    snapshot:()=>({time,hour,archive,origin:origin&&{...origin},front:front.value,paused:pause.checked}),
-    restore(state){
-      archive=state.archive;time=state.time;hour=state.hour;origin=state.origin&&{...state.origin};
-      strikes=null;front.value=state.front;pause.checked=state.paused;revision++;
-    },
+    snapshot,restore,
+    returnToWeather(){if(beforeArchive)restore(beforeArchive);},
+    get reference(){return reference;},
+    set reference(value){reference=Boolean(archive && value);revision++;},
     get frame(){return frame;},
     get lightning(){return lightning;},set lightning(value){lightning=value;revision++;},
   };

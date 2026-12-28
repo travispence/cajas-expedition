@@ -1,4 +1,5 @@
-import { scenes, loadSequence, localTime, DURATION } from './satellite-weather.js';
+import { scenes, loadSequence, decodeSequence, localTime, DURATION } from './satellite-weather.js';
+import { createObservationMap } from './sky-observations.js';
 import { conditions, PERIOD, sampleWeather, SECONDS_PER_HOUR, START_HOUR, STRIKES, wrap } from './weather-field.js';
 
 const $=id=>document.getElementById(id);
@@ -74,7 +75,8 @@ function drawFront(canvas,startHour,lightning){
   }
 }
 
-export function createWeatherPanel({weather,activate,restore,open,close,photo,vantage,canTravel,reduced,waterStudy,archiveTour=false}){
+export function createWeatherPanel({weather,activate,restore,open,close,photo,vantage,canTravel,reduced,waterStudy,
+    archiveTour=false,canExplore,observer,software}){
   const panel=$('weather-panel'),mini=$('weather-mini'),settings=$('living-settings');
   const track=$('weather-seek'),pause=$('weather-pause'),play=$('weather-play');
   const flash=$('weather-lightning'),adjust=$('weather-adjust'),options=$('weather-options');
@@ -84,40 +86,65 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
   let folded=false,history=null,returnFromPhoto=false,base=START_HOUR,profile='',lastPlay=null;
   let dragging=false,lastPosition=-1;
   const picker=$('archive-scene'),seek=$('archive-seek'),status=$('archive-status');
-  let loading=null,configured=null;
-  if(archiveTour){
-    picker.hidden=false;
-    $('weather-now').hidden=true;
-    for(const [key,study] of Object.entries(scenes)){
-      if(key!=='recent')picker.add(new Option(study.name,key));
-    }
-    picker.onchange=()=>loadStudy(picker.value);
-    seek.oninput=()=>{if(weather.archive)weather.observe(weather.archive,Number(seek.value));};
+  let loading=null,configured=null,observations;
+  const choice=$('archive-choice'),file=$('archive-file'),original=$('archive-original');
+  const ordinaryViews=Array.from(views.options);
+  const local=new Option('Local snapshot','recent');
+  const browse=new Option('Open local scan…','browse');
+  for(const [key,study] of Object.entries(scenes)){
+    if(key!=='recent')picker.add(new Option(study.name,key));
   }
-  async function loadStudy(requested,initialView){
+  picker.add(browse);
+  picker.onchange=()=>{
+    if(picker.value==='browse'){
+      cancelLoad();
+      file.value='';
+      file.click();
+    }else loadStudy(picker.value);
+  };
+  file.onchange=()=>{if(file.files[0] && !panel.hidden)loadStudy('recent',null,file.files[0]);};
+  seek.oninput=()=>{if(weather.archive)weather.observe(weather.archive,Number(seek.value));};
+  original.hidden=software;
+  original.onclick=()=>{
+    weather.reference=!weather.reference;
+    original.setAttribute('aria-pressed',String(weather.reference));
+  };
+  $('archive-map').onclick=()=>{
+    observations??=createObservationMap(observer);
+    observations.toggle();
+  };
+  function cancelLoad(){
     loading?.abort();
+    loading=null;
+    picker.value=weather.archive?.name??'living';
+    status.hidden=true;
+  }
+  async function loadStudy(requested,initialView,upload){
+    cancelLoad();
     const job=loading=new AbortController();
-    const name=Array.from(picker.options).some(o=>o.value===requested)?requested:'sunset';
-    picker.value=name;
+    const name=upload?'recent':requested==='living' || (Object.hasOwn(scenes,requested) && requested!=='recent')?requested:'sunset';
+    if(!upload)picker.value=name;
     if(initialView)views.value=initialView;
     status.hidden=name==='living';
     set(status,'Opening satellite scans…');
     try{
-      if(name==='living')weather.seek(17,{sunHour:START_HOUR+17/SECONDS_PER_HOUR,play:!reduced,recenter:true});
+      if(name==='living')weather.returnToWeather();
       else{
-        const sequence=await loadSequence(name,null,job.signal);
+        if(upload?.size>632004)throw Error('Unexpected scan size');
+        const sequence=upload?decodeSequence(await upload.arrayBuffer(),name):await loadSequence(name,null,job.signal);
         if(job.signal.aborted){sequence.dispose();return;}
-        weather.observe(sequence,DURATION/2);
+        weather.observe(sequence,upload?DURATION:DURATION/2);
       }
       status.hidden=true;
       if(!initialView && !panel.hidden){
         activate();
-        if(canTravel())changeView(views.value);
+        // Only the dedicated replay link stages a new camera for each study.
+        if(archiveTour && canTravel())changeView(views.value);
       }
     }catch(error){
       if(job.signal.aborted)return;
       picker.value=weather.archive?.name??'living';
-      set(status,'Scans unavailable. Choose another sky or try again.');
+      set(status,upload?'Choose a Cajas recent.bin file from the local observatory.':'Scans unavailable. Choose another sky or try again.');
     }finally{if(loading===job)loading=null;}
   }
   function configureArchive(sequence){
@@ -126,13 +153,20 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
     const enabled=!!sequence;
     panel.classList.toggle('satellite',enabled);
     $('archive-time').hidden=!enabled;
+    $('archive-tools').hidden=!enabled;
+    if(enabled)expandOptions(false);
+    else observations?.close();
+    if(sequence?.name==='recent')picker.add(local,browse);
+    else local.remove();
     $('weather-replay').title=enabled?'Replay 20 minutes of satellite observations':'Replay the storm from 15:15';
-    if(!loading)picker.value=sequence?.name??'living';
-    views.querySelector('[value=ridge]').textContent=enabled?'Toreadora summit':'Toreadora ridge';
-    views.querySelector('[value=clouds]').textContent=enabled?'Condor flight':'Above the clouds';
-    if(!enabled)return;
+    picker.value=sequence?.name??'living';
+    if(!waterStudy){
+      views.querySelector('[value=ridge]').textContent=enabled?'Toreadora summit':'Toreadora ridge';
+      views.querySelector('[value=clouds]').textContent=enabled?'Condor flight':'Above the clouds';
+    }
+    if(!enabled){$('archive-stamps').replaceChildren();return;}
     const stamp=localTime(sequence.instants[1],true).split(',')[0];
-    set($('archive-caption'),'GOES-19 · '+stamp+' · Modeled sky');
+    set($('archive-caption'),'GOES-19 · '+stamp+(software?' · Canvas preview':' · Modeled sky'));
     $('archive-stamps').replaceChildren(...sequence.instants.map((ms,i)=>{
       const stop=document.createElement('button');
       stop.textContent=localTime(ms);
@@ -208,7 +242,7 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
     const compact=folded && showMini;
     if(mini.hidden===compact)mini.hidden=!compact;
     if(!frame || panel.hidden && !compact)return;
-    if(archiveTour)configureArchive(frame.archive?weather.archive:null);
+    configureArchive(frame.archive?weather.archive:null);
     const state=frame.archive?scenes[frame.archive.name].name:conditions(frame);
     const clock=$('weather-hour').textContent;
     if(compact){
@@ -223,10 +257,14 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
       lastPlay=playing;
     }
     waterStudy?.update(frame,!$('weather-vantage-row').hidden);
-    set($('weather-now'),state);
+    set($('weather-now'),frame.archive?'Satellite skies':state);
+    set(choice.querySelector('span'),frame.archive?'Scene':'Satellite skies');
     set($('weather-local'),clock);
     if(frame.archive){
-      set($('weather-wind'),'· 20× replay');
+      set($('weather-wind'),weather.reference?'· Original sky':playing?'· 20× replay':'· Paused');
+      if(original.getAttribute('aria-pressed')!==String(weather.reference))
+        original.setAttribute('aria-pressed',String(weather.reference));
+      observations?.update(weather.archive,frame.archive);
       if(+seek.value!==+frame.time.toFixed(1))seek.value=frame.time;
       if(seek.getAttribute('aria-valuetext')!==clock)seek.setAttribute('aria-valuetext',clock);
       return;
@@ -259,9 +297,27 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
     }
   }
   return {
+    snapshot:()=>({folded,history}),
+    restorePanel(state){
+      folded=state.folded;
+      history=state.history;
+    },
+    // Site visits reuse the panel. Restore its normal options when leaving a
+    // water study so a later visit cannot jump to a stale sampling station.
+    setTour(travel,study){
+      if(waterStudy && !study){
+        views.replaceChildren(...ordinaryViews);
+        views.setAttribute('aria-label','Toreadora viewpoint');
+        $('water-reading').hidden=true;
+      }
+      waterStudy=study;
+      vantage=travel;
+      configured=undefined;
+    },
     open(current,initial){
       folded=false;
       mini.hidden=true;
+      choice.hidden=!(archiveTour || canExplore() || weather.archive);
       const tour=vantage && canTravel();
       $('weather-vantage-row').hidden=!tour;
       set(panel.querySelector('[data-moment="clearing"]'),tour && !waterStudy?'Rainbow':'Clearing');
@@ -281,6 +337,8 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
       update(weather.frame,false);
     },
     close(){
+      cancelLoad();
+      observations?.close();
       $('options-weather').insertBefore(settings,$('settings-sky'));
       folded=false;
     },

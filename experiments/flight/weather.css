@@ -164,13 +164,22 @@ body:has(#weather-panel:not([hidden])) #crosshair {visibility: hidden;}
   #weather-panel #weather-play:hover, #weather-panel #weather-adjust[aria-expanded=true]:hover {background: #fae6af; color: var(--accent-ink);}
 }
 @media (max-width: 700px) and (orientation:portrait) {
+  body:has(#weather-panel.satellite:not([hidden])) #toast {
+    top:calc(var(--hud-top) + 50px);bottom:auto;padding:6px 10px;
+  }
   #hud #weather-panel {
     inset: auto var(--hud-right) var(--hud-bottom) var(--hud-x);
     width: auto;
     max-width: 440px;
     margin-inline: auto;
-    max-height: 53dvh;
+    max-height: clamp(53dvh, 27rem, 72dvh);
   }
+}
+/* The valley guide occupies the weather shortcut's corner. Keep its trail
+   controls accessible. Weather stays available from Tools and Y. */
+#hud:has(#valley-guide:not([hidden])) #weather-mini {display:none;}
+@media (max-width: 700px) {
+  #hud:has(:is(#ford,#river-walk,#mamamag-study):not([hidden])) #weather-mini {display:none;}
 }
 @media (max-width: 1120px), (max-height: 530px) {
   body:has(#weather-panel:not([hidden])) :is(.play-dock,#touch-controls,#jump-button,#watch-bar) {visibility: hidden;}
@@ -191,6 +200,11 @@ body:has(#weather-panel:not([hidden])) #crosshair {visibility: hidden;}
   #weather-panel .weather-actions :is(#weather-photo,#weather-replay) svg {display:none;}
 }
 @media (max-height: 530px) and (orientation:landscape) {
+  /* Leave the map and the replay controls clear when discoveries arrive. */
+  body:has(#weather-panel.satellite:not([hidden])) #toast {
+    inset:auto auto var(--hud-bottom) var(--hud-x);transform:none;
+    max-width:calc(100vw - var(--hud-x) - var(--hud-right) - min(354px,51vw) - 10px);
+  }
   #hud #weather-panel {width: min(354px,51vw); max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 56px);}
   #weather-panel .weather-moments {flex-wrap:wrap;}
   #weather-panel .weather-track {height: 44px;}
@@ -208,12 +222,52 @@ body:has(#weather-panel:not([hidden])) #crosshair {visibility: hidden;}
 }
 
 /* The satellite replay reuses the weather desk, its shortcuts and camera. */
-#archive-scene:not([hidden]) {
-  flex:1;min-width:0;height:44px;margin-right:12px;
-  background:transparent;color:var(--ink);border:0;cursor:pointer;
-  font:inherit;font-size:1.18rem;font-weight:600;letter-spacing:-.02em;
+#archive-choice:not([hidden]),.scan-header,#archive-tools:not([hidden]){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
 }
-#archive-scene option {background:#12352a;color:var(--ink);font-size:1rem;}
+#archive-choice {
+  margin:-3px 0 12px;padding:0 10px;border-radius:8px;background:#29473d;
+  color:#e7eedf;font-size:.86rem;font-weight:550;
+}
+#archive-choice span {flex:none;}
+#archive-scene,#archive-layer{
+  flex:1;min-width:0;height:44px;background:transparent;color:var(--accent);
+  border:0;cursor:pointer;font:inherit;font-weight:600;text-align-last:right;
+}
+#archive-layer {text-align-last:left;max-width:55%;}
+#archive-choice option,#archive-layer option {background:#12352a;color:var(--ink);font-size:1rem;}
+#archive-tools {border-top:1px solid #cedecd33;margin-top:11px;padding-top:5px;}
+#weather-panel #archive-tools button {padding-inline:8px;font-size:.85rem;}
+#weather-panel #archive-tools button:is([aria-pressed=true],[aria-expanded=true]){
+  color:var(--accent);background:#29473d;
+}
+#archive-observations {padding-bottom:4px;}
+#archive-observations small,#archive-nearest {color:#c1d3c6;font-size:.8rem;line-height:1.38;}
+#archive-observations small {display:block;margin-top:6px;}
+.scan-data {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:13px;align-items:center;}
+#archive-grid {width:100%;height:auto;display:block;border-radius:7px;cursor:crosshair;}
+#archive-grid:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+#weather-panel #archive-locate {color:var(--accent);padding:0 4px;font-size:.84rem;}
+#archive-value {display:block;font-size:1.05rem;font-weight:600;}
+#archive-legend:not([data-scale=""])::before {
+  content:"";display:block;block-size:5px;border-radius:2px;margin-bottom:4px;
+  background:linear-gradient(to right,#111,#fff);
+}
+#archive-legend[data-scale=mask]::before {background:linear-gradient(to right,#183038 25%,#3c6877 25% 50%,#a0b3b5 50% 75%,#f4f1e2 75%);}
+#archive-legend:is([data-scale=height],[data-scale=depth])::before {background:linear-gradient(to right,#244157,#388d95,#9bc59f,#f9da92,#ec8461,#fff3ef);}
+#archive-region {border-top:1px solid #cedecd33;padding-top:7px;}
+#weather-panel:has(#archive-observations:not([hidden])) {max-height:calc(100dvh - var(--hud-top) - var(--hud-bottom) - 68px);}
+@media(max-width:440px) {
+  #archive-choice {font-size:.82rem;margin-bottom:8px;}
+  #weather-panel #archive-tools button{font-size:.8rem;padding-inline:4px;}
+  #archive-value {font-size:.94rem;}
+}
+@media (max-width:440px) and (orientation:portrait) {
+  /* Allow a three-line discovery notice below the top row. */
+  #weather-panel:has(#archive-observations:not([hidden])) {
+    max-height:min(77dvh,calc(100dvh - var(--hud-top) - var(--hud-bottom) - 136px));
+  }
+}
 #archive-status {margin:4px 0 10px;color:var(--accent);}
 #weather-panel.satellite :is(.weather-track,.weather-moments,.weather-caption,#weather-adjust,.weather-reading svg) {display:none;}
 #weather-panel.satellite .weather-reading {margin-bottom:9px;}
@@ -223,8 +277,30 @@ body:has(#weather-panel:not([hidden])) #crosshair {visibility: hidden;}
 #weather-panel #archive-stamps button {color:var(--accent);padding:0 7px;font-size:.86rem;}
 #archive-caption {display:block;color:#c2d4c9;line-height:1.4;font-size:.8rem;}
 @media (max-height:440px) and (orientation:landscape) {
-  #hud #weather-panel.satellite {padding:4px 13px 8px;}
-  #weather-panel.satellite .weather-reading {margin-bottom:4px;}
-  #weather-panel.satellite #weather-vantage-row {margin-bottom:0;}
-  #archive-time {margin-bottom:6px;}
+  /* Fit both the replay and its two comparison tools above the fold. */
+  #hud #weather-panel.satellite:not([hidden]) {
+    display:grid;grid-template-columns:auto minmax(0,1fr) 44px 44px;
+    padding:2px 12px 5px;align-items:center;
+  }
+  #weather-panel.satellite > * {grid-column:1/-1;min-width:0;}
+  #weather-panel.satellite header {display:contents;}
+  #weather-panel.satellite h2 {grid-area:1/1;font-size:1rem;}
+  #weather-panel.satellite .weather-reading {grid-area:1/2;justify-content:center;margin:0;gap:3px;}
+  #weather-panel.satellite .weather-reading span:last-child {display:none;}
+  #weather-panel.satellite #weather-fold {grid-area:1/3;}
+  #weather-panel.satellite header [data-close] {grid-area:1/4;}
+  #weather-panel.satellite :is(#archive-choice,#weather-vantage-row) {margin:0;}
+  #archive-time {margin-bottom:4px;}
+  #archive-tools {margin-top:3px;padding-top:0;}
+  #archive-observations {scroll-margin-top:45px;}
+  .scan-data {grid-template-columns:clamp(106px,100dvh - 245px,51%) minmax(0,1fr);}
+}
+@media (max-height:380px) and (orientation:landscape) {
+  #weather-panel.satellite #archive-time {margin-bottom:1px;}
+  #archive-time input {min-height:32px;}
+  #archive-stamps {margin-bottom:0;}
+  #archive-tools {margin-top:0;}
+}
+@media (max-height:440px) and (orientation:landscape) and (max-width:640px) {
+  #weather-panel.satellite #weather-wind {display:none;}
 }

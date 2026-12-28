@@ -7,6 +7,25 @@ const sites=JSON.parse(await readFile(new URL('../data/field/sites.json',import.
 const ground=(x,z)=>z<0 ? 700-.16*z : 900+.0002*x;
 const reaches=mappedStreamReaches(sites.drainage.lines,ground);
 
+test('Free Explore fits the same stream patches and views as the separate drainage walks',()=>{
+  const lines=sites.drainage.lines;
+  const slope=(x,z)=>z>8550 && x>6900 ? z*.15 : -x*.01-z*.25;
+  const free=mappedStreamReaches(lines,slope,'all');
+  const keys=new Set();
+  for(const course of ['soldados','rio-cajas','coles-surcu']){
+    const single=mappedStreamReaches(lines,slope,course);
+    for(const [key,reach] of single){
+      keys.add(key);
+      assert.deepEqual(free.get(key)?.view,reach.view);
+    }
+    for(const [name,view] of Object.entries(streamWalkViews(single))){
+      assert.deepEqual(streamWalkViews(free)[name],view);
+    }
+  }
+  assert.deepEqual(new Set(free.keys()),keys);
+  assert.equal(new Set([...free.values()].map(r=>r.courseName).filter(Boolean)).size,3);
+});
+
 test('both walks stay on their prepared courses and tie back to the source terrain',()=>{
   assert.equal(reaches.size,2);
   for(const reach of reaches.values()) {

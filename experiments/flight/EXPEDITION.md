@@ -17,7 +17,7 @@ In the full WebGL player, press **Z** while walking, flying or orbiting to fade 
 If the mouse is locked, press **Esc** once to release it. With a free cursor, press **Esc** or choose **Menu** to pause while exploring. Choose **Resume game** or press **Esc** again to return. During a launch or landing, **Esc** cancels the approach first. Use **Menu** to pause the transition.
 
 - **[How to play](./?learn)** has eight illustrated lessons. Start an activity directly from its lesson. **Controls** (?) shows walking, flight, orbit and field camera controls. Choose keyboard, touch or controller. Use the left and right arrows to change views. **Movement settings** takes you directly to mouse, hiking and flight adjustments.
-- **[Simulations](./?simulations)** opens trail and flight practice, storm replays, wildlife, sky and weather, field walks and lake discoveries. Under **Field walks**, search by place or activity. For example, enter “rio cajas” to find Río Cajas. Some activities load a new starting point.
+- **[Simulations](./?simulations)** opens trail and flight practice, storm replays, wildlife, sky and weather, field walks and lake discoveries. Under **Field walks**, search by place or activity. For example, enter “rio cajas” to find Río Cajas.
 - **Settings → HUD & map** offers standard and compact layouts. In Free Explore on wide screens, a gold diamond on the compass points to the atlas destination you are tracking. A gold arrow at the edge means turn farther. **H** hides the interface.
 - **Field journal** holds expedition checkpoints, the notebook, the photo gallery and Naturalist Challenge progress.
 
@@ -37,11 +37,25 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 **Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** on the main menu restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.
 
+### Out and back
+
+From Free Explore, open **Tools → Field walks** or **Menu → Simulations**. Visit a cascade, fly over a wetland, try a trail obstacle or take a water reading. **Return** takes you back to where you started, with your original camera settings, weather and replay time. You can visit several places in a row and still return to the same spot. To make the new location your starting point, choose **Menu → Keep exploring here**. Both choices restore your usual walking and sky settings.
+
+Under **Field walks → Flights**, practice takeoff or landing, then fly over the wetland mats, Polylepis groves and ridges. Under **Streams**, choose **Read the riverbank** to look for a waterfall, gravel bar or wetland outlet. The **Water and wetlands** readings work under a selected satellite sky. Scripted storm and river replays run on their own clocks.
+
+**Botanical walk** and **Llaviucu** open close-up views inside the player. Return directly to your outing or step onto the mapped trail. **Walk Ruta 1** uses the selected plant’s distance along the route. **Explore Llaviucu** starts the valley descent. The close-ups have their own scenery and cameras.
+
+In **Mamamag outlet comparison**, switch between the original scenery and the illustrated rocks and fungi at the same viewpoint. Landscape comparisons marked **↗** open another tab because they rebuild the streambed, mountain rocks or woodland. Your original outing stays open.
+
+On foot, **Simulations → Wilderness** opens the same backpack as **U**. Its trips have their own **Stow gear** action to bring you back. Stow your gear before travelling to a different field walk. To set the time at camp, turn off any satellite replay first.
+
 ### Mountain weather
 
-**Simulations → Sky & weather → [Satellite skies](./?watch=atmosphere&scene=sunset&view=shore)** opens at Laguna Toreadora. Choose a clear morning, a possible valley inversion, low cloud over the western ridges, an afternoon storm or a broken sunset. Try [flying above the morning mist](./?watch=atmosphere&scene=inversion&view=clouds) or [watching the cloud bank from the summit](./?watch=atmosphere&scene=ridge&view=ridge).
+In Free Explore press **Y** or open **Tools → Weather → Satellite skies**. Choose a clear morning, a possible valley inversion, low cloud over the western ridges, an afternoon storm or a broken sunset without moving your camera. **Simulations → Sky & weather → Satellite skies** opens the same controls. [Explore under a broken sunset](./?explore&scene=sunset) starts at your saved position or the usual trailhead. For a staged view try [flying above the morning mist](./?watch=atmosphere&scene=inversion&view=clouds) or [watching the cloud bank from the summit](./?watch=atmosphere&scene=ridge&view=ridge).
 
-Each study opens paused in the middle of three GOES-19 observations. Tap a time to jump to a scan, drag between them or press **Replay** for the whole 20-minute interval in one minute. Times use mainland Ecuador time. Minimize the panel to walk or fly, use **Photo** to frame the scene, or choose **Passing storms** to return to the usual weather controls.
+Each study opens paused in the middle of three archived GOES-19 observations. Tap a time to jump to a scan, drag between them or press **Replay** for the whole 20-minute interval in one minute. Times use mainland Ecuador time. Minimize the panel to walk or fly, use **Photo** to frame the scene, or choose **Off · Living sky** to return to the usual weather controls.
+
+**Satellite map** shows the nearest scan. Choose cloud mask, visible light, infrared, cloud top or optical depth. Tap a pixel or use the arrow keys to sample it. **Back to me** follows you again. In WebGL, **Original sky** compares the procedural clouds from the same place and time. You can also open a compatible [local scan](https://github.com/travispence/cajas-expedition/tree/main/tools/atmosphere) in your browser. The game never uploads it.
 
 The sun follows the recorded date and time. WebGL 2 draws the cloud field, terrain shadows and reflected sky. Canvas gives a simpler preview. The dated observations guide a reconstruction. Local fog, rain, wind and cloud bases are simulated. [How the satellite studies were made](DATA-SOURCES.md#satellite-skies)
 

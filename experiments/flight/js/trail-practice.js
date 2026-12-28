@@ -70,7 +70,7 @@ const icon=path=>`<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height=
 const play=icon('M7 4 20 12 7 20Z'),stop=icon('M5 5h14v14H5Z');
 
 export function createTrailPractice({world,pilot,routes,initial,place,pace,view,distance,settings,
-    jump,jumpControl,weather,wet,focus,software}) {
+    jump,jumpControl,weather,wet,focus,software,exit}) {
   const panel=document.createElement('section');
   panel.id='trail-practice';
   panel.setAttribute('aria-label','Trail practice');
@@ -150,6 +150,7 @@ export function createTrailPractice({world,pilot,routes,initial,place,pace,view,
   }
   let linkTimer;
   function refreshLink(){
+    if(exit)return;
     clearTimeout(linkTimer);
     const link=new URL(location.href);
     link.searchParams.set('practice',select.value);
@@ -168,7 +169,7 @@ export function createTrailPractice({world,pilot,routes,initial,place,pace,view,
     const key=[eye,length,pace,wet()].join('/');
     if(lastSettings===key)return;
     // Keys, the camera wheel and the D-pad can change these too.
-    if(lastSettings){
+    if(lastSettings && !exit){
       clearTimeout(linkTimer);
       linkTimer=setTimeout(refreshLink,240);
     }
@@ -192,7 +193,13 @@ export function createTrailPractice({world,pilot,routes,initial,place,pace,view,
     foldWork(!work.hidden);
     if(event.detail && work.hidden)focus();
   };
-  compact.addEventListener('change',()=>foldWork(compact.matches));
+  const resize=()=>foldWork(compact.matches);
+  compact.addEventListener('change',resize);
+  if(exit){
+    const link=panel.querySelector('.trail-exit');
+    link.textContent='Return to my spot';
+    link.onclick=event=>{event.preventDefault();exit();};
+  }
   $('tuning').addEventListener('change',refreshLink);
   $('restart').onclick=reset;
   select.onchange=reset;
@@ -313,5 +320,11 @@ export function createTrailPractice({world,pilot,routes,initial,place,pace,view,
     panel.hidden=false;
     foldWork(false);
   }
-  return {drive,frame,cancel,expand,get id(){return select.value;},get playing(){return !!demo;}};
+  function dispose(){
+    cancel();
+    clearTimeout(linkTimer);
+    compact.removeEventListener('change',resize);
+    panel.remove();
+  }
+  return {drive,frame,cancel,expand,dispose,get id(){return select.value;},get playing(){return !!demo;}};
 }

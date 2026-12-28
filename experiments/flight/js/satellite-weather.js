@@ -87,7 +87,11 @@ export function decodeSequence(buffer, name) {
   const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
   if(meta.format!=='Cajas ABI 1' || meta.name!==name || meta.side!==SIDE || meta.step!==STEP ||
     meta.center?.[0]!==centre.x || meta.center?.[1]!==centre.z ||
-    meta.frames?.length!==3 || meta.shifts?.length!==2)fail();
+    !Array.isArray(meta.frames) || meta.frames.length!==3 ||
+    !Array.isArray(meta.shifts) || meta.shifts.length!==2 ||
+    meta.frames.some(frame=>!Number.isFinite(frame?.cloudPercent) || frame.cloudPercent<0 ||
+      frame.cloudPercent>100 || (frame.medianTop!==null && (!Number.isFinite(frame.medianTop) ||
+        frame.medianTop<0 || frame.medianTop>30000))))fail();
   const instants=meta.frames.map(f=>Date.parse(f.midpoint));
   if(instants.some((t,i)=>!Number.isFinite(t)||Math.abs(t-instants[0]-i*600000)>4000) ||
     meta.shifts.some(s=>![s.dx,s.dz].every(n=>Number.isFinite(n)&&Math.abs(n)<=12000)))fail();

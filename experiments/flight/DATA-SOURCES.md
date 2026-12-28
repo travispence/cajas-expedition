@@ -110,7 +110,7 @@ The importer rejects fill values, out-of-range samples and quality flags other t
 
 The sky is a visual interpretation of those measurements. Overlapping cloud layers, viewing parallax, steep terrain and poor illumination limit local accuracy. There is no independent cloud-base or surface station measurement. The 3D cloud interiors, fog in valleys, shower, fine motion, scattering, shadows and water reflections are modeled. The scene names do not confirm a local inversion or thunderstorm. Do not use these examples to assess present weather or trail conditions.
 
-The source checkout includes `tools/atmosphere/` for reproduction. The companion Cajas Atmospheric Observatory in Taller del Páramo compares the unfiltered resampled observations with the simulation and the original procedural sky.
+In [Free Explore](./?explore&scene=sunset), **Weather → Satellite map** shows the nearest of the three unfiltered, resampled scans. Moving the replay between scans interpolates the sky while the map stays on a single observation. The location marker represents the player on the resampled grid. Regional figures describe the central 20 × 20 km. The source checkout includes `tools/atmosphere/` for reproduction and local scan generation. The Cajas Atmospheric Observatory in Taller del Páramo remains available for side-by-side study.
 
 ## Night sky and Andean traditions
 
@@ -132,7 +132,7 @@ ETAPA/IGM river centrelines (August 2026 capture) and the 2012 Cuenca stream net
 
 The [Toreadora staircase](./?watch=toreadora-staircase&walkView=first) and [Taitachugo meadow](./?watch=taitachugo-meadow&walkView=first) use the same local generator adapted from Taller del Páramo’s `lab/stream-reaches` study. Each follows 32 m of the prepared map course. The game samples the existing elevation at both ends. The four Toreadora ledges, their rocks, and the gravel shelf at Taitachugo are illustrative field-photo interpretations. Their individual heights and positions have no field survey.
 
-The optional Quebrada Osohuaycu confluence uses portions of OSM ways 390489753 and 1174868858 from the December 3, 2026 project snapshot. The western and northern tributaries share their mapped junction. The playable height fit uses the archived 5 m contour samples and ties into the fitted drainage at its outer ends. Toreadora west uses the existing government-derived course and illustrative water and rock treatments. [OSM attribution and ODbL](https://www.openstreetmap.org/copyright) · [Waterway analysis and pilot measurements](../../docs/waterways/README.md)
+The Quebrada Osohuaycu confluence uses portions of OSM ways 390489753 and 1174868858 from the December 3, 2026 project snapshot. The western and northern tributaries share their mapped junction. The playable height fit uses the archived 5 m contour samples and ties into the fitted drainage at its outer ends. Free Explore loads this reconstruction with the detailed WebGL terrain. The [original bed](./?watch=osohuaycu&bed=original) remains available for comparison. Toreadora west uses the existing government-derived course and illustrative water and rock treatments. [OSM attribution and ODbL](https://www.openstreetmap.org/copyright) · [Waterway analysis and pilot measurements](../../docs/waterways/README.md)
 
 
 ### Wet meadows and peat pools

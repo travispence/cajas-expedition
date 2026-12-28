@@ -12,11 +12,11 @@ export const simulations = [
   {id:'close', name:'Close encounters', title:'One moment in the reeds', art:'metaltail',
     text:'Photograph a hummingbird at a flower, launch a dragonfly after a midge or match a hidden frog to its call. Each encounter keeps its own field record.'},
   {id:'sky', name:'Sky & weather', title:'Watch the sky change', art:'sky',
-    text:'Watch a simulated storm cross Toreadora, pause on a lightning strike or photograph the clearing light. After dark, trace the shapes in the Milky Way.'},
+    text:'Try a satellite sky where you stand, visit a storm over Toreadora or trace the Milky Way. In Free Explore, open Weather to change skies anywhere.'},
   {id:'trail', name:'Trail practice', title:'Find your footing', art:'hike',
     text:'Try a low step, jump onto a boulder or leave wet tracks along Ruta 1. Change the pace, view and weather for this practice session.'},
   {id:'walks', name:'Field walks', title:'Follow the water', art:'hike',
-    text:'Choose a starting point along a cascade, a mossy bank or a wetland. The botanical and Llaviucu walks open separate field studies.'},
+    text:'Study a plant along Ruta 1 or follow the river through Llaviucu. Return to your spot after a close look, or step onto the trail in Free Explore.'},
   {id:'wild', name:'Wilderness', title:'A backpack for the wild', art:'hike',
     text:'Paddle across Toreadora, read deer tracks or sleep by the lake. Choose a start in Trips or take your gear anywhere on foot. A fictional sandbox for Free Explore.'},
   {id:'explore', name:'Lake discoveries', title:'Along the shore', art:'atlas',
@@ -88,6 +88,8 @@ export const lessons = [
 
 export const descriptions = {
   'game-resume':'Return to the landscape exactly where you paused.',
+  'visit-resume':'Finish this visit and restore your previous location, view and weather.',
+  'visit-stay':'End the visit here and resume Free Explore with your usual controls and previous sky.',
   'book-free':'Walk or fly anywhere. Chart lakes, find wind roses and photograph wildlife.',
   'book-start':'Follow the trail from Toreadora to Unidas, then take flight over the ridge.',
   'book-continue':'Pick up your guided journey from the last checkpoint.',

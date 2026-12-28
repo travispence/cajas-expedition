@@ -10,7 +10,7 @@ import { createToolSwing } from './grass-cut.js';
 import { playerShadows } from './alpine-light.js';
 import { createAutoQuality } from './auto-quality.js';
 import { createSoaring, thermalLift } from './soaring.js';
-import { station } from './satellite-weather.js';
+import { scenes as archivedSkies, station } from './satellite-weather.js';
 import { livingWeather } from './weather.js';
 import { createWeatherPanel } from './weather-panel.js';
 import { createWaterStudy } from './hydrology/study.js';
@@ -64,6 +64,9 @@ import { createWildlifeLab } from './fauna/lab.js';
 import { createWildlifeGuide } from './fauna/encounters.js';
 import { createFollowCamera, createPerspectiveBlend } from './follow-camera.js';
 import { createTrailPractice } from './trail-practice.js';
+import { createVisitSession, connectExploreMenu } from './explore-visits.js';
+import { openFieldStudy } from './field-study.js';
+import { plants } from '../botanical/plants.js';
 import { practicePose, PRACTICE_SITES } from './practice-sites.js';
 import { loadPreferences, savePreferences as persistPreferences } from './preferences.js';
 import { createRoutes, drawRouteLines } from './routes.js';
@@ -81,6 +84,8 @@ if (androidTv) {
 const params = new URLSearchParams(location.search);
 const webglPreview = androidTv && params.get('renderer') === 'webgl-preview';
 const streamCourse=courseForWalk(params.get('watch'));
+const freeStart=!params.has('watch') && !params.has('practice') && !params.has('soar') && !params.has('notebook');
+let visits,launchVisit;
 const waterStart=params.get('watch')==='water';
 const archiveStart=params.get('watch')==='atmosphere';
 const stormStart=archiveStart || waterStart || params.get('watch')==='storm';
@@ -93,7 +98,8 @@ let trailPractice, descent, wilderness;
 const wildStart=params.get('watch')==='wilderness' && !practiceId;
 const preferences = loadPreferences();
 const drawCompass = createCompass($('course-strip'));
-const savePreferences = practiceId || wildStart || stormStart || habitatStart || surveyStart ? () => true : persistPreferences;
+const savePreferences = practiceId || wildStart || stormStart || habitatStart || surveyStart ? () => true :
+  values=>persistPreferences(visits?.active?{...values,...visits.controls}:values);
 if (params.get('walkView')==='first' && (streamCourse || ['toreadora-staircase','taitachugo-meadow'].includes(params.get('watch')))) {
   preferences.walkFirstPerson=true;
 }
@@ -2172,7 +2178,7 @@ function canOpenBackpack(){
     !practiceId && !thermalPractice && !expedition.active && !encounters.busy && !controllerOverlay() &&
     !wilderness?.climbing && !slalom.active && !descent?.guidingFlight && sceneAtmosphere!=='sky';
 }
-async function openBackpack(start=false){
+async function openBackpack(start=false,site=start?params.get('site'):null){
   closeTools();
   if(!canOpenBackpack()){
     toast('Open the backpack on foot in Free Explore. Try Simulations → Wilderness.');
@@ -2215,8 +2221,8 @@ async function openBackpack(start=false){
       return;
     }
   }
-  if(start)wilderness.visit(params.get('site')||'shore');
-  if(!start || !params.has('site'))wilderness.open();
+  if(start || site)wilderness.visit(site||'shore');
+  if(!site)wilderness.open();
 }
 function setupControls(){
   on($('tools-backpack'),'click',()=>void openBackpack());
@@ -2866,6 +2872,7 @@ function setupControls(){
   });
 }
 function captureFreeRoam({ force = false, visited = false } = {}) {
+  if(visits?.active)return;
   if (!freeRoamSave || wilderness?.travel || wilderness?.climbing || pilot.jump || thermalPractice || expedition?.active || watch || skyLook || pilot.mode === 'orbit') return;
   const perched = travel.phase === 'perched';
   if (travel.phase && !perched) return;
@@ -3061,6 +3068,7 @@ function setupExpedition(rawRoutes) {
   });
   soaring=createSoaring(scene,world,condor,motionPref,{software:renderer.isSoftwareRenderer});
   on($('book-soar'),'click',()=>{
+    visits?.leave();
     $('journey-book').close();
     expedition.leave();
     stopWatch();
@@ -3139,7 +3147,8 @@ function setupExpedition(rawRoutes) {
   lens=createHabitatLens({scene,world,camera,renderer,wildlife:smallWildlife,flowers,fauna,reduced:motionPref,
     quality:()=>autoQuality.state().detail,
     location:()=>pilot.mode==='orbit'?orbit.target:pilot,
-    canWalk:()=>!expedition.active && !travel.phase && !practiceId && !thermalPractice && !riverWalk && params.get('watch')!=='after-rain',
+    canWalk:()=>!expedition.active && !travel.phase && !practiceId && !thermalPractice && !trailPractice &&
+      !['osohuaycu','after-rain'].includes(params.get('watch')),
     close:closePanels,
     walk:(pose,meadow)=>{
       if(!pose){
@@ -3204,7 +3213,8 @@ function setupExpedition(rawRoutes) {
       challenge.record({...proof,field:true});
       lab?.refreshPhotos();
     }});
-  expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,place:placePilot,notice:toast,walkingHint,
+  expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,notice:toast,walkingHint,
+    place:pose=>{visits?.leave();placePilot(pose);},
     presentMenu:page=>{
       // The menu can cover a page reload before the next timed save.
       // Only a pose already visited on foot or in free flight is eligible.
@@ -3243,11 +3253,13 @@ function setupExpedition(rawRoutes) {
     canObserve:()=>skyControls.observingYacana(camera,world),
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
   gameMenu=createGameMenu({
+    visit:href=>launchVisit?.(href),
     mode:()=>fieldCamera.active?'camera':pilot.mode,device:()=>guideDevice??preferredGuideDevice(),mouseMode:()=>preferences.mouseMode,
     software:renderer.isSoftwareRenderer,hasWildlife:!!wildlife,
     active:()=>expedition.active,practice:()=>thermalPractice,
     clear:clearInputs,
     openPanel:id=>{
+      if(id==='weather-panel' && gameMenu.opening && freeRoamSave)$('book-free').click();
       if(id==='sky-panel')$('sky-toggle').click();
       else togglePanel(id);
     },
@@ -3284,7 +3296,7 @@ function closeTools() {
 }
 function setupFieldTools() {
   const menu = $('tools-popover'), trigger = $('tools-toggle');
-  if(hikingPractice){
+  if(hikingPractice || freeStart){
     // A controller or TV remote cannot point at the floating readout.
     const controls=document.createElement('button');
     controls.type='button';
@@ -3352,6 +3364,7 @@ function practicingTrail() {
   return !!trailPractice && pilot.mode==='walk' && !expedition.active && !travel.phase;
 }
 function controllerOverlay() {
+  if($('field-study').open)return $('field-study');
   if (fishing?.active) return $('fishing');
   if ($('backpack').open) return $('backpack');
   if ($('kayak').open) return $('kayak');
@@ -3498,6 +3511,10 @@ function animate(time){
   const dt=Math.min(rawDt,.1);
   const overlay = controllerOverlay();
   updateMouse(overlay,dt);
+  if(overlay===$('field-study')){
+    pollController(dt,overlay);
+    return;
+  }
   // Keep the observation lenses and the vegetation benchmark calibrated.
   worldStyle?.update(expedition.inBook || fieldCamera.active ? 0 : Math.min(rawDt,.2),
     !skyLook && !survey.active && !lens.active);
@@ -3816,7 +3833,8 @@ async function init(){
       touchPointer.matches ? 'dense' : 'extreme';
     const rockDensity=['off','light','dense','extreme'].includes(requestedRocks) ? requestedRocks : defaultRocks;
     const [loadedWorld, routeData] = await Promise.all([
-      createWorld(scene,{trailData,withEastValley:true,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
+      createWorld(scene,{trailData,withEastValley:true,
+        osohuaycuPilot:(params.get('watch')==='osohuaycu' || (freeStart && fullScenery)) && params.get('bed')!=='original',
         terrainDetail,worldStyle,rockDensity:fullScenery ? rockDensity : 'off',
         wetlandMode:!fullScenery || params.get('mats')==='off' ? 'off' :
           params.get('mats')==='pilot' ? 'pilot' : 'regional',
@@ -3824,7 +3842,9 @@ async function init(){
         withRidges:fullScenery && params.get('ridges')!=='off',
         withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
         terrainTextureSize:fullScenery ? renderer.capabilities.maxTextureSize : 0,
-        toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:terrainDetail!=='preview',withFieldSites:true,withGroundImagery:fullScenery,withPlantTextures:fullScenery,onProgress:(a,b)=>{
+        toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',
+        withConnectedStream:freeStart && fullScenery && params.get('stream')!=='original'?'all':streamCourse,
+        withWildFlora:terrainDetail!=='preview',withFieldSites:true,withGroundImagery:fullScenery,withPlantTextures:fullScenery,onProgress:(a,b)=>{
         if(typeof a==='number')loading(clamp(a<=1?a*75+15:a,15,90),b||'Shaping the Cajas landscape…');
         else if(typeof a==='string')loading(60,a);
       }}),
@@ -3866,7 +3886,7 @@ async function init(){
     $('scenery-sources').hidden = !world.groundImageryAvailable && !world.landCoverAvailable;
     if (world.groundImageryAvailable) await applyGroundStyle(preferences.groundStyle);
     if (fullScenery && preferences.workbenchPlants) await applyWorkbenchPlants();
-    if (!params.has('watch') && !params.has('practice') && !params.has('soar') && !params.has('notebook') && !skyControls.direct)
+    if (freeStart && !skyControls.direct)
       freeRoamSave = createFreeRoamSave(world);
     ready=true;
     const notebook = setupExpedition(routeData);
@@ -3883,7 +3903,8 @@ async function init(){
     }
     const watchingTeals = !skyControls.direct && params.get('watch') === 'teals' && watchTeals();
     const atCascade = !skyControls.direct && params.get('watch') === 'cascade';
-    if (atCascade) {
+    if(atCascade)visitCascade();
+    function visitCascade(){
       // A walkable bank below a modeled rock step in this terrain revision.
       const x=3978.66, z=-5815.38;
       placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:-2.9213,pitch:.03}, fieldLessons.streams);
@@ -3891,7 +3912,8 @@ async function init(){
     const atWetland = !skyControls.direct && params.get('watch') === 'wetland' && visitWetlandOutlet();
     const cut = world.field?.drainage?.report.carving?.ranked.find(r=>r.after<r.before);
     const atBed = !skyControls.direct && params.get('watch') === 'streambed' && cut;
-    if (atBed) {
+    if(atBed)visitStreambed();
+    function visitStreambed(){
       const course=world.field.drainage.lines[cut.reach];
       const distance=p=>Math.hypot(p[0]-cut.peak[0],p[1]-cut.peak[1]);
       const [x,z]=course.reduce((a,b)=>distance(a)<distance(b)?a:b);
@@ -3899,30 +3921,29 @@ async function init(){
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
         heading:Math.atan2(x-bank.x,bank.z-z),pitch:-.16}, fieldLessons.streams);
     }
-    const erosion=world.field?.drainage?.report.erosion;
-    let bend=params.get('watch')==='riverbend' ? erosion : null;
+    let bend=null;
     if(atFord && !world.ford) {
       // Same bank in Canvas, the original-stream comparison and older packages.
       preferences.walkFirstPerson=true;
       bend={example:[2506.6,-2629.93],direction:[-.89,-.46],bank:[2511.35,-2627.46]};
     }
-    if(params.get('watch')==='confluence')bend={example:[5762.3,2834],direction:[.26,-.96]};
-    if(params.get('watch')==='gravelbar'){
-      // Look across a broad inside bar from its open bank.
-      bend={example:[5866.9,2897.4],direction:[-.707,-.707]};
-    }
-    if(params.get('watch')==='llaviucu'){
-      const reach=world.field?.drainage?.report.contourAudit?.llaviucu.reach;
+    let outletApproach;
+    if(params.get('watch')==='llaviucu' || freeRoamSave){
+      const reach=world.field?.drainage?.report?.contourAudit?.llaviucu?.reach;
       const course=world.field?.drainage?.lines[reach];
       if(course){
         const [sx,sz]=course[0], i=course.findIndex(([x,z])=>Math.hypot(x-sx,z-sz)>170 && !world.sampleWater(x,z));
         if(i>0 && i+1<course.length){
           const [x,z]=course[i], [tx,tz]=course[i+1], length=Math.hypot(tx-x,tz-z)||1;
-          bend={example:[x,z],direction:[(tx-x)/length,(tz-z)/length]};
+          outletApproach={example:[x,z],direction:[(tx-x)/length,(tz-z)/length]};
+          if(params.get('watch')==='llaviucu')bend=outletApproach;
         }
       }
     }
     const streamViews={
+      riverbend:world.field?.drainage?.report.erosion,
+      confluence:{example:[5762.3,2834],direction:[.26,-.96]},
+      gravelbar:{example:[5866.9,2897.4],direction:[-.707,-.707]},
       'osohuaycu':{example:[4453.59,2612.37],direction:[.9,.32]},
       'toreadora-stream':{example:[2449.4,-2669.4],direction:[.98,.18],bank:[2456.3,-2671.6]},
       'toreadora-mouth':{example:[2655.9,-2535.1],direction:[.96,.24],bank:[2646.6,-2540.9]},
@@ -3932,69 +3953,89 @@ async function init(){
     const mamamag = atBend && params.get('watch') === 'llaviucu';
     const atRiver=atBend && params.get('watch')==='osohuaycu' && world.field.profiles &&
       ['first','bar'].includes(params.get('walkView')) && world.streamBanks;
-    if(atRiver){
+    if(atRiver || (freeRoamSave && world.field?.profiles && world.streamBanks)){
       const {riverWalk:makeRiverWalk}=await import('./after-rain/river-walk.js');
-      preferences.walkFirstPerson=true;
       riverWalk=makeRiverWalk(world,pilot,placePilot,()=>atmosphere(sceneAtmosphere,false));
+    }
+    if(atRiver){
+      preferences.walkFirstPerson=true;
       world.streams.climate.challenge=true;
       riverWalk.start(params.get('walkView'),params.get('riverMinute'));
-    }else if(atBend){
+    }else if(atBend)visitBend(bend,params.get('watch'));
+    function visitBend(bend,key){
       const [x,z]=bend.example, [dx,dz]=bend.direction;
       // The steep wall at Llaviucu is best viewed from the opposite, lower bank.
       const banks=[-1,1].map(side=>dryPoint(x-8*dx+side*11*dz,z-8*dz-side*11*dx));
       banks.sort((a,b)=>world.sampleHeight(a.x,a.z)-world.sampleHeight(b.x,b.z));
-      const bank=bend.bank ? dryPoint(...bend.bank) : params.get('watch')==='gravelbar' ? dryPoint(5855.4,2912.1) : params.get('watch')==='llaviucu' ? banks[0] : banks[1];
+      const bank=bend.bank ? dryPoint(...bend.bank) : key==='gravelbar' ? dryPoint(5855.4,2912.1) : key==='llaviucu' ? banks[0] : banks[1];
       placePilot({mode:'walk',...bank,y:world.sampleHeight(bank.x,bank.z)+1.85,
         heading:Math.atan2(x-bank.x,bank.z-z),pitch:bend.bank ? Math.atan2(world.sampleBase(x,z)+.16-world.sampleHeight(bank.x,bank.z)-1.63,Math.hypot(x-bank.x,z-bank.z)) : -.17},
-        mamamag ? fieldLessons.boulders : fieldLessons.streams);
+        key==='llaviucu' ? fieldLessons.boulders : fieldLessons.streams);
     }
-    if (mamamag) {
-      try {
-        const {mamamagLayout,buildMamamagStudy} = await import('./mamamag-study.js');
+    // The outlet only adds props. Reuse them on later visits and ignore
+    // late model loads if the hiker has already returned or chosen a new stop.
+    let outletRequest,outletProps;
+    function closeOutlet(){
+      if(!outletRequest)return;
+      outletRequest.abort();
+      outletRequest=mamamagStudy=null;
+      $('mamamag-study').hidden=true;
+    }
+    async function visitOutlet(options,share=false){
+      closeOutlet();
+      const {signal}=outletRequest=new AbortController();
+      const panel=$('mamamag-study');
+      panel.hidden=false;
+      for(const b of panel.querySelectorAll('button'))b.disabled=true;
+      text('mamamag-state','Opening the outlet comparison…');
+      if(renderer.isSoftwareRenderer){
+        text('mamamag-state','The scenery comparison requires WebGL. The original landscape is shown.');
+        return;
+      }
+      try{
+        const {mamamagLayout,buildMamamagStudy}=await import('./mamamag-study.js');
+        if(signal.aborted)return;
         const layout=mamamagLayout(world);
-        if(layout){
-          if(renderer.isSoftwareRenderer){
-            $('mamamag-study').hidden=false;
-            for(const key of ['before','after','walk','condor'])$('mamamag-'+key).disabled=true;
-            text('mamamag-state','The scenery comparison requires WebGL. The original landscape is shown.');
-          }else{
-            const props=await buildMamamagStudy(layout);
-            scene.add(props);
-            let variant=params.get('scenery')==='before'?'before':'after';
-            let view=params.get('sceneryView')==='condor'?'condor':'walk';
-            function save(){
-              const url=new URL(location.href);
-              url.searchParams.set('scenery',variant);
-              url.searchParams.set('sceneryView',view);
-              history.replaceState(null,'',url);
-            }
-            function showVariant(){
-              props.visible=variant==='after';
-              $('mamamag-before').setAttribute('aria-pressed',String(!props.visible));
-              $('mamamag-after').setAttribute('aria-pressed',String(props.visible));
-              text('mamamag-state',props.visible?'Illustrative rocks and fungi. The terrain and water are unchanged.':'Original scenery. Switch to After at the same camera position.');
-            }
-            for(const name of ['before','after'])on($('mamamag-'+name),'click',()=>{
-              variant=name;showVariant();save();
-            });
-            for(const name of ['walk','condor'])on($('mamamag-'+name),'click',()=>{
-              view=name;placePilot(layout.poses[name], fieldLessons.boulders);save();
-            });
-            showVariant();
-            placePilot(layout.poses[view], fieldLessons.boulders);
-            mamamagStudy=()=>({variant,view,visible:props.visible,drawGroups:props.children.length,
-              pieces:Object.fromEntries(Object.entries(layout.rows).map(([key,row])=>[key,row.length])),
-              logs:layout.logs.length});
-            $('mamamag-study').hidden=false;
-          }
+        if(!layout)throw Error('Missing outlet ledge');
+        let variant=options.get('scenery')==='before'?'before':'after';
+        let view=options.get('sceneryView')==='condor'?'condor':'walk';
+        placePilot(layout.poses[view],fieldLessons.boulders);
+        outletProps??=buildMamamagStudy(layout).catch(error=>{outletProps=null;throw error;});
+        const props=await outletProps;
+        if(signal.aborted)return;
+        scene.add(props);
+        signal.addEventListener('abort',()=>scene.remove(props),{once:true});
+        function save(){
+          if(!share)return;
+          const url=new URL(location.href);
+          url.searchParams.set('scenery',variant);
+          url.searchParams.set('sceneryView',view);
+          history.replaceState(null,'',url);
         }
+        function showVariant(){
+          props.visible=variant==='after';
+          $('mamamag-before').setAttribute('aria-pressed',String(!props.visible));
+          $('mamamag-after').setAttribute('aria-pressed',String(props.visible));
+          text('mamamag-state',props.visible?'Illustrative rocks and fungi. The terrain and water are unchanged.':'Original scenery. Switch to After at the same camera position.');
+        }
+        for(const b of panel.querySelectorAll('button'))b.disabled=false;
+        for(const name of ['before','after'])$('mamamag-'+name).addEventListener('click',()=>{
+          variant=name;showVariant();save();
+        },{signal});
+        for(const name of ['walk','condor'])$('mamamag-'+name).addEventListener('click',()=>{
+          view=name;placePilot(layout.poses[name],fieldLessons.boulders);save();
+        },{signal});
+        showVariant();
+        mamamagStudy=()=>({variant,view,visible:props.visible,drawGroups:props.children.length,
+          pieces:Object.fromEntries(Object.entries(layout.rows).map(([key,row])=>[key,row.length])),
+          logs:layout.logs.length});
       }catch(error){
+        if(signal.aborted)return;
         console.warn('Mamamag outlet study unavailable',error);
-        $('mamamag-study').hidden=false;
-        for(const key of ['before','after','walk','condor'])$('mamamag-'+key).disabled=true;
         text('mamamag-state','Scenery comparison unavailable. The original landscape is shown.');
       }
     }
+    if(mamamag)await visitOutlet(params,true);
     const bankKey=params.get('watch');
     const bankView=bankKey==='llaviucu-boulders' ? world.llaviucuBoulders?.view
       : Object.hasOwn(world.streamBoulders?.views ?? {},bankKey) && world.streamBoulders.views[bankKey];
@@ -4016,12 +4057,13 @@ async function init(){
       placePilot({mode:'walk',x:spot.x,z:spot.z,y:world.sampleHeight(spot.x,spot.z)+1.85,
         heading:bearing(spot,hike.at(24)),pitch:-.12},fieldLessons.puya);
     }
-    if(atStones){
-      if((fishStart || wildStart) && sceneAtmosphere==='sky')atmosphere('daylight',false);
+    function visitFishingBank(){
+      if((fishStart || wildStart || visits?.active) && sceneAtmosphere==='sky')atmosphere('daylight',false);
       if(wildStart)preferences.walkFirstPerson=params.get('walkView')!=='follow';
       const x=2872.43,z=-2440.79;
       placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:3.11,pitch:-.14},fieldLessons.shore);
     }
+    if(atStones)visitFishingBank();
     // Ordinary walk starts beside the existing scenery. Keep the separate close-up
     // and camera visits intact, and leave the saved Free Explore position alone.
     const toolWalks={
@@ -4032,10 +4074,11 @@ async function init(){
       'dig':[2870.8,-2446.35,.18,-.63],
     };
     const toolWalk=!skyControls.direct && !practice && Object.hasOwn(toolWalks,bankKey);
-    if(toolWalk){
-      const [x,z,heading,pitch]=toolWalks[bankKey];
+    function visitTools(key){
+      const [x,z,heading,pitch]=toolWalks[key];
       placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading,pitch});
     }
+    if(toolWalk)visitTools(bankKey);
     // The original ?watch=llaviucu is the Mamamag outlet, upstream.
     const valleyStart=!skyControls.direct && !practice && ({
       'andean-guan':'guan','turquoise-jay':'jay','llaviucu-descent':'walk','llaviuco-descent':'walk','llaviucu-flight':'flight',
@@ -4044,15 +4087,18 @@ async function init(){
     const atValley=typeof valleyStart==='string';
     if (atValley) visitValley(valleyStart, true);
     // Two stops on the lower reach of Ruta 7 and a high peat hollow.
-    const plantsView=bankKey==='montane'?montaneStart:bankKey==='montane-edge'?forestEdge:
-      bankKey==='cushions'?wetlandStart:null;
-    const atPlants = !skyControls.direct && !practice && (bankKey === 'woodland' || !!plantsView);
-    if (atPlants && plantsView) {
-      const {x,z}=plantsView;
-      preferences.walkFirstPerson=params.get('walkView')!=='follow';
-      placePilot({mode:'walk',...plantsView,y:world.sampleHeight(x,z)+1.85},
-        bankKey==='cushions'?fieldLessons.wetland:fieldLessons.woodland);
-    } else if (atPlants) {
+    const plantStops={montane:montaneStart,'montane-edge':forestEdge,cushions:wetlandStart,woodland:null};
+    const atPlants = !skyControls.direct && !practice && Object.hasOwn(plantStops,bankKey);
+    if(atPlants)visitPlants(bankKey,params.get('walkView'));
+    function visitPlants(key,view){
+      const plantsView=plantStops[key];
+      if(plantsView){
+        const {x,z}=plantsView;
+        preferences.walkFirstPerson=view!=='follow';
+        placePilot({mode:'walk',...plantsView,y:world.sampleHeight(x,z)+1.85},
+          key==='cushions'?fieldLessons.wetland:fieldLessons.woodland);
+        return;
+      }
       const hike = makeHike(routeData);
       const spot = hike.at(600);
       placePilot({mode:'walk', x:spot.x, z:spot.z, y:world.sampleHeight(spot.x, spot.z)+1.85,
@@ -4067,14 +4113,16 @@ async function init(){
     const ridgeStart=!skyControls.direct && !practice && shoreWatch==='ridges';
     const groveStart=!skyControls.direct && !practice && shoreWatch==='groves';
     const mireStart=!skyControls.direct && !practice && shoreWatch==='wetlands';
-    if(ridgeStart || groveStart || mireStart){
-      const pose=mireStart?wetlandFlight(params.get('site')):groveStart?groveFlight(params.get('site')):ridgeFlight(params.get('site'));
+    function visitFlight(kind,site){
+      const pose=kind==='wetlands'?wetlandFlight(site):kind==='groves'?groveFlight(site):ridgeFlight(site);
       pose.y=Math.max(pose.y,world.sampleHeight(pose.x,pose.z)+55);
       chase=false;
       placePilot(pose);
       pilot.cruising=!motionPref && !document.hidden;
       updateModeUI();
-    }else if(outcrop || mountains){
+    }
+    if(ridgeStart || groveStart || mireStart)visitFlight(shoreWatch,params.get('site'));
+    else if(outcrop || mountains){
       chase=false;
       if(outcrop)placePilot(outcrop.pose);
       else {
@@ -4091,9 +4139,10 @@ async function init(){
           heading:heading*Math.PI/180,pitch:pitch*Math.PI/180});
       }
     }
-    const shoreView={'togllacocha':'walk','togllacocha-condor':'condor',
+    const shoreViews={'togllacocha':'walk','togllacocha-condor':'condor',
       'togllacocha-channel':'channel','togllacocha-margins':'margins',
-      'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'}[shoreWatch];
+      'togllacocha-shore':'walk','togllacocha-shore-condor':'condor'};
+    const shoreView=shoreViews[shoreWatch];
     const atTogllacocha=!skyControls.direct && ['walk','condor','channel','margins'].includes(shoreView) && visitTogllacocha(shoreView,shoreWatch.startsWith('togllacocha-shore'));
     const stormTour=stormStart && !skyControls.direct && !practice;
     const habitatTour=habitatStart && !skyControls.direct && !practice;
@@ -4104,7 +4153,9 @@ async function init(){
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
     const guideStart = !skyControls.direct && !practice && params.get('watch')==='wildlife';
     const entryBook = !guideStart && !practice && !watching && !skyControls.direct && !params.has('explore') && !openWalks && !openAtlas;
-    const waterStudy=stormTour && waterStart ? createWaterStudy(world,pilot,params.get('site')) : null;
+    const freeSky=freeRoamSave && params.has('explore') && !openAtlas && !openWalks &&
+      Object.hasOwn(archivedSkies,params.get('scene')) && params.get('scene')!=='recent';
+    let waterStudy=stormTour && waterStart ? createWaterStudy(world,pilot,params.get('site')) : null;
     function stormView(view,moment){
       if(expedition.active)return;
       // A narrow portrait frame can hold one end of the bow and its
@@ -4119,7 +4170,7 @@ async function init(){
       if(portrait && moment==='clearing')poses.east=[2640,-2230,978,2.22,-.1];
       if(portrait && moment==='dawn')poses.east=[2640,-2230,978,1.56,-.1];
       if(portrait && moment==='sunset')poses.ridge=[3380,-2270,1010,-1.52,-.11];
-      if(weather.archive && view!=='east'){
+      if(!waterStudy && weather.archive && view!=='east'){
         const pose=station(view,world,weather.archive.name);
         chase=false;
         preferences.walkFirstPerson=true;
@@ -4132,6 +4183,8 @@ async function init(){
       placePilot({mode:height?'flight':'walk',x,z,y:height||world.sampleHeight(x,z)+1.85,heading,pitch});
     }
     weatherPanel=createWeatherPanel({
+      canExplore:()=>!!freeRoamSave && !expedition.active && !thermalPractice,
+      observer:()=>pilot.mode==='orbit'||watch ? camera.position : pilot,software:!!renderer.isSoftwareRenderer,
       weather,waterStudy,archiveTour:archiveStart && stormTour,reduced:motionPref,open:()=>togglePanel('weather-panel'),close:closePanels,photo:openWeatherCamera,
       vantage:stormTour?stormView:null,canTravel:()=>!expedition.active && !watch && !travel?.phase,
       activate:()=>{
@@ -4143,6 +4196,234 @@ async function init(){
       },
       restore:preset=>{atmosphere(preset,false);syncPreferencesUI();},
     });
+    function startTrail(id,wet,exit){
+      const setWet=value=>{
+        if(value){
+          weather.returnToWeather();
+          $('weather-pause').checked=true;
+          $('weather-front').value='clearing';
+        }
+        atmosphere(value?'living':'daylight',!exit);
+        syncPreferencesUI();
+      };
+      if(wet || exit)setWet(wet);
+      trailPractice=createTrailPractice({world,pilot,routes:routeData,initial:id,
+        place:pose=>placePilot(pose),jump,pace:changeWalkPace,view:setWalkFirstPerson,distance:changeWalkDistance,
+        weather:setWet,wet:()=>world.livingSky?.wetness>.48,settings:preferences,
+        focus:()=>renderer.domElement.focus({preventScroll:true}),
+        jumpControl,software:renderer.isSoftwareRenderer,exit,
+      });
+    }
+
+    if(freeRoamSave){
+      // The optional backpack manages its own return point and borrowed light.
+      const occupied=()=>!!(wildStart || wilderness?.travel || wilderness?.climbing || wilderness?.boat?.boat);
+      const leave=(stay=false)=>{
+        if(occupied())return toast('Stow your gear to finish the backpack trip first.');
+        visits.leave(stay);
+      };
+      const back=()=>leave();
+      const focus=()=>renderer.domElement.focus({preventScroll:true});
+      visits=createVisitSession({
+        capture(){
+          captureFreeRoam({force:true});
+          const {x,y,z,mode,heading,pitch}=pilot;
+          const {walkFirstPerson,walkDistance,walkPace,speed,atmosphere,chase:follow}=preferences;
+          return {pose:{x,y,z,mode,heading,pitch},chase,light:sceneAtmosphere,sky:weather.snapshot(),panel:weatherPanel.snapshot(),
+            controls:{walkFirstPerson,walkDistance,walkPace,speed,atmosphere,chase:follow}};
+        },
+        finish(before,stay){
+          closePanels();closeTools();clearInputs();
+          if(mapOn)toggleMap();
+          stopWatch();
+          trailPractice?.dispose();
+          trailPractice=null;
+          closeOutlet();
+          descent.close();
+          riverWalk?.resumeSky();
+          if(riverWalk)world.streams.climate.challenge=false;
+          fordControls?.resumeSky();
+          waterStudy=null;
+          weatherPanel.setTour(null,null);
+          weatherPanel.restorePanel(before.panel);
+          Object.assign(preferences,before.controls);
+          pilot.walkPace=preferences.walkPace;
+          pilot.speed=preferences.speed;
+          chase=before.chase;
+          if(!stay)placePilot(before.pose);
+          weather.restore(before.sky);
+          atmosphere(before.light,false);
+          syncPreferencesUI();
+          syncWalkPace();
+          updateModeUI();
+          firstFrame=true;
+          focus();
+          if(stay){
+            captureFreeRoam({force:true,visited:true});
+            toast('Free Explore · Continuing here');
+          }
+        },
+        show(visible){
+          for(const id of ['visit-back','visit-resume','visit-stay'])$(id).hidden=!visible;
+        },
+      });
+
+      function visitStorm(kind,options){
+        // Water stations also work under the player's own satellite replay.
+        // Only the authored storm needs to take over its clock.
+        const keepSky=kind==='water' && sceneAtmosphere==='living' && weather.archive && !options.has('moment');
+        if(!keepSky)weather.returnToWeather();
+        waterStudy=kind==='water'?createWaterStudy(world,pilot,options.get('site')):null;
+        weatherPanel.setTour(stormView,waterStudy);
+        stormView(waterStudy?.start??'ridge');
+        togglePanel('weather-panel',keepSky?null:options.get('moment')||'approach');
+      }
+      function joinTrail(index){
+        visits.begin();
+        preferences.walkFirstPerson=true;
+        if(index===null){visitValley('walk');return;}
+        const route=makeHike(routeData),metres=plants[index]?.metres??12;
+        const point=route.at(metres),{x,z}=point;
+        placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,
+          heading:bearing(point,route.at(metres+4)),pitch:-.12});
+        toast('Ruta 1 · '+metres+' m from the start');
+      }
+      const valleyStops={'llaviucu-descent':'walk','llaviucu-flight':'flight','llaviucu-lake':'lake',
+        'turquoise-jay':'jay','andean-guan':'guan'};
+      function start({kind,params:options}){
+        if(expedition.active || thermalPractice || fieldCamera.active)return false;
+        const id=options.get('practice');
+        const site=kind==='trail' && PRACTICE_SITES.find(p=>p.id===id);
+        const pose=site && practicePose(id,world,routeData);
+        if(kind==='trail' && !site)return false;
+        const bank=kind==='llaviucu-boulders'?world.llaviucuBoulders?.view:world.streamBoulders?.views?.[kind];
+        const bend=world.mappedWalkViews[kind]??streamViews[kind];
+        const rock=kind==='outcrop' && world.outcrops.find(r=>r.id===options.get('rock'));
+        const missingBank=(kind==='llaviucu-boulders'||kind.endsWith('-bank')||kind==='inside-bend') && !bank;
+        if($('journey-book').open && gameMenu.opening)$('book-free').click();
+        else $('journey-book').close();
+        if($('naturalist').open)$('naturalist').close();
+        closeTools();closePanels();clearInputs();
+        if(missingBank || (site && !pose) || (kind==='outcrop' && !rock) ||
+          (kind==='streambed' && !cut) || ((kind==='riverbend' || courseForWalk(kind)) && !bend?.example)){
+          toast('This stop needs the detailed terrain. Try Water and wetlands.',5500);
+          return true;
+        }
+        if(pilot.jump || travel.phase || watch || pilot.mode==='orbit' || skyLook){
+          toast('Return to walking or free flight before choosing a visit.');
+          return true;
+        }
+        if(kind==='atmosphere'){
+          togglePanel('weather-panel');
+          if(!weather.archive || options.has('scene'))void weatherPanel.loadStudy(options.get('scene')??'sunset');
+          return true;
+        }
+        if(kind==='atlas'){fieldAtlas.open(true);return true;}
+        if(kind==='notebook'){notebook.open(options.get('notebook'));return true;}
+        // Backpack trips have their own return pose and light. Stow gear
+        // finishes them, including trips taken during a field visit.
+        if(kind==='wilderness'){
+          if(pilot.mode!=='walk' || sceneAtmosphere==='sky'){
+            toast('Use the backpack on foot outside the night sky viewer.');
+          }else void openBackpack(false,options.get('site'));
+          return true;
+        }
+        if(Object.hasOwn(closeUpNames,kind)){void closeUps.open(kind);return true;}
+        if(kind==='habitats'){togglePanel('habitat-panel',options.get('site')??'puya');return true;}
+        if(kind==='vegetation'){togglePanel('plant-panel');return true;}
+        if(occupied()){
+          toast('Stow your gear before travelling on another visit.');
+          return true;
+        }
+        if(kind==='botanical' || kind==='llaviucu'){
+          openFieldStudy({kind,params:options},{walk:joinTrail,notebook,focus});
+          return true;
+        }
+        if((kind==='after-rain' && !fordControls) || (kind==='osohuaycu' && !riverWalk)){
+          toast('This crossing needs WebGL and the detailed stream model. Try Water and wetlands.',6200);
+          return true;
+        }
+        const view=options.get('walkView')??'first';
+        visits.begin();
+        switch(kind){
+          case 'storm':case 'water':
+            visitStorm(kind,options);
+            break;
+          case 'mamamag':
+            if(outletApproach)visitBend(outletApproach,'llaviucu');
+            void visitOutlet(options);
+            break;
+          case 'cascade':visitCascade();break;
+          case 'streambed':visitStreambed();break;
+          case 'wetland':
+            if(!visitWetlandOutlet()){back();toast('The mapped wetland outlet is unavailable.');}
+            break;
+          case 'trail':
+            if(site.group!=='hiking'){
+              pilot.speed=preferences.speed=24;
+              placePilot(pose);
+              syncPreferencesUI();
+              toast(site.description,6200);
+              break;
+            }
+            preferences.walkDistance=4;
+            preferences.walkFirstPerson=view==='first' && options.has('walkView');
+            pilot.walkPace=preferences.walkPace=1;
+            placePilot(pose);
+            startTrail(id,options.get('ground')==='wet',back);
+            break;
+          case 'after-rain':
+            fordControls.start(view);visitFord(view);fordControls.expand();
+            break;
+          case 'osohuaycu':
+            preferences.walkFirstPerson=true;
+            world.streams.climate.challenge=true;
+            riverWalk.start(view,options.get('riverMinute'));
+            break;
+          case 'ridges':case 'groves':case 'wetlands':
+            visitFlight(kind,options.get('site'));
+            break;
+          case 'outcrop':
+            chase=false;placePilot(rock.pose);
+            break;
+          case 'puya-field':case 'reed-bed': {
+            const puya=kind==='puya-field';
+            const stop=puya?smallWildlife?.site:smallWildlife?.prepareReeds();
+            if(!stop){back();void closeUps.open(puya?'puya':'dragonfly');break;}
+            placePilot(stop.pose,puya?fieldLessons.puya:fieldLessons.shore);
+            if(puya)void smallWildlife.preparePlant();
+            inspectStop(stop,puya);
+            break;
+          }
+          case 'teals':
+            if(!watchTeals())back();
+            break;
+          case 'toreadora-stones':case 'fishing':case 'condor-fishing':
+            visitFishingBank();
+            if(kind!=='toreadora-stones')fishing.open(kind==='condor-fishing');
+            break;
+          default:
+            if(bank)visitBoulderBank(bank,streamBankStops.find(([name])=>name===kind)?.[2]);
+            else if(bend){
+              preferences.walkFirstPerson=view!=='follow';
+              visitBend(bend,kind);
+            }else if(Object.hasOwn(plantStops,kind))visitPlants(kind,view);
+            else if(Object.hasOwn(shoreViews,kind)){
+              if(!visitTogllacocha(shoreViews[kind],kind.startsWith('togllacocha-shore'))){
+                back();toast('This view needs the detailed shoreline.');
+              }
+            }
+            else if(Object.hasOwn(valleyStops,kind)){
+              preferences.walkFirstPerson=view!=='follow';
+              visitValley(valleyStops[kind]);
+            }else if(Object.hasOwn(toolWalks,kind))visitTools(kind);
+            else back();
+        }
+        return true;
+      }
+      launchVisit=connectExploreMenu({start,back,stay:()=>leave(true)});
+    }
+
     if(plantTour){
       atmosphere('daylight',false);
       preferences.walkFirstPerson=true;
@@ -4165,23 +4446,13 @@ async function init(){
       }
     }else if (practice) {
       placePilot(practice);
-      if(hikingPractice){
-        const setWet=wet=>{
-          if(wet){
-            $('weather-pause').checked=true;
-            $('weather-front').value='clearing';
-          }
-          atmosphere(wet?'living':'daylight');
-          syncPreferencesUI();
-        };
-        if(params.get('ground')==='wet')setWet(true);
-        trailPractice=createTrailPractice({world,pilot,routes:routeData,initial:practiceId,
-          place:pose=>placePilot(pose),jump,pace:changeWalkPace,view:setWalkFirstPerson,distance:changeWalkDistance,
-          weather:setWet,wet:()=>world.livingSky?.wetness>.48,settings:preferences,
-          focus:()=>renderer.domElement.focus({preventScroll:true}),
-          jumpControl,software:renderer.isSoftwareRenderer,
-        });
-      }
+      if(hikingPractice)startTrail(practiceId,params.get('ground')==='wet');
+    }
+    else if(freeSky){
+      if(freeRoamSave.initialPose)placePilot(freeRoamSave.initialPose);
+      else expedition.preview();
+      togglePanel('weather-panel');
+      await weatherPanel.loadStudy(params.get('scene'));
     }
     else if (entryBook || openAtlas) expedition.preview();
     else if (!watching) jumpToLake(world.lakes.find(l=>l.name==='Luspa')||world.lakes.find(l=>l.name),false);
@@ -4302,7 +4573,8 @@ async function init(){
     if(atStones && fishStart)fishing.open(bankKey==='condor-fishing');
     if(atStones && wildStart)void openBackpack(true);
     if(closeStart)void closeUps.open(closeStart);
-    if(fieldStart){
+    if(fieldStart)inspectStop(site,plantVisit);
+    function inspectStop(site,plantVisit){
       if(!site)void closeUps.open(plantVisit?'puya':'dragonfly');
       else if(!preferences.wildlife || !preferences.encounters || !world.vegetationEnabled)
         toast('Turn on wildlife, vegetation and encounters to see these visitors.',7000);

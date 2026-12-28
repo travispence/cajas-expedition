@@ -132,8 +132,11 @@ export function mappedStreamReaches(lines,ground,connected=false) {
     const reach=fit(site,line,ground);
     if(reach)reaches.set(site.index,reach);
   }
-  const courseName=connected===true ? 'soldados' : connected;
-  if(lines && Object.hasOwn(courses,courseName)) {
+  // The normal player can visit all three watersheds without rebuilding the
+  // landscape. Dedicated comparisons still fit their one named course.
+  const selected=connected==='all' ? Object.keys(courses) : [connected===true?'soldados':connected];
+  for(const courseName of selected) {
+    if(!lines || !Object.hasOwn(courses,courseName))continue;
     for(const leg of courses[courseName].legs) {
       const line=lines[leg.index];
       if(!line || [0,1].some(k=>line[0][k]!==leg.anchor[k] || line.at(-1)[k]!==leg.end[k]))continue;

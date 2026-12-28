@@ -10,7 +10,7 @@ export function riverWalk(world,pilot,visit,restoreSky){
   const address=location.port==='8795' && ['localhost','127.0.0.1'].includes(location.hostname)
     ? 'http://127.0.0.1:8788/lab/river-memory/' : lab.href;
   const times=panel.querySelectorAll('[data-minute]');
-  let minute=16,playing=false,paused=false,manual=true,clock=0,view='fork',entered=false,crossed=false;
+  let minute=16,playing=false,paused=false,manual=false,clock=0,view='fork',entered=false,crossed=false;
   const near=()=>pilot.mode==='walk' && Math.hypot(pilot.x-4453.589,pilot.z-2612.372)<36;
   function read(){
     const m=manual?minute:climate.minute;
@@ -75,8 +75,11 @@ export function riverWalk(world,pilot,visit,restoreSky){
   return {
     resumeSky:resume,
     start(key,initial){
-      if(initial!==null && initial!=='' && Number.isFinite(+initial))hold(Math.min(end,Math.max(0,+initial)));
-      else if(key==='bar')hold(21);
+      get('details').hidden=false;
+      get('fold').setAttribute('aria-expanded','true');
+      clock=0;
+      hold(initial!=null && initial!=='' && Number.isFinite(+initial)
+        ?Math.min(end,Math.max(0,+initial)):key==='bar'?21:16);
       go(key==='bar'?'bar':'fork');
     },
     show(allowed){

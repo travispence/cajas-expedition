@@ -1,4 +1,5 @@
 import { fieldLessons, setLessonLink } from './field-lessons.js';
+import { PRACTICE_SITES } from './practice-sites.js';
 
 const groups = [
   {
@@ -22,6 +23,15 @@ const groups = [
           ['Rock steps', '?watch=water'],
           ['High bog', '?watch=water&site=bog'],
           ['Drainage basin', '?watch=water&site=outlet'],
+        ],
+      },
+      {
+        name: 'Read the riverbank',
+        note: 'Look for the drop below a rock step, a stream fading into a wetland and the gravel left on the inside of a bend.',
+        starts: [
+          ['Cascade', '?watch=cascade'], ['Wetland outlet', '?watch=wetland'],
+          ['Gravel bar', '?watch=gravelbar'], ['Bend', '?watch=riverbend'],
+          ['Stream junction', '?watch=confluence'], ['Fitted streambed', '?watch=streambed'],
         ],
       },
       {
@@ -87,6 +97,11 @@ const groups = [
     lesson: fieldLessons.boulders,
     walks: [
       {
+        name: 'Botanical walk · Toreadora to Unidas',
+        note: 'Examine 18 plants and record a specimen. Walk Ruta 1 from the selected stop.',
+        starts: [['Botanical walk', './botanical/index.html']],
+      },
+      {
         name: 'Down to Llaviucu · Páramo to forest',
         note: 'Follow Ruta 7 into the montane forest. Look for Turquoise Jays, then an Andean Guan (Pava andina) about 760 m farther down. Or fly from Mamamag to Laguna Llaviucu (Llaviuco).',
         starts: [['Walk downhill', '?watch=llaviucu-descent'], ['Turquoise Jays', '?watch=turquoise-jay'], ['Andean Guan', '?watch=andean-guan'], ['Fly the valley', '?watch=llaviucu-flight'], ['Start at the lake', '?watch=llaviucu-lake']],
@@ -111,41 +126,6 @@ const groups = [
           ['Del Diablo', '?watch=outcrop&rock=effc7f6aec'],
           ['Potro Muerto', '?watch=outcrop&rock=d5933ccc61'],
           ['Luspa Chica', '?watch=outcrop&rock=39b87ffd38'],
-        ],
-      },
-      {
-        name: 'Fly the Polylepis groves',
-        note: 'Explore the denser woodland across Cajas. Compare three flights with the original tree cover.',
-        starts: [
-          ['Southern forest', '?watch=groves&site=south'],
-          ['Eastern slopes', '?watch=groves&site=east'],
-          ['Northern valley', '?watch=groves&site=north'],
-          ['Lagunas Unidas', '?watch=groves&site=unidas'],
-          ['Barrancos', '?watch=groves&site=barrancos'],
-          ['Hunanchi', '?watch=groves&site=hunanchi'],
-          ['Unidas · original', '?watch=groves&site=unidas&groves=off'],
-          ['Barrancos · original', '?watch=groves&site=barrancos&groves=off'],
-          ['Hunanchi · original', '?watch=groves&site=hunanchi&groves=off'],
-        ],
-      },
-      {
-        name: 'Fly the broken ridges',
-        note: 'Glide toward new cliff faces modeled from the terrain. Steer through the saddles or pause to study the skyline.',
-        starts: [
-          ['Togllacocha', '?watch=ridges&site=togllacocha'],
-          ['Western wall', '?watch=ridges&site=west'],
-          ['Northern ridges', '?watch=ridges&site=north'],
-          ['Del Diablo', '?watch=ridges&site=diablo'],
-        ],
-      },
-      {
-        name: 'Mountain rock study',
-        note: 'Fly over the same valley with different amounts of invented rock. Each view keeps the traced ledges and the same 30 m elevation source.',
-        starts: [
-          ['Maximum rock', '?watch=mountains&rocks=extreme'],
-          ['Dense', '?watch=mountains&rocks=dense'],
-          ['Light', '?watch=mountains&rocks=light'],
-          ['Original', '?watch=mountains&rocks=off'],
         ],
       },
       { name: 'Llaviucu boulder bank', starts: [['Walk the boulder bank', '?watch=llaviucu-boulders']] },
@@ -210,6 +190,65 @@ const groups = [
         name: 'Toreadora shoreline and Andean teal',
         lesson: fieldLessons.shore,
         starts: [['Open the teal camera', '?watch=teals'],['Skip stones', '?watch=toreadora-stones']],
+      },
+    ],
+  },
+  {
+    id: 'walks-flights', shortName: 'Flights', title: 'Condor flights and landings',
+    walks: [
+      {
+        name: 'Condor flight practice',
+        note: 'Fly low over the lake or feel the lift on a ridge. Compare takeoff and landing on a flat trail and a slope.',
+        starts: PRACTICE_SITES.filter(site=>site.group!=='hiking').map(site=>[site.label,'?practice='+site.id]),
+      },
+      {
+        name: 'Wetland flights',
+        note: 'Look for low mats and reed beds along channels, pool margins and the eastern valley floor.',
+        lesson: fieldLessons.wetland,
+        starts: [
+          ['Mamamag', '?watch=wetlands&site=mamamag'], ['Togllacocha', '?watch=wetlands&site=togllacocha'],
+          ['High pools', '?watch=wetlands&site=pools'], ['North', '?watch=wetlands&site=north'],
+          ['West', '?watch=wetlands&site=west'], ['East', '?watch=wetlands&site=east'],
+          ['South', '?watch=wetlands&site=south'], ['Valley', '?watch=wetlands&site=valley'],
+        ],
+      },
+      {
+        name: 'Fly the Polylepis groves',
+        note: 'Explore the denser woodland across Cajas. Compare three flights with the original tree cover.',
+        lesson: fieldLessons.woodland,
+        starts: [
+          ['Southern forest', '?watch=groves&site=south'],
+          ['Eastern slopes', '?watch=groves&site=east'],
+          ['Northern valley', '?watch=groves&site=north'],
+          ['Lagunas Unidas', '?watch=groves&site=unidas'],
+          ['Barrancos', '?watch=groves&site=barrancos'],
+          ['Hunanchi', '?watch=groves&site=hunanchi'],
+          ['Unidas · original', '?watch=groves&site=unidas&groves=off'],
+          ['Barrancos · original', '?watch=groves&site=barrancos&groves=off'],
+          ['Hunanchi · original', '?watch=groves&site=hunanchi&groves=off'],
+        ],
+      },
+      {
+        name: 'Fly the broken ridges',
+        note: 'Glide toward new cliff faces modeled from the terrain. Steer through the saddles or pause to study the skyline.',
+        lesson: fieldLessons.boulders,
+        starts: [
+          ['Togllacocha', '?watch=ridges&site=togllacocha'],
+          ['Western wall', '?watch=ridges&site=west'],
+          ['Northern ridges', '?watch=ridges&site=north'],
+          ['Del Diablo', '?watch=ridges&site=diablo'],
+        ],
+      },
+      {
+        name: 'Mountain rock study',
+        note: 'Fly over the same valley with different amounts of invented rock. Each view keeps the traced ledges and the same 30 m elevation source.',
+        lesson: fieldLessons.boulders,
+        starts: [
+          ['Maximum rock', '?watch=mountains&rocks=extreme'],
+          ['Dense', '?watch=mountains&rocks=dense'],
+          ['Light', '?watch=mountains&rocks=light'],
+          ['Original', '?watch=mountains&rocks=off'],
+        ],
       },
     ],
   },
@@ -291,7 +330,7 @@ export function renderFieldWalks(categories, directory) {
       heading.hidden = list.hidden = category.hidden = !shown;
       matches += shown;
     }
-    count.textContent = matches ? matches + (matches===1 ? ' walk' : ' walks') : 'No walks';
+    count.textContent = matches ? matches + (matches===1 ? ' result' : ' results') : 'No results';
     reset.hidden = !!matches;
     directory.hidden = categories.hidden = !matches;
     directory.scrollTop = 0;

@@ -54,7 +54,7 @@ function scrollPage(panel,pressed) {
 // The journal remains the owner of its save, restart confirmation and game
 // actions. These pages move its existing buttons, so there is only one
 // entrance to each activity, regardless of the input used.
-export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openPanel,clear,active,practice}) {
+export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openPanel,clear,active,practice,visit}) {
   const book=$('journey-book'), body=$('game-body'), home=$('home-panel');
   const trail=[];
   let current='home',opening=false,canContinue=false,view,sim=0,lesson=0,group='movement';
@@ -131,7 +131,7 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
   });
   $('lesson-try').addEventListener('click',()=>{
     const target=lessons[lesson].target;
-    if(target.startsWith('?'))location.assign(target);
+    if(target.startsWith('?')){if(!visit?.(target))location.assign(target);}
     else $(target).click();
   });
 

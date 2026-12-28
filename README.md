@@ -8,6 +8,10 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 Choose **Free Explore** to roam, **[Simulations](experiments/flight/?simulations)** to try an activity, or **[How to play](experiments/flight/?learn)** for illustrated lessons. **Menu** or **Esc** pauses a walk or flight. **Settings → HUD & map** changes the view bar and compass.
 
+**[Explore under a satellite sunset](experiments/flight/?explore&scene=sunset)** or open **Weather (Y) → Satellite skies** anywhere on a walk or flight. Choose one of five archived GOES-19 skies, inspect a cloud pixel on **Satellite map** or compare the **Original sky** at the same time. These are dated reconstructions. Local fog, rain and wind are simulated.
+
+From Free Explore, use **Tools → Field walks** or **Menu → Simulations** to visit a river, try a landing or step onto a trail. **Return** restores your location and sky. Choose **Menu → Keep exploring here** to continue at the new stop. See [Out and back](experiments/flight/EXPEDITION.md#out-and-back) for the backpack, close-ups and alternate terrain views.
+
 **Click once on the landscape** to turn freely with the mouse, even past the edge of the screen. **Esc** or **Alt** (Option on Mac) releases the mouse. With the cursor free, **Esc** opens the menu. You can also drag to look around. Press **?** for your current controls and choose **Movement settings** to change sensitivity or switch to **Follow cursor** or **Drag only**.
 
 **[Try a jump at Toreadora](experiments/flight/?practice=toreadora-rock)** from **Simulations → Trail practice**. Hold **W** and press **Space** just before the rock, tap **Jump** on touch, or use the right shoulder while moving on a controller. Watch the hiker [step onto a low slab](experiments/flight/?practice=toreadora-step) or [leave tracks after rain](experiments/flight/?practice=ruta-flat&ground=wet). Use **T** to take flight.

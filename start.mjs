@@ -48,12 +48,15 @@ const server = createServer(async (req, res) => {
   }
   try {
     const data = await readFile(new URL('.' + file, import.meta.url));
+    // Only the two local, read-only field walks may appear inside the game.
+    const inPlayer = (file === home + 'botanical/index.html' || file === home + 'llaviucu/index.html')
+      && new URLSearchParams(search).has('inPlayer');
     res.writeHead(200, {
       'Content-Type': types[file.slice(file.lastIndexOf('.') + 1)] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy':
-        "default-src 'self'; connect-src 'self' blob:; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "default-src 'self'; connect-src 'self' blob:; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors " + (inPlayer ? "'self'" : "'none'"),
     });
     res.end(data);
   } catch {

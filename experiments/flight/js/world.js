@@ -291,7 +291,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const manifest = await loadSceneryManifest(meta, sceneryPrefetch);
   const landCover = await loadLandCover(manifest, sceneryPrefetch);
   let field = withFieldSites ? await loadFieldLandscape(meta, fieldPrefetch) : null;
-  if (field && osohuaycuPilot) field = await osohuaycuField(field);
+  if (field && osohuaycuPilot) {
+    try { field = await osohuaycuField(field); }
+    catch (error) { console.warn('Keeping the original Osohuaycu bed:',error); }
+  }
   let lowland, eastRidges;
   if (valley) {
     ({ buffer, lakeBuffer, lowland, horizon:eastRidges } = extendTerrain({meta,buffer,shoreData,lakeBuffer,landCover,field,trails},valley));

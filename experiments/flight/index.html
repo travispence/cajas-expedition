@@ -56,6 +56,10 @@
         <svg class="brand-mark" width="50" height="40" viewBox="0 0 50 40" fill="none" aria-hidden="true"><path d="m3 34 15-26 11 18 8-13 11 21M11 20l7 4 4-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Menu</span><kbd>Esc</kbd>
       </button>
+      <button type="button" class="tool-button" id="visit-back" title="Return to my spot in Free Explore" aria-label="Return to my spot in Free Explore" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m10 4-6 6 6 6M4 10h10a6 6 0 0 1 6 6v4"/></svg>
+        <span>Return</span>
+      </button>
       <nav class="top-actions" aria-label="Field tools">
         <button id="map-show-button" class="tool-button" type="button" aria-label="Overview map" aria-controls="map-container" aria-expanded="false" title="Overview map · M"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg><span>Map</span><kbd class="input-hint">M</kbd></button>
         <button id="journal-open" class="tool-button" type="button" aria-label="Expedition journal" aria-haspopup="dialog" title="Expedition journal · J"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h12a3 3 0 0 1 3 3v14H6a2 2 0 0 1-2-2V4Zm0 14a3 3 0 0 1 3-2h12M8 4v9l2-1 2 1V4"/></svg><span>Journal</span><kbd class="input-hint">J</kbd></button>
@@ -659,7 +663,6 @@
     <section id="weather-panel" class="panel" aria-label="Mountain weather" hidden>
       <header>
         <h2 id="weather-now">Mountain weather</h2>
-        <select id="archive-scene" aria-label="Sky study" hidden><option value="living">Passing storms</option></select>
         <button type="button" id="weather-fold" aria-label="Minimize weather and resume exploring" title="Minimize weather">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14"/></svg>
         </button>
@@ -673,6 +676,13 @@
         <span id="weather-wind"></span>
         <span>Simulation</span>
       </div>
+      <label id="archive-choice" hidden>
+        <span>Satellite skies</span>
+        <select id="archive-scene" aria-label="Satellite skies">
+          <option value="living">Off · Living sky</option>
+        </select>
+      </label>
+      <input type="file" id="archive-file" accept=".bin" hidden>
       <p role="status" id="archive-status" hidden></p>
       <label id="weather-vantage-row" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 11 5l8 14ZM15 12l2-3 6 10h-4M8 11l3 2 2-3"/></svg>
@@ -726,6 +736,35 @@
         <div id="weather-inputs"></div>
         <button type="button" id="weather-restore">Restore daylight</button>
       </div>
+      <div id="archive-tools" hidden>
+        <button id="archive-map" type="button" aria-controls="archive-observations" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16"/></svg>
+          Satellite map
+        </button>
+        <button id="archive-original" type="button" aria-pressed="false" title="Compare the original clouds at this same time and position">Original sky</button>
+      </div>
+      <section id="archive-observations" aria-label="GOES-19 observations" hidden>
+        <div class="scan-header">
+          <select id="archive-layer" aria-label="Observation layer">
+            <option value="mask">Cloud mask</option>
+            <option value="visible">Visible light</option>
+            <option value="infrared">Infrared</option>
+            <option value="height">Cloud top</option>
+            <option value="depth">Optical depth</option>
+          </select>
+          <span id="archive-nearest"></span>
+        </div>
+        <div class="scan-data">
+          <canvas id="archive-grid" width="400" height="400" tabindex="0" aria-label="Satellite map, north up. Tap or use arrows to sample a pixel. Home returns to your position." aria-describedby="archive-value"></canvas>
+          <div>
+            <button type="button" id="archive-locate">My position</button>
+            <output id="archive-value" for="archive-grid"></output>
+            <small id="archive-legend"></small>
+            <small id="archive-region"></small>
+          </div>
+        </div>
+        <small>100 km across · North up · The box marks the central 20 km. Stripes show missing data.</small>
+      </section>
     </section>
     <section id="sky-panel" class="panel sky-panel" aria-labelledby="sky-title" hidden>
       <div class="panel-header"><div><div class="eyebrow">Cajas · Ecuador</div><h2 id="sky-title">Night sky</h2></div><button class="close-button" data-close="sky-panel" type="button" aria-label="Close sky settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
@@ -925,6 +964,14 @@
       <a id="challenge-portrait" href="?watch=puya-field" hidden>Open the trail camera ↗</a>
     </section>
   </dialog>
+  <dialog id="field-study" aria-labelledby="study-title">
+    <header>
+      <button type="button" id="study-back">‹ Free Explore</button>
+      <strong id="study-title"></strong>
+      <button type="button" id="study-walk" disabled>Walk the trail</button>
+    </header>
+    <p id="study-status" role="status"></p>
+  </dialog>
   <dialog id="journey-book" aria-labelledby="game-heading">
     <div class="game-surface">
       <header class="game-head">
@@ -951,6 +998,8 @@
         <section class="menu-page" id="home-panel" aria-label="Main menu">
           <nav class="game-list" aria-label="Play and configure">
             <button id="game-resume" type="button" hidden>Resume game</button>
+            <button id="visit-resume" type="button" hidden>Return to my spot</button>
+            <button id="visit-stay" type="button" hidden>Keep exploring here</button>
             <div id="play-slot">
               <div id="play-choices">
                 <button type="button" id="book-continue" hidden>Continue expedition</button>
