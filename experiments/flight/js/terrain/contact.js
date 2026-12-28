@@ -346,10 +346,13 @@ export function refineCell(geometry, from, to, field) {
   const bank = new Float32Array(count);
   for (const v of vertices) {
     const {i} = v;
-    positions.set([v.x,v.y,v.z],3*i);
-    normals.set([v.nx,v.ny,v.nz],3*i);
-    colors.set([v.r,v.g,v.b],3*i);
-    profile.set([v.y-v.h,v.tread,v.stone,v.bank],4*i);
+    // The streamer's forward strip crosses several banks at speed. Avoid
+    // four short-lived arrays per vertex on every newly fitted bank.
+    const k=3*i,q=4*i;
+    positions[k]=v.x;positions[k+1]=v.y;positions[k+2]=v.z;
+    normals[k]=v.nx;normals[k+1]=v.ny;normals[k+2]=v.nz;
+    colors[k]=v.r;colors[k+1]=v.g;colors[k+2]=v.b;
+    profile[q]=v.y-v.h;profile[q+1]=v.tread;profile[q+2]=v.stone;profile[q+3]=v.bank;
     bank[i] = v.substrate;
   }
   return { positions, colors, normals, bank, profile, ids };

@@ -1,5 +1,18 @@
 import * as T from '../../vendor/three.module.js';
 
+// Write the same Y-axis rotation and horizontal scale as Matrix4.compose
+// directly into a grass slot. Set every element so even a previously
+// trampled or leaning plant returns upright when a page is reused.
+export function uprightRoot(data,slot,x,y,z,turn,width,height){
+  const k=slot*16;
+  const s=Math.sin(.5*turn),c=Math.cos(.5*turn);
+  const side=(1-2*s*s)*width,forward=2*c*s*width;
+  data[k]=side;data[k+1]=0;data[k+2]=-forward;data[k+3]=0;
+  data[k+4]=0;data[k+5]=height;data[k+6]=0;data[k+7]=0;
+  data[k+8]=forward;data[k+9]=0;data[k+10]=side;data[k+11]=0;
+  data[k+12]=x;data[k+13]=y;data[k+14]=z;data[k+15]=1;
+}
+
 // Only virtual sources may grow in place. The simulation keeps these
 // attributes and their versions. A separate view owns the GL allocations.
 export function plantBuffer(shape, material, limit, reserve = limit) {

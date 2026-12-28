@@ -27,9 +27,9 @@ export function prepareTerrain(world, maxTextureSize, { levels, maps, shoreEdges
 // Replace complete 40 m cells while they are close. Only those small ranges
 // are uploaded again on a cell crossing. Far triangles remain in their chunks.
 function localGround(world, field, levels) {
-  const { nx, ny, cell } = world.meta;
-  const parts = new Map(), visible = new Map();
-  let previous, layers = field.layers, stride = Infinity;
+  const { nx, cell } = world.meta;
+  const parts = new Map();
+  let stride = Infinity;
   for (const mesh of world.terrainGroup.children) {
     const match = /^Terrain (\d+),(\d+)$/.exec(mesh.name);
     if (!match) continue;
@@ -64,15 +64,24 @@ function localGround(world, field, levels) {
     index.addUpdateRange(start, size);
     index.needsUpdate = true;
   }
-  function open(id) {
+  function prepare(id) {
     const gx = id % nx, gy = Math.floor(id/nx);
     const part = parts.get((gy-gy%stride)*nx + gx-gx%stride);
     if (!part) return;
+    const west=gx*cell-(world.width/2-(world.centerX??0)), north=world.depth/2-(gy+1)*cell;
+    let nearby=false;
+    for (let u=0; u<=cell && !nearby; u+=8) for (let v=0; v<=cell; v+=8) {
+      if (field.nearby(west+u,north+v)) { nearby=true; break; }
+    }
+    if (!nearby) return;
     const range = ranges(part).get(id);
     if (!range) return;
     const [start,end] = range;
     const data = refineCell(part.geometry, start, end, field);
     if (!data) return;
+    return {part,start,end,data};
+  }
+  function open(id,{part,start,end,data}) {
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.BufferAttribute(data.positions,3));
     geometry.setAttribute('color', new T.BufferAttribute(data.colors,3));
@@ -96,30 +105,69 @@ function localGround(world, field, levels) {
       upload(index, start, saved.length);
     };
   }
-  return camera => {
-    if (layers !== field.layers) {
-      for (const close of visible.values()) close?.();
-      visible.clear();
-      previous = undefined;
-      layers = field.layers;
+  return terrainWindow(world,field,prepare,open);
+}
+
+// Fit the next trail or bank before it enters the moving detail window.
+// The forecast owns CPU data only. The current 7×7 cells alone can replace
+// source triangles, receive shadows or register with a changing lake level.
+export function terrainWindow(world,field,prepare,open) {
+  const {nx,ny,cell}=world.meta, west=world.width/2-(world.centerX??0);
+  const visible=new Map(), ready=new Map();
+  let lastX,lastY,layers,planX,planY,queue=[],cursor=0;
+  function windowAt(x,y,visit){
+    for(let j=Math.max(0,y-3); j<=Math.min(ny-2,y+3); j++){
+      for(let i=Math.max(0,x-3); i<=Math.min(nx-2,x+3); i++)visit(j*nx+i,i,j);
     }
-    const { x,y,z } = camera.position;
-    const gx = Math.floor((x + (world.width/2-(world.centerX??0)))/cell), gy = Math.floor((world.depth/2-z)/cell);
-    const high = y - world.sampleBase(x,z) > 180;
-    const key = high ? -1 : gy*nx + gx;
-    if (key === previous) return;
-    previous = key;
-    const need = new Set();
-    if (!high) for (let j=gy-3; j<=gy+3; j++) for (let i=gx-3; i<=gx+3; i++) {
-      if (i<0 || i>=nx-1 || j<0 || j>=ny-1) continue;
-      const id = j*nx+i;
-      if (visible.has(id)) { need.add(id); continue; }
-      const west=i*cell-(world.width/2-(world.centerX??0)), north=world.depth/2-(j+1)*cell;
-      for (let u=0; u<=cell && !need.has(id); u+=8) for (let v=0; v<=cell; v+=8) {
-        if (field.nearby(west+u,north+v)) { need.add(id); break; }
+  }
+  return (camera,travel) => {
+    const {x,y,z}=camera.position;
+    const high=y-world.sampleBase(x,z)>180;
+    const gx=high?null:Math.floor((x+west)/cell), gy=high?null:Math.floor((world.depth/2-z)/cell);
+    if(layers!==field.layers){
+      for(const close of visible.values())close?.();
+      visible.clear();ready.clear();
+      layers=field.layers;lastX=undefined;
+    }
+    if(gx!==lastX || gy!==lastY){
+      lastX=gx;lastY=gy;planX=undefined;
+      for(const [id,close] of visible){
+        if(!high && Math.abs(id%nx-gx)<=3 && Math.abs(Math.floor(id/nx)-gy)<=3)continue;
+        close?.();visible.delete(id);
       }
+      if(high){ready.clear();queue.length=0;return;}
+      // Never wait for the forecast after a turn, fast descent or map trip.
+      windowAt(gx,gy,id=>{
+        if(visible.has(id))return;
+        const patch=ready.has(id)?ready.get(id):prepare(id);
+        visible.set(id,patch && open(id,patch));
+        ready.delete(id);
+      });
     }
-    for (const [id, close] of visible) if (!need.has(id)) { close?.(); visible.delete(id); }
-    for (const id of need) if (!visible.has(id)) visible.set(id, open(id));
+    if(high || !travel || travel.speed<1)return;
+    // A short look ahead, capped at two cells even at full boost. Rank the
+    // entering corners by distance along the actual track, including strafes.
+    const dt=Math.min(.55,2*cell/travel.speed);
+    const px=Math.floor((x+west+dt*travel.vx)/cell);
+    const py=Math.floor((world.depth/2-z-dt*travel.vz)/cell);
+    if(px!==planX || py!==planY){
+      planX=px;planY=py;
+      queue.length=cursor=0;
+      for(const id of ready.keys()){
+        if(Math.abs(id%nx-px)>3 || Math.abs(Math.floor(id/nx)-py)>3)ready.delete(id);
+      }
+      windowAt(px,py,(id,i,j)=>{
+        if(visible.has(id) || ready.has(id))return;
+        const dx=(i+.5)*cell-west-x,dz=world.depth/2-(j+.5)*cell-z;
+        queue.push({id,d2:dx*dx+dz*dz});
+      });
+      queue.sort((a,b)=>a.d2-b.d2);
+    }
+    // Up to four empty cells, at most one expensive subdivision per tick.
+    for(let i=0;i<4 && cursor<queue.length;i++){
+      const id=queue[cursor++].id, patch=prepare(id);
+      ready.set(id,patch);
+      if(patch)break;
+    }
   };
 }

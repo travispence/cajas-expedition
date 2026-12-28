@@ -118,6 +118,7 @@ export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,gr
     last=share;
     end.value=radius;
     focus.copy(eye);
+    const hadRoots=mesh.visible;
     mesh.count=0;
     grid.visit(eye.x,eye.z,radius+margin,p=>{
       if(p.order>=share)return;
@@ -134,7 +135,9 @@ export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,gr
       attr.addUpdateRange(0,mesh.count*attr.itemSize);
       attr.needsUpdate=true;
     }
-    return true;
+    // A dry-to-dry crossing has no peat contact to restore or remove.
+    // Do not invalidate the entire forest floor every four metres.
+    return hadRoots || mesh.visible;
   }
   function roots(mark) {
     if(!mesh.visible)return;

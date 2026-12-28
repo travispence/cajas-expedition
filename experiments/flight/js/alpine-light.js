@@ -116,8 +116,11 @@ vec2 valleyMist(vec3 point,vec3 sun,float time){
   // A cool, thin layer grows between ridges even above the valley fog.
   // Clear air nearby keeps the outlines on the near ridge distinct.
   float high=smoothstep(1250.,2200.,.5*(point.y+cameraPosition.y));
-  float air=max(0.,d-340.)*(.000039+.000064*uMist)*(1.-.44*high);
-  float optical=air+mist*path*(.00048+.00074*uMist)*uMist*smoothstep(110.,580.,d);
+  // The short ray to a nearby shoulder stays clear. Low, long paths
+  // collect more light between successive crests, even from the air.
+  float basin=(1.-smoothstep(510.,1240.,point.y))*smoothstep(320.,2600.,d);
+  float air=max(0.,d-420.)*(.000029+.000062*uMist)*(1.-.52*high+.61*basin);
+  float optical=air+mist*path*(.00059+.00078*uMist)*uMist*smoothstep(180.,720.,d);
   float veil=min(.94,1.-exp(-optical));
   return vec2(veil,min(.24,rays*path*.00018*viewLight*uMist));
 }
@@ -273,14 +276,18 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
   //   ground: draped paths that share the terrain's full mist veil and haze
   function light(material,{leaf=1,tips=false,facets=false,stone=false,ground=false}={}) {
     const solid=stone || ground;
+    const understory=!stone && Boolean(alpine.uUnderstory);
     const compile=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>`${key}-landscape-light-${leaf}-${tips}-${facets}-${solid}-${ground}`;
+    material.customProgramCacheKey=()=>`${key}-landscape-light-${leaf}-${tips}-${facets}-${solid}-${ground}-${understory}`;
     material.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
       Object.assign(shader.uniforms,{uAirMap:{value:map.texture},uMapScale:alpine.uMapScale,
         uCloudLight:alpine.uCloudLight,uCloudDepth:alpine.uCloudDepth,uCloudPixel:alpine.uCloudPixel,uFrontCover:alpine.uFrontCover,
         uDetail:alpine.uDetail,uLandSun:sun,uLandSunlight:strength,uWetness:alpine.uWetness??{value:0}});
+      if(understory)for(const key of ['uUnderstory','uUnderstoryOrigin','uUnderstoryScale','uUnderstoryActive']){
+        shader.uniforms[key]=alpine[key];
+      }
       // Millions of vertices carry these, so keep them few:
       // mist, sunbeams, ridge shade, and sun coming through from behind (or ground haze).
       const varyings='centroid varying vec4 vAir;\nvarying float vAirDistance;\nuniform vec3 uLandSun;\n'
@@ -291,12 +298,25 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
         uniform sampler2D uAirMap;
         uniform vec3 uMapScale;
         uniform float uLandSunlight,uDetail;
+        ${!solid ? 'uniform float uWetness;' : ''}
+        ${understory ? `
+        uniform sampler2D uUnderstory;
+        uniform vec2 uUnderstoryOrigin;
+        uniform float uUnderstoryScale,uUnderstoryActive;
+        ` : ''}
       `+shader.vertexShader.replace('#include <fog_vertex>',`
         #include <fog_vertex>
         vAir=vec4(0.);
         vAirDistance=length(mvPosition.xyz);
         ${tips ? 'vTip=smoothstep(-.02,.62,position.y);' : ''}
         ${facets ? 'vEyePoint=mvPosition.xyz;' : ''}
+        ${!solid ? `
+        #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
+          // Water deepens green tissue and softens the straw highlights.
+          // Do this per vertex, including on the small painted cards.
+          vColor.rgb*=mix(vec3(1.),vec3(.75,.85,.87),uWetness);
+        #endif
+        ` : ''}
         if(mvPosition.z<1e5){
           #ifdef USE_INSTANCING
             vec3 foot=(modelMatrix*instanceMatrix[3]).xyz;
@@ -305,6 +325,23 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
           #endif
           vec4 air=texture2D(uAirMap,(foot.xz-vec2(uMapScale.z,0.))*uMapScale.xy+.5);
           air.z+=air.w*(1.-air.z);
+          ${understory ? `
+          // Project the live crown and boulder footprints towards the sun.
+          // Sample at the stem so a whole blade moves in the same light.
+          // The upper canopy rises out of its own shade.
+          if(uUnderstoryActive>.5 && vAirDistance<71. && uLandSunlight>.001){
+            float low=1.;
+            #ifdef USE_INSTANCING
+              low=1.-smoothstep(.42,3.65,transformed.y*instanceMatrix[1].y);
+            #endif
+            vec2 uv=(foot.xz-uUnderstoryOrigin)*uUnderstoryScale+.5;
+            vec2 ray=uLandSun.xz/max(.36,uLandSun.y)*uUnderstoryScale;
+            float shade=texture2D(uUnderstory,uv+ray*3.8).b;
+            float rock=texture2D(uUnderstory,uv+ray*.85).a;
+            float near=1.-smoothstep(32.,71.,vAirDistance);
+            air.z+=(1.-air.z)*min(.94,.98*shade+.79*rock)*near*low;
+          }
+          ` : ''}
           float fourth=0.;
           ${solid ? (ground ? `
           fourth=(1.-exp(-max(0.,length(mvPosition.xyz)-220.)*.000095))*.52*uLandSunlight;
@@ -333,6 +370,7 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
         // Take out blocked direct light before applying water absorption,
         // or subtracting a dry highlight can turn shaded wet rock black.
         outgoingLight=outgoingLight-(reflectedLight.directDiffuse+reflectedLight.directSpecular)*vAir.z;
+        ${stone && wet ? 'outgoingLight-=totalEmissiveRadiance*(1.-smoothstep(-.04,.30,uLandSun.y));' : ''}
         ` : ''}
         ${wet ? `
         // A wet surface absorbs more diffuse light. Only grazing angles
@@ -341,10 +379,12 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
           vec3 wetView=normalize(vViewPosition);
           vec3 wetSun=mat3(viewMatrix)*uLandSun;
           float grazing=pow(1.-clamp(dot(normal,wetView),0.,1.),4.);
-          float gloss=pow(max(0.,dot(normal,normalize(wetSun+wetView))),42.);
-          outgoingLight*=mix(vec3(1.),vec3(.56,.61,.66),uWetness);
-          outgoingLight+=uWetness*(.23*grazing*outgoingLight+
-            vec3(.13,.125,.116)*gloss*max(0.,uLandSun.y)*(1.-vAir.z));
+          float porous=smoothstep(.98,1.54,diffuseColor.g/max(.012,diffuseColor.r));
+          float gloss=pow(max(0.,dot(normal,normalize(wetSun+wetView))),32.);
+          float film=uWetness*(1.-.82*porous);
+          outgoingLight*=mix(vec3(1.),vec3(.54,.59,.64),uWetness*(1.-.34*porous));
+          outgoingLight+=film*(.18*grazing*outgoingLight+max(0.,uLandSun.y)*
+            (vec3(.083,.078,.066)*gloss*(1.-vAir.z)+vec3(.024,.040,.061)*grazing));
         }` : ''}
         if(dot(vAir,vec4(1.,1.,1.,${ground ? '0.' : '1.'}))>.002 || uCloudPixel.x>0. && vAirDistance>28.){
           ${solid ? `

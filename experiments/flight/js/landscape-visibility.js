@@ -3,6 +3,65 @@ import {rootRank} from './vegetation/quality.js';
 import * as T from '../vendor/three.module.js';
 import { freezeStatic, shareGeometry } from './alpine-light.js';
 
+// A six-metre crown covers about two pixels at three focal lengths. Keep
+// every tree inside that distance and until the near/far crossover finishes.
+// Each tile is already sorted by a seed, so declining projected area can
+// select a stable prefix. A longer lens restores the original slots.
+export function crownRange(forestEnd,projection,height){
+  return Math.max(forestEnd,1.5*height*projection);
+}
+export function crownLimits(count){
+  return Float32Array.from({length:count},(_,i)=>1.28*Math.sqrt(count/(i+.5)));
+}
+export function crownCount(limits,active,nearest,range){
+  if(!active || nearest<=range)return active;
+  // Include a metre of outward rounding for shader arithmetic. Only drop
+  // a slot once its whole card has contracted to zero in the vertex shader.
+  const ratio=(nearest-1)/range;
+  let lo=0,hi=active;
+  while(lo<hi){
+    const i=(lo+hi)>>>1;
+    if(limits[i]>=ratio)lo=i+1;
+    else hi=i;
+  }
+  return lo;
+}
+
+// The five instanced rock shapes occupy the same shelves. Test each
+// occupied patch against the terrain only once per eye, and only after
+// the inexpensive distance and frustum tests have accepted a member.
+// All transforms must be static. The box includes the tapered rock's
+// endpoint as well as motion before the next visibility refresh.
+export function ledgeVisibility(hidden,travel){
+  const cells=new Map(),matrix=new T.Matrix4(),bounds=new T.Box3();
+  return source=>{
+    const g=source.geometry;
+    if(!g.boundingBox)g.computeBoundingBox();
+    const footprint=g.boundingBox.clone().expandByPoint(new T.Vector3(0,-1.2,0));
+    const patches=new Array(source.count);
+    for(let i=0;i<source.count;i++){
+      source.getMatrixAt(i,matrix);
+      const x=Math.floor(matrix.elements[12]/128),z=Math.floor(matrix.elements[14]/128);
+      const key=x+','+z;
+      let patch=cells.get(key);
+      if(!patch){
+        patch={bounds:new T.Box3(),eye:new T.Vector3(Infinity,Infinity,Infinity)};
+        cells.set(key,patch);
+      }
+      patch.bounds.union(bounds.copy(footprint).applyMatrix4(matrix).expandByScalar(travel));
+      patches[i]=patch;
+    }
+    return (i,eye)=>{
+      const patch=patches[i];
+      if(!patch.eye.equals(eye)){
+        patch.eye.copy(eye);
+        patch.visible=!hidden(eye,patch.bounds);
+      }
+      return patch.visible;
+    };
+  };
+}
+
 // Upright plants only need the origin, height and two horizontal basis
 // terms. Keep all six floats lossless, including the scale of a recovering
 // blade. Trees, rocks and plants with tilted axes keep normal Three matrices.
@@ -64,7 +123,7 @@ export function createViewBatches(quality) {
   const eye = new T.Vector3(Infinity, Infinity, Infinity), orientation = new T.Quaternion();
   const projection=new T.Matrix4();
 
-  function add(source, { end, start, focus, layer, mixed=false, upright=false, fade=false, attribute, travel=.65, shape=source.geometry, material=source.material, name=source.name } = {}) {
+  function add(source, { end, start, focus, layer, mixed=false, upright=false, fade=false, attribute, travel=.65, visibleFrom, shape=source.geometry, material=source.material, name=source.name } = {}) {
     const kinds = source.geometry.attributes.plantKind;
     const capacity = source.instanceMatrix.count;
     let geometry = shareGeometry(shape);
@@ -83,7 +142,7 @@ export function createViewBatches(quality) {
     mesh.frustumCulled = false;
     mesh.count = 0;
     mesh.instanceMatrix?.setUsage(T.DynamicDrawUsage);
-    const batch = {source, mesh, end, start, focus, travel, layer,mixed,extra,target:geometry.attributes[attribute],
+    const batch = {source, mesh, end, start, focus, travel, visibleFrom, layer,mixed,extra,target:geometry.attributes[attribute],
       eye:new T.Vector3(Infinity,Infinity,Infinity), orientation:new T.Quaternion(),
       edge:fade ? new Uint8Array(capacity) : null,
       slots:new Uint32Array(capacity), blocks:[], skipped:0, lastFocus:new T.Vector3(Infinity,Infinity,Infinity)};
@@ -213,6 +272,7 @@ export function createViewBatches(quality) {
           if(caster!==(pass===0))continue;
         }
         if(pass===1&&!intersects(x,y,z,r[i],edge?edge[i]*scale:far+r[i]))continue;
+        if(batch.visibleFrom && !batch.visibleFrom(i,eye))continue;
         if(selection || share<1){
           // A shore tile has both a habitat switch and individual species.
           // Intersect the two masks using the same rank at every distance.

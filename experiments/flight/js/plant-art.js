@@ -622,7 +622,9 @@ export function createLandscapePlants(withTextures) {
           vec2 eye=cameraPosition.xz-instanceMatrix[3].xz;
           vec2 localEye=vec2(dot(eye,normalize(instanceMatrix[0].xz)),dot(eye,normalize(instanceMatrix[2].xz)));
           transformed.xz=position.x*vec2(localEye.y,-localEye.x)/max(.001,length(localEye));
-          if(abs(localEye.x)>abs(localEye.y)) vMapUv.y-=.25;
+          // Keep each crown's atlas portrait fixed through turns. A switch
+          // at a diagonal would change an entire hillside on a flyby.
+          if(instanceMatrix[0].x<0.) vMapUv.y-=.25;
         }
       `,
         );

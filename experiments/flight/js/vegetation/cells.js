@@ -40,8 +40,9 @@ export function habitatCells({spacing, sample, side=12, limit, name}) {
       }
     }
   }
-  function visit(cx,cz,r,accept){
+  function visit(cx,cz,r,accept,cachedOnly=false){
     const rr=r*r;
+    let complete=true;
     disk(cx,cz,r,(ix,iz,id)=>{
       let cell=cells.get(id);
       if(cell){
@@ -49,21 +50,26 @@ export function habitatCells({spacing, sample, side=12, limit, name}) {
         reused+=cell.sites.length;
         cells.delete(id);
         cells.set(id,cell);
+      }else if(cachedOnly){
+        complete=false;
+        return;
       }else cell=fill(ix,iz,id);
       for(const site of cell.sites){
         const d2=(site.x-cx)**2+(site.z-cz)**2;
         if(d2<=rr)accept(site,d2);
       }
     });
+    return complete;
   }
   // Move the expensive bank, trail and rock queries for the incoming edge
   // across earlier frames. Never wait on idle callbacks to draw the next view.
-  function warm(cx,cz,r,pages){
+  function warm(cx,cz,r,pages,aim){
     if((cx-planX)**2+(cz-planZ)**2>=width*width*.09 || planRadius!==r){
       planX=cx;planZ=cz;planRadius=r;
       queue.length=cursor=0;
+      const x=cx+(aim?.x??0),z=cz+(aim?.z??0);
       disk(cx,cz,r,(ix,iz,id)=>{
-        if(!cells.has(id))queue.push({ix,iz,id,d2:((ix+.5)*width-cx)**2+((iz+.5)*width-cz)**2});
+        if(!cells.has(id))queue.push({ix,iz,id,d2:((ix+.5)*width-x)**2+((iz+.5)*width-z)**2});
       });
       if(queue.length>1)queue.sort((a,b)=>a.d2-b.d2);
     }
@@ -87,31 +93,41 @@ export function habitatCells({spacing, sample, side=12, limit, name}) {
       if(cell)fn(ix*width,iz*width,width,cell.sites);
     });
   }
-  return {spacing,visit,warm,stats,clear,survey};
+  return {spacing,width,visit,warm,stats,clear,survey};
 }
 
 // Measure camera travel, including sideways runs and glides in a crosswind.
 // Never move the visible disk. Only the next, still invisible cells get a lead.
 export function createPlantLead(){
-  let x=NaN,z=NaN,vx=0,vz=0,speed=0;
+  let x=NaN,z=NaN,vx=0,vz=0,speed=0,advance=0;
   function update(eye,dt){
     const dx=eye.x-x,dz=eye.z-z;
     x=eye.x;z=eye.z;
     const distance=Math.sqrt(dx*dx+dz*dz);
     if(!(dt>0 && distance<=2+dt*530)){
-      vx=vz=speed=0;
+      vx=vz=speed=advance=0;
       return;
     }
     const a=1-Math.exp(-dt*13);
     vx+=(dx/dt-vx)*a;
     vz+=(dz/dt-vz)*a;
     speed=Math.sqrt(vx*vx+vz*vz);
+    advance=Math.min(dt,.06)*speed;
   }
   function warm(grid,radius,pages,margin){
     const gain=Math.min(.24,margin/Math.max(1,speed));
-    grid.warm(x+vx*gain,z+vz*gain,radius,pages);
+    // The incoming strip has area ≈ diameter × travel per frame. At
+    // altitude one update can cross several rows on a slower display.
+    // Protect the frame budget on a dive, and never prefetch on a teleport.
+    const cells=grid.width ? Math.ceil(2*radius*advance/(grid.width*grid.width)) : 0;
+    grid.warm(x+vx*gain,z+vz*gain,radius,Math.max(pages,Math.min(cells,2*pages)));
   }
-  return {update,warm,reading:()=>({vx,vz,speed})};
+  function project(seconds,limit,output){
+    const gain=Math.min(seconds,limit/Math.max(1,speed));
+    output.x=vx*gain;output.z=vz*gain;
+    return output;
+  }
+  return {update,warm,project,reading:()=>({vx,vz,speed})};
 }
 
 // Grasses compete with colonies for the same patch of ground. Use the
