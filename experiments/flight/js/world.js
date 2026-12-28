@@ -1,3 +1,4 @@
+import { fracturedRidges } from './terrain/fractured-ridges.js';
 import { mountainRock } from './terrain/mountain-rock.js';
 import { reviewedLedges } from './terrain/reviewed-ledges.js';
 import { reviewedOutcrops } from './terrain/outcrops.js';
@@ -251,7 +252,7 @@ async function loadStreamAssets(withTextures) {
 }
 
 export async function createWorld(scene, { onProgress = () => {}, withGroundImagery = false, withWildFlora = false, withFieldSites = false, osohuaycuPilot = false, toreadoraPilot = true, withMappedReaches = false, withConnectedStream = false, withPlantTextures = typeof document !== 'undefined', terrainDetail = 'full', withTerrainMesh = terrainDetail !== 'preview', trailData, hillRelief,
-  groundFit, rockDensity = 'off', withEastValley = false, terrainTextureSize = 0, worldStyle } = {}) {
+  groundFit, rockDensity = 'off', withRidges = false, withEastValley = false, terrainTextureSize = 0, worldStyle } = {}) {
   const previewTerrain = terrainDetail === 'preview';
   const walkingDetail = terrainTextureSize && withTerrainMesh && !previewTerrain;
   // Keep the player's feet on the geometry this renderer can draw. Taller
@@ -1516,7 +1517,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       hiddenByRidge=0;
       frameFrustum.setFromProjectionMatrix(frameMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       for (const {mesh,update} of surfacesToCull) if(mesh.visible)update(camera.position,inSight);
-      for (const {mesh,box} of fixedTiles) mesh.visible=inSight(camera.position,box);
+      for (const {mesh,box,nearCount} of fixedTiles) {
+        mesh.visible=inSight(camera.position,box);
+        if(nearCount && mesh.visible){
+          const g=mesh.geometry;
+          if(box.distanceToPoint(camera.position)>2100)g.setDrawRange(nearCount,g.index.count-nearCount);
+          else g.setDrawRange(0,nearCount);
+        }
+      }
       for (const tile of rockTiles) tile.visible=tile.userData.inRange && inSight(camera.position,tile.boundingBox);
       if (vegetationEnabled) for (const tile of forestTiles) {
         tile.group.visible=(tile.nearCrowns.visible || tile.farCrowns.visible) && inSight(camera.position,tile.bounds);
@@ -1690,7 +1698,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   terrainGroup.add(summitGroup);
   // Extra game scenery is separate from reviewed traces and terrain exports.
-  let mountainGroups=0,mountainBlocks=0;
+  let mountainGroups=0,mountainBlocks=0,ridgeStats=null;
   if(views && registeredGrid && coverClasses && !previewTerrain && rockDensity!=='off'){
     const reserved=new Uint8Array(nx*ny);
     const reserve=(x,z,r)=>{
@@ -1702,13 +1710,20 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       for(let j=0;j<line.length;j+=2)reserve(line[j],line[j+1],2);
     }
     for(const {pose} of crags.outcrops)reserve(pose.x,pose.z,1);
-    function blocked(x,z){
-      if(x< -origin || x>width-origin || Math.abs(z)>depth/2 || localRidge?.contains(x,z))return true;
+    function protectedGround(x,z){
+      if(x< -origin || x>width-origin || Math.abs(z)>depth/2)return true;
       const i=Math.round((depth/2-z)/cell)*nx+Math.round((x+origin)/cell);
       const land=coverClasses[i];
       return reserved[i] || habitat[i*4+1]>135 ||
         (land!==COVER.paramo && land!==COVER.bare && land!==COVER.shrubAndHerb) ||
         wetlands?.field[i]>93 || banks.peat[i]>.49 || nearTrail(x,z) || wetBed(x,z);
+    }
+    const blocked=(x,z)=>localRidge?.contains(x,z)||protectedGround(x,z);
+    if(withRidges){
+      onProgress(63,'Shaping ridgelines and cliffs…');
+      ridgeStats=await fracturedRidges({meta,heights,summits:crags.summits,hash,
+        ground:sampleBase,blocked:protectedGround,surface:rockSurface,group:terrainGroup,
+        lightRocks,fixedTiles,yieldFrame});
     }
     const rock=mountainRock({meta,heights,habitat,ground:sampleBase,blocked,hash,noise,
       surface:rockSurface,density:rockDensity});
@@ -3612,7 +3627,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,lightPlants,lightRocks,lightTrails,trackSurface,treesNear,canopyCover,setTreeShadows,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
-    stats:{terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,globalRocks,summitCrags:crags.summits.length,mountainGroups,mountainBlocks},
+    stats:{terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,globalRocks,summitCrags:crags.summits.length,mountainGroups,mountainBlocks,ridgeStats},
   };
   let terrainSurface;
   if (groundFit && walkingDetail) {

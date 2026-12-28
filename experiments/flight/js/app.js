@@ -43,6 +43,7 @@ import { makeFieldPhotos, drawFieldMap } from './field-photos.js';
 import { nearbyRiver, streamAmbience } from './field-landscape.js';
 import { createDescent, valleyPose } from './llaviucu-descent.js';
 import { createWorld } from './world.js';
+import { ridgeFlight } from './terrain/fractured-ridges.js';
 import { createLagoonWildlife } from './lagoon-wildlife.js';
 import { createPilot, advancePilot, startJump, resetWalkMotion, clamp, wrapAngle, HIKER_PACE } from './motion.js';
 import { createPlayerTravel } from './player-travel.js';
@@ -3725,6 +3726,7 @@ async function init(){
     const [loadedWorld, routeData] = await Promise.all([
       createWorld(scene,{trailData,withEastValley:true,osohuaycuPilot:params.get('watch')==='osohuaycu' && params.get('bed')!=='original',
         terrainDetail,worldStyle,rockDensity:fullScenery ? rockDensity : 'off',
+        withRidges:fullScenery && params.get('ridges')!=='off',
         withTerrainMesh:webglPreview && !renderer.isSoftwareRenderer ? true : undefined,
         terrainTextureSize:fullScenery ? renderer.capabilities.maxTextureSize : 0,
         toreadoraPilot:params.get('stream')!=='original',withMappedReaches:params.get('stream')!=='original',withConnectedStream:streamCourse,withWildFlora:terrainDetail!=='preview',withFieldSites:true,withGroundImagery:fullScenery,withPlantTextures:fullScenery,onProgress:(a,b)=>{
@@ -3966,7 +3968,15 @@ async function init(){
     const outcrop=!skyControls.direct && !practice && shoreWatch==='outcrop' &&
       world.outcrops.find(r=>r.id===params.get('rock'));
     const mountains=!skyControls.direct && !practice && shoreWatch==='mountains';
-    if(outcrop || mountains){
+    const ridgeStart=!skyControls.direct && !practice && shoreWatch==='ridges';
+    if(ridgeStart){
+      const pose=ridgeFlight(params.get('site'));
+      pose.y=Math.max(pose.y,world.sampleHeight(pose.x,pose.z)+55);
+      chase=false;
+      placePilot(pose);
+      pilot.cruising=!motionPref && !document.hidden;
+      updateModeUI();
+    }else if(outcrop || mountains){
       chase=false;
       if(outcrop)placePilot(outcrop.pose);
       else {
@@ -3990,7 +4000,7 @@ async function init(){
     const stormTour=stormStart && !skyControls.direct && !practice;
     const habitatTour=habitatStart && !skyControls.direct && !practice;
     const plantTour=surveyStart && !skyControls.direct && !practice;
-    const watching = mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const watching = ridgeStart || mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
@@ -4098,6 +4108,7 @@ async function init(){
       getGrassFinds:()=>fieldFinds.counts('grass'),
       getPlantFinds:()=>Object.fromEntries(['grass','bush','reed','tree'].map(kind=>[kind,fieldFinds.counts(kind)])),
       getState:()=>({ready,practice:trailPractice?.id ?? practiceId ?? null,handoff:{phase:travel.phase,pose:travel.pose,progress:travel.progress,paused:travel.paused,site:travel.site},renderer:renderer.isSoftwareRenderer?'software':'webgl',mode:pilot.mode,cruising:pilot.cruising,x:pilot.x,y:pilot.y,z:pilot.z,heading:angleHeading(),altitude:pilot.y+3000,clearance:pilot.y-world.sampleHeight(pilot.x,pilot.z),fps:averageFps,updateRate,buffer:[renderer.domElement.width,renderer.domElement.height],lakes:world.lakes.length,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,coverage:[world.width,world.depth],threeRevision:THREE.REVISION,viewDistance:preferences.viewDistance,forestDistance:preferences.forestDistance,walkDistance:preferences.walkDistance,walkFirstPerson:preferences.walkFirstPerson,walkPace:pilot.walkPace,flight:pilot.flight ? {...pilot.flight} : null,groundSpeed:walkingSpeed,actualSpeed:pilot.actualSpeed,character:pilot.mode==='walk'?'hiker':pilot.mode==='flight'?'condor':null,motion:pilot.mode==='walk'?hiker?.group.userData.motionState:pilot.mode==='flight'?condor?.group.userData.motionState:'Overview',renderSettings:world.getRenderSettings?.()}),
+      getRidges:()=>world.stats.ridgeStats && {...world.stats.ridgeStats},
       getMountainRock:()=>({density:world.stats.mountainGroups?rockDensity:'off',
         groups:world.stats.mountainGroups,blocks:world.stats.mountainBlocks}),
       getView:()=>({yaw:-camera.rotation.y,pitch:camera.rotation.x,mouseLook:preferences.mouseMode!=='drag',mouseMode:preferences.mouseMode,sensitivity:preferences.mouseSensitivity}),

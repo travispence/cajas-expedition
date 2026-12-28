@@ -381,7 +381,13 @@ export function createRockSurface(meta) {
     };
   }
   function add(geometry, matrix, boulder) {
-    const item=describe(geometry,matrix,boulder), {box}=item;
+    indexItem(describe(geometry,matrix,boulder));
+  }
+  function addPatch(box,sample){
+    indexItem({box,sample});
+  }
+  function indexItem(item){
+    const {box}=item;
     for (let j = binZ(box.min.z); j <= binZ(box.max.z); j++)
       for (let i = binX(box.min.x); i <= binX(box.max.x); i++) {
         const k = j * nx + i;
@@ -393,6 +399,7 @@ export function createRockSurface(meta) {
   function heightOn(p,x,z,ground=-Infinity) {
     const {min,max}=p.box;
     if (x < min.x || x > max.x || z < min.z || z > max.z || ground >= max.y) return ground;
+    if(p.sample)return p.sample(x,z,ground);
     const dx = x - p.x,
       dz = z - p.z,
       lx = dx * p.ax + dz * p.az,
@@ -431,7 +438,7 @@ export function createRockSurface(meta) {
   }
   // Grid Y increases to the north while the spatial index increases south.
   const hasRock = (gx, gy) => Boolean(bins[(ny - 2 - gy) * nx + gx]?.length);
-  return { add, describe, heightAt, heightOn, nearbyBoulders, itemsNear, hasRock };
+  return { add, addPatch, describe, heightAt, heightOn, nearbyBoulders, itemsNear, hasRock };
 }
 
 // Select two-sided crests at two scales. A high point on a uniformly inclined

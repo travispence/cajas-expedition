@@ -352,6 +352,14 @@ Fuente: [Portal de Datos Abiertos del Gobierno Autónomo Descentralizado Municip
 
 These are invented formations. [Mountain rock](js/terrain/mountain-rock.js) uses slope, height above the surrounding hillsides and seeded variation to break up the 40 m game grid derived from Copernicus GLO-30. Larger slabs follow contours and smaller fragments collect downhill. The game checks land cover, trees, wet ground, water and trails, and reserves space for Togllacocha and the reviewed ledges. All densities share the same terrain elevations and reviewed traces. The new layer uses no additional imagery and supplies no geological observations. Walking uses the drawn rock triangles.
 
+### Fractured ridgelines
+
+[Fly toward Togllacocha](./?watch=ridges&site=togllacocha), [the western wall](./?watch=ridges&site=west), [the northern ridges](./?watch=ridges&site=north) or [Del Diablo](./?watch=ridges&site=diablo). The flight starts paused if reduced motion is enabled. Add `&ridges=off` to compare the previous landscape with the same starting pose. Selecting `rocks=off` disables both the generated outcrops and ridge layer.
+
+[Fractured ridges](js/terrain/fractured-ridges.js) adapt Mountain Terrain Studio's Fractured profile with sharpness reduced from 71% to 50%. The four original groups of guide lines were drawn along sections of the game's terrain. The rest follow two-sided crests and breaks in steep slopes across the extended Cajas elevation grid. Direction, local relief and seeded variations shape the irregular crown, notches, stepped cliff faces and scree. Trails, water, wet ground, tree cover, built areas and the reviewed regional traces constrain the uplift.
+
+The player uses the detailed triangles for walking and flight clearance. Beyond 2.1 km the renderer skips intermediate rows while keeping the crest. This layer is modeled scenery in the full WebGL game. It adds no survey measurements or new imagery and leaves the underlying elevation files unchanged.
+
 ## Living habitats
 
 The field lens uses the same Toreadora terrain, trail, plant assets, reed roots and wildlife as the walk. The Puya is a staged planting with bloom coordinates from the study below. Other wildflower visits use three representative tips on a generated growth form, with estimated positions when only plant artwork is available. Butterfly colours denote game habitat types. They carry no species identification.

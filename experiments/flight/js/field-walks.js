@@ -114,6 +114,16 @@ const groups = [
         ],
       },
       {
+        name: 'Fly the broken ridges',
+        note: 'Glide toward new cliff faces modeled from the terrain. Steer through the saddles or pause to study the skyline.',
+        starts: [
+          ['Togllacocha', '?watch=ridges&site=togllacocha'],
+          ['Western wall', '?watch=ridges&site=west'],
+          ['Northern ridges', '?watch=ridges&site=north'],
+          ['Del Diablo', '?watch=ridges&site=diablo'],
+        ],
+      },
+      {
         name: 'Mountain rock study',
         note: 'Fly over the same valley with different amounts of invented rock. Each view keeps the traced ledges and the same 30 m elevation source.',
         starts: [
