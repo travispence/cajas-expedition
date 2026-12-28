@@ -1,5 +1,5 @@
 import { Vector3 } from '../vendor/three.module.js';
-import { SPECIES_ORDER } from './birds.js';
+import { GUIDE_IDS } from './birds.js';
 import { FAUNA } from './fauna/species.js';
 import { courses, raceKey } from './race-courses.js';
 import { SKY_FIGURES } from './night-sky.js';
@@ -8,7 +8,7 @@ import { AIR } from './expedition-route.js';
 import { fish } from './fishing/round.js';
 
 const key='cajas-naturalist-v1';
-const animals=new Set([...SPECIES_ORDER,'red-dragonfly','condor',...Object.keys(FAUNA),...Object.values(fish).map(f=>f.id)]);
+const animals=new Set([...Object.values(GUIDE_IDS),'red-dragonfly',...Object.keys(FAUNA),...Object.values(fish).map(f=>f.id)]);
 const skyNames=new Map(SKY_FIGURES.map(f=>[f.id,f.name]));
 const tracks=courses.map(c=>c.id);
 const stamp=(id,name,goal,hint,note,path)=>({id,name,goal,hint,note,path});

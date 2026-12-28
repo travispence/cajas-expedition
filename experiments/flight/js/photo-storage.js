@@ -1,4 +1,4 @@
-export const PHOTO_LIMIT = 20;
+export const PHOTO_LIMIT = 500;
 const database = 'cajas-expedition-photos';
 const photos = 'photos';
 const pages = 'wildlife-pages';
@@ -34,6 +34,12 @@ export function photoCount() {
   return transaction(photos, 'readonly', tx => tx.objectStore(photos).count());
 }
 
+// Only read the most recent thumbnail for the gallery shortcut.
+export async function lastThumbnail() {
+  const cursor=await transaction(photos,'readonly',tx=>tx.objectStore(photos).openCursor(null,'prev'));
+  return cursor?.value?.thumbnail;
+}
+
 export function listPhotos() {
   return transaction(photos, 'readonly', tx => tx.objectStore(photos).getAll()).then(rows => rows.reverse());
 }
@@ -42,11 +48,16 @@ export function deletePhoto(id) {
   return transaction(photos, 'readwrite', tx => tx.objectStore(photos).delete(id));
 }
 
+// The viewfinder only needs identities. Never load photo blobs on camera open.
+export function notebookIds() {
+  return transaction(pages, 'readonly', tx => tx.objectStore(pages).getAllKeys()).then(keys => new Set(keys));
+}
+
 export function listNotebookPages() {
   return transaction(pages, 'readonly', tx => tx.objectStore(pages).getAll());
 }
 
-// Keep the featured image independently of the gallery's 20 removable originals.
+// Keep the featured image independently of the gallery's removable originals.
 function featured(photo, subject) {
   return { id: photo.id, blob: photo.blob, thumbnail: photo.thumbnail, takenAt: photo.takenAt, ...subject };
 }
@@ -60,12 +71,19 @@ export async function savePhoto(photo) {
       const insert = gallery.add(photo);
       insert.onsuccess = () => {
         for (const subject of photo.subjects || []) {
-          const found = notebook.getKey(subject.speciesId);
+          const found = notebook.get(subject.speciesId);
           found.onsuccess = () => {
-            if (found.result !== undefined) return;
+            const record = { takenAt: photo.takenAt, place: subject.place, origin: subject.origin,
+              ...(subject.gamePoint && {gamePoint:subject.gamePoint}) };
+            const observed=[...new Set([...(found.result?.observed??[]),...(subject.behaviors??[])])];
+            if (found.result) {
+              const entry = found.result;
+              notebook.put({ ...entry, last: record, observed, observations: (entry.observations ?? 1) + 1 });
+              return;
+            }
             notebook.add({
               id: subject.speciesId, name: subject.name, latin: subject.latin, note: '',
-              first: { takenAt: photo.takenAt, place: subject.place, origin: subject.origin },
+              first: record, last: record, observations: 1, observed,
               featured: featured({ ...photo, id: insert.result }, subject),
             });
           };

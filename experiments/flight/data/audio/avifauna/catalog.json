@@ -1,0 +1,4228 @@
+{
+ "birds": {
+  "3": {
+   "call": [
+    {
+     "file": "avifauna/3-xc237960-1.mp3",
+     "duration": 0.65,
+     "source": "XC237960",
+     "start": 0.67
+    }
+   ]
+  },
+  "4": {
+   "call": [
+    {
+     "file": "avifauna/4-xc949141-1.mp3",
+     "duration": 1.78,
+     "source": "XC949141",
+     "start": 4.82
+    },
+    {
+     "file": "avifauna/4-xc949141-2.mp3",
+     "duration": 2.45,
+     "source": "XC949141",
+     "start": 17.45
+    }
+   ]
+  },
+  "5": {
+   "call": [
+    {
+     "file": "avifauna/5-xc257328-1.mp3",
+     "duration": 0.52,
+     "source": "XC257328",
+     "start": 2.05
+    }
+   ]
+  },
+  "6": {
+   "captive": [
+    {
+     "file": "avifauna/6-xc586591-1.mp3",
+     "duration": 2.79,
+     "source": "XC586591",
+     "start": 3.76
+    }
+   ]
+  },
+  "7": {
+   "call": [
+    {
+     "file": "avifauna/7-xc407342-1.mp3",
+     "duration": 1.71,
+     "source": "XC407342",
+     "start": 3.01
+    }
+   ]
+  },
+  "8": {
+   "hiss": [
+    {
+     "file": "avifauna/8-xc904279-1.mp3",
+     "duration": 0.83,
+     "source": "XC904279",
+     "start": 1.63
+    }
+   ]
+  },
+  "9": {
+   "call": [
+    {
+     "file": "avifauna/9-xc1196686-1.mp3",
+     "duration": 2.98,
+     "source": "XC1196686",
+     "start": 0.57
+    }
+   ]
+  },
+  "10": {
+   "call": [
+    {
+     "file": "avifauna/10-xc257353-1.mp3",
+     "duration": 2.13,
+     "source": "XC257353",
+     "start": 1.91
+    }
+   ]
+  },
+  "11": {
+   "call": [
+    {
+     "file": "avifauna/11-xc257364-1.mp3",
+     "duration": 0.53,
+     "source": "XC257364",
+     "start": 8.61
+    },
+    {
+     "file": "avifauna/11-xc257364-2.mp3",
+     "duration": 0.48,
+     "source": "XC257364",
+     "start": 0.97
+    }
+   ]
+  },
+  "12": {
+   "call": [
+    {
+     "file": "avifauna/12-xc238067-1.mp3",
+     "duration": 1.03,
+     "source": "XC238067",
+     "start": 4.08
+    }
+   ]
+  },
+  "14": {
+   "flight": [
+    {
+     "file": "avifauna/14-xc250844-1.mp3",
+     "duration": 0.82,
+     "source": "XC250844",
+     "start": 4.88
+    }
+   ]
+  },
+  "15": {
+   "flight": [
+    {
+     "file": "avifauna/15-xc1084304-1.mp3",
+     "duration": 1.11,
+     "source": "XC1084304",
+     "start": 2.53
+    }
+   ]
+  },
+  "16": {
+   "call": [
+    {
+     "file": "avifauna/16-xc257406-1.mp3",
+     "duration": 2.4,
+     "source": "XC257406",
+     "start": 6.38
+    }
+   ]
+  },
+  "18": {
+   "call": [
+    {
+     "file": "avifauna/18-xc287245-1.mp3",
+     "duration": 3.29,
+     "source": "XC287245",
+     "start": 8.35
+    },
+    {
+     "file": "avifauna/18-xc287245-2.mp3",
+     "duration": 2.82,
+     "source": "XC287245",
+     "start": 0.0
+    }
+   ]
+  },
+  "19": {
+   "flight": [
+    {
+     "file": "avifauna/19-xc257516-1.mp3",
+     "duration": 1.03,
+     "source": "XC257516",
+     "start": 6.62
+    },
+    {
+     "file": "avifauna/19-xc257516-2.mp3",
+     "duration": 0.96,
+     "source": "XC257516",
+     "start": 9.16
+    }
+   ]
+  },
+  "20": {
+   "flight": [
+    {
+     "file": "avifauna/20-xc1187552-1.mp3",
+     "duration": 0.79,
+     "source": "XC1187552",
+     "start": 0.8
+    }
+   ]
+  },
+  "21": {
+   "song": [
+    {
+     "file": "avifauna/21-xc1184360-1.mp3",
+     "duration": 2.88,
+     "source": "XC1184360",
+     "start": 1.74
+    }
+   ]
+  },
+  "24": {
+   "song": [
+    {
+     "file": "avifauna/24-xc238763-1.mp3",
+     "duration": 1.32,
+     "source": "XC238763",
+     "start": 3.94
+    },
+    {
+     "file": "avifauna/24-xc238763-2.mp3",
+     "duration": 1.25,
+     "source": "XC238763",
+     "start": 6.35
+    }
+   ]
+  },
+  "25": {
+   "song": [
+    {
+     "file": "avifauna/25-xc257625-1.mp3",
+     "duration": 2.28,
+     "source": "XC257625",
+     "start": 1.62
+    },
+    {
+     "file": "avifauna/25-xc257625-2.mp3",
+     "duration": 1.99,
+     "source": "XC257625",
+     "start": 3.95
+    }
+   ]
+  },
+  "26": {
+   "call": [
+    {
+     "file": "avifauna/26-xc1190419-1.mp3",
+     "duration": 1.64,
+     "source": "XC1190419",
+     "start": 44.19
+    },
+    {
+     "file": "avifauna/26-xc1190419-2.mp3",
+     "duration": 2.85,
+     "source": "XC1190419",
+     "start": 2.77
+    }
+   ]
+  },
+  "27": {
+   "flight": [
+    {
+     "file": "avifauna/27-xc238053-1.mp3",
+     "duration": 0.72,
+     "source": "XC238053",
+     "start": 4.48
+    }
+   ]
+  },
+  "28": {
+   "flight": [
+    {
+     "file": "avifauna/28-xc1087275-1.mp3",
+     "duration": 1.05,
+     "source": "XC1087275",
+     "start": 14.45
+    },
+    {
+     "file": "avifauna/28-xc732953-1.mp3",
+     "duration": 1.11,
+     "source": "XC732953",
+     "start": 1.14
+    }
+   ]
+  },
+  "29": {
+   "call": [
+    {
+     "file": "avifauna/29-xc276390-1.mp3",
+     "duration": 1.33,
+     "source": "XC276390",
+     "start": 25.66
+    }
+   ]
+  },
+  "30": {
+   "flight": [
+    {
+     "file": "avifauna/30-xc237952-1.mp3",
+     "duration": 2.16,
+     "source": "XC237952",
+     "start": 5.93
+    },
+    {
+     "file": "avifauna/30-xc237952-2.mp3",
+     "duration": 0.92,
+     "source": "XC237952",
+     "start": 1.06
+    }
+   ]
+  },
+  "31": {
+   "song": [
+    {
+     "file": "avifauna/31-xc276166-1.mp3",
+     "duration": 2.93,
+     "source": "XC276166",
+     "start": 27.98
+    }
+   ]
+  },
+  "32": {
+   "call": [
+    {
+     "file": "avifauna/32-xc364160-1.mp3",
+     "duration": 0.9,
+     "source": "XC364160",
+     "start": 1.12
+    },
+    {
+     "file": "avifauna/32-xc364160-2.mp3",
+     "duration": 0.92,
+     "source": "XC364160",
+     "start": 15.4
+    }
+   ]
+  },
+  "33": {
+   "song": [
+    {
+     "file": "avifauna/33-xc238335-1.mp3",
+     "duration": 3.25,
+     "source": "XC238335",
+     "start": 3.37
+    }
+   ]
+  },
+  "34": {
+   "call": [
+    {
+     "file": "avifauna/34-xc251571-1.mp3",
+     "duration": 0.87,
+     "source": "XC251571",
+     "start": 31.49
+    }
+   ]
+  },
+  "35": {
+   "song": [
+    {
+     "file": "avifauna/35-xc260440-1.mp3",
+     "duration": 2.83,
+     "source": "XC260440",
+     "start": 1.06
+    }
+   ]
+  },
+  "36": {
+   "song": [
+    {
+     "file": "avifauna/36-xc239059-1.mp3",
+     "duration": 1.53,
+     "source": "XC239059",
+     "start": 19.44
+    }
+   ]
+  },
+  "37": {
+   "call": [
+    {
+     "file": "avifauna/37-xc211636-1.mp3",
+     "duration": 1.91,
+     "source": "XC211636",
+     "start": 8.0
+    }
+   ]
+  },
+  "38": {
+   "call": [
+    {
+     "file": "avifauna/38-xc238194-1.mp3",
+     "duration": 2.99,
+     "source": "XC238194",
+     "start": 21.57
+    }
+   ]
+  },
+  "39": {
+   "song": [
+    {
+     "file": "avifauna/39-xc257806-1.mp3",
+     "duration": 3.25,
+     "source": "XC257806",
+     "start": 8.14
+    },
+    {
+     "file": "avifauna/39-xc257806-2.mp3",
+     "duration": 1.3,
+     "source": "XC257806",
+     "start": 5.0
+    }
+   ]
+  },
+  "40": {
+   "call": [
+    {
+     "file": "avifauna/40-xc1196886-1.mp3",
+     "duration": 2.61,
+     "source": "XC1196886",
+     "start": 20.97
+    }
+   ]
+  },
+  "41": {
+   "call": [
+    {
+     "file": "avifauna/41-xc442297-1.mp3",
+     "duration": 0.42,
+     "source": "XC442297",
+     "start": 7.12
+    },
+    {
+     "file": "avifauna/41-xc442297-2.mp3",
+     "duration": 0.42,
+     "source": "XC442297",
+     "start": 2.52
+    }
+   ]
+  },
+  "42": {
+   "call": [
+    {
+     "file": "avifauna/42-xc260501-1.mp3",
+     "duration": 0.48,
+     "source": "XC260501",
+     "start": 1.12
+    },
+    {
+     "file": "avifauna/42-xc260501-2.mp3",
+     "duration": 0.46,
+     "source": "XC260501",
+     "start": 5.2
+    }
+   ]
+  },
+  "43": {
+   "call": [
+    {
+     "file": "avifauna/43-xc949036-1.mp3",
+     "duration": 1.81,
+     "source": "XC949036",
+     "start": 0.12
+    }
+   ]
+  },
+  "44": {
+   "call": [
+    {
+     "file": "avifauna/44-xc238389-1.mp3",
+     "duration": 0.43,
+     "source": "XC238389",
+     "start": 9.12
+    }
+   ]
+  },
+  "45": {
+   "call": [
+    {
+     "file": "avifauna/45-xc257833-1.mp3",
+     "duration": 2.96,
+     "source": "XC257833",
+     "start": 11.47
+    },
+    {
+     "file": "avifauna/45-xc257833-2.mp3",
+     "duration": 0.72,
+     "source": "XC257833",
+     "start": 0.93
+    }
+   ]
+  },
+  "46": {
+   "call": [
+    {
+     "file": "avifauna/46-xc260505-1.mp3",
+     "duration": 2.55,
+     "source": "XC260505",
+     "start": 7.41
+    },
+    {
+     "file": "avifauna/46-xc260505-2.mp3",
+     "duration": 2.76,
+     "source": "XC260505",
+     "start": 14.55
+    }
+   ]
+  },
+  "47": {
+   "call": [
+    {
+     "file": "avifauna/47-xc442750-1.mp3",
+     "duration": 1.48,
+     "source": "XC442750",
+     "start": 1.85
+    },
+    {
+     "file": "avifauna/47-xc442750-2.mp3",
+     "duration": 1.46,
+     "source": "XC442750",
+     "start": 5.03
+    }
+   ]
+  },
+  "48": {
+   "call": [
+    {
+     "file": "avifauna/48-xc260507-1.mp3",
+     "duration": 0.81,
+     "source": "XC260507",
+     "start": 24.44
+    }
+   ]
+  },
+  "49": {
+   "call": [
+    {
+     "file": "avifauna/49-xc257838-1.mp3",
+     "duration": 0.41,
+     "source": "XC257838",
+     "start": 9.79
+    }
+   ]
+  },
+  "50": {
+   "call": [
+    {
+     "file": "avifauna/50-xc238364-1.mp3",
+     "duration": 1.09,
+     "source": "XC238364",
+     "start": 15.42
+    },
+    {
+     "file": "avifauna/50-xc238364-2.mp3",
+     "duration": 1.17,
+     "source": "XC238364",
+     "start": 11.4
+    }
+   ]
+  },
+  "51": {
+   "call": [
+    {
+     "file": "avifauna/51-xc121113-1.mp3",
+     "duration": 0.41,
+     "source": "XC121113",
+     "start": 9.66
+    }
+   ]
+  },
+  "52": {
+   "call": [
+    {
+     "file": "avifauna/52-xc257847-1.mp3",
+     "duration": 0.5,
+     "source": "XC257847",
+     "start": 7.96
+    }
+   ]
+  },
+  "53": {
+   "call": [
+    {
+     "file": "avifauna/53-xc951682-1.mp3",
+     "duration": 2.96,
+     "source": "XC951682",
+     "start": 2.23
+    }
+   ]
+  },
+  "54": {
+   "call": [
+    {
+     "file": "avifauna/54-xc579844-1.mp3",
+     "duration": 0.8,
+     "source": "XC579844",
+     "start": 5.09
+    }
+   ]
+  },
+  "55": {
+   "call": [
+    {
+     "file": "avifauna/55-xc238986-1.mp3",
+     "duration": 0.88,
+     "source": "XC238986",
+     "start": 5.1
+    }
+   ]
+  },
+  "56": {
+   "flight": [
+    {
+     "file": "avifauna/56-xc257857-1.mp3",
+     "duration": 1.42,
+     "source": "XC257857",
+     "start": 1.25
+    }
+   ]
+  },
+  "58": {
+   "flight": [
+    {
+     "file": "avifauna/58-xc1192724-1.mp3",
+     "duration": 1.51,
+     "source": "XC1192724",
+     "start": 1.86
+    },
+    {
+     "file": "avifauna/58-xc238584-1.mp3",
+     "duration": 2.16,
+     "source": "XC238584",
+     "start": 0.77
+    }
+   ]
+  },
+  "59": {
+   "call": [
+    {
+     "file": "avifauna/59-xc260528-1.mp3",
+     "duration": 3.43,
+     "source": "XC260528",
+     "start": 3.69
+    },
+    {
+     "file": "avifauna/59-xc260528-2.mp3",
+     "duration": 1.12,
+     "source": "XC260528",
+     "start": 10.39
+    }
+   ]
+  },
+  "60": {
+   "song": [
+    {
+     "file": "avifauna/60-xc949038-1.mp3",
+     "duration": 2.83,
+     "source": "XC949038",
+     "start": 0.36
+    }
+   ]
+  },
+  "61": {
+   "call": [
+    {
+     "file": "avifauna/61-xc260535-1.mp3",
+     "duration": 1.57,
+     "source": "XC260535",
+     "start": 2.55
+    }
+   ]
+  },
+  "62": {
+   "call": [
+    {
+     "file": "avifauna/62-xc828446-1.mp3",
+     "duration": 0.97,
+     "source": "XC828446",
+     "start": 44.48
+    }
+   ]
+  },
+  "63": {
+   "call": [
+    {
+     "file": "avifauna/63-xc275725-1.mp3",
+     "duration": 2.44,
+     "source": "XC275725",
+     "start": 20.87
+    },
+    {
+     "file": "avifauna/63-xc275725-2.mp3",
+     "duration": 3.19,
+     "source": "XC275725",
+     "start": 12.38
+    }
+   ]
+  },
+  "64": {
+   "call": [
+    {
+     "file": "avifauna/64-xc275878-1.mp3",
+     "duration": 2.76,
+     "source": "XC275878",
+     "start": 5.82
+    },
+    {
+     "file": "avifauna/64-xc275878-2.mp3",
+     "duration": 0.89,
+     "source": "XC275878",
+     "start": 3.49
+    }
+   ]
+  },
+  "65": {
+   "call": [
+    {
+     "file": "avifauna/65-xc239210-1.mp3",
+     "duration": 2.78,
+     "source": "XC239210",
+     "start": 21.38
+    },
+    {
+     "file": "avifauna/65-xc239210-2.mp3",
+     "duration": 3.39,
+     "source": "XC239210",
+     "start": 12.1
+    }
+   ]
+  },
+  "66": {
+   "song": [
+    {
+     "file": "avifauna/66-xc929111-1.mp3",
+     "duration": 2.67,
+     "source": "XC929111",
+     "start": 15.23
+    },
+    {
+     "file": "avifauna/66-xc929111-2.mp3",
+     "duration": 1.01,
+     "source": "XC929111",
+     "start": 18.85
+    }
+   ]
+  },
+  "68": {
+   "call": [
+    {
+     "file": "avifauna/68-xc275869-1.mp3",
+     "duration": 1.13,
+     "source": "XC275869",
+     "start": 18.54
+    },
+    {
+     "file": "avifauna/68-xc275869-2.mp3",
+     "duration": 1.65,
+     "source": "XC275869",
+     "start": 30.23
+    },
+    {
+     "file": "avifauna/68-xc248340-1.mp3",
+     "duration": 0.63,
+     "source": "XC248340",
+     "start": 0.48
+    }
+   ],
+   "song": [
+    {
+     "file": "avifauna/68-xc249477-1.mp3",
+     "duration": 1.55,
+     "source": "XC249477",
+     "start": 66.73
+    },
+    {
+     "file": "avifauna/68-xc249477-2.mp3",
+     "duration": 1.74,
+     "source": "XC249477",
+     "start": 49.48
+    }
+   ]
+  },
+  "69": {
+   "call": [
+    {
+     "file": "avifauna/69-xc249472-1.mp3",
+     "duration": 3.1,
+     "source": "XC249472",
+     "start": 5.98
+    },
+    {
+     "file": "avifauna/69-xc249472-2.mp3",
+     "duration": 1.21,
+     "source": "XC249472",
+     "start": 1.34
+    }
+   ]
+  },
+  "70": {
+   "song": [
+    {
+     "file": "avifauna/70-xc513872-1.mp3",
+     "duration": 0.66,
+     "source": "XC513872",
+     "start": 49.69
+    }
+   ]
+  },
+  "71": {
+   "call": [
+    {
+     "file": "avifauna/71-xc250057-1.mp3",
+     "duration": 0.43,
+     "source": "XC250057",
+     "start": 3.61
+    }
+   ]
+  },
+  "72": {
+   "call": [
+    {
+     "file": "avifauna/72-xc250141-1.mp3",
+     "duration": 0.58,
+     "source": "XC250141",
+     "start": 12.26
+    },
+    {
+     "file": "avifauna/72-xc250141-2.mp3",
+     "duration": 0.96,
+     "source": "XC250141",
+     "start": 10.71
+    }
+   ]
+  },
+  "73": {
+   "song": [
+    {
+     "file": "avifauna/73-xc250407-1.mp3",
+     "duration": 1.33,
+     "source": "XC250407",
+     "start": 4.67
+    }
+   ]
+  },
+  "74": {
+   "call": [
+    {
+     "file": "avifauna/74-xc258163-1.mp3",
+     "duration": 0.54,
+     "source": "XC258163",
+     "start": 0.84
+    },
+    {
+     "file": "avifauna/74-xc258163-2.mp3",
+     "duration": 0.54,
+     "source": "XC258163",
+     "start": 13.61
+    }
+   ]
+  },
+  "75": {
+   "call": [
+    {
+     "file": "avifauna/75-xc250221-1.mp3",
+     "duration": 1.36,
+     "source": "XC250221",
+     "start": 3.0
+    }
+   ]
+  },
+  "76": {
+   "call": [
+    {
+     "file": "avifauna/76-xc250058-1.mp3",
+     "duration": 0.91,
+     "source": "XC250058",
+     "start": 4.75
+    },
+    {
+     "file": "avifauna/76-xc250058-2.mp3",
+     "duration": 1.64,
+     "source": "XC250058",
+     "start": 2.38
+    }
+   ]
+  },
+  "77": {
+   "song": [
+    {
+     "file": "avifauna/77-xc202685-1.mp3",
+     "duration": 1.84,
+     "source": "XC202685",
+     "start": 22.7
+    },
+    {
+     "file": "avifauna/77-xc202685-2.mp3",
+     "duration": 2.0,
+     "source": "XC202685",
+     "start": 32.84
+    }
+   ]
+  },
+  "78": {
+   "song": [
+    {
+     "file": "avifauna/78-xc210286-1.mp3",
+     "duration": 2.09,
+     "source": "XC210286",
+     "start": 19.24
+    }
+   ]
+  },
+  "79": {
+   "song": [
+    {
+     "file": "avifauna/79-xc1174766-1.mp3",
+     "duration": 1.55,
+     "source": "XC1174766",
+     "start": 8.85
+    },
+    {
+     "file": "avifauna/79-xc1174766-2.mp3",
+     "duration": 1.56,
+     "source": "XC1174766",
+     "start": 0.92
+    }
+   ]
+  },
+  "80": {
+   "song": [
+    {
+     "file": "avifauna/80-xc211077-1.mp3",
+     "duration": 0.94,
+     "source": "XC211077",
+     "start": 15.09
+    }
+   ]
+  },
+  "81": {
+   "song": [
+    {
+     "file": "avifauna/81-xc1190422-1.mp3",
+     "duration": 1.54,
+     "source": "XC1190422",
+     "start": 33.19
+    },
+    {
+     "file": "avifauna/81-xc1190422-2.mp3",
+     "duration": 1.51,
+     "source": "XC1190422",
+     "start": 25.95
+    },
+    {
+     "file": "avifauna/81-xc248348-1.mp3",
+     "duration": 1.25,
+     "source": "XC248348",
+     "start": 13.55
+    }
+   ],
+   "call": [
+    {
+     "file": "avifauna/81-xc248347-1.mp3",
+     "duration": 0.55,
+     "source": "XC248347",
+     "start": 5.0
+    }
+   ]
+  },
+  "82": {
+   "call": [
+    {
+     "file": "avifauna/82-xc1192728-1.mp3",
+     "duration": 0.73,
+     "source": "XC1192728",
+     "start": 24.63
+    },
+    {
+     "file": "avifauna/82-xc1192728-2.mp3",
+     "duration": 0.8,
+     "source": "XC1192728",
+     "start": 26.79
+    }
+   ]
+  },
+  "83": {
+   "call": [
+    {
+     "file": "avifauna/83-xc250052-1.mp3",
+     "duration": 1.14,
+     "source": "XC250052",
+     "start": 15.81
+    },
+    {
+     "file": "avifauna/83-xc250052-2.mp3",
+     "duration": 1.73,
+     "source": "XC250052",
+     "start": 1.28
+    }
+   ]
+  },
+  "84": {
+   "song": [
+    {
+     "file": "avifauna/84-xc250095-1.mp3",
+     "duration": 1.17,
+     "source": "XC250095",
+     "start": 18.33
+    },
+    {
+     "file": "avifauna/84-xc250095-2.mp3",
+     "duration": 1.15,
+     "source": "XC250095",
+     "start": 3.34
+    }
+   ]
+  },
+  "85": {
+   "call": [
+    {
+     "file": "avifauna/85-xc250083-1.mp3",
+     "duration": 0.48,
+     "source": "XC250083",
+     "start": 18.15
+    }
+   ]
+  },
+  "86": {
+   "call": [
+    {
+     "file": "avifauna/86-xc250034-1.mp3",
+     "duration": 3.12,
+     "source": "XC250034",
+     "start": 20.46
+    }
+   ]
+  },
+  "87": {
+   "song": [
+    {
+     "file": "avifauna/87-xc250152-1.mp3",
+     "duration": 1.53,
+     "source": "XC250152",
+     "start": 10.19
+    },
+    {
+     "file": "avifauna/87-xc250152-2.mp3",
+     "duration": 1.24,
+     "source": "XC250152",
+     "start": 2.19
+    }
+   ],
+   "call": [
+    {
+     "file": "avifauna/87-xc258720-1.mp3",
+     "duration": 1.14,
+     "source": "XC258720",
+     "start": 5.15
+    },
+    {
+     "file": "avifauna/87-xc258720-2.mp3",
+     "duration": 1.16,
+     "source": "XC258720",
+     "start": 11.54
+    }
+   ]
+  },
+  "88": {
+   "song": [
+    {
+     "file": "avifauna/88-xc1192721-1.mp3",
+     "duration": 0.56,
+     "source": "XC1192721",
+     "start": 0.41
+    }
+   ]
+  },
+  "89": {
+   "call": [
+    {
+     "file": "avifauna/89-xc250224-1.mp3",
+     "duration": 0.79,
+     "source": "XC250224",
+     "start": 4.63
+    },
+    {
+     "file": "avifauna/89-xc250224-2.mp3",
+     "duration": 0.74,
+     "source": "XC250224",
+     "start": 1.01
+    }
+   ]
+  },
+  "90": {
+   "song": [
+    {
+     "file": "avifauna/90-xc308851-1.mp3",
+     "duration": 2.54,
+     "source": "XC308851",
+     "start": 3.12
+    }
+   ]
+  },
+  "91": {
+   "song": [
+    {
+     "file": "avifauna/91-xc250150-1.mp3",
+     "duration": 1.21,
+     "source": "XC250150",
+     "start": 2.12
+    },
+    {
+     "file": "avifauna/91-xc250150-2.mp3",
+     "duration": 1.28,
+     "source": "XC250150",
+     "start": 19.92
+    }
+   ]
+  },
+  "92": {
+   "song": [
+    {
+     "file": "avifauna/92-xc428762-1.mp3",
+     "duration": 0.4,
+     "source": "XC428762",
+     "start": 0.65
+    },
+    {
+     "file": "avifauna/92-xc428762-2.mp3",
+     "duration": 0.48,
+     "source": "XC428762",
+     "start": 3.62
+    }
+   ]
+  },
+  "93": {
+   "call": [
+    {
+     "file": "avifauna/93-xc258885-1.mp3",
+     "duration": 2.54,
+     "source": "XC258885",
+     "start": 2.52
+    }
+   ]
+  },
+  "94": {
+   "call": [
+    {
+     "file": "avifauna/94-xc250053-1.mp3",
+     "duration": 1.65,
+     "source": "XC250053",
+     "start": 3.09
+    },
+    {
+     "file": "avifauna/94-xc250053-2.mp3",
+     "duration": 2.93,
+     "source": "XC250053",
+     "start": 5.09
+    }
+   ]
+  },
+  "95": {
+   "song": [
+    {
+     "file": "avifauna/95-xc7074-1.mp3",
+     "duration": 0.93,
+     "source": "XC7074",
+     "start": 26.5
+    },
+    {
+     "file": "avifauna/95-xc7074-2.mp3",
+     "duration": 0.91,
+     "source": "XC7074",
+     "start": 15.54
+    }
+   ]
+  },
+  "96": {
+   "song": [
+    {
+     "file": "avifauna/96-xc121067-1.mp3",
+     "duration": 3.41,
+     "source": "XC121067",
+     "start": 1.15
+    },
+    {
+     "file": "avifauna/96-xc121067-2.mp3",
+     "duration": 1.66,
+     "source": "XC121067",
+     "start": 11.25
+    }
+   ]
+  },
+  "97": {
+   "call": [
+    {
+     "file": "avifauna/97-xc250019-1.mp3",
+     "duration": 2.48,
+     "source": "XC250019",
+     "start": 0.86
+    },
+    {
+     "file": "avifauna/97-xc250019-2.mp3",
+     "duration": 0.96,
+     "source": "XC250019",
+     "start": 15.93
+    }
+   ]
+  },
+  "98": {
+   "call": [
+    {
+     "file": "avifauna/98-xc260951-1.mp3",
+     "duration": 1.19,
+     "source": "XC260951",
+     "start": 15.11
+    }
+   ]
+  },
+  "99": {
+   "call": [
+    {
+     "file": "avifauna/99-xc250087-1.mp3",
+     "duration": 0.71,
+     "source": "XC250087",
+     "start": 23.77
+    },
+    {
+     "file": "avifauna/99-xc250087-2.mp3",
+     "duration": 0.69,
+     "source": "XC250087",
+     "start": 14.35
+    }
+   ]
+  },
+  "100": {
+   "call": [
+    {
+     "file": "avifauna/100-xc250001-1.mp3",
+     "duration": 2.65,
+     "source": "XC250001",
+     "start": 3.07
+    },
+    {
+     "file": "avifauna/100-xc250001-2.mp3",
+     "duration": 2.5,
+     "source": "XC250001",
+     "start": 15.96
+    }
+   ]
+  },
+  "101": {
+   "song": [
+    {
+     "file": "avifauna/101-xc1184359-1.mp3",
+     "duration": 1.12,
+     "source": "XC1184359",
+     "start": 63.37
+    },
+    {
+     "file": "avifauna/101-xc1184359-2.mp3",
+     "duration": 0.99,
+     "source": "XC1184359",
+     "start": 46.95
+    }
+   ]
+  },
+  "102": {
+   "call": [
+    {
+     "file": "avifauna/102-xc260953-1.mp3",
+     "duration": 0.85,
+     "source": "XC260953",
+     "start": 1.63
+    },
+    {
+     "file": "avifauna/102-xc260953-2.mp3",
+     "duration": 0.4,
+     "source": "XC260953",
+     "start": 5.21
+    }
+   ]
+  },
+  "103": {
+   "call": [
+    {
+     "file": "avifauna/103-xc210291-1.mp3",
+     "duration": 2.46,
+     "source": "XC210291",
+     "start": 44.91
+    },
+    {
+     "file": "avifauna/103-xc210291-2.mp3",
+     "duration": 2.52,
+     "source": "XC210291",
+     "start": 65.73
+    }
+   ],
+   "song": [
+    {
+     "file": "avifauna/103-xc248606-1.mp3",
+     "duration": 1.46,
+     "source": "XC248606",
+     "start": 2.46
+    }
+   ]
+  },
+  "105": {
+   "song": [
+    {
+     "file": "avifauna/105-xc250598-1.mp3",
+     "duration": 1.08,
+     "source": "XC250598",
+     "start": 26.09
+    },
+    {
+     "file": "avifauna/105-xc250598-2.mp3",
+     "duration": 1.1,
+     "source": "XC250598",
+     "start": 28.49
+    }
+   ]
+  },
+  "106": {
+   "call": [
+    {
+     "file": "avifauna/106-xc1193327-1.mp3",
+     "duration": 0.9,
+     "source": "XC1193327",
+     "start": 42.04
+    },
+    {
+     "file": "avifauna/106-xc1193327-2.mp3",
+     "duration": 0.83,
+     "source": "XC1193327",
+     "start": 21.13
+    }
+   ]
+  },
+  "107": {
+   "song": [
+    {
+     "file": "avifauna/107-xc1197792-1.mp3",
+     "duration": 1.59,
+     "source": "XC1197792",
+     "start": 17.58
+    },
+    {
+     "file": "avifauna/107-xc1197792-2.mp3",
+     "duration": 1.4,
+     "source": "XC1197792",
+     "start": 27.58
+    }
+   ]
+  },
+  "108": {
+   "flight": [
+    {
+     "file": "avifauna/108-xc259247-1.mp3",
+     "duration": 0.62,
+     "source": "XC259247",
+     "start": 1.62
+    }
+   ]
+  },
+  "109": {
+   "call": [
+    {
+     "file": "avifauna/109-xc259264-1.mp3",
+     "duration": 0.43,
+     "source": "XC259264",
+     "start": 5.93
+    },
+    {
+     "file": "avifauna/109-xc259264-2.mp3",
+     "duration": 0.47,
+     "source": "XC259264",
+     "start": 8.1
+    }
+   ]
+  },
+  "110": {
+   "song": [
+    {
+     "file": "avifauna/110-xc206054-1.mp3",
+     "duration": 2.09,
+     "source": "XC206054",
+     "start": 7.75
+    },
+    {
+     "file": "avifauna/110-xc206054-2.mp3",
+     "duration": 2.85,
+     "source": "XC206054",
+     "start": 11.32
+    }
+   ]
+  },
+  "111": {
+   "call": [
+    {
+     "file": "avifauna/111-xc8011-1.mp3",
+     "duration": 1.15,
+     "source": "XC8011",
+     "start": 11.41
+    },
+    {
+     "file": "avifauna/111-xc8011-2.mp3",
+     "duration": 1.04,
+     "source": "XC8011",
+     "start": 15.45
+    }
+   ]
+  },
+  "112": {
+   "song": [
+    {
+     "file": "avifauna/112-xc1196876-1.mp3",
+     "duration": 1.35,
+     "source": "XC1196876",
+     "start": 12.65
+    },
+    {
+     "file": "avifauna/112-xc1196876-2.mp3",
+     "duration": 0.91,
+     "source": "XC1196876",
+     "start": 8.83
+    }
+   ]
+  },
+  "113": {
+   "song": [
+    {
+     "file": "avifauna/113-xc242116-1.mp3",
+     "duration": 1.39,
+     "source": "XC242116",
+     "start": 8.65
+    },
+    {
+     "file": "avifauna/113-xc242116-2.mp3",
+     "duration": 1.33,
+     "source": "XC242116",
+     "start": 2.06
+    }
+   ]
+  },
+  "114": {
+   "call": [
+    {
+     "file": "avifauna/114-xc1173449-1.mp3",
+     "duration": 1.81,
+     "source": "XC1173449",
+     "start": 5.55
+    }
+   ]
+  },
+  "115": {
+   "song": [
+    {
+     "file": "avifauna/115-xc949043-1.mp3",
+     "duration": 3.33,
+     "source": "XC949043",
+     "start": 5.89
+    }
+   ]
+  },
+  "116": {
+   "song": [
+    {
+     "file": "avifauna/116-xc544432-1.mp3",
+     "duration": 1.9,
+     "source": "XC544432",
+     "start": 0.21
+    },
+    {
+     "file": "avifauna/116-xc544432-2.mp3",
+     "duration": 1.85,
+     "source": "XC544432",
+     "start": 11.02
+    }
+   ]
+  },
+  "117": {
+   "song": [
+    {
+     "file": "avifauna/117-xc462012-1.mp3",
+     "duration": 1.93,
+     "source": "XC462012",
+     "start": 9.99
+    },
+    {
+     "file": "avifauna/117-xc462012-2.mp3",
+     "duration": 3.19,
+     "source": "XC462012",
+     "start": 4.5
+    },
+    {
+     "file": "avifauna/117-xc1192863-1.mp3",
+     "duration": 2.08,
+     "source": "XC1192863",
+     "start": 57.36
+    }
+   ]
+  },
+  "118": {
+   "song": [
+    {
+     "file": "avifauna/118-xc242447-1.mp3",
+     "duration": 1.64,
+     "source": "XC242447",
+     "start": 2.72
+    },
+    {
+     "file": "avifauna/118-xc242447-2.mp3",
+     "duration": 1.87,
+     "source": "XC242447",
+     "start": 14.33
+    }
+   ]
+  },
+  "119": {
+   "song": [
+    {
+     "file": "avifauna/119-xc259528-1.mp3",
+     "duration": 2.28,
+     "source": "XC259528",
+     "start": 6.03
+    },
+    {
+     "file": "avifauna/119-xc259528-2.mp3",
+     "duration": 2.51,
+     "source": "XC259528",
+     "start": 1.78
+    }
+   ]
+  },
+  "120": {
+   "song": [
+    {
+     "file": "avifauna/120-xc261124-1.mp3",
+     "duration": 2.26,
+     "source": "XC261124",
+     "start": 5.21
+    },
+    {
+     "file": "avifauna/120-xc261124-2.mp3",
+     "duration": 0.96,
+     "source": "XC261124",
+     "start": 7.95
+    }
+   ]
+  },
+  "121": {
+   "song": [
+    {
+     "file": "avifauna/121-xc441232-1.mp3",
+     "duration": 2.09,
+     "source": "XC441232",
+     "start": 2.72
+    }
+   ]
+  },
+  "122": {
+   "song": [
+    {
+     "file": "avifauna/122-xc259541-1.mp3",
+     "duration": 2.55,
+     "source": "XC259541",
+     "start": 11.42
+    },
+    {
+     "file": "avifauna/122-xc259541-2.mp3",
+     "duration": 2.92,
+     "source": "XC259541",
+     "start": 2.18
+    }
+   ]
+  },
+  "123": {
+   "song": [
+    {
+     "file": "avifauna/123-xc242554-1.mp3",
+     "duration": 1.67,
+     "source": "XC242554",
+     "start": 23.06
+    },
+    {
+     "file": "avifauna/123-xc242554-2.mp3",
+     "duration": 1.6,
+     "source": "XC242554",
+     "start": 26.33
+    }
+   ]
+  },
+  "124": {
+   "song": [
+    {
+     "file": "avifauna/124-xc259555-1.mp3",
+     "duration": 1.82,
+     "source": "XC259555",
+     "start": 0.81
+    },
+    {
+     "file": "avifauna/124-xc259555-2.mp3",
+     "duration": 1.7,
+     "source": "XC259555",
+     "start": 9.98
+    }
+   ]
+  },
+  "125": {
+   "call": [
+    {
+     "file": "avifauna/125-xc243177-1.mp3",
+     "duration": 0.44,
+     "source": "XC243177",
+     "start": 1.78
+    },
+    {
+     "file": "avifauna/125-xc243177-2.mp3",
+     "duration": 0.45,
+     "source": "XC243177",
+     "start": 4.65
+    }
+   ]
+  },
+  "126": {
+   "flight": [
+    {
+     "file": "avifauna/126-xc264827-1.mp3",
+     "duration": 0.6,
+     "source": "XC264827",
+     "start": 6.98
+    }
+   ]
+  },
+  "127": {
+   "song": [
+    {
+     "file": "avifauna/127-xc1192735-1.mp3",
+     "duration": 2.07,
+     "source": "XC1192735",
+     "start": 1.13
+    }
+   ]
+  },
+  "128": {
+   "call": [
+    {
+     "file": "avifauna/128-xc154566-1.mp3",
+     "duration": 0.45,
+     "source": "XC154566",
+     "start": 8.59
+    },
+    {
+     "file": "avifauna/128-xc154566-2.mp3",
+     "duration": 0.78,
+     "source": "XC154566",
+     "start": 3.23
+    }
+   ]
+  },
+  "129": {
+   "song": [
+    {
+     "file": "avifauna/129-xc242547-1.mp3",
+     "duration": 2.35,
+     "source": "XC242547",
+     "start": 2.4
+    },
+    {
+     "file": "avifauna/129-xc242547-2.mp3",
+     "duration": 2.34,
+     "source": "XC242547",
+     "start": 25.2
+    }
+   ]
+  },
+  "130": {
+   "song": [
+    {
+     "file": "avifauna/130-xc242256-1.mp3",
+     "duration": 1.99,
+     "source": "XC242256",
+     "start": 16.69
+    },
+    {
+     "file": "avifauna/130-xc242256-2.mp3",
+     "duration": 2.93,
+     "source": "XC242256",
+     "start": 2.67
+    }
+   ]
+  },
+  "131": {
+   "song": [
+    {
+     "file": "avifauna/131-xc261210-1.mp3",
+     "duration": 2.36,
+     "source": "XC261210",
+     "start": 24.48
+    },
+    {
+     "file": "avifauna/131-xc261210-2.mp3",
+     "duration": 2.47,
+     "source": "XC261210",
+     "start": 11.11
+    }
+   ]
+  },
+  "132": {
+   "song": [
+    {
+     "file": "avifauna/132-xc242710-1.mp3",
+     "duration": 2.33,
+     "source": "XC242710",
+     "start": 14.17
+    },
+    {
+     "file": "avifauna/132-xc242710-2.mp3",
+     "duration": 2.27,
+     "source": "XC242710",
+     "start": 4.53
+    }
+   ]
+  },
+  "133": {
+   "call": [
+    {
+     "file": "avifauna/133-xc264844-1.mp3",
+     "duration": 0.92,
+     "source": "XC264844",
+     "start": 3.99
+    }
+   ]
+  },
+  "134": {
+   "song": [
+    {
+     "file": "avifauna/134-xc264846-1.mp3",
+     "duration": 2.64,
+     "source": "XC264846",
+     "start": 6.18
+    },
+    {
+     "file": "avifauna/134-xc264846-2.mp3",
+     "duration": 2.18,
+     "source": "XC264846",
+     "start": 11.44
+    }
+   ]
+  },
+  "135": {
+   "call": [
+    {
+     "file": "avifauna/135-xc259813-1.mp3",
+     "duration": 0.52,
+     "source": "XC259813",
+     "start": 1.8
+    }
+   ]
+  },
+  "136": {
+   "song": [
+    {
+     "file": "avifauna/136-xc803241-1.mp3",
+     "duration": 3.1,
+     "source": "XC803241",
+     "start": 6.81
+    },
+    {
+     "file": "avifauna/136-xc803241-2.mp3",
+     "duration": 2.9,
+     "source": "XC803241",
+     "start": 16.98
+    }
+   ]
+  },
+  "137": {
+   "song": [
+    {
+     "file": "avifauna/137-xc261277-1.mp3",
+     "duration": 3.29,
+     "source": "XC261277",
+     "start": 22.51
+    },
+    {
+     "file": "avifauna/137-xc261277-2.mp3",
+     "duration": 3.34,
+     "source": "XC261277",
+     "start": 14.89
+    }
+   ]
+  },
+  "138": {
+   "song": [
+    {
+     "file": "avifauna/138-xc259876-1.mp3",
+     "duration": 0.96,
+     "source": "XC259876",
+     "start": 27.78
+    },
+    {
+     "file": "avifauna/138-xc259876-2.mp3",
+     "duration": 0.93,
+     "source": "XC259876",
+     "start": 7.49
+    }
+   ]
+  },
+  "140": {
+   "song": [
+    {
+     "file": "avifauna/140-xc242173-1.mp3",
+     "duration": 1.8,
+     "source": "XC242173",
+     "start": 0.7
+    },
+    {
+     "file": "avifauna/140-xc242173-2.mp3",
+     "duration": 1.69,
+     "source": "XC242173",
+     "start": 6.63
+    },
+    {
+     "file": "avifauna/140-xc1192720-1.mp3",
+     "duration": 1.45,
+     "source": "XC1192720",
+     "start": 0.39
+    }
+   ]
+  },
+  "141": {
+   "call": [
+    {
+     "file": "avifauna/141-xc513926-1.mp3",
+     "duration": 0.42,
+     "source": "XC513926",
+     "start": 18.36
+    },
+    {
+     "file": "avifauna/141-xc513926-2.mp3",
+     "duration": 0.57,
+     "source": "XC513926",
+     "start": 10.64
+    }
+   ]
+  },
+  "142": {
+   "song": [
+    {
+     "file": "avifauna/142-xc259914-1.mp3",
+     "duration": 0.86,
+     "source": "XC259914",
+     "start": 9.53
+    },
+    {
+     "file": "avifauna/142-xc259914-2.mp3",
+     "duration": 1.61,
+     "source": "XC259914",
+     "start": 0.7
+    }
+   ]
+  },
+  "143": {
+   "song": [
+    {
+     "file": "avifauna/143-xc1196668-1.mp3",
+     "duration": 1.9,
+     "source": "XC1196668",
+     "start": 6.93
+    },
+    {
+     "file": "avifauna/143-xc1196668-2.mp3",
+     "duration": 1.93,
+     "source": "XC1196668",
+     "start": 0.7
+    }
+   ]
+  },
+  "144": {
+   "call": [
+    {
+     "file": "avifauna/144-xc242083-1.mp3",
+     "duration": 1.37,
+     "source": "XC242083",
+     "start": 16.76
+    },
+    {
+     "file": "avifauna/144-xc242083-2.mp3",
+     "duration": 1.75,
+     "source": "XC242083",
+     "start": 27.39
+    }
+   ]
+  },
+  "145": {
+   "song": [
+    {
+     "file": "avifauna/145-xc261328-1.mp3",
+     "duration": 2.94,
+     "source": "XC261328",
+     "start": 1.15
+    }
+   ]
+  }
+ },
+ "credits": [
+  {
+   "id": "XC237960",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/237960",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Yellow-billed Pintail",
+   "where": "Azuay: Laguna Illincocha, Cajas plateau, Ecuador",
+   "type": "call",
+   "taxon": "Anas georgica spinicauda",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC237960-Anas_georgica16cut1D.mp3",
+   "sha256": "82a199af4d79617f798a220d996f864091511e5153aea9c2c15dcb9dbc36c6dd",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1150,
+   "lowpass": 3400,
+   "clips": 1
+  },
+  {
+   "id": "XC949141",
+   "author": "GABRIEL LEITE",
+   "page": "https://xeno-canto.org/949141",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Andean Duck",
+   "where": "Lago Llaviucu, El Cajas NP, Azuay, Ecuador",
+   "type": "call, song",
+   "taxon": "Oxyura ferruginea",
+   "url": "https://xeno-canto.org/sounds/uploaded/TGBFXDVERJ/XC949141-Oxyura-ferruginea_cajas_MixPre-5794.mp3",
+   "sha256": "c3e455b5244b93d6513166cef318e3ade387a48003abf55f886ef160b25618be",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 320,
+   "clips": 2
+  },
+  {
+   "id": "XC257328",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257328",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black-crowned Night Heron",
+   "where": "Manabí: La Segua marsh (Chone lakes), Ecuador",
+   "type": "call, calls",
+   "taxon": "Nycticorax nycticorax hoactli",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257328-16.018.01.Black-crowned_Night-Heron.mp3",
+   "sha256": "55436173e6022a19d0c8d67d781192229fcf578c9cec4ea6fdfbc45a680b1869",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 600,
+   "clips": 1
+  },
+  {
+   "id": "XC586591",
+   "author": "Fernando Castro",
+   "page": "https://xeno-canto.org/586591",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Andean Condor",
+   "where": "Biopark, Tocancipá, Cundinamarca, Colombia (captive female)",
+   "type": "Captive female, sound type unspecified",
+   "taxon": "Vultur gryphus",
+   "url": "https://xeno-canto.org/sounds/uploaded/FRYKISSVNX/XC586591-VuGr001.mp3",
+   "sha256": "5268b998c2cb21ba3353d491429418a7877ba47e290ebc2296f36ed5acf0a9b3",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 570,
+   "lowpass": 7500,
+   "clips": 1
+  },
+  {
+   "id": "XC407342",
+   "author": "Bobby Wilcox",
+   "page": "https://xeno-canto.org/407342",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black Vulture",
+   "where": "Colibri Trail, Rio Ayampe Reserve, Manabí Province, Ecuador",
+   "type": "call",
+   "taxon": "Coragyps atratus",
+   "url": "https://xeno-canto.org/sounds/uploaded/YHKQPPJDVP/XC407342-171203_1328%20Black%20Vulture%2020ft%20Colibri%201300%20mp3%20amp.mp3",
+   "sha256": "7bc06196ce2bcdb01b4536f1b681f32fbdae166d05283f5c12ce18261af1cbb3",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 410,
+   "clips": 1
+  },
+  {
+   "id": "XC904279",
+   "author": "Brian Henderson",
+   "page": "https://xeno-canto.org/904279",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Turkey Vulture",
+   "where": "Salford Township (near Telford), Montgomery County, Pennsylvania, United States",
+   "type": "hiss",
+   "taxon": "Cathartes aura",
+   "url": "https://xeno-canto.org/sounds/uploaded/XOTIPGMSLK/XC904279-Merlin-2024-05-15_1712_TUVU_mod.mp3",
+   "sha256": "f099529da7d96a9bf6fba0a79e6cd00cc5552ea03eef2ad1aad81567e2dbfbd3",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 3100,
+   "lowpass": 11000,
+   "clips": 1
+  },
+  {
+   "id": "XC1196686",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1196686",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Swallow-tailed Kite",
+   "where": "Guarumales (near La Chontilla), Azuay, Ecuador",
+   "type": "call",
+   "taxon": "Elanoides forficatus yetapa",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1196686-elanoides-forficatus_guarumales.mp3",
+   "sha256": "bd0bb362bd18c534cb80cc1148f7fac151bfe71ba597ace8253233a15a88b998",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1900,
+   "clips": 1
+  },
+  {
+   "id": "XC257353",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257353",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Plain-breasted Hawk",
+   "where": "Loja: Sozoranga area, Ecuador",
+   "type": "call, calls",
+   "taxon": "Accipiter ventralis",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257353-20.013.02.Plain-breasted_Hawk.mp3",
+   "sha256": "90d113f39a8c14b5c70b209364ad86ad81f2331a329bdfb3b50c5c992f9038d9",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2000,
+   "lowpass": 7450,
+   "clips": 1
+  },
+  {
+   "id": "XC257364",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257364",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black-chested Buzzard-Eagle",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "call, calls",
+   "taxon": "Geranoaetus melanoleucus australis",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257364-20.032.01.Black-chested_Buzzard-Eagle.mp3",
+   "sha256": "1725ac08de2c5bfb6b39d8c985767a3fd03a2d0c7b87ba805b06beaa4e5b2925",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 950,
+   "clips": 2
+  },
+  {
+   "id": "XC238067",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238067",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Variable Hawk",
+   "where": "Carchi: Aguas Hediondas, Páramo El Angel, Ecuador",
+   "type": "call",
+   "taxon": "Geranoaetus polyosoma poecilochrous",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238067-Buteo_polyosoma19cut2B.mp3",
+   "sha256": "a8f3db67ddab225e2c19acc10e495382c2f9686635d690f964f6c53502e25854",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1200,
+   "clips": 1
+  },
+  {
+   "id": "XC250844",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250844",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "American Kestrel",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "flight call",
+   "taxon": "Falco sparverius peruvianus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250844-Falspa02C.mp3",
+   "sha256": "e4b742d6e1a697e76755d1903f6394733b3c871daf3af63f5856e7329d453f7a",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1950,
+   "clips": 1
+  },
+  {
+   "id": "XC1084304",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/1084304",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Aplomado Falcon",
+   "where": "Cerro de Arcos (Hillstar site), Manu, Saraguro, Loja, Ecuador",
+   "type": "flight call",
+   "taxon": "Falco femoralis",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC1084304-645189879.mp3",
+   "sha256": "516e484b369dec7ba12e87cad1c38cd750f04c8c093b655d35fc73eaed1afcf1",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1250,
+   "clips": 1
+  },
+  {
+   "id": "XC257406",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257406",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Peregrine Falcon",
+   "where": "Guayas: \"Ecuasal\", near Salinas, Santa Elena Peninsula, Ecuador",
+   "type": "call, calls",
+   "taxon": "Falco peregrinus anatum/tundrius",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257406-21.019.03.Peregrine_Falcon.mp3",
+   "sha256": "683ff106d4efb0c8b65158af064a810de438316108277498f62b570b6cbe7868",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1650,
+   "clips": 1
+  },
+  {
+   "id": "XC287245",
+   "author": "Patricio Mena Valenzuela",
+   "page": "https://xeno-canto.org/287245",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Andean Coot",
+   "where": "Imbabura: Lago San Pablo, Ecuador",
+   "type": "call",
+   "taxon": "Fulica ardesiaca",
+   "url": "https://xeno-canto.org/sounds/uploaded/WQDBTPZFRV/XC287245-7b_RAFUARs_PMV.mp3",
+   "sha256": "bcf0d536ea1990d0b0756bfe309a78cfdee48dce07fba60badfa7b2fa59910bd",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1050,
+   "clips": 2
+  },
+  {
+   "id": "XC257516",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257516",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Spotted Sandpiper",
+   "where": "Loja: Lalamor, Ecuador",
+   "type": "flight call",
+   "taxon": "Actitis macularius",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257516-31.006.01.Spotted_Sandpiper.mp3",
+   "sha256": "8d29d54bba13b1b4d6a4bcbc1c30b3b99bf104c69bb8a6e4741817f137be7484",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2050,
+   "clips": 2
+  },
+  {
+   "id": "XC1187552",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1187552",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Baird's Sandpiper",
+   "where": "Lago San Pablo, Imbabura, Ecuador",
+   "type": "call, flight call",
+   "taxon": "Calidris bairdii",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1187552-MONO-119_cal-bai.mp3",
+   "sha256": "21759cfeeeeb1a0ba8994c0b97479667ba56e76d627aa29a631137a569168ac7",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1550,
+   "clips": 1
+  },
+  {
+   "id": "XC1184360",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1184360",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Jameson's Snipe",
+   "where": "Cerro de Arcos (Hillstar site), Manu, Saraguro, Loja, Ecuador",
+   "type": "song, flight song",
+   "taxon": "Gallinago jamesoni",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1184360-MONO-196_gall-jam.mp3",
+   "sha256": "6fa75d073127302a4cc88b481f13c1d651853e7b47fb3fccc2455954af31c1c8",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1000,
+   "clips": 1
+  },
+  {
+   "id": "XC238763",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238763",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Band-tailed Pigeon",
+   "where": "Loja: Celica mts.: w-slope between Celica and Guachanamá, Ecuador",
+   "type": "song, nuptial song",
+   "taxon": "Patagioenas fasciata albilinea",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238763-Patagioenas_fasciata05cut6A.mp3",
+   "sha256": "8339825666275521339838e007c8b2701e15b571dba6a2f57f518d409718043b",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 120,
+   "lowpass": 1800,
+   "clips": 2
+  },
+  {
+   "id": "XC257625",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257625",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-tipped Dove",
+   "where": "Loja: Macará-Zapotillo road, Ecuador",
+   "type": "song, churring song",
+   "taxon": "Leptotila verreauxi decolor",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257625-40.019.07.White-tipped_Dove.mp3",
+   "sha256": "d66a57b9f6ba7687658fdee7ab4bd31a64033f926503071128dc42e84be879c0",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 220,
+   "lowpass": 920,
+   "clips": 2
+  },
+  {
+   "id": "XC1190419",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1190419",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Golden-plumed Parakeet",
+   "where": "Fasañán, cerca de Chordeleg, Azuay, Ecuador",
+   "type": "call",
+   "taxon": "Leptosittaca branickii",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1190419-leptosittaca-branickii_fasayn%CC%83a%CC%81n_1999.mp3",
+   "sha256": "0852a149c4e3e16f100489da9af3f5c74447eb9b5304809236e1097c8bba15d2",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1300,
+   "clips": 2
+  },
+  {
+   "id": "XC238053",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238053",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Barred Parakeet",
+   "where": "Azuay: Sural 8 km SW Molleturo, Ecuador",
+   "type": "flight call, flight calls",
+   "taxon": "Bolborhynchus lineola tigrinus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238053-Bolborhynchus_lineola55cut5A.mp3",
+   "sha256": "c17ba036ee60789d89f28da3662c7606faa374febd0343cb8547bbd7fe4b6bf1",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1350,
+   "clips": 1
+  },
+  {
+   "id": "XC1087275",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/1087275",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Red-faced Parrot",
+   "where": "Gualaceo road, Azuay, Ecuador",
+   "type": "flight call",
+   "taxon": "Hapalopsittaca pyrrhops",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC1087275-Red-faced-2-.mp3",
+   "sha256": "a5368c347f758425903d413b5ca2c123889fa9d20560b91ce06957327180b12b",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1750,
+   "clips": 1
+  },
+  {
+   "id": "XC732953",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/732953",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Red-faced Parrot",
+   "where": "San Joaquin (near Cuenca), Cuenca, Azuay, Ecuador",
+   "type": "flight call, song",
+   "taxon": "Hapalopsittaca pyrrhops",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC732953-l2.mp3",
+   "sha256": "a7b8b300153fac72a878d5841c41f08759171558cb40384dfde1b5adb1ce049e",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1800,
+   "clips": 1
+  },
+  {
+   "id": "XC276390",
+   "author": "Jonas Nilsson",
+   "page": "https://xeno-canto.org/276390",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-capped Parrot",
+   "where": "Loja: Cajanuma, Ecuador",
+   "type": "call, calls",
+   "taxon": "Pionus seniloides",
+   "url": "https://xeno-canto.org/sounds/uploaded/GTTLRDCZWR/XC276390-Pionus_seniloides81cut1A.mp3",
+   "sha256": "f779bbc7486f1967cccfa8a3194f822d12b57fd4e2b6af051b17f0cff86d8d25",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1200,
+   "clips": 1
+  },
+  {
+   "id": "XC237952",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/237952",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Scaly-naped Amazon",
+   "where": "Azuay: Sural 8 km SW Molleturo, Ecuador",
+   "type": "flight call",
+   "taxon": "Amazona mercenarius canipalliata",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC237952-Amazona_mercenaria09cut7A.mp3",
+   "sha256": "44f020295c751a8315751d27ab3598a05c07033ecb8897e2d2444570bf30236b",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1100,
+   "clips": 2
+  },
+  {
+   "id": "XC276166",
+   "author": "Jonas Nilsson",
+   "page": "https://xeno-canto.org/276166",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-throated Screech Owl",
+   "where": "Loja: Cajanuma, Ecuador",
+   "type": "duet",
+   "taxon": "Megascops albogularis albogularis",
+   "url": "https://xeno-canto.org/sounds/uploaded/GTTLRDCZWR/XC276166-Megascops_albogularis15cut3B.mp3",
+   "sha256": "862de9608ccc8a25d53d0a3a98ed38ab5102897ae56486831500c1a0f6e4366d",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 270,
+   "lowpass": 1750,
+   "clips": 1
+  },
+  {
+   "id": "XC364160",
+   "author": "Lelis Navarrete",
+   "page": "https://xeno-canto.org/364160",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Great Horned Owl",
+   "where": "Azuay: Cajas NP (high), Ecuador",
+   "type": "call, calls",
+   "taxon": "Bubo virginianus nigrescens",
+   "url": "https://xeno-canto.org/sounds/uploaded/FFWQLHIXFY/XC364160-45.010.03.Great_Horned_Owl.mp3",
+   "sha256": "be551fbe072bdfd6a9d316b0a464a4358600dfe56f803566f03043bb099e082e",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 350,
+   "clips": 2
+  },
+  {
+   "id": "XC238335",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238335",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Andean Pygmy Owl",
+   "where": "Azuay: Cañayacu 7 km NNE Chaucha, Ecuador",
+   "type": "duet",
+   "taxon": "Glaucidium jardinii",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238335-Glaucidium_jardinii44cut6A.mp3",
+   "sha256": "e4d613fbaac79c487387df6f2e42ad4c34ce1b25da1a74c92b2a021bc20b26cf",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 700,
+   "lowpass": 2250,
+   "clips": 1
+  },
+  {
+   "id": "XC251571",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/251571",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Rufous-banded Owl",
+   "where": "Zamora-Chinchipe: Cerro Plateado camp 2, Ecuador",
+   "type": "call",
+   "taxon": "Strix albitarsis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC251571-Cicalb%2CC.Plateado2100m%2C21.8.12%2C1900hrs%2CcallsB.mp3",
+   "sha256": "a4c3fd25fa7f7b2d94f4228a227f6632b22a840c616f05172248c0ca0af534ea",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 300,
+   "lowpass": 2100,
+   "clips": 1
+  },
+  {
+   "id": "XC260440",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260440",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Rufous-bellied Nighthawk",
+   "where": "Napo: 'Cabañas San Isidro', 1-2 km SW Cosanga, Ecuador",
+   "type": "song",
+   "taxon": "Lurocalis rufiventris",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260440-48.002.03.Rufous-bellied_Nighthawk.mp3",
+   "sha256": "5475b7159564302637b8e7353bf111dab02058479f7293c98b6fe191e55f6dfd",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 600,
+   "clips": 1
+  },
+  {
+   "id": "XC239059",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/239059",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Band-winged Nightjar",
+   "where": "Loja: Cerro Acanamá, Ecuador",
+   "type": "song",
+   "taxon": "Systellura longirostris ruficervix",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC239059-Systellura_longirostris20cut5A.mp3",
+   "sha256": "0e8d27ba97c6caefd398fb5dcdf47d86f4846aff615187bea138a4dbd0fb8d4c",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2000,
+   "clips": 1
+  },
+  {
+   "id": "XC211636",
+   "author": "Meena Haribal",
+   "page": "https://xeno-canto.org/211636",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-collared Swift",
+   "where": "Podocarpus Cajanuma, Loja, Ecuador",
+   "type": "call",
+   "taxon": "Streptoprocne zonaris",
+   "url": "https://xeno-canto.org/sounds/uploaded/RBYDYNRSJV/XC211636-141216_20white-collared%20swifts.mp3",
+   "sha256": "fdcc4e7e839355eb48ea5468856f3237dc8903d547bf3755634f45ef7210621a",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2350,
+   "clips": 1
+  },
+  {
+   "id": "XC238194",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238194",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Lesser Violetear",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "call, feeding calls",
+   "taxon": "Colibri cyanotus cyanotus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238194-Colibri_thalassinus20cut6A.mp3",
+   "sha256": "41dd2e8b68a81c580a42761e014e431a9d4e5b72a8ee8a59abfdb4ada88d9878",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2050,
+   "clips": 1
+  },
+  {
+   "id": "XC257806",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257806",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Sparkling Violetear",
+   "where": "Azuay: Cajas NP (low), Ecuador",
+   "type": "song",
+   "taxon": "Colibri coruscans coruscans",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257806-50.027.01.Sparkling_Violetear.mp3",
+   "sha256": "94332b2c52781dc24f203c377b8d7382ba714df80226505ca15c35332e52c0d7",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC1196886",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1196886",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Speckled Hummingbird",
+   "where": "Rio Guajalito Reserva (near El Carmen), Santo Domingo, Santo Domingo de los Tsáchilas, Ecuador",
+   "type": "call",
+   "taxon": "Adelomyia melanogenys maculata",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1196886-adelomyia-melanogenys_guajalito-1999.mp3",
+   "sha256": "4b247204e70c9a8fe759a9db71f6807543f5abdae2fc522817e4d2255cbfc060",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1500,
+   "clips": 1
+  },
+  {
+   "id": "XC442297",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/442297",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Ecuadorian Hillstar",
+   "where": "Zhaglli (Shaglli) (near San Pablo), Santa Isabel, Azuay, Ecuador",
+   "type": "alarm call, call",
+   "taxon": "Oreotrochilus chimborazo",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC442297-Oreotrochilus%20sp.mp3",
+   "sha256": "f8128e304efe752a73d22e861b3ddb6917e26ccf5da04d2cc8d6b05754914b5b",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC260501",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260501",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Giant Hummingbird",
+   "where": "Pichincha: Tumbaco area, Ecuador",
+   "type": "call, calls",
+   "taxon": "Patagona gigas peruviana",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260501-50.077.01.Giant_Hummingbird.mp3",
+   "sha256": "f771bb88142a6154d59700842d6451bf9a82fd535120a32362e870047c444b58",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2300,
+   "clips": 2
+  },
+  {
+   "id": "XC949036",
+   "author": "GABRIEL LEITE",
+   "page": "https://xeno-canto.org/949036",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Shining Sunbeam",
+   "where": "El Cajas NP, Azuay, Ecuador",
+   "type": "call",
+   "taxon": "Aglaeactis cupripennis",
+   "url": "https://xeno-canto.org/sounds/uploaded/TGBFXDVERJ/XC949036-Aglaeacyis-cupripennis_cajas_MixPre-5762.mp3",
+   "sha256": "fd637605014d3e5f30c3dd59b1ffae8561fc87f8e7481d1158d45083caadf9f1",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC238389",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238389",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Mountain Velvetbreast",
+   "where": "Azuay: Río Mazan, Ecuador",
+   "type": "call",
+   "taxon": "Lafresnaya lafresnayi saul",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238389-Lafresnaya_lafresnayi69cut5B.mp3",
+   "sha256": "4579c6a263040c2290c72ec5ff6491a8eb11d7df96897f12e2eea2275b590c66",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC257833",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257833",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Great Sapphirewing",
+   "where": "Pichincha: Yanacocha, Volcán Pichincha, Ecuador",
+   "type": "call, chase calls",
+   "taxon": "Pterophanes cyanopterus peruvianus",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257833-50.080.02.Great_Sapphirewing.mp3",
+   "sha256": "b25c96cee650100e73302a9d043e35568238d6d4008138598dcf400aad389390",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC260505",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260505",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Collared Inca",
+   "where": "Napo: upper Cordillera de los Huacamayos, Ecuador",
+   "type": "call, chase calls",
+   "taxon": "Coeligena torquata torquata",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260505-50.083.03.Collared_Inca.mp3",
+   "sha256": "bc2b42d01d7f291d8a5bca0e554452e9623f289288526db71a63a4a3e429e4fc",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC442750",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/442750",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Rainbow Starfrontlet",
+   "where": "Azuay: Laguna Llaviuco, Cajas plateau, Ecuador",
+   "type": "alarm call, call",
+   "taxon": "Coeligena iris",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC442750-irisnor2.mp3",
+   "sha256": "46a9f109b5278c8446ec7e6426673f886facddf1efad96ace13dfdf258edf4c4",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC260507",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260507",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Sword-billed Hummingbird",
+   "where": "Loja: Cajanuma, Ecuador",
+   "type": "call, foraging calls",
+   "taxon": "Ensifera ensifera",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260507-50.086.01.Sword-billed_Hummingbird.mp3",
+   "sha256": "6d2bee3c813a57146ee3ea00828a025facfcc92e124598c9a43dd171d7701ac1",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC257838",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257838",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Chestnut-breasted Coronet",
+   "where": "Loja: Bosque de Hanne, 2 km WSW Utuana, Ecuador",
+   "type": "call, feeding calls, wing whir",
+   "taxon": "Boissonneaua matthewsii",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257838-50.088.07.Chestnut-breasted_Coronet.mp3",
+   "sha256": "fafda1ee8d1674be82abca45c647175ec42d752b74c08b03201c76f5a5128b09",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC238364",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238364",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Purple-throated Sunangel",
+   "where": "Azuay: Cañayacu 7 km NNE Chaucha, Ecuador",
+   "type": "call, feeding calls",
+   "taxon": "Heliangelus viola",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238364-Heliangelus_viola65cut1A.mp3",
+   "sha256": "e96432af91f6f611b2b464497eec1fb633bf77d8580863b032e226e58a83dc6b",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC121113",
+   "author": "Andrew Spencer",
+   "page": "https://xeno-canto.org/121113",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Glowing Puffleg",
+   "where": "Acanama, Loja, Ecuador",
+   "type": "call",
+   "taxon": "Eriocnemis vestita smaragdinipectus",
+   "url": "https://xeno-canto.org/sounds/uploaded/CDTGHVBGZP/XC121113-Glowing%20Puffleg2013-2-2-1.mp3",
+   "sha256": "50a8fc52e2f23a5e28d674405083cc34fea5f4365f925dc53390b869e60ea7eb",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC257847",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257847",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Sapphire-vented Puffleg",
+   "where": "Pichincha: Yanacocha, Volcán Pichincha, Ecuador",
+   "type": "call, calls",
+   "taxon": "Eriocnemis luciani luciani",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257847-50.098.03.Sapphire-vented_Puffleg.mp3",
+   "sha256": "19be10f118b551010169161a262c67217839ddc3cc3ba5e703dd8d5128e8c854",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC951682",
+   "author": "José María Loaiza B.",
+   "page": "https://xeno-canto.org/951682",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black-tailed Trainbearer",
+   "where": "Calacali, 1.5Km desde la \"Y a Moraspungo, Hacienda grande Amarilla, Ecuador",
+   "type": "subsong",
+   "taxon": "Lesbia victoriae victoriae",
+   "url": "https://xeno-canto.org/sounds/uploaded/FPXOZOPHTA/XC951682-241117_5613-Black-taield-Treenbearer-A-song.mp3",
+   "sha256": "63f7fdf5ebae479a990491e1a272e1b673238c6926a7d5a49c2f149b1b0d5415",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC579844",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/579844",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Green-tailed Trainbearer",
+   "where": "Andes (near Llacao), Cuenca, Azuay, Ecuador",
+   "type": "call, flight call",
+   "taxon": "Lesbia nuna aureliae",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC579844-05.mp3",
+   "sha256": "fa496ce2e133551644fc7e6ad9b2f9f66af6f99f2a77ada3cf283bf863dc83d6",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC238986",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238986",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Purple-backed Thornbill",
+   "where": "Azuay: Río Mazan, Ecuador",
+   "type": "call",
+   "taxon": "Ramphomicron microrhynchum microrhynchum",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238986-Ramphomicron_microrhynchum63cut1A.mp3",
+   "sha256": "6c81f3bccd6731e924a2ec6fe0e79836705f18f3b8f1ea85a02a7cde60603e02",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC257857",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/257857",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Viridian Metaltail",
+   "where": "Azuay: upper Gualaceo-Limón road, Ecuador",
+   "type": "flight call, song, flight calls",
+   "taxon": "Metallura williami atrigularis",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC257857-50.108.06.Viridian_Metaltail.mp3",
+   "sha256": "efd08296df20f2e743c697ddda61c820f70d25bf84b839cbce9214150a891f06",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC1192724",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1192724",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Tyrian Metaltail",
+   "where": "Yunga-Totorillas, near Cuenca, Azuay, Ecuador",
+   "type": "flight call, or flight song",
+   "taxon": "Metallura tyrianthina tyrianthina",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1192724-metallura-tyrianthina_yunga-1999.mp3",
+   "sha256": "907260d716105dc9115e8177b72f2024bdd25770ce34394257994242479a03f5",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 5300,
+   "lowpass": 13000,
+   "clips": 1
+  },
+  {
+   "id": "XC238584",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/238584",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Tyrian Metaltail",
+   "where": "Azuay: Cañayacu 7 km NNE Chaucha, Ecuador",
+   "type": "flight call",
+   "taxon": "Metallura tyrianthina tyrianthina",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC238584-Metallura_tyrianthina22cut4A.mp3",
+   "sha256": "bf7416e168c1c01aed30832ff63ed9532a67660292234f39664c47cb5cf5dbf4",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC260528",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260528",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Rainbow-bearded Thornbill",
+   "where": "Azuay: upper Gualaceo-Limón road, Ecuador",
+   "type": "call, chase calls",
+   "taxon": "Chalcostigma herrani herrani",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260528-50.113.02.Rainbow-bearded_Thornbill.mp3",
+   "sha256": "a5f42887cb4329e7ecb48432f8215c8b2f7c2f12046d4e280e26aca7620388c9",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC949038",
+   "author": "GABRIEL LEITE",
+   "page": "https://xeno-canto.org/949038",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Blue-mantled Thornbill",
+   "where": "El Cajas NP, Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Chalcostigma stanleyi stanleyi",
+   "url": "https://xeno-canto.org/sounds/uploaded/TGBFXDVERJ/XC949038-Chalcostigma-stanley_cajas_MixPre-5759.mp3",
+   "sha256": "55a7fa669e0c997ea2281f20e7e5ed1def9ec6aaca567840636c9ba83a4fcbf0",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC260535",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260535",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-bellied Woodstar",
+   "where": "Napo: Guango Lodge', Ecuador",
+   "type": "call, calls and wing hum at feeder",
+   "taxon": "Chaetocercus mulsant",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260535-50.127.01.White-bellied_Woodstar.mp3",
+   "sha256": "99ade88cb0696f4d396e1384f1c09ff7cf32d1a11d7567f26c2051dd616640e7",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC828446",
+   "author": "rudy gelis",
+   "page": "https://xeno-canto.org/828446",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Masked Trogon",
+   "where": "Yangana (Arsenio Castillo) (near Yangana), Loja, Loja, Ecuador",
+   "type": "call, song",
+   "taxon": "Trogon personatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/FQDLOIRARS/XC828446-1.mp3",
+   "sha256": "1508e549eaa696775e0f5955967b1468c45944eb2d0e6d33ae60bbfb6a79b7a5",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 800,
+   "clips": 1
+  },
+  {
+   "id": "XC275725",
+   "author": "Jonas Nilsson",
+   "page": "https://xeno-canto.org/275725",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Grey-breasted Mountain Toucan",
+   "where": "Azuay: Laguna Llaviuco, Cajas plateau, Ecuador",
+   "type": "call",
+   "taxon": "Andigena hypoglauca lateralis",
+   "url": "https://xeno-canto.org/sounds/uploaded/GTTLRDCZWR/XC275725-Andigena_hypoglauca90cut1A.mp3",
+   "sha256": "c29134d3a26f09d98fdba76bc9022ebb3500d71ce2360530d63d0606cd355e50",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1100,
+   "clips": 2
+  },
+  {
+   "id": "XC275878",
+   "author": "Jonas Nilsson",
+   "page": "https://xeno-canto.org/275878",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Crimson-mantled Woodpecker",
+   "where": "Azuay: Laguna Llaviuco, Cajas plateau, Ecuador",
+   "type": "call",
+   "taxon": "Colaptes rivolii brevirostris",
+   "url": "https://xeno-canto.org/sounds/uploaded/GTTLRDCZWR/XC275878-Colaptes_rivolii72cut1A.mp3",
+   "sha256": "8b08bab3bf2c14c73c7f50e11e763c2507748d25dd1f425a9a5f5a17cbc60756",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1550,
+   "clips": 2
+  },
+  {
+   "id": "XC239210",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/239210",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Bar-bellied Woodpecker",
+   "where": "Azuay: Arenales, right bank of Río Paute, Ecuador",
+   "type": "chatter",
+   "taxon": "Veniliornis nigriceps equifasciatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC239210-Veniliornis_nigriceps63cut5A.mp3",
+   "sha256": "b93ddc80138e76b32d84131eb60efe299c8206b98ed13c2348e495e5cc55792b",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC929111",
+   "author": "Sue Riffe",
+   "page": "https://xeno-canto.org/929111",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Powerful Woodpecker",
+   "where": "Reserva Yanacocha, Metropolitan District of Quito, Pichincha, Ecuador",
+   "type": "song",
+   "taxon": "Campephilus pollens",
+   "url": "https://xeno-canto.org/sounds/uploaded/PVQOLRXXWL/XC929111-Powerfudl-Woodpecker-pair-on-1.24.24-at-12.04-for-.59-at-Reserva-Yanococha-EC.mp3",
+   "sha256": "cbedef9e4bfcf500fe971d847384bec6bf22b9a33850a9c6c9702df13cabde8f",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 550,
+   "lowpass": 12000,
+   "clips": 2
+  },
+  {
+   "id": "XC248340",
+   "author": "Niels Krabbe",
+   "page": "https://commons.wikimedia.org/wiki/File:Cinclodes_excelsior_-_Stout-billed_Cinclodes_XC248340.mp3",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Stout-billed Cinclodes",
+   "where": "Carchi: Quebrada de Potrerillos, pass on Maldonado road, Ecuador",
+   "type": "call",
+   "taxon": "Cinclodes excelsior excelsior",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/0/09/Cinclodes_excelsior_-_Stout-billed_Cinclodes_XC248340.mp3",
+   "sha256": "eb58dbe3387b1bfa85ba0c87a8d838b28d3137ffabd913d8ab00474e426d36ae",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2200,
+   "clips": 1
+  },
+  {
+   "id": "XC249477",
+   "author": "Niels Krabbe",
+   "page": "https://commons.wikimedia.org/wiki/File:Cinclodes_excelsior_-_Stout-billed_Cinclodes_XC249477.mp3",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Stout-billed Cinclodes",
+   "where": "Tungurahua: 1 km SE Lag. del Tambo, Cordillera de los Llanganates, Ecuador",
+   "type": "call, song",
+   "taxon": "Cinclodes excelsior excelsior",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Cinclodes_excelsior_-_Stout-billed_Cinclodes_XC249477.mp3",
+   "sha256": "1cd3df969724b5527b960d2078fa1b93f294013d1cb0a88e4b6fba9852c5beeb",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1550,
+   "clips": 2
+  },
+  {
+   "id": "XC275869",
+   "author": "Jonas Nilsson",
+   "page": "https://xeno-canto.org/275869",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Stout-billed Cinclodes",
+   "where": "Azuay: Cajas Plateau, Ecuador",
+   "type": "call",
+   "taxon": "Cinclodes excelsior excelsior",
+   "url": "https://xeno-canto.org/sounds/uploaded/GTTLRDCZWR/XC275869-Cinclodes_excelsior63cut6A.mp3",
+   "sha256": "a53229a5fc68e409826a4e83d89bb9ce481d097060716056c3b7385d95e87d32",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1650,
+   "clips": 2
+  },
+  {
+   "id": "XC249472",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/249472",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Andean Tit-Spinetail",
+   "where": "Tungurahua: 1 km SE Lag. del Tambo, Cordillera de los Llanganates, Ecuador",
+   "type": "call",
+   "taxon": "Leptasthenura andicola andicola",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC249472-Leptasthenura_andicola61cut4A.mp3",
+   "sha256": "0eb75c7a598ce4763a9880965cc2522c71913ef94e5283f81957d34d31337d66",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2350,
+   "clips": 2
+  },
+  {
+   "id": "XC513872",
+   "author": "Leonardo Ordóñez-Delgado",
+   "page": "https://xeno-canto.org/513872",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Azara's Spinetail",
+   "where": "San Lucas, Loja, Loja, Ecuador",
+   "type": "song",
+   "taxon": "Synallaxis azarae",
+   "url": "https://xeno-canto.org/sounds/uploaded/RJNSQXBIJE/XC513872-14.1%20Synallaxis%20azarae%20XC.mp3",
+   "sha256": "d1cfba05f690f63da1460dcec4cb0a375fe030b61574ef5cf6c6a76f36813b23",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC250057",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250057",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "White-browed Spinetail",
+   "where": "Azuay: Río Mazan, Ecuador",
+   "type": "call",
+   "taxon": "Hellmayrea gularis gularis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250057-Hellmayrea_gularis34cut14A.mp3",
+   "sha256": "ca4ce03f742231f81e46b74b984f8c5294b3254f57a1c9618ba9025d5794bed2",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC250141",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250141",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Line-cheeked Spinetail",
+   "where": "Loja: Papaya, s bank of Río Paquishapa, Ecuador",
+   "type": "call",
+   "taxon": "Cranioleuca antisiensis antisiensis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250141-Cranioleuca_antisiensis83cut14A.mp3",
+   "sha256": "b6edf590aade560a359d3fc44de6fd3b8d404dc4695de3a58a263d9974d0f0b1",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1550,
+   "clips": 2
+  },
+  {
+   "id": "XC250407",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250407",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Mouse-colored Thistletail",
+   "where": "Loja: páramo of Cordillera Las Lagunillas, Ecuador",
+   "type": "song, alternate song",
+   "taxon": "Asthenes griseomurina",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250407-Asthenes_griseomurina28cut4A.mp3",
+   "sha256": "153416d85406a6588e4c806366e8019e30b9bd603c6c94c94548653962a717f0",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1650,
+   "clips": 1
+  },
+  {
+   "id": "XC258163",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/258163",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Many-striped Canastero",
+   "where": "Azuay: Cajas NP (high), Ecuador",
+   "type": "call, foraging calls",
+   "taxon": "Asthenes flammulata flammulata",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC258163-59.030.06.Many-striped_Canastero.mp3",
+   "sha256": "f138d6261bab65736ce2bcaa71fa8b088c8a2b026d5de0abb5dbf89a9ebdb783",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2300,
+   "clips": 2
+  },
+  {
+   "id": "XC250221",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250221",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Streaked Tuftedcheek",
+   "where": "Loja: Cerro Acanamá, Ecuador",
+   "type": "call",
+   "taxon": "Pseudocolaptes boissonneautii oberholseri",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250221-Pseudocolaptes-boissonneautii87cut5A.mp3",
+   "sha256": "ba8863941555f8ed3781fc80f550c60385b0c9b883496f21b8dd1ef7c55fa0f7",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2150,
+   "clips": 1
+  },
+  {
+   "id": "XC250058",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250058",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Pearled Treerunner",
+   "where": "Azuay: Río Mazan, Ecuador",
+   "type": "call",
+   "taxon": "Margarornis squamiger perlatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250058-Margarornis_squamiger67cut4B.mp3",
+   "sha256": "8d6627100a2711697300a99e8223abb7d1b8105217c01c5bfb37c6822271aced",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2150,
+   "clips": 2
+  },
+  {
+   "id": "XC202685",
+   "author": "Juan M Aguilar",
+   "page": "https://xeno-canto.org/202685",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Flammulated Treehunter",
+   "where": "Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Thripadectes flammulatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/DHUCTAEKYP/XC202685-PSBO%20TRFL.mp3",
+   "sha256": "1b209ba9cbb334cedaefee389d32bb3e3c4d63c3f3c5322d96d481aa501044ae",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2000,
+   "clips": 2
+  },
+  {
+   "id": "XC210286",
+   "author": "Jerome Fischer",
+   "page": "https://xeno-canto.org/210286",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Undulated Antpitta",
+   "where": "Reserva Bosque Hanne, Utuana, Loja, Ecuador",
+   "type": "song",
+   "taxon": "Grallaria squamigera",
+   "url": "https://xeno-canto.org/sounds/uploaded/JPBSNBUUEF/XC210286-Undulated%20Antpitta.mp3",
+   "sha256": "8cb816e8f5d7c79c67697c2210b4605d19cbbd6c63b36367976cab038e6f8275",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 390,
+   "lowpass": 980,
+   "clips": 1
+  },
+  {
+   "id": "XC1174766",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/1174766",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Chestnut-crowned Antpitta",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "song",
+   "taxon": "Grallaria ruficapilla",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC1174766-grall-2.mp3",
+   "sha256": "6a6468d924661ab0ec1090f6e03fa9f19879a25959166c24e6c2e476da2848b2",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 750,
+   "clips": 2
+  },
+  {
+   "id": "XC211077",
+   "author": "Meena Haribal",
+   "page": "https://xeno-canto.org/211077",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Equatorial Antpitta",
+   "where": "Tapichalaca Reserve road, Zamora Province, Ecuador",
+   "type": "song",
+   "taxon": "Grallaria saturata",
+   "url": "https://xeno-canto.org/sounds/uploaded/RBYDYNRSJV/XC211077-141218_04rufous%20antpitta.mp3",
+   "sha256": "12b33868bb4e84034f02dde5c42f7d3620e88efc84d6646b77f156777759413a",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1000,
+   "clips": 1
+  },
+  {
+   "id": "XC1190422",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1190422",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Tawny Antpitta",
+   "where": "Fasañán, cerca de Chordeleg, Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Grallaria quitensis quitensis",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1190422-grallaria-quitensis_fasayn%CC%83an-1999.mp3",
+   "sha256": "a16fea0e9ba2280ff8ab6ee5e8f4f4103db8efedab3976fb4d0df15d743abddd",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 800,
+   "clips": 2
+  },
+  {
+   "id": "XC248347",
+   "author": "Niels Krabbe",
+   "page": "https://commons.wikimedia.org/wiki/File:Grallaria_quitensis_-_Tawny_Antpitta_XC248347.mp3",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Tawny Antpitta",
+   "where": "Carchi: Páramo El Angel near turnoff to Aguas Hediondas, Ecuador",
+   "type": "call",
+   "taxon": "Grallaria quitensis",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Grallaria_quitensis_-_Tawny_Antpitta_XC248347.mp3",
+   "sha256": "ad55b68d609bee6dfcf23bde29a74624379271364e151880673181b950b38ef6",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 700,
+   "clips": 1
+  },
+  {
+   "id": "XC248348",
+   "author": "Niels Krabbe",
+   "page": "https://commons.wikimedia.org/wiki/File:Grallaria_quitensis_-_Tawny_Antpitta_XC248348.mp3",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Tawny Antpitta",
+   "where": "Carchi: Páramo El Angel, Ecuador",
+   "type": "song",
+   "taxon": "Grallaria quitensis",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/7/79/Grallaria_quitensis_-_Tawny_Antpitta_XC248348.mp3",
+   "sha256": "33d852577853c4a0c4a64d3b3c8e33a5c9237f4604bab590a0061133cfaa43ca",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 850,
+   "clips": 1
+  },
+  {
+   "id": "XC1192728",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1192728",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Blackish Tapaculo",
+   "where": "Yunga-Totorillas, near Cuenca, Azuay, Ecuador",
+   "type": "call",
+   "taxon": "Scytalopus latrans",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1192728-scytalopus-latrans-2.mp3",
+   "sha256": "9ec7f9383b3348fe70b59f504f7a781ecc14ff37c84ff64592afb17f55d38839",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1000,
+   "clips": 2
+  },
+  {
+   "id": "XC250052",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250052",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Black-capped Tyrannulet",
+   "where": "Azuay: Cañayacu 7 km NNE Chaucha, Ecuador",
+   "type": "call",
+   "taxon": "Phyllomyias nigrocapillus nigrocapillus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250052-Phyllomyias_nigrocapillus15cut9A.mp3",
+   "sha256": "183437f868316f027a79b44447f863f74fb7cacacf6a6da511e4302dec1fcebe",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC250095",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250095",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Tawny-rumped Tyrannulet",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "song",
+   "taxon": "Phyllomyias uropygialis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250095-Phyllomyias_uropygialis25cut2A.mp3",
+   "sha256": "0c914c53d43d62b28e4587fa80e8f7d9c66235735261f4f0eb550eac37c13a55",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC250083",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250083",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "White-crested Elaenia",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "call",
+   "taxon": "Elaenia albiceps griseigularis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250083-Elaenia_albiceps24cut5A.mp3",
+   "sha256": "fe3c3e6fed590feb1b6554496ef5cba86cb290a90bc30f6cf819bce05e5e4338",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1200,
+   "clips": 1
+  },
+  {
+   "id": "XC250034",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250034",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "White-throated Tyrannulet",
+   "where": "Azuay: 5.5 km SW Molleturo, Ecuador",
+   "type": "call",
+   "taxon": "Mecocerculus leucophrys rufomarginatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250034-Mecocerculus_leucophrys30cut10A.mp3",
+   "sha256": "d105e63c95456eee02c49b869a77cdeed3206864d0ab1d46b98d5279c2d5a399",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1750,
+   "clips": 1
+  },
+  {
+   "id": "XC250152",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250152",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "White-banded Tyrannulet",
+   "where": "Loja: between Selva Alegre and Manu, Ecuador",
+   "type": "dawn song",
+   "taxon": "Mecocerculus stictopterus stictopterus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250152-Mecocerculus_stictopterus60cut1A.mp3",
+   "sha256": "d0cec60ccd577ef715394f572455036686311b6978f292174724ac077885179f",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC258720",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/258720",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-banded Tyrannulet",
+   "where": "Azuay: Cajas NP (low), Ecuador",
+   "type": "call, calls",
+   "taxon": "Mecocerculus stictopterus stictopterus",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC258720-65.035.06.White-banded_Tyrannulet.mp3",
+   "sha256": "49a8e658257b474effd5da165dcd64fb5ece7781682b6dc10651fb68c769f73c",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2000,
+   "clips": 2
+  },
+  {
+   "id": "XC1192721",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1192721",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Tufted Tit-Tyrant",
+   "where": "Yunga-Totorillas, near Cuenca, Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Anairetes parulus aequatorialis",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1192721-anairetes-parulus_yunga-1999.mp3",
+   "sha256": "f01401a4d41447c8750c3619cd820cb498b47c614244c9472a0ab320d244c0ff",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC250224",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250224",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Agile Tit-Tyrant",
+   "where": "Loja: Cerro Acanamá, Ecuador",
+   "type": "call",
+   "taxon": "Uromyias agilis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250224-Uromyias_agilis47cut4A.mp3",
+   "sha256": "0b50e555012886c3f1cbc7083d56ca96919ac8c0b868817fd58aa7d39ff93504",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2300,
+   "clips": 2
+  },
+  {
+   "id": "XC308851",
+   "author": "Leonardo Ordóñez-Delgado",
+   "page": "https://xeno-canto.org/308851",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Streak-necked Flycatcher",
+   "where": "Parque Universitario (PUEAR), Universidad Nacional de Loja, Loja, Ecuador",
+   "type": "song, lek song",
+   "taxon": "Mionectes striaticollis",
+   "url": "https://xeno-canto.org/sounds/uploaded/RJNSQXBIJE/XC308851-18.%20Mionectes%20striaticollis%20XC.MP3",
+   "sha256": "1c390402b8c24f320cadfd81ff12f13b31fd29183e9c3f96a33abce5579d8fae",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2800,
+   "lowpass": 12200,
+   "clips": 1
+  },
+  {
+   "id": "XC250150",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250150",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Cinnamon Flycatcher",
+   "where": "Loja: between Selva Alegre and Manu, Ecuador",
+   "type": "song",
+   "taxon": "Pyrrhomyias cinnamomeus pyrrhopterus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250150-Pyrrhomyias_cinnamomea79cut1A.mp3",
+   "sha256": "d80a357338e9aee6d287d4842286da72d4d27f7d80387a8796a1c25b463f6d38",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2350,
+   "clips": 2
+  },
+  {
+   "id": "XC428762",
+   "author": "Leonardo Ordóñez-Delgado",
+   "page": "https://xeno-canto.org/428762",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black Phoebe",
+   "where": "Finca El Cristal, Cajanuma, Loja, Ecuador",
+   "type": "song",
+   "taxon": "Sayornis nigricans",
+   "url": "https://xeno-canto.org/sounds/uploaded/RJNSQXBIJE/XC428762-14.%20Sayornis%20nigricans%20XC.mp3",
+   "sha256": "63cb346e711561da5dc61efa6ba3dc9dff4b1c66674ea11da48b817212e6d57b",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1700,
+   "lowpass": 10500,
+   "clips": 2
+  },
+  {
+   "id": "XC258885",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/258885",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Brown-backed Chat-Tyrant",
+   "where": "Azuay: Cajas NP (high), Ecuador",
+   "type": "flight call, perch and flight calls",
+   "taxon": "Ochthoeca fumicolor brunneifrons",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC258885-65.131.05.Brown-backed_Chat-Tyrant.mp3",
+   "sha256": "77bfd21f52b748ea65143ddbea837b945304fcb7f4c98d6dd8523addf1443c6e",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1950,
+   "clips": 1
+  },
+  {
+   "id": "XC250053",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250053",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Rufous-breasted Chat-Tyrant",
+   "where": "Azuay: Cañayacu 7 km NNE Chaucha, Ecuador",
+   "type": "call, calls",
+   "taxon": "Ochthoeca rufipectoralis obfuscata",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250053-Ochthoeca_rufipectoralis54cut7A.mp3",
+   "sha256": "a5cf99676e087915486b239b91f747f11e890e572dfe7556504f5be6c8ba0577",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2200,
+   "clips": 2
+  },
+  {
+   "id": "XC7074",
+   "author": "Nick Athanas",
+   "page": "https://xeno-canto.org/7074",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Slaty-backed Chat-Tyrant",
+   "where": "Parque Nacional Podocarpus, sector Cajanuma, Loja, Ecuador",
+   "type": "song",
+   "taxon": "Ochthoeca cinnamomeiventris",
+   "url": "https://xeno-canto.org/sounds/uploaded/XRABICUARW/003-195-Slaty-backed-Chat-Tyrant.mp3",
+   "sha256": "566616659c718e0e508038470b3073d7595eac348594f1ef56e61f851d879744",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC121067",
+   "author": "Andrew Spencer",
+   "page": "https://xeno-canto.org/121067",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Crowned Chat-Tyrant",
+   "where": "Acanama, Loja, Ecuador",
+   "type": "song",
+   "taxon": "Silvicultrix frontalis frontalis",
+   "url": "https://xeno-canto.org/sounds/uploaded/CDTGHVBGZP/XC121067-Crowned%20Chat-Tyrant2013-2-1-1.mp3",
+   "sha256": "8b0f30de110263c079baaf4eda60c44947264ee47ab65c89f124538af9132b8e",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC250019",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250019",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Yellow-bellied Chat-Tyrant",
+   "where": "Azuay: Arenales, right bank of Río Paute, Ecuador",
+   "type": "call, chatter, calls",
+   "taxon": "Silvicultrix diadema gratiosa",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250019-Silvicultrix_diadema17cut10A.mp3",
+   "sha256": "88616beca856cc711a18af9b62a24deb15400226e86a320533ff50d585c0e62a",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC260951",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260951",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Red-rumped Bush Tyrant",
+   "where": "Napo: N of Papallacta, Ecuador",
+   "type": "call, interaction calls",
+   "taxon": "Cnemarchus erythropygius erythropygius",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260951-65.139.02.Red-rumped_Bush-Tyrant.mp3",
+   "sha256": "e14beaf33788dd35b7d93940f5823d7390e39600e60a5ae48d938f36b7d5a633",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1650,
+   "clips": 1
+  },
+  {
+   "id": "XC250087",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250087",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Streak-throated Bush Tyrant",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "call",
+   "taxon": "Myiotheretes striaticollis striaticollis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250087-Myiotheretes_striaticollis54cut10A.mp3",
+   "sha256": "6fa7ef39958e56712424a0ed496689b1c108be1ccc5d02273fab9218a0e80a41",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1150,
+   "clips": 2
+  },
+  {
+   "id": "XC250001",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250001",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Smoky Bush Tyrant",
+   "where": "Azuay: Arenales, right bank of Río Paute, Ecuador",
+   "type": "call",
+   "taxon": "Myiotheretes fumigatus cajamarcae",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250001-Myiotheretes_fumigatus38cut11A.mp3",
+   "sha256": "ce7cb500d5457405ab80e923835b2968e80678f5259da80d8f92d2ed0c2559af",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1000,
+   "clips": 2
+  },
+  {
+   "id": "XC1184359",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1184359",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black-billed Shrike-Tyrant",
+   "where": "Cerro de Arcos (Hillstar site), Manu, Saraguro, Loja, Ecuador",
+   "type": "song",
+   "taxon": "Agriornis montanus",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1184359-MONO-196_agr-mon_2.mp3",
+   "sha256": "f2d6103b93f2c58e7ae4c1589fea7f4bd6c425bc0082829943de386357cb7cf2",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1400,
+   "clips": 2
+  },
+  {
+   "id": "XC260953",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/260953",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Paramo Ground Tyrant",
+   "where": "Azuay: Cajas NP (high), Ecuador",
+   "type": "call, calls",
+   "taxon": "Muscisaxicola alpinus alpinus",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC260953-65.145.01.Paramo_Ground-Tyrant.mp3",
+   "sha256": "c721e6f6bcf72c77bb596053ff25f3ff1dac7fa07034b0f78678c3480b421680",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1600,
+   "clips": 2
+  },
+  {
+   "id": "XC210291",
+   "author": "Jerome Fischer",
+   "page": "https://xeno-canto.org/210291",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Red-crested Cotinga",
+   "where": "Reserva Bosque Hanne, Utuana, Loja, Ecuador",
+   "type": "call",
+   "taxon": "Ampelion rubrocristatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/JPBSNBUUEF/XC210291-Red-crested%20Cotinga.mp3",
+   "sha256": "b4dcdfb2b55a664b41d5a39e173bdf667ac46c2cdeef44269cc902d0d80d202d",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1350,
+   "clips": 2
+  },
+  {
+   "id": "XC248606",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/248606",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Red-crested Cotinga",
+   "where": "Pichincha: Loma Yanayacu Polylepis forest, Volcán Pichincha, Ecuador",
+   "type": "song",
+   "taxon": "Ampelion rubrocristatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC248606-Ampelion_rubrocristatus01cut1B.mp3",
+   "sha256": "a9a0b0f908128ff74e647266c89486730f9cde7e782900e58ace0cacda21832d",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 900,
+   "clips": 1
+  },
+  {
+   "id": "XC250598",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/250598",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Slaty-backed Nightingale-Thrush",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "song",
+   "taxon": "Catharus fuscater fuscater",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC250598-Catharus_fuscater2013_03_09_0715hrssongA.mp3",
+   "sha256": "f6f19bf18164f97ece5123627d9dfcdd3b44c735ac1e612acbdad7f8b3ef5cee",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1500,
+   "clips": 2
+  },
+  {
+   "id": "XC1193327",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1193327",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Great Thrush",
+   "where": "Fasañán, cerca de Chordeleg, Azuay, Ecuador",
+   "type": "call",
+   "taxon": "Turdus fuscater gigantodes",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1193327-turdus_fasayn%CC%83a%CC%81n-1999.mp3",
+   "sha256": "655ab6c3baca1a2338307e6f9dd3f7782c8858712173b917d43d5927adfe78e1",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1400,
+   "clips": 2
+  },
+  {
+   "id": "XC1197792",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1197792",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Glossy-black Thrush",
+   "where": "Yanayacu Biological Research Station, Napo Province, Ecuador",
+   "type": "song",
+   "taxon": "Turdus serranus fuscobrunneus",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1197792-turdus-serranus_yanayacu.mp3",
+   "sha256": "694dbbd0348055a773fb437c159ec0e7a2c3483d7df25c8d6318b7ef1d9c4372",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1450,
+   "clips": 2
+  },
+  {
+   "id": "XC259247",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259247",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-capped Dipper",
+   "where": "Napo: N of Papallacta, Ecuador",
+   "type": "flight call",
+   "taxon": "Cinclus leucocephalus leuconotus",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259247-72.001.04.White-capped_Dipper.mp3",
+   "sha256": "a64af72e5144dd60c246a5ff9b52e7280442a3fd6ffaf191be196625fc9a5d68",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2970,
+   "lowpass": 7350,
+   "clips": 1
+  },
+  {
+   "id": "XC259264",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259264",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Brown-bellied Swallow",
+   "where": "Azuay: Cajas NP (high), Ecuador",
+   "type": "call, calls",
+   "taxon": "Orochelidon murina murina",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259264-73.009.03.Brown-bellied_Swallow.mp3",
+   "sha256": "cd0e3270094612e8e9a35c967b80e1f7468802b94e4cd95222d64c5ca4e7bbdc",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2050,
+   "clips": 2
+  },
+  {
+   "id": "XC206054",
+   "author": "Jerome Fischer",
+   "page": "https://xeno-canto.org/206054",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Grass Wren",
+   "where": "El Cajas National Park, Azuay, Ecuador",
+   "type": "call, song",
+   "taxon": "Cistothorus platensis",
+   "url": "https://xeno-canto.org/sounds/uploaded/JPBSNBUUEF/XC206054-Sedge%20Wren.mp3",
+   "sha256": "401c789e4a12ed6576a690bfc14a7e03e8c90c56ff16cf1345127ad616c07a78",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1600,
+   "clips": 2
+  },
+  {
+   "id": "XC8011",
+   "author": "Nick Athanas",
+   "page": "https://xeno-canto.org/8011",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Mountain Wren",
+   "where": "Parque Nacional Podocarpus, sector Cajanuma, Loja, Ecuador",
+   "type": "call",
+   "taxon": "Troglodytes solstitialis solstitialis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XRABICUARW/003-170-Mountain-Wren.mp3",
+   "sha256": "6515078214c0a9c25d451f37e85ccf06c623590d8d700dd432f0c554bd7288e8",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2100,
+   "clips": 2
+  },
+  {
+   "id": "XC1196876",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1196876",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Grey-breasted Wood Wren",
+   "where": "Guarumales (near La Chontilla), Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Henicorhina leucophrys leucophrys",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1196876-hen-leuco-guaru.mp3",
+   "sha256": "15ee5eecab3f05530d2c6fc64f0ad58e9b0d291ca24606d043a0412c75fe7738",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1100,
+   "clips": 2
+  },
+  {
+   "id": "XC242116",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242116",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Paramo Pipit",
+   "where": "Pichincha: Yanacocha, Volcán Pichincha, Ecuador",
+   "type": "song, song from ground",
+   "taxon": "Anthus bogotensis bogotensis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242116-Anthus_bogotensis52cut1A.mp3",
+   "sha256": "7985163e9af7b0ca81358bbdd958996ed3b7de5e188cb63da857747929e24704",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2000,
+   "clips": 2
+  },
+  {
+   "id": "XC1173449",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/1173449",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Slate-throated Whitestart",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "call",
+   "taxon": "Myioborus miniatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC1173449-reinita.mp3",
+   "sha256": "46eae14aa4dbff044d609dd0ba9558a4b2d4f79f13d2923d38a47119b75a7b59",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC949043",
+   "author": "GABRIEL LEITE",
+   "page": "https://xeno-canto.org/949043",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Spectacled Whitestart",
+   "where": "El Cajas NP, Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Myioborus melanocephalus ruficoronatus",
+   "url": "https://xeno-canto.org/sounds/uploaded/TGBFXDVERJ/XC949043-Myioborus-melanocephalus_cajas_MixPre-5773.mp3",
+   "sha256": "9b42ee69053832db824821717f070c37638fb4afc239d6e01f144ae47a9ef8b0",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2250,
+   "clips": 1
+  },
+  {
+   "id": "XC544432",
+   "author": "Peter de Rouw",
+   "page": "https://xeno-canto.org/544432",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black-crested Warbler",
+   "where": "Loja: Bosque Protegido Huashapamba, Ecuador",
+   "type": "call, song",
+   "taxon": "Myiothlypis nigrocristata",
+   "url": "https://xeno-canto.org/sounds/uploaded/VFMLXNQVNW/XC544432-200127_0457_BlackCrestedWarbler_song_Guashapamba_20200127_0927.mp3",
+   "sha256": "8378b9e33d8997fce5f344b0b9ee6d2892ecc9bd87af94a7e8a9d8e8ade7b2a9",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2000,
+   "clips": 2
+  },
+  {
+   "id": "XC1192863",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1192863",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Russet-crowned Warbler",
+   "where": "Yunga-Totorillas, near Cuenca, Azuay, Ecuador",
+   "type": "duet, song",
+   "taxon": "Myiothlypis coronata",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1192863-myiothlypis-coronata_yunga-1999.mp3",
+   "sha256": "ac6707f239321079c92e66fc0f69c6838f48a2c2f229693cc8d9524c3083065d",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1500,
+   "clips": 1
+  },
+  {
+   "id": "XC462012",
+   "author": "Francisco Sánchez Karste",
+   "page": "https://xeno-canto.org/462012",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Russet-crowned Warbler",
+   "where": "Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Myiothlypis coronata",
+   "url": "https://xeno-canto.org/sounds/uploaded/FSROYCVSKW/XC462012-Myiothlypis%20coronata_mezcla_01.mp3",
+   "sha256": "757aecd29c10ff26ca14b1711cc235830c1d1300c63e44748d798404f2d44bf3",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1350,
+   "clips": 2
+  },
+  {
+   "id": "XC242447",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242447",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Cinereous Conebill",
+   "where": "Azuay: Río Mazan, Ecuador",
+   "type": "song",
+   "taxon": "Conirostrum cinereum fraseri",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242447-Conirostrum_cinereum24cut3B.mp3",
+   "sha256": "807587fbbd435997c88756cedfdcfc3867b337cabf8a2415d75c5aab80ecfe9d",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC259528",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259528",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Blue-backed Conebill",
+   "where": "Azuay: upper Gualaceo-Limón road, Ecuador",
+   "type": "song",
+   "taxon": "Conirostrum sitticolor sitticolor",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259528-78.017.04.Blue-backed_Conebill.mp3",
+   "sha256": "dd919266a3cc6b6ff281e857acebe21f8001523a55d170af236457fa9b6461c3",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC261124",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/261124",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Giant Conebill",
+   "where": "Azuay: Cajas NP (high), Ecuador",
+   "type": "song",
+   "taxon": "Conirostrum binghami",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC261124-78.019.01.Giant_Conebill.mp3",
+   "sha256": "7275926109f35af5f195f2045040b3087a16d8080e7b675021006a5b2b5a60a6",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC441232",
+   "author": "Paul Molina Abril",
+   "page": "https://xeno-canto.org/441232",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Tit-like Dacnis",
+   "where": "El Cajas National Park, Azuay, Ecuador",
+   "type": "flight call, song",
+   "taxon": "Xenodacnis parina petersi",
+   "url": "https://xeno-canto.org/sounds/uploaded/YGSDNRZXWH/XC441232-xeno%203.mp3",
+   "sha256": "081b1e55c428eb7177ef3491aaf95edd41a70daa5a7984d00052c5ba5dcfb8ae",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1250,
+   "clips": 1
+  },
+  {
+   "id": "XC259541",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259541",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Masked Flowerpiercer",
+   "where": "Loja: Cajanuma, Ecuador",
+   "type": "song",
+   "taxon": "Diglossa cyanea cyanea",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259541-78.022.02.Masked_Flowerpiercer.mp3",
+   "sha256": "f6d89f17bddff4fe172bdcb0988eb52719f26cfb3fc07536b71a9b3f82cbdfc1",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC242554",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242554",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Black Flowerpiercer",
+   "where": "Azuay: 5.5 km SW Molleturo, Ecuador",
+   "type": "song",
+   "taxon": "Diglossa humeralis aterrima",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242554-Diglossa_humeralis63cut3A.mp3",
+   "sha256": "7b33d58cd3527c6ae7c8b20b9ef6f7f77ac3ee1dff07f4b75bb4ec505ac1484f",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC259555",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259555",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-sided Flowerpiercer",
+   "where": "Loja: Celica-Zapotillo road, Ecuador",
+   "type": "song",
+   "taxon": "Diglossa albilatera schistacea",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259555-78.027.08.White-sided_Flowerpiercer.mp3",
+   "sha256": "9d32f879e36a5473d536e96cd76666032a04fa865cad12c7e95e847237bb69fb",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC243177",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/243177",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Rufous-chested Tanager",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "call, calls",
+   "taxon": "Thlypopsis ornata",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC243177-Thlypopsis_ornata70cut16A.mp3",
+   "sha256": "6ba66ec94b132ee29c48fc852fd6b64d4b273dc30de63ee1e4385366b7f6c3fc",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 3100,
+   "lowpass": 10800,
+   "clips": 2
+  },
+  {
+   "id": "XC264827",
+   "author": "Paul Coopmans",
+   "page": "https://xeno-canto.org/264827",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Blue-and-black Tanager",
+   "where": "Pichincha: Pasochoa, Ecuador",
+   "type": "flight call, flight calls",
+   "taxon": "Tangara vassorii vassorii",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC264827-78.063.05.Blue-and-black_Tanager.mp3",
+   "sha256": "c4a47a3fb36e91e3168c6f2895359f79e3f5c20048384277cc70d8adc2606796",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC1192735",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1192735",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Scarlet-bellied Mountain Tanager",
+   "where": "Yunga-Totorillas, near Cuenca, Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Anisognathus igniventris erythrotus",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1192735-anisognathus-igniventris_yunga-1999.mp3",
+   "sha256": "01ee61a96edc3eb9f62df770051c1550b82a7370d77f86475756dd5154de103e",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1800,
+   "clips": 1
+  },
+  {
+   "id": "XC154566",
+   "author": "Leonardo Ordóñez-Delgado",
+   "page": "https://xeno-canto.org/154566",
+   "license": "CC BY-NC-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+   "use": "Lacrimose Mountain Tanager",
+   "where": "Lagunas de Manú, Saraguro, Loja, Ecuador",
+   "type": "call",
+   "taxon": "Anisognathus lacrymosus caerulescens",
+   "url": "https://xeno-canto.org/sounds/uploaded/RJNSQXBIJE/XC154566-8.%20Anisognathus%20lacrymosus%20XC.MP3",
+   "sha256": "9e56b2e5c74c319a9c3bfbae481c692662a813dd52de638221f498756aa191f4",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC242547",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242547",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Blue-winged Mountain Tanager",
+   "where": "Azuay: upper Yunguilla Valley, Ecuador",
+   "type": "song",
+   "taxon": "Anisognathus somptuosus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242547-Diglossa_cyanea56cut9B.mp3",
+   "sha256": "299ea3ed25ffa577a845815addf0b660e9dc5ce2e8df522dbddc3641be519740",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC242256",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242256",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Black-chested Mountain Tanager",
+   "where": "Loja: Cerro Acanamá, Ecuador",
+   "type": "dawn song",
+   "taxon": "Cnemathraupis eximia cyanocalyptra",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242256-Buthraupis_eximia34cut2A.mp3",
+   "sha256": "ba44c2c82a29d38fbd681e0b12e43b4f38d70be9351937fb93cce6a8dbf95a2a",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1600,
+   "clips": 2
+  },
+  {
+   "id": "XC261210",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/261210",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Buff-breasted Mountain Tanager",
+   "where": "Loja: Cerro Acanamá, Ecuador",
+   "type": "call, song, calls",
+   "taxon": "Dubusia taeniata taeniata",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC261210-78.094.03.Buff-breasted_Mountain-Tanager.mp3",
+   "sha256": "7dc930989a6a74e47b7b2ea1f77182caf429c6627589705bfb5b56e6066224e4",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1850,
+   "clips": 2
+  },
+  {
+   "id": "XC242710",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242710",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Superciliaried Hemispingus",
+   "where": "Azuay: Río Mazan, Ecuador",
+   "type": "duet",
+   "taxon": "Thlypopsis superciliaris maculifrons",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242710-Hemispingus_superciliaris85cut8A.mp3",
+   "sha256": "bff01dc8cea5f5c25f98f2071634dc32c3787971167516e1ff57af43234fa9ef",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC264844",
+   "author": "Paul Coopmans",
+   "page": "https://xeno-canto.org/264844",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Black-headed Hemispingus",
+   "where": "Loja: Cerro Acanamá, Ecuador",
+   "type": "call, calls",
+   "taxon": "Pseudospingus verticalis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC264844-78.137.05.Black-headed_Hemispingus.mp3",
+   "sha256": "1c50344ccd0c2e5e435c2689a0c353a1a9931bb03b54427e28a9fdd7e4ee9123",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 1
+  },
+  {
+   "id": "XC264846",
+   "author": "Paul Coopmans",
+   "page": "https://xeno-canto.org/264846",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Plushcap",
+   "where": "Loja: Bosque de Hanne, 2 km WSW Utuana, Ecuador",
+   "type": "song",
+   "taxon": "Catamblyrhynchus diadema diadema",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC264846-78.142.05.Plushcap.mp3",
+   "sha256": "56a5df930912d341e24093fb107ae2019c2ddb63ee13fdba5ddd1e1952049f65",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC259813",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259813",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Golden Grosbeak",
+   "where": "Loja: Macará-Zapotillo road, Ecuador",
+   "type": "call, calls",
+   "taxon": "Pheucticus chrysogaster chrysogaster",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259813-79.009.07.Southern_Yellow-Grosbeak.mp3",
+   "sha256": "afa32bca27b048574a7b03e8e0e85c44c3355e0ffd254989a3328dbeefb6e152",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2250,
+   "clips": 1
+  },
+  {
+   "id": "XC803241",
+   "author": "José María Loaiza B.",
+   "page": "https://xeno-canto.org/803241",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Plain-colored Seedeater",
+   "where": "Calacali, 1.5Km desde la \"Y a Moraspungo, Hacienda grande Amarilla, Ecuador",
+   "type": "song",
+   "taxon": "Catamenia inornata",
+   "url": "https://xeno-canto.org/sounds/uploaded/FPXOZOPHTA/XC803241-230521_3008---Plain-colored-Seedeater.mp3",
+   "sha256": "cc104d214cdc4c40fac14f55249d51a27158e6f205a175fc2e27c6050b013fce",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1800,
+   "clips": 2
+  },
+  {
+   "id": "XC261277",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/261277",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Paramo Seedeater",
+   "where": "Napo: N of Papallacta, Ecuador",
+   "type": "song",
+   "taxon": "Catamenia homochroa homochroa",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC261277-80.024.02.Paramo_Seedeater.mp3",
+   "sha256": "4e0062bbae1a00607db5db163321d76962e154460b932c9d9041f2d6e113487f",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1500,
+   "clips": 2
+  },
+  {
+   "id": "XC259876",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259876",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Band-tailed Seedeater",
+   "where": "Chimborazo: Riobamba, Ecuador",
+   "type": "song",
+   "taxon": "Catamenia analis soederstromi",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259876-80.025.02.Band-tailed_Seedeater.mp3",
+   "sha256": "861bfda044c21a8437d0672cd325db0c094fd775ac2dc9496ceb5c7cfd979d29",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC1192720",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1192720",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Yellow-breasted Brushfinch",
+   "where": "Yunga-Totorillas, near Cuenca, Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Atlapetes latinuchus latinuchus",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1192720-atlapetes-latinuchus_yunga-1999.mp3",
+   "sha256": "da7144bf378acf20beda654eb29a4205a6a676562be269e271b9fbc7a192ae0d",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1900,
+   "clips": 1
+  },
+  {
+   "id": "XC242173",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242173",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Yellow-breasted Brushfinch",
+   "where": "Loja: Quebrada Sayo 4 km SSW Santiago, Ecuador",
+   "type": "song",
+   "taxon": "Atlapetes latinuchus",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242173-Atlapetes_latinuchus21cut19A.mp3",
+   "sha256": "d2b386834ea9697d340f7d53b4315812603a8f48e806dc8afeca3f82225483ec",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 1900,
+   "clips": 2
+  },
+  {
+   "id": "XC513926",
+   "author": "Leonardo Ordóñez-Delgado",
+   "page": "https://xeno-canto.org/513926",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "White-winged Brushfinch",
+   "where": "Reserva Natural La Ceiba (Zapotillo - Loja) Balsa Real, Ecuador",
+   "type": "call",
+   "taxon": "Atlapetes leucopterus",
+   "url": "https://xeno-canto.org/sounds/uploaded/RJNSQXBIJE/XC513926-3.%20Atlapetes%20leucopterus%20XC.mp3",
+   "sha256": "56be6d5c006950b1652ed9b948494a8b93418a61f7599eb95ccbf42b403f9530",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC259914",
+   "author": "John V. Moore",
+   "page": "https://xeno-canto.org/259914",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Grey-browed Brushfinch",
+   "where": "Azuay: Cajas NP (low), Ecuador",
+   "type": "song",
+   "taxon": "Arremon assimilis nigrifrons",
+   "url": "https://xeno-canto.org/sounds/uploaded/YKKDTZHLUU/XC259914-80.046.08.Gray-browed_Brush-Finch.mp3",
+   "sha256": "b7effdcb4fa541c2b9cdadd62315de9199fdcb2b3840196cd2cae647f5c4d9e6",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2400,
+   "clips": 2
+  },
+  {
+   "id": "XC1196668",
+   "author": "Juan Freile",
+   "page": "https://xeno-canto.org/1196668",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Rufous-collared Sparrow",
+   "where": "Guarumales (near La Chontilla), Azuay, Ecuador",
+   "type": "song",
+   "taxon": "Zonotrichia capensis",
+   "url": "https://xeno-canto.org/sounds/uploaded/DIQDFZEYXO/XC1196668-zonotrichia-capensis_guarumales.mp3",
+   "sha256": "ccfdd4c2450a46e7e1b69c0e0d6f4f4fb3e8c284c3305e9533b2c37de197cc93",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2000,
+   "clips": 2
+  },
+  {
+   "id": "XC242083",
+   "author": "Niels Krabbe",
+   "page": "https://xeno-canto.org/242083",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "use": "Yellow-billed Cacique",
+   "where": "Azuay: Río Mazan, Ecuador",
+   "type": "call",
+   "taxon": "Amblycercus holosericeus australis",
+   "url": "https://xeno-canto.org/sounds/uploaded/XTVEPHMPPJ/XC242083-Amblycercus_holosericeus27cut3B.mp3",
+   "sha256": "b8ec65eca382d3b256d4a813ec15ec6901b296bf27628cf11a36b201855581d4",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 850,
+   "clips": 2
+  },
+  {
+   "id": "XC261328",
+   "author": "Mitch Lysinger",
+   "page": "https://xeno-canto.org/261328",
+   "license": "CC BY-NC-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "use": "Hooded Siskin",
+   "where": "Azuay: Cajas NP (mid), Ecuador",
+   "type": "song",
+   "taxon": "Spinus magellanicus capitalis",
+   "url": "https://xeno-canto.org/sounds/uploaded/OWZTPLFLJS/XC261328-82.001.03.Hooded_Siskin.mp3",
+   "sha256": "c5e66ce0e5436912898d0e319723920ace7b4c14d77a579f5d37fde92447f8c6",
+   "edits": "Excerpted, filtered, faded, levelled and encoded to mono MP3. Excerpts retain the source license.",
+   "highpass": 2250,
+   "clips": 1
+  }
+ ]
+}

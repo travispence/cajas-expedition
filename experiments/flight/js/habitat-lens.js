@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.js';
 import {plantSubject} from '../botanical/plants.js';
 import {reedObservation} from './close-up/field.js';
 import {createHabitatOptics} from './habitat-optics.js';
+import {fieldFocusBand} from './photo-wildlife.js';
 import {createVisual} from './fauna/visuals.js';
 import {sheltered} from './habitat-cycle.js';
 
@@ -112,7 +113,7 @@ function lightGrazer(scene,world){
 }
 
 export function createHabitatLens({scene,world,camera,renderer,wildlife,flowers,fauna,reduced,
-  location,canWalk,walk,close,photo,weather,quality}){
+  location,canWalk,walk,close,photo,weather,quality,photoCamera}){
   const panel=$('panel'),dock=$('dock'),picker=$('site'),extra=$('act'),grow=$('grow'),rain=$('rain'),scale=$('scale');
   const ctx=$('drawing').getContext('2d');
   const goal=new T.Vector3(),centre=new T.Vector3(),desired=new T.Vector3(),local=new T.Vector3(),bill=new T.Vector3();
@@ -612,14 +613,20 @@ export function createHabitatLens({scene,world,camera,renderer,wildlife,flowers,
     return [site,$('count').textContent,pollen].filter(Boolean).join(' · ');
   }
   function draw(force=false){
+    // A close wildlife portrait can use the same depth-aware lens. The
+    // habitat panel retains its own focal plane and wide view.
+    const field=panel.hidden ? photoCamera?.() : null;
+    const focal=panel.hidden ? (field?.focusDistance()??0) : wide ? 0 : focus;
+    const focusBand=panel.hidden ? fieldFocusBand : band;
     if(renderer.isSoftwareRenderer){
-      const focal=!panel.hidden && !wide ? focus : 0;
       const browse=kind==='meadow'?animal:kind==='plot' && ['grass','grazed'].includes(root.kind)?root:null;
-      return renderer.render(scene,camera,force,focal,band,panel.hidden?null:browse);
+      return renderer.render(scene,camera,force,focal,focusBand,panel.hidden?null:browse);
     }
-    if(!panel.hidden && !wide && quality()!=='low'){
+    if(focal>0 && quality()!=='low'){
       optics??=createHabitatOptics(renderer);
-      if(optics)return optics.draw(scene,camera,focus,band);
+      if(optics)return optics.draw(scene,camera,focal,focusBand);
+    } else if(panel.hidden && optics && !field?.active) {
+      optics.dispose();optics=undefined;
     }
     return renderer.render(scene,camera,force);
   }

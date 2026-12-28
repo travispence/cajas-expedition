@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { createBird, createFloweringShrub, neutralPose, SPECIES, SPECIES_ORDER } from './birds.js';
+import { createBird, createFloweringShrub, neutralPose, SPECIES, ORIGINAL_BIRDS } from './birds.js';
 import { createHiker } from './characters.js';
 import { createWildlife } from './wildlife.js';
 import { createSoundscape } from './sound.js';
@@ -101,7 +101,7 @@ const galleryBirds = [];
   let x = 0;
   const gz = 40, gy = terrain(0, gz) + .02;
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(1, .04, 1), new THREE.MeshLambertMaterial({ color: 0x6d6a55 }));
-  for (const id of SPECIES_ORDER) {
+  for (const id of ORIGINAL_BIRDS) {
     const sp = SPECIES[id], spacing = Math.max(.42, sp.halfSpan * 2.3);
     x += spacing / 2;
     const poses = [
@@ -144,7 +144,7 @@ renderer.domElement.addEventListener('pointerup', () => { drag = null; });
 renderer.domElement.addEventListener('wheel', e => { view.distance = clamp(view.distance * Math.exp(e.deltaY * .0012), .8, 160); e.preventDefault(); }, { passive: false });
 
 const select = $('species');
-for (const id of SPECIES_ORDER) {
+for (const id of ORIGINAL_BIRDS) {
   const option = document.createElement('option');
   option.value = id; option.textContent = `${SPECIES[id].name} · ${SPECIES[id].local}`;
   select.append(option);
@@ -167,7 +167,7 @@ function spawn(id) {
   wildlife.spawnGroup(id, x, z, { r: id === 'metaltail' ? 7 : 14 });
 }
 $('spawn').addEventListener('click', () => spawn(select.value));
-$('spawn-all').addEventListener('click', () => SPECIES_ORDER.forEach(spawn));
+$('spawn-all').addEventListener('click', () => ORIGINAL_BIRDS.forEach(spawn));
 $('clear').addEventListener('click', () => { wildlife.setEnabled(false); wildlife.setEnabled(true); });
 $('gallery').addEventListener('click', e => {
   gallery.visible = !gallery.visible;

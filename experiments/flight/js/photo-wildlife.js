@@ -1,10 +1,22 @@
 import { Vector3 } from '../vendor/three.module.js';
-import { plantSubject } from '../botanical/plants.js';
+import { notebookPlant, plantSubject, showsFlowers } from '../botanical/plants.js';
 import { speciesCard } from './birds.js';
 import { tealActions } from './lagoon-wildlife.js';
 
-// Only subjects rendered in the scene can appear on a notebook page.
-export function* fieldSubjects({ lagoon, wildlife, fauna, flora, camera, nearby = [] }) {
+// Match the inverse-depth interval of the portrait lens. A patch of
+// blurred colour behind a bird is too little evidence for a second record.
+export const fieldFocusBand=.4;
+export function* fieldSubjects(options) {
+  const {camera,focus}=options;
+  if (!focus) return yield* sceneSubjects(options);
+  const point=new Vector3();
+  for (const subject of sceneSubjects(options)) {
+    const depth=-point.copy(subject.center).applyMatrix4(camera.matrixWorldInverse).z;
+    if (depth>0 && Math.abs(focus/depth-1)<fieldFocusBand) yield subject;
+  }
+}
+
+function* sceneSubjects({ lagoon, wildlife, fauna, flora, camera, studyTarget, nearby = [] }) {
   yield* nearby;
   for (const duck of lagoon.photoTargets()) {
     yield { ...duck, species: speciesCard('teal'), activity: duck.activity ?? tealActions[duck.state] ?? 'On the lake', origin: 'Field' };
@@ -14,8 +26,24 @@ export function* fieldSubjects({ lagoon, wildlife, fauna, flora, camera, nearby 
       if (!bird.model.group.visible) continue;
       const { species, activity } = wildlife.describe(bird);
       const radius = bird.isSoarer ? 1.8 : Math.max(bird.sp.halfSpan, bird.sp.length);
-      yield { animal:bird, species, activity, origin: bird.source === 'lab' ? 'Wildlife Lab' : 'Field', objects: [bird.model.group], radius,
+      yield { animal:bird, species, activity, origin: bird.source === 'lab' ? 'Wildlife Lab' :
+        bird.source==='study' || bird===studyTarget ? 'Guided watch' : 'Field', objects: [bird.model.group], radius,
         center: new Vector3(bird.x, bird.y + (bird.model.restBodyY || 0), bird.z) };
+    }
+    // The nectar shrubs and actual lookout plants can have their own
+    // notebook records. An anonymous cut branch never identifies a tree.
+    for (const mesh of wildlife.group?.children??[]) {
+      const id=mesh.userData?.plantId;
+      if (!id || !mesh.visible || mesh.position.distanceToSquared(camera.position)>200**2) continue;
+      const species=plantSubject(id), plant=notebookPlant(species?.id);
+      if (!plant) continue;
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      const {center,radius}=mesh.geometry.boundingSphere;
+      yield {
+        species:{...species,local:plant.local,notes:plant.mark}, activity:showsFlowers(id)?'Flowering':'In fruit',
+        origin:mesh.userData.placed?'Wildlife Lab':studyTarget?'Guided watch':'Field',
+        objects:[mesh],center:mesh.localToWorld(center.clone()),radius:radius*mesh.scale.x,
+      };
     }
   }
   if (fauna?.enabled === false) fauna = null;
@@ -41,7 +69,7 @@ export function* fieldSubjects({ lagoon, wildlife, fauna, flora, camera, nearby 
   if (flora) yield* flora.photoTargets(camera);
 }
 
-function photoRegion(subject, camera, frame) {
+export function photoRegion(subject, camera, frame) {
   const local = subject.center.clone().applyMatrix4(camera.matrixWorldInverse);
   if (-local.z < camera.near) return null;
   const ndc = subject.center.clone().project(camera);
@@ -77,19 +105,44 @@ export function animalAt(subjects,camera,world,rect,x,y) {
   return best;
 }
 
-function visibleSubject(before, after, w, h, area) {
+function changedAt(before,after,i) {
+  return Math.max(Math.abs(before[i]-after[i]),Math.abs(before[i+1]-after[i+1]),Math.abs(before[i+2]-after[i+2]))>=12;
+}
+
+// During guided setup, check the head against the same small exposure
+// already used for visibility. A large wing can be visible behind a leaf
+// while the entire head is covered. No extra render or readback is needed.
+function clearHead(before,after,w,h,head) {
+  if (!head) return false;
+  const x=Math.round(head.x*w),y=Math.round(head.y*h);
+  const r=Math.max(1,Math.floor(.6*Math.min(head.rx*w,head.ry*h)));
+  if (x<r || y<r || x+r>=w || y+r>=h) return false;
+  let count=0;
+  for(let j=y-r;j<=y+r;j++) for(let i=x-r;i<=x+r;i++) {
+    if (changedAt(before,after,(j*w+i)*4)) count++;
+  }
+  return count>=(2*r+1)**2*.65;
+}
+
+function visibleSubject(before, after, w, h, area, preview) {
   const left = Math.max(0, Math.floor((area.x - area.rx) * w)), right = Math.min(w, Math.ceil((area.x + area.rx) * w));
   const top = Math.max(0, Math.floor((area.y - area.ry) * h)), bottom = Math.min(h, Math.ceil((area.y + area.ry) * h));
   let xMin = w, xMax = -1, yMin = h, yMax = -1, pixels = 0;
   for (let y = top; y < bottom; y++) {
     for (let x = left; x < right; x++) {
       const i = (y * w + x) * 4;
-      if (Math.max(Math.abs(before[i] - after[i]), Math.abs(before[i+1] - after[i+1]), Math.abs(before[i+2] - after[i+2])) < 12) continue;
+      if (!changedAt(before,after,i)) continue;
       xMin = Math.min(xMin, x); xMax = Math.max(xMax, x);
       yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); pixels++;
     }
   }
-  return pixels >= 18 && Math.max(xMax-xMin+1, yMax-yMin+1) >= Math.max(w,h) * .05;
+  const extent = Math.max(xMax-xMin+1, yMax-yMin+1);
+  if (preview && pixels >= 5 && extent >= 3) {
+    if (preview.head!==undefined) preview.clearHead=clearHead(before,after,w,h,preview.head);
+    preview.coverage=pixels/(w*h);
+    preview.bounds = { x: xMin/w, y: yMin/h, width: (xMax-xMin+1)/w, height: (yMax-yMin+1)/h };
+  }
+  return pixels >= 18 && extent >= Math.max(w,h) * .05;
 }
 
 function hideSubject(subject) {
@@ -100,8 +153,22 @@ function hideSubject(subject) {
   return () => { for (const object of visible) object.visible = true; };
 }
 
+// Preserve what the player actually caught across repeated photographs.
+export function observedBehaviors({animal,activity=''}) {
+  const mode=animal?.mode,seen=[];
+  if (mode==='perch' || /perch|on a branch|from a|clinging|balancing|on the branch/i.test(activity)) seen.push('Perched');
+  if (mode==='ground' || /walking|hopping on the ground/i.test(activity)) seen.push('On the ground');
+  if (mode==='air' || mode==='hover' || animal?.isSoarer || /flying|soaring|gliding|landing|taking off/i.test(activity)) seen.push('In flight');
+  if (mode==='water' || /swimming|paddling|drifting/i.test(activity)) seen.push('Swimming');
+  if (/gliding|soaring|circling/i.test(activity)) seen.push('Gliding');
+  if (/feeding|dabbling|foraging|catching|probing|eating|picking|nipping/i.test(activity)) seen.push('Feeding');
+  if (/preening/i.test(activity)) seen.push('Preening');
+  if (/calling|singing/i.test(activity)) seen.push('Calling');
+  return seen;
+}
+
 // Compare the photograph with the frozen scene while one subject is hidden.
-export function identifySubjects({ subjects, camera, frame, source, copy, redraw, locate, preferred }) {
+export function identifySubjects({ subjects, camera, frame, source, copy, redraw, locate, preferred, preview, baseElevation }) {
   const probe = document.createElement('canvas');
   const scale = Math.min(1, 240 / Math.max(copy.width, copy.height));
   probe.width = Math.max(1, Math.round(copy.width * scale));
@@ -121,7 +188,7 @@ export function identifySubjects({ subjects, camera, frame, source, copy, redraw
     for (const subject of ordered) {
       if (result.has(subject.species.id)) continue;
       const area = photoRegion(subject, camera, frame);
-      if (!area || Math.max(area.rx * w, area.ry * h) * 2 < Math.max(w,h) * .05) continue;
+      if (!area || Math.max(area.rx * w, area.ry * h) * 2 < Math.max(w,h) * (preview ? .012 : .05)) continue;
       before ??= sampleFrame();
       const restore = hideSubject(subject);
       if (!restore) continue;
@@ -133,13 +200,55 @@ export function identifySubjects({ subjects, camera, frame, source, copy, redraw
       } finally {
         restore();
       }
-      if (visibleSubject(before, after, w, h, area)) {
+      if (visibleSubject(before, after, w, h, area, preview)) {
         const { id, name, latin } = subject.species;
-        result.set(id, { speciesId: id, name, latin, activity: subject.activity, place: subject.place ?? locate(subject.center), origin: subject.origin });
+        const record={speciesId:id,name,latin,activity:subject.activity,behaviors:observedBehaviors(subject),
+          place:subject.place??locate(subject.center),origin:subject.origin};
+        if (subject.species.notes || subject.species.local) {
+          record.notes=subject.species.notes;
+          record.local=subject.species.local;
+        }
+        // Only the main field camera supplies its terrain datum. A separate
+        // botanical stop or studio shot may use another coordinate system.
+        if (Number.isFinite(baseElevation)) {
+          const {x,y,z}=subject.center;
+          record.gamePoint={x:Math.round(x),z:Math.round(z),elevation:Math.round(y+baseElevation)};
+        }
+        result.set(id,record);
       }
     }
   } finally {
     if (changed) redraw();
   }
   return [...result.values()];
+}
+
+// Rank by distance from the aiming circle, with a small preference for a
+// larger subject and the same individual. The shutter can still record a flock.
+export function viewfinderCandidates(subjects, camera, frame, preferred) {
+  const candidates = [];
+  for (const subject of subjects) {
+    const area = photoRegion(subject,camera,frame);
+    if (!area || Math.max(area.rx,area.ry) < .006) continue;
+    const score = Math.hypot(area.x-.5,area.y-.5) - Math.min(.15,area.ry) -
+      (preferred && subject.animal === preferred ? .2 : 0);
+    candidates.push({subject,area,score});
+  }
+  return candidates.sort((a,b)=>a.score-b.score);
+}
+
+// A projected point can belong to a bird hidden behind a hill or a reed.
+// Compare real visible pixels just as we do on capture. Limit redraws when
+// scanning, and let an obscured foreground candidate give way to the next.
+export function inspectFrame({candidates, camera, frame, source, redraw, skip = 0, head}) {
+  for (const {subject,area} of candidates.slice(skip,skip+2)) {
+    const preview = {head:head && photoRegion(head,camera,frame)};
+    const copy = {
+      width:Math.round((frame.x+frame.width)*source.width)-Math.round(frame.x*source.width),
+      height:Math.round((frame.y+frame.height)*source.height)-Math.round(frame.y*source.height),
+    };
+    const ready = identifySubjects({subjects:[subject], camera, frame, source, copy, redraw, locate:()=>null, preview}).length>0;
+    if (preview.bounds) return {subject,area,ready,bounds:preview.bounds,coverage:preview.coverage,clearHead:preview.clearHead};
+  }
+  return null;
 }

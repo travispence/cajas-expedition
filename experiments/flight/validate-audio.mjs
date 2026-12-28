@@ -3,7 +3,8 @@
 // ambient layer the engine uses has clips.
 //   node experiments/flight/validate-audio.mjs
 import { readFileSync, statSync, readdirSync } from 'node:fs';
-import { SPECIES_ORDER } from './js/birds.js';
+import { ORIGINAL_BIRDS, GUIDE_IDS } from './js/birds.js';
+import { mergeRecordings } from './js/avifauna/recordings.js';
 import { createFrogChorus } from './js/frogs.js';
 import { footstepBank } from './js/footsteps.js';
 import { POND, world } from './js/bird-valley.js';
@@ -13,7 +14,8 @@ const manifest = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8')
 const sources = JSON.parse(readFileSync(new URL('./audio-sources.json', import.meta.url), 'utf8'));
 const failures = [];
 const listed = new Set();
-const credited = new Map(manifest.credits.map(c => [c.id, c]));
+const extra=JSON.parse(readFileSync(new URL('avifauna/catalog.json',root),'utf8'));
+const credited = new Map([...manifest.credits,...extra.credits].map(c => [c.id, c]));
 
 function checkClip(clip, where, original=false) {
   listed.add(clip.file);
@@ -29,7 +31,7 @@ if (boots?.file !== footstepBank.file || boots?.duration !== footstepBank.durati
     boots?.source !== sources.originals?.footsteps?.source) failures.push('Missing or outdated boot sounds');
 if (boots) checkClip(boots, 'footsteps', true);
 const trailRoles = {'andean-guan':['call','rattle'],'turquoise-jay':['call','reply','rasp','alarm']};
-for (const kind of [...SPECIES_ORDER,...Object.keys(trailRoles)]) {
+for (const kind of [...ORIGINAL_BIRDS,...Object.keys(trailRoles)]) {
   const roles = manifest.birds[kind];
   if (!roles) { failures.push(`${kind}: no clips`); continue; }
   for (const role of trailRoles[kind] ?? ['call','alarm']) {
@@ -57,7 +59,10 @@ for (const species of ['pristimantis', 'gastrotheca', 'hyloxalus']) {
   if (!manifest.frogs?.[species]?.length) failures.push(`frogs ${species}: no clips`);
   for (const clip of manifest.frogs?.[species] ?? []) checkClip(clip, `frogs/${species}`);
 }
-for (const credit of manifest.credits) {
+for (const [number,roles] of Object.entries(extra.birds)) {
+  for(const [role,clips] of Object.entries(roles)) for(const clip of clips) checkClip(clip,'ETAPA '+number+'/'+role);
+}
+for (const credit of [...manifest.credits,...extra.credits]) {
   if (/\bND\b|-nd\b/i.test(credit.license)) failures.push(`${credit.id}: ${credit.license} forbids trimmed clips`);
   for (const key of ['author', 'license', 'page']) if (!credit[key]) failures.push(`${credit.id}: credit lacks ${key}`);
 }
@@ -102,8 +107,12 @@ if (!(mist.counts.pristimantis > 0)) failures.push('mist: no rain frogs in the d
 }
 console.log(`Frog calls in two minutes by the pond: night ${JSON.stringify(night.counts)}, golden ${JSON.stringify(dusk.counts)}, mist ${JSON.stringify(mist.counts)}, daylight ${JSON.stringify(day.counts)}.`);
 
-const clips = Object.values(manifest.birds).flatMap(r => Object.values(r).flat());
-console.log(`${new Set(clips.map(c => c.file)).size} bird clips for ${Object.keys(manifest.birds).length} species, ${Object.values(manifest.frogs ?? {}).flat().length} frog clips, ${Object.values(manifest.ambient).flat().length} ambient clips, ${(bytes / 1e6).toFixed(2)} MB, ${manifest.credits.length} credited sources.`);
+const bank=mergeRecordings(manifest,extra).birds;
+for (const id of Object.values(GUIDE_IDS)) {
+  if (!Object.values(bank[id]??{}).flat().length) failures.push(id+': no field recording');
+}
+const clips = Object.values(bank).flatMap(r => Object.values(r).flat());
+console.log(`${new Set(clips.map(c => c.file)).size} bird clips for ${Object.keys(bank).length} species, ${Object.values(manifest.frogs ?? {}).flat().length} frog clips, ${Object.values(manifest.ambient).flat().length} ambient clips, ${(bytes / 1e6).toFixed(2)} MB, ${credited.size} credited sources.`);
 if (failures.length) {
   console.error(`\n${failures.length} problem(s):\n- ${failures.join('\n- ')}`);
   process.exit(1);

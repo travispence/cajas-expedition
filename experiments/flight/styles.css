@@ -234,113 +234,198 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
 #journey-marker { position: absolute; color: #fff4c9; transform: translate(-50%,-100%); text-align: center; pointer-events: none; }
 #journey-marker i { display: block; width: 12px; height: 12px; margin: 0 auto 5px; transform: rotate(45deg); border: 2px solid #ffe4a0; background: #253e32; box-shadow: 0 0 0 1px #1c3329; }
 #journey-marker span { background: #152a24d9; border-radius: 3px; padding: 2px 5px; font-size: 10px; }
+/* The viewfinder overlays the uncropped scene. Save only renderer pixels. */
 #field-camera {
-  --frame-aspect: 1.5;
-  --camera-clearance: 316px;
-  position: fixed; inset: 0; z-index: 15; overflow: hidden; pointer-events: none;
+  --gap:clamp(12px,2.1vw,36px);
+  --edge:max(var(--gap),env(safe-area-inset-right),env(safe-area-inset-left));
+  --bottom:max(clamp(16px,3.3dvh,36px),env(safe-area-inset-bottom));
+  --amber:#ffd15c;
+  --rail:clamp(185px,37dvh,400px);
+  --shutter:clamp(68px,10dvh,94px);
+  position:fixed; inset:0; z-index:15; overflow:hidden; pointer-events:none;
+  color:#fff9e9; text-shadow:0 1px 5px #081912,0 1px 2px #081912;
+  background:linear-gradient(#031910a6,transparent 18%,transparent 72%,#041c14a3),
+             radial-gradient(ellipse farthest-corner,transparent 58%,#00181045);
 }
-.camera-frame {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(calc(100% - 40px), calc(max(90px, 100dvh - var(--camera-clearance)) * var(--frame-aspect)));
-  aspect-ratio: var(--frame-aspect);
-  outline: 1px solid #f3f1e75c; box-shadow: 0 0 0 100vmax #081411ee;
-  background-image:
-    linear-gradient(90deg, transparent calc(100% - 1px), #fff3 0),
-    linear-gradient(transparent calc(100% - 1px), #fff3 0);
-  background-size: calc(100% / 3) 100%, 100% calc(100% / 3);
+#field-camera [hidden] {display:none!important;}
+#field-camera :is(button,a,input) {pointer-events:auto; color:inherit; text-shadow:inherit;}
+#field-camera button {min-height:44px; min-width:44px;}
+#field-camera button:hover {color:var(--amber);}
+#field-camera svg {display:block; width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 3px #081912);}
+#field-camera kbd {display:inline-block; font:500 .82em/1.25 var(--font); color:inherit; padding:2px 7px; border:1px solid currentColor; border-radius:4px; background:#14282066; min-width:auto;}
+#field-camera .camera-sr,#photo-status:not([data-error],[data-feedback]) {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
 }
-.camera-frame::before {
-  content: ""; position: absolute; inset: -1px;
-  background:
-    linear-gradient(#f3f1e7 0 0) left top / 20px 2px, linear-gradient(#f3f1e7 0 0) left top / 2px 20px,
-    linear-gradient(#f3f1e7 0 0) right top / 20px 2px, linear-gradient(#f3f1e7 0 0) right top / 2px 20px,
-    linear-gradient(#f3f1e7 0 0) left bottom / 20px 2px, linear-gradient(#f3f1e7 0 0) left bottom / 2px 20px,
-    linear-gradient(#f3f1e7 0 0) right bottom / 20px 2px, linear-gradient(#f3f1e7 0 0) right bottom / 2px 20px;
-  background-repeat: no-repeat;
+.camera-frame {position:absolute; inset:0;}
+#field-camera[data-panorama] .camera-frame {
+  inset:50% auto auto 50%; transform:translate(-50%,-50%); aspect-ratio:var(--frame-aspect, .8);
+  width:min(100%,calc(100dvh * var(--frame-aspect, .8))); box-shadow:0 0 0 100vmax #081411bb; outline:1px solid #fff8;
 }
 .camera-reticle {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: 16px; height: 16px; border: 1px solid #fff9; border-radius: 50%;
-  box-shadow: 0 0 2px #081411;
+  position:absolute; left:50%; top:50%; transform:translate(-50%, -50%);
+  width:13px; height:13px; border:1px solid #fffa; border-radius:50%; box-shadow:0 0 2px #081411;
 }
+[data-focus] .camera-reticle {display:none;}
 .camera-header {
-  position: absolute; top: max(12px, env(safe-area-inset-top)); inset-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  position:absolute; top:max(env(safe-area-inset-top),2.6dvh); left:calc(var(--edge) - 12px); right:var(--edge);
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:5px 9px;
 }
-#photo-back, #camera-gallery {
-  justify-self: start; pointer-events: auto; min-height: 44px; padding: 0 12px;
-  border: 1px solid var(--line); border-radius: 8px; background: #243c33; font-size: .875rem;
+.camera-place {display:grid; gap:3px;}
+.camera-place span {white-space:nowrap; text-overflow:ellipsis; overflow:hidden;}
+#camera-subject {font:normal clamp(1.25rem,2.15vw,2.4rem)/1.1 Georgia,serif;}
+#camera-habitat {font:500 clamp(.86rem,1.27vw,1.3rem)/1.3 var(--font);}
+#photo-back {padding:0; display:grid; place-items:center;}
+#photo-back svg {height:35px; width:35px;}
+#camera-notebook {display:flex; align-items:center; gap:12px; font:clamp(1.05rem,1.65vw,1.65rem) Georgia,serif;}
+#camera-notebook svg {width:36px; height:36px; stroke-width:1.15;}
+#field-camera #camera-encounter,#field-camera #camera-lesson {grid-column:2; justify-self:start; font-size:.85rem; background:#10251fc9;}
+#camera-gallery {
+  display:grid; place-items:center; position:absolute; bottom:var(--bottom); left:var(--edge);
+  width:clamp(88px,11vw,170px); aspect-ratio:1.54; border-radius:4px; overflow:hidden;
+  background:#0c241d75; border:1.5px solid #fff9e9; box-shadow:0 1px 6px #0003; padding:0;
 }
-#camera-gallery { justify-self: end; }
-#camera-count { font-size: .76rem; color: var(--accent); font-variant-numeric: tabular-nums; }
-#photo-back span { font-size: 1.35em; margin-inline-end: 3px; }
-#camera-subject { font: 1.24rem/1.2 Georgia, serif; text-align: center; }
-.camera-tools {
-  position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  width: min(510px, calc(100% - 24px)); display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "zoom shutter" "zoom framing" "status status";
-  gap: 3px 16px; align-items: center; padding: 9px 12px 7px; pointer-events: auto;
-  background: #142720; border: 1px solid var(--line); border-radius: 12px;
+#camera-gallery:has(img[hidden]) {display:flex; gap:10px; width:auto; padding:8px 12px; aspect-ratio:auto; border-color:#fff6;}
+#camera-gallery:has(img:not([hidden])) svg {display:none;}
+@media(min-width:681px) {
+  #field-camera[data-shot=wildlife] #camera-gallery {width:76px; top:auto; left:auto; right:var(--edge); bottom:calc(var(--bottom) + 56px);}
+  #field-camera[data-shot=wildlife] #camera-count {font-size:.72rem;}
 }
-.camera-zoom { grid-area: zoom; }
-.camera-framing { grid-area: framing; }
-#photo-reset {
-  min-height: 44px; padding-inline: 8px; color: var(--ink); border-bottom: 1px solid var(--line); font-size: .8rem;
+@media(max-height:610px) {
+  #field-camera[data-shot=wildlife] #camera-gallery {left:var(--edge); right:auto; top:max(65px,env(safe-area-inset-top) + 62px);bottom:auto;}
 }
-.camera-zoom-label { display: flex; justify-content: space-between; align-items: center; font-size: .8rem; }
-#photo-zoom-value { color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
-.camera-zoom-track { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; gap: 8px; align-items: center; }
-#photo-zoom { height: 40px; margin: 0; }
-.camera-zoom-track button, .camera-presets button {
-  padding: 0; border: 1px solid var(--line); background: #243c33; border-radius: 6px;
+#camera-last {position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+#camera-count {font:500 .83rem var(--font); font-variant-numeric:tabular-nums;}
+#camera-last:not([hidden])~#camera-count {position:absolute; bottom:0; right:0; background:#091d17c9; padding:4px 6px;}
+.camera-tools {display:contents;}
+.camera-zoom {position:absolute; right:calc(var(--edge) - 8px); top:50%; transform:translateY(-50%);}
+.camera-zoom-track {display:flex; flex-direction:column; align-items:center;}
+.camera-zoom-track button {font:normal 1.8rem/1 var(--font); padding:0;}
+.camera-zoom-track button[aria-disabled="true"] {opacity:.58; cursor:default;}
+.camera-zoom-label {position:absolute; right:0; top:100%; width:max-content; min-width:44px; text-align:center;}
+#photo-zoom-value {font:600 clamp(1rem,1.6vw,1.55rem) var(--font); color:var(--amber); font-variant-numeric:tabular-nums;}
+#photo-zoom {
+  appearance:none; writing-mode:vertical-lr; direction:rtl; cursor:ns-resize;
+  height:var(--rail); width:44px; margin:0; padding:0; touch-action:none; border:0;
+  background:
+    repeating-linear-gradient(to top,#fffc 0 2px,transparent 2px 25%) center bottom / 19px 100% no-repeat,
+    repeating-linear-gradient(to top,#fffd 0 1.5px,transparent 1.5px 6.25%) center bottom / 9px 100% no-repeat;
+  filter:drop-shadow(0 1px 2px #0a201b);
 }
-.camera-zoom-track button { min-height: 40px; font-size: 1.35rem; line-height: 1; }
-.camera-zoom-track button[aria-disabled="true"] { opacity: .45; cursor: default; }
-.camera-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
-.camera-presets button { min-height: 44px; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.camera-presets button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: #354638; }
+#photo-zoom::-webkit-slider-thumb {appearance:none; width:29px; height:4px; background:var(--amber); border:none;}
+#photo-zoom::-moz-range-thumb {width:29px; height:4px; background:var(--amber); border:none; border-radius:0;}
+.camera-presets {
+  position:absolute; right:42px; top:22px; height:calc(var(--rail) + 44px);
+  display:flex; flex-direction:column-reverse; justify-content:space-between;
+}
+.camera-presets button {padding:0; font:500 1rem/1 var(--font); font-variant-numeric:tabular-nums;}
+#field-camera .camera-presets button[aria-pressed="true"] {color:var(--amber); font-weight:700;}
+/* Follow the logarithmic zoom rail wherever labels can keep 44px hit areas. */
+@media (min-width:681px) and (min-height:620px), (min-height:820px) {
+  .camera-presets {width:44px; height:var(--rail); top:44px;}
+  .camera-presets button {position:absolute; bottom:var(--zoom-mark); transform:translateY(50%);}
+}
+.camera-framing,#photo-orbit {display:flex; gap:5px; align-items:center;}
+.camera-framing {position:absolute; bottom:var(--bottom); right:calc(var(--edge) - 6px);}
+.camera-framing button {display:grid; place-items:center; padding:0; border-radius:50%; background:#0d231d4d;}
 #photo-shutter {
-  grid-area: shutter;
-  display: grid; justify-items: center; gap: 5px; padding: 4px; font-size: .75rem; font-weight: 650;
+  position:absolute; bottom:var(--bottom); left:50%; transform:translateX(-50%);
+  width:var(--shutter); height:var(--shutter); padding:0; border-radius:50%; border:4px solid currentColor;
+  box-shadow:0 1px 5px #041c1450, inset 0 0 4px #041c147a;
 }
-#photo-shutter span {
-  display: block; width: 52px; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--accent);
-  background: var(--accent); box-shadow: inset 0 0 0 4px #142720;
-}
-#photo-shutter[aria-disabled="true"] { opacity: .6; cursor: progress; }
-@media (min-width: 700px) {
-  .camera-tools {
-    width: min(620px, calc(100% - 24px));
-    grid-template-areas: "zoom framing shutter" "status status status";
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-}
-#photo-back:hover, .camera-tools button:hover:not([aria-disabled="true"]) { filter: brightness(1.18); }
+#photo-shutter span {position:absolute; inset:5px; border-radius:50%; background:currentColor;}
+#photo-shutter b {position:absolute; top:50%; transform:translateY(-50%); left:calc(100% + 26px); white-space:nowrap; font:500 clamp(1rem,1.4vw,1.42rem) var(--font);}
+#photo-shutter kbd {margin-right:6px;}
+#photo-shutter[aria-disabled=true] {cursor:progress;}
+#photo-shutter:active span,#photo-shutter[aria-disabled=true] span {inset:10px; opacity:.6;}
 #photo-status {
-  grid-area: status; min-height: 1.35em; margin: 4px 0 0; color: var(--muted); font-size: .75rem;
-  line-height: 1.35; text-align: center;
+  position:absolute; bottom:calc(var(--bottom) + var(--shutter) + 10px); left:50%; transform:translateX(-50%);
+  max-width:95%; width:max-content; padding:7px 14px; margin:0; font:500 1rem/1.36 var(--font); text-align:center; background:#10251feb; border-radius:4px;
 }
-#photo-status[data-error] { color: var(--accent); }
-@media (orientation: portrait) {
-  #field-camera { --frame-aspect: .8; --camera-clearance: 332px; }
+#photo-status[data-error] {color:var(--amber);}
+#focus-brackets {
+  --corner:clamp(12px,1.65vw,28px);
+  position:absolute; color:var(--amber); min-width:16px; min-height:16px;
+  filter:drop-shadow(0 1px 1px #12231e66);
+  background:
+    linear-gradient(currentColor 0 0) left top,linear-gradient(currentColor 0 0) right top,
+    linear-gradient(currentColor 0 0) left bottom,linear-gradient(currentColor 0 0) right bottom,
+    linear-gradient(currentColor 0 0) left top,linear-gradient(currentColor 0 0) right top,
+    linear-gradient(currentColor 0 0) left bottom,linear-gradient(currentColor 0 0) right bottom;
+  background-repeat:no-repeat;
+  background-size:var(--corner) 3px,var(--corner) 3px,var(--corner) 3px,var(--corner) 3px,
+                  3px var(--corner),3px var(--corner),3px var(--corner),3px var(--corner);
 }
-@media (max-height: 600px) and (orientation: landscape) {
-  #field-camera { --camera-clearance: 196px; }
-  .camera-tools {
-    width: min(680px, calc(100% - 20px)); grid-template-areas: "zoom framing shutter" "status status status";
-    grid-template-columns: minmax(0, 1fr) auto auto; bottom: max(4px,env(safe-area-inset-bottom)); padding: 4px 8px; gap: 0 10px;
+#focus-caption {
+  position:absolute; transform:translateX(-50%); width:max-content; max-width:min(89%,460px);
+  padding:8px 14px; font-size:clamp(1rem,1.42vw,1.5rem); font-weight:550; color:var(--amber);
+  text-align:center; background:#10251fcd; border-radius:5px; border:1px solid #fff2;
+}
+#focus-caption.above {transform:translate(-50%,-100%);}
+[data-focus="known"] :is(#focus-brackets,#focus-caption),[data-focus="far"] :is(#focus-brackets,#focus-caption) {color:#fff9e9;}
+#field-camera[data-shot=wildlife] #focus-caption {opacity:0;}
+#field-camera #photo-discovery {
+  position:absolute; z-index:1; bottom:var(--bottom); left:var(--edge);
+  width:clamp(278px,28vw,425px); padding:clamp(14px,1.35vw,23px); text-align:left;
+  background:repeating-linear-gradient(30deg,#704c2805 0 1px,transparent 2px 4px),#fff5df;
+  text-shadow:none; color:#103829; border-radius:3px; box-shadow:0 4px 18px #08141155;
+}
+#discovery-stage {display:block; text-transform:uppercase; letter-spacing:.15em; font:600 clamp(.82rem,1.07vw,1.15rem)/1.2 Georgia,serif; color:#9a3a0f;}
+#discovery-title {display:block; margin-top:.16em; font:600 clamp(1.35rem,2.32vw,2.6rem)/1.06 Georgia,serif; text-wrap:balance;}
+#discovery-description {display:block; margin:.16em 0 .52em; font:italic clamp(1rem,1.56vw,1.53rem)/1.24 Georgia,serif;}
+.discovery-base {display:flex; gap:10px; align-items:baseline; border-top:1px solid #10382988; padding-top:.55em; font:clamp(.93rem,1.3vw,1.37rem)/1.2 Georgia,serif;}
+.discovery-open {margin-left:auto; flex:none; font-weight:600;}
+#photo-discovery:hover .discovery-open {text-decoration:underline;}
+@media (max-width:900px),(max-height:540px),(pointer:coarse) {
+  #photo-shutter b,#camera-notebook kbd {display:none;}
+}
+@media (max-width:680px) {
+  #field-camera {--gap:12px; --shutter:66px; --rail:clamp(178px,28dvh,310px);}
+  .camera-header {top:max(9px,env(safe-area-inset-top)); gap:2px; left:max(0px,env(safe-area-inset-left));}
+  #photo-back svg {width:27px; height:27px;}
+  #camera-notebook {justify-content:center;}
+  #camera-notebook span {display:none;}
+  #camera-notebook svg {width:29px; height:29px;}
+  #camera-subject {font-size:1.13rem;}
+  #camera-habitat {font-size:.8rem; white-space:normal; line-height:1.18;}
+  #camera-gallery {width:70px;}
+  #camera-gallery:has(img[hidden]) {display:grid; padding:5px 11px; gap:0;}
+  #camera-count {font-size:.73rem;}
+  #focus-caption {max-width:74%; font-size:.93rem; padding:6px 9px;}
+  .camera-presets {right:33px;}
+  .camera-presets button {font-size:.86rem;}
+  .camera-framing {bottom:calc(var(--bottom) + 1px);}
+  #photo-orbit {gap:0;}
+  .camera-framing svg {width:22px; height:22px;}
+  #field-camera #photo-discovery {
+    bottom:calc(var(--bottom) + var(--shutter) + 9px); left:var(--edge);
+    padding:10px 14px; width:min(340px,calc(100% - 2 * var(--edge)));
   }
-  .camera-zoom { display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 10px; }
-  .camera-zoom-label { grid-column: 1 / -1; }
-  .camera-presets { margin-top: 0; }
-  .camera-zoom-track { grid-template-columns: 36px minmax(0,1fr) 36px; gap: 3px; }
-  #photo-shutter span { width: 34px; }
+  #discovery-title {font-size:1.3rem;}
+  #discovery-description {font-size:.96rem; margin-bottom:5px;}
+  .discovery-base {padding-top:5px;}
 }
-@media (max-width: 400px) {
-  .camera-header { inset-inline: 10px; }
-  #camera-subject { font-size: 1.05rem; }
-  .camera-tools { column-gap: 8px; }
+@media(max-width:455px) {
+  .camera-framing {display:grid; justify-items:end; gap:0;}
+  #photo-reset {grid-row:1;}
 }
+@media (max-height:540px) and (orientation:landscape) {
+  #field-camera {--rail:max(90px,calc(100dvh - 238px)); --bottom:max(9px,env(safe-area-inset-bottom)); --shutter:54px;}
+  .camera-header {top:max(3px,env(safe-area-inset-top));}
+  #camera-subject {font-size:1.13rem;}
+  #camera-habitat {font-size:.8rem;}
+  #camera-notebook {font-size:1rem;}
+  #camera-gallery {width:78px;}
+  .camera-zoom {top:calc(50% - 12px);}
+  .camera-zoom-label {top:calc(100% - 2px);}
+  .camera-presets {height:max(176px,calc(var(--rail) + 44px)); top:50%; transform:translateY(-50%);}
+  #field-camera .camera-presets button {min-height:32px; font-size:.82rem;}
+  #field-camera #photo-discovery {bottom:var(--bottom); width:min(290px,calc(50% - 50px)); padding:8px 12px;}
+  #discovery-title {font-size:1.13rem;}
+  #discovery-description,.discovery-base {font-size:.9rem; margin-bottom:3px;}
+  .discovery-base {padding-top:4px;}
+  #focus-caption {font-size:.9rem; padding:5px 10px;}
+}
+
 body[data-journey="active"] .compatibility-notice { display: none; }
 @media(max-width:700px) {
   #journal-open span { display: none; }
@@ -1007,24 +1092,6 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
   .gallery-caption { flex-wrap: wrap; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
-  #field-camera { --lens-rail: clamp(100px, 17vw, 150px); }
-  .camera-frame {
-    width: min(calc(100% - 2 * var(--lens-rail) - 56px), calc((100dvh - 132px) * var(--frame-aspect)));
-  }
-  .camera-tools {
-    inset: 62px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
-    transform: none; width: auto; padding: 0; border: 0; background: transparent; pointer-events: none;
-    grid-template-columns: var(--lens-rail) 1fr var(--lens-rail);
-    grid-template-rows: 1fr auto auto 1fr;
-    grid-template-areas: ". . ." "zoom . shutter" "zoom . framing" ". status .";
-  }
-  .camera-zoom { grid-template-columns: 1fr; gap: 3px; }
-  .camera-zoom-label { grid-column: 1; }
-  .camera-presets { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .camera-zoom, #photo-shutter, #photo-reset { pointer-events: auto; }
-  #photo-shutter span { width: 48px; }
-  .camera-framing { justify-self: center; }
-  #photo-status { align-self: end; }
   #photo-gallery:has(#gallery-detail:not([hidden])) { padding: 12px 18px; }
   #gallery-detail:not([hidden]) {
     display: grid; grid-template-columns: minmax(0,1.7fr) minmax(150px,1fr); gap: 8px 16px;
@@ -1035,7 +1102,6 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
   #gallery-detail .gallery-actions { flex-wrap: wrap; margin: 0; }
 }
 
-.camera-library { display: flex; align-items: center; justify-content: end; gap: 6px; }
 :is(#walk-lesson, #camera-lesson) {
   display: inline-flex; align-items: center; height: 44px; padding: 0 12px;
   pointer-events: auto; color: inherit; text-decoration: none; white-space: nowrap;
@@ -1044,49 +1110,7 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
 #camera-lesson { grid-column: 1 / -1; justify-self: start; }
 :is(#walk-lesson, #camera-lesson)[hidden],
 body:is(.cinematic, .clean-view) #walk-lesson { display: none; }
-#camera-notebook { background: #20392f; border: 1px solid var(--line); border-radius: 5px; padding: 0 12px; min-height: 44px; pointer-events: auto; }
-#wildlife-notebook {
-  color-scheme: light; color: #26362c; background: #f1efe4; border: 1px solid #a1ac9c; border-radius: 5px;
-  width: min(880px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: clamp(16px, 3vw, 32px);
-  overflow: auto; overscroll-behavior: contain;
-}
-#wildlife-notebook::backdrop { background: #081810ba; overflow: hidden; overscroll-behavior: contain; }
-.notebook-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #b9c1b2; padding-bottom: 12px; }
-#wildlife-notebook h1, #wildlife-notebook h2 { font: 400 clamp(1.6rem, 1.35rem + 1vw, 2.5rem)/1.1 Georgia, serif; margin: 0; letter-spacing: -.035em; }
-#wildlife-notebook button, #wildlife-notebook select, #wildlife-notebook textarea { color: inherit; border: 1px solid #a5b09e; border-radius: 3px; background: #f7f6ed; }
-#wildlife-notebook button, #wildlife-notebook select { min-height: 44px; padding: 6px 12px; }
-#wildlife-notebook :focus-visible { outline: 2px solid #305c44; outline-offset: 2px; }
-.notebook-header button { min-width: 44px; font-size: 1.25rem; }
-#notebook-index:not([hidden]) { display: flex; align-items: center; gap: 10px; margin-top: 15px; }
-#notebook-species { max-width: 80%; }
-#notebook-entry:not([hidden]) { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); align-items: start; gap: 18px 26px; margin-top: 20px; }
-.notebook-print { margin: 0; }
-#notebook-image { display: block; width: 100%; max-height: 48dvh; object-fit: contain; background: #26382e; }
-.notebook-print figcaption { display: grid; gap: 4px; margin-top: 8px; font-size: .85rem; }
-#notebook-latin { margin: 4px 0 12px; font: italic 1rem Georgia, serif; }
-#notebook-first, #notebook-caption, #notebook-status { color: #495849; font-size: .875rem; line-height: 1.4; }
-#notebook-first { margin: 10px 0 20px; }
-#notebook-field-mark { border-top: 1px solid #b9c1b2; padding-top: 10px; margin-bottom: 18px; }
-#notebook-field-mark h3 { margin: 0 0 4px; font-size: .875rem; }
-#notebook-mark { margin: 0; font: 1.04rem/1.4 Georgia, serif; }
-.notebook-writing label { display: block; font-weight: 600; }
-#notebook-note { width: 100%; resize: vertical; margin-top: 6px; padding: 10px; }
-#notebook-alternatives { grid-column: 1/-1; border-top: 1px solid #b9c1b2; padding-top: 12px; }
-#notebook-alternatives h3 { font-size: 1rem; margin: 0 0 9px; }
-#notebook-choices { display: flex; gap: 10px; overflow-x: auto; padding: 3px; }
-#notebook-choices button { flex: 0 0 96px; padding: 4px; font-size: .8rem; }
-#notebook-choices img { width: 100%; aspect-ratio: 3/2; display: block; object-fit: cover; margin-bottom: 4px; }
-#notebook-choices [aria-pressed="true"] { outline: 2px solid #506a52; outline-offset: 0; }
-#wildlife-notebook #notebook-keep { margin-top: 12px; background: #294839; color: #fff; }
-#notebook-status:empty { margin: 0; }
-@media(max-width:600px){
-  #notebook-entry:not([hidden]) { grid-template-columns: 1fr; }
-  #notebook-image { max-height: 32dvh; }
-  .camera-library { gap: 3px; }
-  .camera-library button, #camera-notebook { padding-inline: 6px; font-size: .8rem; }
-  .camera-header { grid-template-columns: auto minmax(0,1fr) auto; }
-}
-
+#wildlife-notebook::backdrop { background:#13251a; overscroll-behavior:contain; }
 body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-command { display: flex; }
 .flight-command button[hidden] { display: none; }
 
@@ -1398,4 +1422,285 @@ body[data-mode="walk"]:has(#explore-actions:not([hidden]) :is(p,div):not([hidden
 .featured-places[hidden] { display:none; }
 @media (max-width:580px) {
   #hud:has(#valley-guide:not([hidden])) #atlas-cue { display:none; }
+}
+
+/* Naturalist's journal. The artwork, live photograph, notes and model
+   share the same spread. No illustrations are painted into a photograph. */
+#wildlife-notebook {
+  --page:clamp(24px,3.1vw,72px); --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --ink:#0d3123; --rule:#2446356b; --clay:#a24313; --sheet:#fbf5e8; --faint:#485c4f;
+  position:fixed; inset:0; height:100dvh; width:100%; max-width:none; max-height:none;
+  padding:0 var(--page) max(30px,env(safe-area-inset-bottom)); margin:0;
+  border:none; border-radius:0; box-shadow:none; overflow:auto; overscroll-behavior:contain;
+  background-color:var(--sheet); color:var(--ink); font-family:var(--serif); font-size:clamp(17px,1.42vw,24px);
+  background-image:radial-gradient(ellipse at 45% 35%,#fffdf686,transparent 80%),
+    repeating-linear-gradient(129deg,#bd926307,transparent 1px,transparent 4px,#a9926511 5px,transparent 6px);
+  scroll-padding-block:90px 32px; line-height:1.3; color-scheme:light;
+}
+#wildlife-notebook [hidden] {display:none!important}
+#wildlife-notebook .journal-sr {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap;}
+#wildlife-notebook :is(h1,h2,h3,p,figure) {margin:0;}
+#wildlife-notebook h1,#wildlife-notebook h2,#wildlife-notebook h3 {font-family:var(--serif); font-weight:600; line-height:1.06; letter-spacing:-.03em; text-wrap:balance;}
+#wildlife-notebook h2 {font-size:clamp(1.75rem,3vw,3.65rem);}
+#wildlife-notebook h3,#wildlife-notebook .notebook-writing label {font-size:1.16em; font-weight:600; line-height:1.2; font-style:italic; display:block; margin:0 0 .28em; letter-spacing:-.01em;}
+#wildlife-notebook :is(button,select,textarea,input) {font:inherit; background:none; color:inherit; border-radius:3px; line-height:1.2;}
+#wildlife-notebook :is(button,select,input[type=search]) {min-height:44px; padding:7px 11px;}
+#wildlife-notebook :is(select,input[type=search]) {border:1px solid var(--rule); font:500 .92rem/1.3 var(--font); min-width:0; max-width:100%; background-color:#fffaf073;}
+#wildlife-notebook button {border:none; cursor:pointer;}
+#wildlife-notebook button:hover {background-color:#a99a5b12; color:#8a3c15;}
+#wildlife-notebook :focus-visible {outline:2px solid #ae4d1a; outline-offset:2px;}
+#wildlife-notebook button.journal-solid {display:inline-flex; align-items:center; justify-content:center; gap:.72em; background:#113827; color:#fff9ea; font-weight:600; padding:.53em 1em; border-radius:4px;}
+#wildlife-notebook button.journal-solid:hover {background:#225339;}
+#wildlife-notebook svg {width:1.3em; height:1.3em; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round;}
+#wildlife-notebook .notebook-header {
+  position:sticky; top:0; z-index:4; background:var(--sheet); border-bottom:1px solid var(--rule);
+  display:flex; gap:clamp(20px,3vw,62px); justify-content:flex-start; align-items:center;
+  padding:max(2px,env(safe-area-inset-top)) 0 0; min-height:clamp(60px,4.5vw,82px);
+  box-shadow:var(--page) 0 var(--sheet),calc(-1 * var(--page)) 0 var(--sheet);
+}
+#wildlife-notebook .notebook-header h1 {display:flex; align-items:center; gap:.26em; font-size:clamp(33px,2.95vw,62px); letter-spacing:-.025em;}
+#wildlife-notebook .notebook-header h1 svg {width:2.36em; height:1.1em;}
+.notebook-header nav {display:flex; align-items:center; align-self:stretch; gap:clamp(20px,3.45vw,62px);}
+.notebook-header nav::before {content:""; display:block; height:62%; width:1px; background:var(--rule);}
+#wildlife-notebook .notebook-header nav button {font-size:clamp(18px,1.88vw,34px); position:relative; padding:.25em .08em; min-width:auto; height:100%; font-weight:550; white-space:nowrap;}
+.notebook-header nav button[aria-pressed=true]::after {content:"";position:absolute;left:0;right:0;bottom:4px;background:var(--clay);height:3px;border-radius:2px;}
+.notebook-header form {margin:0 0 0 auto;}
+#wildlife-notebook .notebook-header form button {font:300 2.05rem/1 var(--font); padding:0; min-width:44px;}
+#wildlife-notebook .journal-kicker {font:600 clamp(.78rem,1.14vw,1.3rem)/1.5 var(--serif);text-transform:uppercase;letter-spacing:.19em;}
+.journal-landscape {
+  position:relative; display:flex; align-items:center; margin:0 calc(-1 * var(--page)); isolation:isolate;
+  min-height:clamp(285px,min(27vw,51dvh),580px);
+}
+#notebook-home[data-valley=forest] {--valley:url('./data/avifauna/llaviucu.webp');}
+#notebook-home[data-valley=grass] {--valley:url('./data/avifauna/toreadora.webp');}
+#notebook-hints {--valley:url('./data/avifauna/highlands.webp');}
+#notebook-hints:is([data-zone=water],[data-zone=shore]) {--valley:url('./data/avifauna/marsh.webp');}
+#notebook-hints[data-zone=stream] {--valley:url('./data/avifauna/rapids.webp');}
+#notebook-hints[data-zone=forest] {--valley:url('./data/avifauna/canopy.webp');}
+#notebook-hints[data-zone=polylepis] {--valley:url('./data/avifauna/polylepis.webp');}
+#notebook-hints:is([data-zone=flowers],[data-zone=scrub]) {--valley:url('./data/avifauna/flowers.webp');}
+.journal-landscape::before {
+  content:"";position:absolute; inset:0 0 -6% 21%; z-index:-1; background:var(--valley) right center/100% 100% no-repeat;
+  mix-blend-mode:multiply; mask-image:linear-gradient(to right,transparent,#0002 5%,#000b 23%,#000 42%);
+}
+.journal-copy {z-index:1; padding:2.5em 0 2em 4.4%; max-width:51%; text-shadow:0 2px 10px var(--sheet),0 0 19px var(--sheet),0 0 7px var(--sheet);}
+.journal-copy .journal-kicker {letter-spacing:.34em;}
+#wildlife-notebook #notebook-valley {margin:.17em 0 .18em;font-size:clamp(2.7rem,4.45vw,6rem);line-height:1.03;}
+#notebook-conditions {font-size:1.28em;white-space:pre-wrap;}
+#wildlife-notebook #notebook-return {font-size:1.16em; min-width:10.4em; margin-top:1.2em;}
+.journal-home-heading {display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; position:relative;}
+#wildlife-notebook #notebook-progress-link {font-size:1.14em; padding-inline:0;}
+#notebook-local-birds {display:grid; grid-template-columns:repeat(5,minmax(0,1fr));gap:1.5vw; margin-top:.2em;}
+#wildlife-notebook :is(#notebook-grid,#notebook-local-birds) button {
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+  padding:4px 0; text-align:center; font-weight:500; font-size:clamp(17px,1.6vw,30px); position:relative;
+  min-width:0; background:none; overflow-wrap:anywhere; border:0;
+}
+#wildlife-notebook :is(#notebook-grid,#notebook-local-birds) button:hover strong {text-decoration:underline;text-underline-offset:5px;}
+.journal-specimen {display:block; width:100%; height:auto; aspect-ratio:1; object-fit:contain; mix-blend-mode:multiply;}
+#notebook-local-birds .journal-specimen {height:clamp(110px,min(16vw,30dvh),420px);}
+#notebook-local-birds strong,#notebook-grid strong {font-weight:550; line-height:1.17; text-wrap:balance;}
+#notebook-local-birds [data-state=heard] strong,#notebook-grid [data-state=heard] strong {font-style:italic;color:var(--clay);}
+.journal-voice {width:54px; height:24px; display:block; margin-top:-25px; position:relative; background:currentColor; color:var(--clay); clip-path:polygon(0 45%,5% 45%,5% 55%,0 55%,0 45%,10% 45%,10% 35%,15% 35%,15% 65%,10% 65%,10% 45%,22% 45%,22% 15%,27% 15%,27% 85%,22% 85%,22% 45%,35% 45%,35% 25%,40% 25%,40% 75%,35% 75%,35% 45%,47% 45%,47% 0,53% 0,53% 100%,47% 100%,47% 45%,60% 45%,60% 20%,65% 20%,65% 80%,60% 80%,60% 45%,73% 45%,73% 31%,78% 31%,78% 69%,73% 69%,73% 45%,87% 45%,87% 40%,92% 40%,92% 60%,87% 60%,87% 45%,100% 45%,100% 53%,0 53%);}
+#wildlife-notebook .journal-footnote {margin:1.4em 0; text-align:center; font: .9rem/1.5 var(--font);color:var(--faint);}
+#notebook-collection {padding-top:1.35em;}
+#notebook-collection .journal-home-heading {margin-bottom:1em;}
+.journal-toggles {display:flex; gap:15px; flex-wrap:wrap;}
+#wildlife-notebook .journal-toggles button {border-radius:0;border-bottom:2px solid transparent;padding-inline:0;}
+#wildlife-notebook .journal-toggles button[aria-pressed=true] {border-color:var(--clay);color:var(--clay);}
+.book-filters {display:flex;gap:14px;align-items:center;}
+#notebook-search {flex:1; width:100%;color:var(--ink);}
+#wildlife-notebook ::placeholder {color:#606854;}
+#notebook-unseen {display:flex;align-items:center;min-height:44px;gap:8px;cursor:pointer;}
+#notebook-missing {width:18px;height:18px;accent-color:var(--ink);}
+#wildlife-notebook #notebook-summary {font:.93rem/1.4 var(--font);color:var(--faint);margin:18px 0;}
+#notebook-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(172px,14vw,300px),1fr));gap:24px 14px;}
+#wildlife-notebook #notebook-grid button {font-size:clamp(17px,1.32vw,26px);gap:4px;}
+#notebook-grid .journal-specimen {aspect-ratio:1.23/1;}
+#notebook-grid img {width:100%;aspect-ratio:1.5;object-fit:cover;border-radius:2px; margin-bottom:5px;}
+#notebook-grid small {color:var(--faint);font:.82rem/1.4 var(--font);padding-top:2px;}
+#notebook-index:not([hidden]) {display:grid;grid-template-columns:auto minmax(0,1fr) 44px 44px;gap:6px;align-items:center;margin:12px 0 6px;}
+#wildlife-notebook #notebook-back {padding-inline:0 8px;}
+#wildlife-notebook #notebook-species {max-width:100%; justify-self:end; width:min(100%,360px);text-overflow:ellipsis; padding:8px; background:transparent; border-color:transparent;}
+#wildlife-notebook #notebook-species:hover {border-color:var(--rule);}
+#wildlife-notebook :is(#notebook-prev,#notebook-next) {font-size:1.6rem;line-height:1;}
+#wildlife-notebook #notebook-entry:not([hidden]),#notebook-atlas:not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:18px 4.5vw;
+  position:relative; margin:0; padding-block:14px;
+}
+#notebook-atlas:not([hidden]) {margin-top:1em; align-items:center;}
+#notebook-entry::before,#notebook-atlas::before {content:"";position:absolute;pointer-events:none; width:2vw;top:-10px;left:49%;bottom:0;background:linear-gradient(90deg,transparent,#784b1712,transparent);}
+#notebook-entry[data-state=other] .notebook-plate {display:none;}
+#notebook-entry[data-state=other] .notebook-writing {grid-column:1/-1;max-width:770px;width:100%;margin:auto;}
+#notebook-entry[data-state=other]::before {display:none;}
+.notebook-plate {position:sticky;top:84px; align-self:start; min-width:0; text-align:center;mix-blend-mode:multiply;}
+#notebook-study .journal-specimen {height:min(43vw,62dvh);max-height:850px;}
+#notebook-portrait {width:100%; max-height:min(44vw,59dvh);aspect-ratio:1.5;object-fit:contain;cursor:grab;touch-action:none;}
+#notebook-portrait:active {cursor:grabbing;}
+#notebook-rotate,#notebook-plate-caption {color:var(--faint);font-size:.87em;}
+#wildlife-notebook #notebook-plate-caption {margin-top:1em; font-size:1.35em; font-style:italic;}
+.notebook-actions {display:flex; flex-wrap:wrap; justify-content:center;align-items:center;gap:5px;font-size:1.02em; margin-top:.48em;}
+#wildlife-notebook .notebook-actions button:not(.journal-solid) {padding-inline:9px;}
+#notebook-actions button:not(:first-child) {border-left:1px solid var(--rule); border-radius:0;}
+#notebook-sounds {display:flex;flex-wrap:wrap;gap:10px;font-size:1em;}
+#notebook-clip {max-width:236px;flex:1;min-width:0;}
+#notebook-credit {font: .805rem/1.43 var(--font);color:var(--faint);overflow-wrap:anywhere;}
+#notebook-credit a {color:var(--ink);text-decoration:underline;text-underline-offset:2px;}
+#notebook-duration:empty {display:none;}
+#notebook-mystery-slot #notebook-sounds {display:flex;gap:.88em;justify-content:flex-start;}
+#wildlife-notebook #notebook-mystery-slot #notebook-hear {border:2px solid currentColor;border-radius:50%;width:54px;height:54px;flex:none;}
+#notebook-wave {min-width:0;width:100%;height:45px;flex:1;}
+#notebook-mystery-slot #notebook-credit {margin:.8em 0 1em;}
+#wildlife-notebook #notebook-name {font-size:clamp(2rem,min(4.15vw,7.3dvh),5rem);line-height:1.03;overflow-wrap:anywhere;}
+#wildlife-notebook #notebook-name:focus {outline:0;}
+#wildlife-notebook #notebook-number {color:var(--clay);letter-spacing:.13em;margin-bottom:6px;text-wrap:balance;}
+.notebook-names {font-size:1.14em;line-height:1.35;}
+#wildlife-notebook .notebook-names:not(:has(span:empty, i:empty)),#wildlife-notebook .notebook-names:has(i:not(:empty)) {margin-top:8px;}
+#notebook-local:not(:empty)+i:not(:empty)::before {content:"   ·   ";white-space:pre;}
+#wildlife-notebook #notebook-latin {font:italic 1em var(--serif);}
+#wildlife-notebook .notebook-writing > :is(.notebook-print,#notebook-record,#notebook-field-mark,#notebook-hints,#notebook-visits) {
+  border-top:1px solid var(--rule);margin-top:.9em; padding-top:.85em;
+}
+#wildlife-notebook #notebook-image {
+  display:block; width:auto; max-width:100%; max-height:37dvh; height:auto; margin-inline:auto;
+  border:5px solid #fffdf7; box-shadow:0 2px 7px #51381136;
+}
+#wildlife-notebook .notebook-print figcaption {display:block;line-height:1.42;margin-top:.5em;}
+#notebook-caption,#notebook-choice-state,#notebook-first,#notebook-source {color:var(--faint); font: .87rem/1.45 var(--font);}
+#notebook-choice-state:not(:empty)::after {content:" · ";}
+#wildlife-notebook #notebook-record {border-top:0; margin-top:.67em;padding-top:0;}
+#wildlife-notebook #notebook-note {width:100%; display:block; font:1.11em/1.52 "Bradley Hand","Segoe Print",var(--serif); height:3.15em; min-height:3.15em; resize:vertical; border:none; border-radius:0;padding:0 .24em;background:repeating-linear-gradient(to bottom,transparent 0 calc(1.52em - 1px),var(--rule) calc(1.52em - 1px) 1.52em);}
+#notebook-observed {display:flex;flex-wrap:wrap;align-items:center;gap:8px 1em;margin-top:.65em;font-size:.95em;}
+#wildlife-notebook #notebook-observed h3 {margin:0 .2em 0 0;}
+#notebook-observed span::before {content:"";border:1px solid var(--ink);display:inline-grid;place-items:center;width:.84em;height:.84em;color:var(--clay); margin-right:.38em;line-height:.85;vertical-align:-.025em;}
+#notebook-observed [data-done=true]::before {content:"✓";font-weight:bold;}
+#notebook-clue {font-size:1.07em;}
+#notebook-hints :is(#notebook-range,#notebook-sites,#notebook-source) {margin-top:.34em;font-size:.9em;line-height:1.45;}
+#notebook-hints #notebook-source {font-size:.81rem;}
+#notebook-entry:is([data-state=heard],[data-state=unknown]) #notebook-hints::before {
+ content:"";display:block;width:100%;height:clamp(120px,15vw,320px);
+ background:var(--valley) right center/cover no-repeat; mix-blend-mode:multiply; margin-bottom:.56em;
+ mask-image:linear-gradient(transparent,#000 9%,#000 88%,transparent);
+}
+#notebook-visits {justify-content:flex-start;gap:14px;}
+#wildlife-notebook #notebook-first:not(:empty) {margin-top:1.1em;}
+#wildlife-notebook #notebook-alternatives {grid-column:1/-1; border-top:1px solid var(--rule); padding-top:1em;}
+#notebook-choices {display:flex;align-items:start;gap:12px;overflow:auto;max-width:100%;padding:4px;}
+#wildlife-notebook #notebook-choices button {padding:6px; font-size:.89rem; flex-shrink:0;}
+#notebook-choices button[aria-pressed=true] {outline:2px solid var(--ink);}
+#notebook-choices img {width:126px;height:86px;display:block;object-fit:cover;}
+#wildlife-notebook #notebook-keep {margin-top:.5em;border:1px solid var(--rule);}
+#notebook-map {width:100%;height:auto;display:block;border-radius:3px;}
+#wildlife-notebook .atlas-key {display:flex;flex-wrap:wrap;gap:10px 30px;font-size:.95em;margin-top:.42em;}
+#notebook-map-key {color:#944619;}
+#wildlife-notebook #notebook-map-pin {margin-left:.45em;text-decoration:underline;text-underline-offset:4px;}
+#journal-map-marker {
+  position:absolute;transform:translate(-50%,-50%);width:28px;height:28px;
+  padding:0;border-radius:50%;display:grid;place-items:center;
+}
+#journal-map-marker::before {
+  content:'';width:15px;height:15px;border-radius:50%;border:3px dashed #ffca58;
+  box-shadow:inset 0 0 0 2px #12291f,0 0 0 2px #12291f,0 1px 6px #0009;
+}
+#journal-map-marker:hover::before,#journal-map-marker:focus-visible::before {border-color:#fff9d0;}
+#wildlife-notebook #notebook-atlas-title {margin-top:.34em;}
+#notebook-atlas-choose {width:100%;margin:5px 0;}
+#wildlife-notebook #notebook-bearing,#wildlife-notebook #notebook-map-hint {margin:1em 0;}
+#wildlife-notebook #notebook-status {margin-top:8px;color:var(--faint);font: .92rem/1.4 var(--font);}
+#notebook-status:empty {display:none;}
+@media (max-width:960px) {
+  #wildlife-notebook {--page:22px;}
+  #wildlife-notebook .notebook-header {gap:22px;}
+  .notebook-header nav {gap:3vw;}
+  #wildlife-notebook .notebook-header h1 {font-size:30px;}
+  #wildlife-notebook .notebook-header h1 svg {width:1.8em;}
+  .journal-copy {padding-left:4%;}
+  #wildlife-notebook #notebook-valley {font-size:clamp(33px,4.6vw,52px);}
+  #notebook-conditions {font-size:1.1em;}
+  #wildlife-notebook #notebook-return {font-size:1.02em;margin-top:.85em;}
+  #notebook-local-birds {gap:1vw;}
+  #wildlife-notebook #notebook-entry:not([hidden]) {column-gap:3.8vw;}
+  .notebook-actions {font-size:.95em;}
+  #wildlife-notebook .notebook-actions button:not(.journal-solid) {padding-inline:5px;}
+  #wildlife-notebook #notebook-atlas-title {font-size:1.76rem;}
+}
+@media(max-width:740px) {
+  #wildlife-notebook {--page:16px;font-size:1.02rem;scroll-padding-top:100px;}
+  #wildlife-notebook .notebook-header {min-height:52px;justify-content:space-between;gap:12px;}
+  #wildlife-notebook .notebook-header h1 {font-size:26px;}
+  #wildlife-notebook .notebook-header h1 svg {display:none;}
+  .notebook-header nav::before {display:none;}
+  .notebook-header nav {gap:2.8vw;}
+  #wildlife-notebook .notebook-header nav button {font-size:clamp(15px,3vw,18px);}
+  .notebook-header form {margin-left:0;}
+  .journal-landscape {min-height:220px;}
+  .journal-copy {max-width:58%;padding-block:1.5em;}
+  .journal-copy .journal-kicker {letter-spacing:.16em;}
+  .journal-home-heading {gap:4px 12px;}
+  #wildlife-notebook .journal-home-heading h2 {font-size:clamp(1.45rem,4.35vw,1.9rem);}
+  #wildlife-notebook #notebook-progress-link {font-size:1em;}
+  #wildlife-notebook #notebook-local-birds button {font-size:1.05rem;}
+  #notebook-local-birds {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px;}
+  #notebook-local-birds .journal-specimen {height:auto; aspect-ratio:1.14;}
+  .book-filters {flex-wrap:wrap;gap:8px;}
+  #notebook-search {flex-basis:100%;}
+  #notebook-habitat {flex:1;}
+  #notebook-grid {grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:18px 10px;}
+  #notebook-index:not([hidden]) {margin:6px 0 0;gap:2px;}
+  #wildlife-notebook #notebook-index button {font-size:1rem;}
+  #wildlife-notebook #notebook-entry:not([hidden]),#notebook-atlas:not([hidden]) {grid-template-columns:minmax(0,1fr);gap:12px;}
+  #notebook-entry::before,#notebook-atlas::before {display:none;}
+  #notebook-entry .notebook-writing {display:contents;}
+  .notebook-heading {order:-3;}
+  #notebook-study .journal-specimen {height:min(35dvh,72vw);}
+  #notebook-entry.recorded #notebook-study .journal-specimen {height:min(23dvh,54vw);}
+  #notebook-entry.recorded .notebook-print {order:-1;}
+  #notebook-entry .notebook-plate {position:static;order:-2;}
+  #notebook-portrait {max-height:33dvh; width:min(100%,460px);}
+  #wildlife-notebook #notebook-name {font-size:clamp(1.7rem,6.4vw,2.6rem);}
+  .notebook-names {font-size:1.05em;}
+  #wildlife-notebook #notebook-number {letter-spacing:.1em; margin-bottom:4px;}
+  #wildlife-notebook #notebook-note {font-size:1.13rem;}
+  #wildlife-notebook #notebook-credit {font-size:.75rem;}
+  .notebook-actions {margin-top:4px;gap:3px;}
+  #notebook-sounds {margin:0;}
+  #notebook-entry:not(.recorded) #notebook-visits {order:-1;}
+  #wildlife-notebook .notebook-writing > :is(.notebook-print,#notebook-record,#notebook-field-mark,#notebook-hints,#notebook-visits) {margin:0;padding-top:.6em;}
+  #notebook-entry:is([data-state=heard],[data-state=unknown]) #notebook-hints::before {height:36vw;}
+  #notebook-entry[data-state=heard] #notebook-mystery-slot {order:-2;}
+  #notebook-atlas {padding-bottom:1.5em;}
+  #notebook-atlas>div:first-child {max-width:440px;margin:auto;}
+}
+@media(max-width:520px) {
+  #wildlife-notebook .notebook-header {display:grid;grid-template-columns:1fr auto;gap:0;}
+  #wildlife-notebook .notebook-header h1 svg {display:block;width:2.2em;}
+  .notebook-header form {grid-row:1;grid-column:2;}
+  #wildlife-notebook .notebook-header nav {grid-row:2;grid-column:1/-1;justify-content:space-between;gap:0;}
+  #wildlife-notebook .notebook-header nav button {font-size:clamp(16px,4.6vw,20px);padding:0 0 6px;}
+  .journal-landscape {min-height:0;display:grid;margin-bottom:1em;}
+  .journal-landscape::before {position:relative;grid-column:1;grid-row:1;aspect-ratio:1.69;inset:auto;
+    background-size:cover;mask-image:linear-gradient(black 61%,transparent 99%);}
+  .journal-copy {grid-column:1;grid-row:2;padding:0 var(--page);margin-top:-15vw;max-width:100%;text-align:left;}
+  .journal-copy .journal-kicker {font-size:.7rem;letter-spacing:.2em;}
+  #wildlife-notebook #notebook-valley {font-size:clamp(30px,8.8vw,46px);margin:.07em 0;}
+  #notebook-conditions {font-size:1.08em;}
+  #wildlife-notebook #notebook-return {font-size:1.06em; margin-top:10px;}
+  #notebook-local-birds {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+  #wildlife-notebook #notebook-progress-link {min-height:36px;padding:0;font-size:.91em;}
+  .journal-home-heading {gap:4px 12px;}
+  #notebook-index:not([hidden]) {grid-template-columns:auto minmax(0,1fr) 42px 42px;}
+  #wildlife-notebook #notebook-species {padding-inline:2px;font-size:.86rem;}
+  #wildlife-notebook #notebook-index :is(#notebook-prev,#notebook-next) {font-size:1.42rem;}
+  #notebook-observed {gap:6px 12px;}
+}
+@media(max-width:365px) {
+  #wildlife-notebook {--page:12px;}
+  #notebook-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  #notebook-unseen {font-size:.9rem;}
+}
+@media(max-height:580px) {
+  .notebook-plate {position:static;}
+  #wildlife-notebook .notebook-header {min-height:46px;}
+  #wildlife-notebook #notebook-name {font-size:1.85rem;}
+  #notebook-study .journal-specimen {height:min(56dvh,40vw);}
 }

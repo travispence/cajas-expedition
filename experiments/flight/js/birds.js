@@ -1,8 +1,13 @@
 import * as THREE from '../vendor/three.module.js';
+import forest from './avifauna/forest.js';
+import hummingbirds from './avifauna/hummingbirds.js';
+import paramo from './avifauna/paramo.js';
+import raptors from './avifauna/raptors.js';
+import water from './avifauna/water.js';
 
 // Procedural Cajas birds share one rig. A species is a profile of proportions,
 // wing and tail outlines, and plumage functions baked into vertex colours, so
-// every individual of a species reuses the same few geometries and one material.
+// each species reuses a few geometries. All species share the same materials.
 //
 // Local frame: metres, forward -Z, +Y up. The origin is the ground contact
 // point beneath the feet when standing (or the waterline for swimmers).
@@ -166,8 +171,8 @@ export const SPECIES = {
     bodyColor(x, y, z) { return y > .25 ? c('#7f8792') : mix(c('#f1efe9'), c('#a7adb6'), smooth(clamp(Math.abs(x) * 1.3 - .2, 0, 1)) * (y > -.3 ? 1 : 0)); },
     headColor(x, y, z) {
       if (y < -.15 || (z < -.4 && y < .25)) return c('#f2f0ea');
-      // Golden plumes fan out behind the eye.
-      if (Math.abs(x) > .5 && z > -.2 && y > -.1 && y < .45) return c('#c8ad5c');
+      // The high Andean juninensis has pale, silvery cheek plumes.
+      if (Math.abs(x) > .5 && z > -.2 && y > -.1 && y < .45) return c('#c6c4b9');
       return y > .35 ? c('#353941') : c('#8d939c');
     },
     wingColor(u, v) { return v > .6 && u < .5 ? c('#f0eee8') : c('#6f7782'); },
@@ -176,7 +181,7 @@ export const SPECIES = {
     flight: 'flap', speed: 12, clearance: [3, 8], wingbeat: 9,
     gait: 'waddle', stride: .03, walkSpeed: .2,
     flush: 18, flee: [10, 18], habitat: 'water', social: [1, 3], visible: 160, dives: true,
-    notes: 'Feeds by diving and escapes danger the same way, resurfacing metres away rather than taking flight.',
+    notes: 'Look for the red eye, dark cap and pale cheeks on high lakes. This small grebe dives for food and can resurface several metres from its first ripple.',
   },
   gull: {
     name: 'Andean gull', local: 'Gaviota andina', latin: 'Chroicocephalus serranus',
@@ -206,7 +211,21 @@ export const SPECIES = {
   },
 };
 
-export const SPECIES_ORDER = ['caracara', 'lapwing', 'cinclodes', 'finch', 'metaltail', 'teal', 'grebe', 'gull'];
+export const ORIGINAL_BIRDS = ['caracara', 'lapwing', 'cinclodes', 'finch', 'metaltail', 'teal', 'grebe', 'gull'];
+
+// Keep existing IDs stable for photographs and field notes. The ETAPA row
+// is the cross-reference for names whose taxonomy has changed since 2012.
+export const GUIDE_IDS = {1:'grebe',2:'teal',6:'condor',13:'caracara',17:'andean-guan',22:'lapwing',
+  23:'gull',57:'metaltail',67:'cinclodes',104:'turquoise-jay',139:'finch'};
+for (const build of [hummingbirds,water,forest,paramo,raptors]) {
+  for (const [id,sp] of Object.entries(build(SPECIES))) {
+    if (SPECIES[id] || GUIDE_IDS[sp.guide]) throw new Error('Duplicate bird profile '+id);
+    SPECIES[id]=sp;
+    GUIDE_IDS[sp.guide]=id;
+  }
+}
+export const SPECIES_ORDER = [...ORIGINAL_BIRDS,...Object.keys(SPECIES).filter(id=>SPECIES[id].guide)
+  .sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b].name))];
 
 /* --------------------------------------------------------------- geometry */
 
@@ -294,6 +313,80 @@ function tailPanel(sp, paint) {
   }, paint);
 }
 
+// When the wrist folds in, the secondaries wrap the flank and the tips
+// of the primaries lie along the tail. Use a separate curved surface so
+// that the thin flight panels do not disappear inside the breast.
+function foldedPanel(sp,side) {
+  const [w,h,l]=sp.body;
+  const end=clamp(sp.halfSpan*.53,l*1.1,l*1.65);
+  return surface(20,12,(u,v)=>{
+    const z=lerp(-l*.59,end,u);
+    const arch=Math.sqrt(Math.max(.0001,1-((u-.42)/.58)**2));
+    const chord=(.02+arch*(1-u*.58))*Math.sqrt(Math.min(1,u*8));
+    const y=h*(.22-.22*u+(v-.5)*1.53*chord);
+    const around=Math.sqrt(Math.max(0,1-(y/h)**2-(z/l)**2));
+    const root=Math.max(around,.93-.65*u);
+    const x=w*(root+.17*chord*Math.sin(v*Math.PI)+.042)
+      *(.91+.09*Math.min(1,u/.13,(1-u)/.09));
+    return [side*x,y,z];
+  },(u,v)=>{
+    const pigment=sp.wingColor(u,1-v);
+    const shaft=(1-v)*5+u*1.5;
+    const stripe=u>.36 ? .065*Math.sin(TAU*shaft) : .035*Math.cos(13*v+10*u);
+    return pigment.clone().multiplyScalar(.91+.16*v+stripe);
+  });
+}
+
+// A seamless tile of overlapping coverts. Keep the average neutral in
+// linear light. Mipmaps bring small birds back to their field-mark colours.
+function featherMap() {
+  const size=256, pixels=new Uint16Array(size*size*4);
+  const half=THREE.DataUtils.toHalfFloat;
+  const one=half(1);
+  const bell=x=>Math.exp(-x*x);
+  for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
+    const u=x/size, v=y/size;
+    const a=4*u+.083*Math.sin(TAU*(u+2*v))+.04*Math.sin(TAU*(3*u-v));
+    const b=4*v+.085*Math.sin(TAU*(3*u+v))+.054*Math.sin(TAU*(u-2*v));
+    // Each tip casts a short shadow on the row below. Offset neighbouring
+    // rows by half a feather and angle fine barbs away from the central shaft.
+    const row=Math.floor(b);
+    let light=0;
+    for (let j=row-1; j<=row; j++) {
+      const across=a+.5*j;
+      const d=Math.abs(across-Math.round(across));
+      const end=b-j-1+.88*d*d;
+      const tip=.13*bell((end+.072)*12)-.24*bell((end-.025)*8);
+      const shaft=.135*bell(d*29)*bell((end+.49)*2);
+      const barb=Math.sin(90*(d+.34*end)+2*Math.sin(21*d+6*end));
+      light+=(tip+shaft+.068*barb*bell((end+.36)*2))*(1-2.8*d*d);
+    }
+    const i=(y*size+x)*4;
+    pixels[i]=pixels[i+1]=pixels[i+2]=half(1.02+light);
+    pixels[i+3]=one;
+  }
+  const map=new THREE.DataTexture(pixels,size,size,THREE.RGBAFormat,THREE.HalfFloatType);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;
+  map.generateMipmaps=true;
+  map.needsUpdate=true;
+  return map;
+}
+
+// Project in the rig's local frame, across seams between the breast and rump.
+// The folded wing has longer feathers following the line of the tail.
+function featherUV(geo,sp,wing=false) {
+  const [w,h,l]=sp.body, p=geo.attributes.position;
+  const uv=new THREE.BufferAttribute(new Float32Array(2*p.count),2);
+  for (let i=0;i<p.count;i++) {
+    const x=p.getX(i)/w, y=p.getY(i)/h, z=p.getZ(i)/l;
+    if (wing) uv.setXY(i,1.48*y+.25*z,.82*z-.12*y-.20*x*x);
+    else uv.setXY(i,1.65*y+.31*z+.85*x,1.4*z-.58*y+.26*x*x);
+  }
+  geo.setAttribute('uv',uv);
+}
+
 const geometryCache = new Map();
 function speciesGeometry(id, variant, base) {
   // A field study can use the same articulated rig before a species has
@@ -305,12 +398,12 @@ function speciesGeometry(id, variant, base) {
   const sphere = (w = 12, hh = 9) => new THREE.SphereGeometry(1, w, hh);
   const bodyColor = (x, y, z) => sp.bodyColor(x, y, z);
 
-  const body = mergeParts([
+  const bodyParts = [
     { geometry: sphere(14, 10), matrix: at(0, 0, 0, bw, bh, bl), paint: bodyColor },
     // A tapering rump and a fuller breast keep the profile from looking like an egg.
     { geometry: sphere(10, 7), matrix: at(0, -bh * .05, bl * .55, bw * .72, bh * .7, bl * .55), paint: (x, y, z) => bodyColor(x * .7, y * .7, .3 + z * .5) },
     { geometry: sphere(10, 7), matrix: at(0, bh * .05, -bl * .5, bw * .9, bh * .88, bl * .5), paint: (x, y, z) => bodyColor(x * .9, y * .9, -.45 + z * .4) },
-  ]);
+  ];
 
   const neckLength = h.neck ?? 0;
   const headParts = [];
@@ -325,8 +418,6 @@ function speciesGeometry(id, variant, base) {
     headParts.push({geometry:sphere(6,4),matrix:at(sign*h.r*.96,h.up+h.r*.28,-h.forward-h.r*.49,h.r*.065),paint:solid('#fff1c2')});
     headParts.push({geometry:sphere(7,4),matrix:at(sign*h.r*.9,h.up+h.r*.15,-h.forward-h.r*.03,.0008,.0012,.0022),paint:solid('#e6dab7')});
   }
-  const head = mergeParts(headParts);
-
   const tail = tailPanel(sp, sp.tailColor);
   const wing = side => ({
     inner: wingPanel(sp, sp.wingColor, side, 0, sp.wing.inner),
@@ -334,19 +425,36 @@ function speciesGeometry(id, variant, base) {
   });
   const legParts = [
     { geometry: new THREE.CylinderGeometry(sp.legWidth, sp.legWidth * .85, sp.legHeight, 5, 1).translate(0, -sp.legHeight / 2, 0), matrix: at(0, 0, 0), paint: solid(sp.legColor) },
-    // Three forward toes and a hind toe spread under each leg.
-    ...[-.45, 0, .45, Math.PI].map(a => ({
+    // A woodpecker grips bark with two opposed pairs.
+    ...(sp.barkReach?[-.39,.39,Math.PI-.39,Math.PI+.39]:[-.45, 0, .45, Math.PI]).map(a => ({
       geometry: new THREE.CylinderGeometry(sp.legWidth * .55, sp.legWidth * .4, sp.legHeight * .42, 4, 1).rotateX(Math.PI / 2).translate(0, 0, -sp.legHeight * .21),
       matrix: at(0, -sp.legHeight + sp.legWidth * .5, 0, 1, 1, a === Math.PI ? .6 : 1, 0, a, 0), paint: solid(sp.legColor),
     })),
   ];
-  const leg = mergeParts(legParts);
+  // Plumage ornaments, bills and feet are baked into the moving part, once
+  // per variant. No additional draw calls or per-frame geometry allocation.
+  const foldedParts=[];
+  sp.detail?.({bodyParts,headParts,legParts,foldedParts,beakGeometry,sphere,at,solid,sp});
+  const body = mergeParts(bodyParts), head = mergeParts(headParts), leg = mergeParts(legParts);
   const geometries = { body, head, tail, left: wing(-1), right: wing(1), leg, sp };
-  geometryCache.set(key, geometries);
+  if (foldedParts.length) geometries.folded=mergeParts(foldedParts);
+  if (sp.guide && !sp.customCoverts && !geometries.folded) for (const [wing,side] of [[geometries.left,-1],[geometries.right,1]]) {
+    wing.folded=foldedPanel(sp,side);
+  }
+  sp.finishGeometry?.(geometries);
+  // The dedicated jay paints its own mantle. Notebook study models
+  // project the vertex pigments directly, without sampling a surface map.
+  if (base===SPECIES[id]) {
+    featherUV(body,sp);
+    for (const panel of [geometries.folded,geometries.left.folded,geometries.right.folded]) {
+      if (panel) featherUV(panel,sp,true);
+    }
+  }
+  if (!base.transient) geometryCache.set(key, geometries);
   return geometries;
 }
 
-let sharedMaterial, blurMaterial;
+let sharedMaterial, blurMaterial, featherMaterial;
 function materials() {
   sharedMaterial ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .84, metalness: 0, side: THREE.DoubleSide });
   blurMaterial ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: .42, depthWrite: false });
@@ -354,10 +462,11 @@ function materials() {
 }
 export function disposeBirdAssets() {
   for (const g of geometryCache.values()) {
-    for (const value of [g.body, g.head, g.tail, g.leg, g.left.inner, g.left.outer, g.right.inner, g.right.outer]) value.dispose();
+    for (const value of [g.body, g.head, g.tail, g.leg, g.left.inner, g.left.outer, g.right.inner, g.right.outer,g.left.folded,g.right.folded,g.folded]) value?.dispose();
   }
   geometryCache.clear();
   shrubCache?.geometry.dispose(); shrubCache = null;
+  featherMaterial?.map.dispose(); featherMaterial?.dispose(); featherMaterial=null;
   sharedMaterial?.dispose(); blurMaterial?.dispose(); sharedMaterial = blurMaterial = null;
 }
 
@@ -368,7 +477,7 @@ export function neutralPose() {
     fold: 1, wingPhase: 0, flapAmp: 0, dihedral: .08, sweep: 0, hover: 0,
     bodyPitch: 0, bodyRoll: 0, bodyLift: 0, crouch: 0,
     headYaw: 0, headPitch: 0, tailPitch: 0, tailSpread: 0,
-    legTuck: 0, legReach: 0, legPhase: 0, legSwing: 0, hideLegs: 0,
+    legTuck: 0, legReach: 0, legPhase: 0, legSwing: 0, hideLegs: 0, cling: 0,
   };
 }
 
@@ -386,7 +495,11 @@ export function createBird(id, variant = 0, profile=SPECIES[id]) {
   };
   const restBodyY = sp.legHeight + bh * .82;
   const body = new THREE.Group(); body.name = 'Body'; body.position.y = restBodyY; group.add(body);
-  add(body, geo.body, 'Body');
+  const coat=profile===SPECIES[id]
+    ? (featherMaterial??=Object.assign(mats.plumage.clone(),{map:featherMap()}))
+    : mats.plumage;
+  add(body, geo.body, 'Body',coat);
+  const coverts = geo.folded ? add(body,geo.folded,'Folded wings',coat) : null;
   const head = new THREE.Group(); head.name = 'Head'; head.rotation.order = 'YXZ';
   head.position.set(0, bh * .62, -bl * .78); body.add(head);
   add(head, geo.head, 'Head');
@@ -401,7 +514,8 @@ export function createBird(id, variant = 0, profile=SPECIES[id]) {
     const inner = add(shoulder, set.inner, 'Inner wing', wingMaterial);
     const elbow = new THREE.Group(); elbow.position.x = side * sp.wing.inner * sp.halfSpan; shoulder.add(elbow);
     const outer = add(elbow, set.outer, 'Outer wing', wingMaterial);
-    return { side, shoulder, elbow, inner, outer };
+    const folded = set.folded ? add(body, set.folded, 'Folded wing',coat) : null;
+    return { side, shoulder, elbow, inner, outer, folded };
   });
   const legs = [-1, 1].map(side => {
     const hip = new THREE.Group(); hip.name = 'Leg';
@@ -413,15 +527,25 @@ export function createBird(id, variant = 0, profile=SPECIES[id]) {
 
   function apply(p) {
     const fold = clamp(p.fold, 0, 1), open = 1 - fold;
+    if (coverts) coverts.visible = fold > .79 && !p.hover;
     const crouchDrop = sp.legHeight * .38 * p.crouch;
     body.position.y = restBodyY - crouchDrop + p.bodyLift;
     body.rotation.set(p.bodyPitch, 0, p.bodyRoll);
     head.rotation.set(p.headPitch - p.bodyPitch * .55, p.headYaw, 0);
-    tail.rotation.x = -p.tailPitch;
+    tail.rotation.x = -p.tailPitch - (sp.tailPitch ?? 0) * fold;
+    if (sp.barkReach && p.cling>0) {
+      // Solve for the tail angle that keeps the central feather against
+      // the bark as the back arches away between strikes.
+      const pivot=bh*.18*Math.sin(p.bodyPitch)+bl*.92*Math.cos(p.bodyPitch);
+      const y=sp.tail.length*.12, z=sp.tail.length*(1+sp.tail.curve*.5);
+      const angle=Math.acos(clamp((-sp.barkReach-pivot)/Math.hypot(y,z),-1,1))-Math.atan2(y,z);
+      tail.rotation.x=lerp(tail.rotation.x,angle-p.bodyPitch,p.cling);
+    }
     tail.scale.x = 1 + p.tailSpread * .9;
     const s = Math.sin(p.wingPhase), s2 = Math.sin(p.wingPhase - .7);
     for (const w of wings) {
       const { side, shoulder, elbow, inner, outer } = w;
+      if (sp.blurWings) inner.material = outer.material = fold < .5 ? mats.blur : mats.plumage;
       if (p.hover > 0) {
         // Hummingbird stroke: wings sweep fore and aft about the shoulder with
         // only a little lift, the leading edge twisting at each reversal.
@@ -437,14 +561,23 @@ export function createBird(id, variant = 0, profile=SPECIES[id]) {
         elbow.rotation.set(0, -side * (fold * .12 + Math.max(0, -s2) * p.flapAmp * .45 * open), side * p.flapAmp * .55 * s2 * open);
       }
       shoulder.scale.set(1 - .28 * fold, 1, 1 - .42 * fold);
-      elbow.scale.set(1 - .45 * fold, 1, 1 - .25 * fold);
-      inner.visible = outer.visible = true;
+      // Birds with a continuous wrist seam sweep from the shoulder.
+      if (sp.hingeOnly) elbow.rotation.y = 0;
+      elbow.scale.set(1 - .45 * fold, 1, sp.hingeOnly ? 1 : 1 - .25 * fold);
+      const tucked = (w.folded || coverts || sp.customCoverts) && fold > .79 && !p.hover;
+      inner.visible = outer.visible = !tucked;
+      if (w.folded) w.folded.visible = tucked;
     }
     const legsVisible = p.hideLegs < .5 && p.legTuck < .9;
     for (const leg of legs) {
       leg.hip.visible = legsVisible;
       leg.hip.position.y = sp.legHeight - crouchDrop * .4 + p.bodyLift * .8;
       leg.hip.rotation.x = -1.35 * p.legTuck + .75 * p.legReach + p.legSwing * Math.sin(p.legPhase + (leg.side > 0 ? Math.PI : 0));
+      if (sp.barkReach) {
+        const grip=p.cling??0;
+        leg.hip.position.z=lerp(bl*.05,sp.legHeight-sp.barkReach,grip);
+        leg.hip.rotation.x=lerp(leg.hip.rotation.x,Math.PI/2,grip);
+      }
       leg.hip.scale.y = 1 - .3 * p.crouch - .45 * p.legTuck;
     }
   }
@@ -486,6 +619,7 @@ export function createFloweringShrub(seed = 1) {
   }
   const mesh = new THREE.Mesh(shrubCache.geometry, materials().plumage);
   mesh.name = 'Flowering Chuquiraga shrub';
+  mesh.userData.plantId = 'chuquiraga-shrub';
   mesh.rotation.y = seed * 2.39996;
   const s = .85 + ((seed * .618) % 1) * .4;
   mesh.scale.setScalar(s);

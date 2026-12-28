@@ -117,6 +117,7 @@
       <div class="tools-section">
         <h2 class="tools-heading">Field notes</h2>
         <div class="field-tools-grid">
+          <button id="tools-notebook" class="field-tool" type="button" aria-haspopup="dialog" aria-controls="wildlife-notebook"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5q4-2 8 1 4-3 8-1v14q-4-2-8 1-4-3-8-1ZM12 6v14M6 9h4m-4 3h4m4-3h4m-4 3h4"/></svg><span>Bird journal &amp; guide</span></button>
           <button id="field-base" class="field-tool" type="button" aria-haspopup="dialog" aria-controls="wildlife-notebook"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m2 19 9-14 10 14H2Zm7 0 3-5 3 5"/></svg><span>Return to base</span></button>
           <button id="tools-gallery" class="field-tool" type="button" aria-haspopup="dialog" aria-controls="photo-gallery"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.4"/><path d="m4 17 5-5 3 3 4-5 5 6"/></svg><span>Photo gallery</span></button>
           <button id="help-toggle" class="field-tool" type="button" aria-label="Field guide" aria-controls="help-panel" aria-expanded="false" title="Field discoveries and sources"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 8.8a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1.1-1.5 2.5M12 17h.01"/></svg><span>Field guide</span></button>
@@ -247,7 +248,7 @@
     <aside id="map-container" class="map-container glass" aria-label="Overview map" hidden>
       <div class="map-title"><span id="map-label">The massif</span><span class="map-north">N<svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="m4.5 0 4 10-4-2-4 2Z" fill="currentColor"/></svg></span></div>
       <p id="map-objective" hidden></p>
-      <div class="map-view"><canvas id="map-canvas" width="280" height="280" aria-label="Map of terrain, lakes and hiking routes. Click to move to a location." aria-describedby="map-objective" role="img"></canvas><span id="map-heading" class="map-heading" aria-hidden="true"></span></div>
+      <div class="map-view"><canvas id="map-canvas" width="280" height="280" aria-label="Map of terrain, lakes and hiking routes. Click to move to a location." aria-describedby="map-objective" role="img"></canvas><span id="map-heading" class="map-heading" aria-hidden="true"></span><button id="journal-map-marker" type="button" aria-label="Move to the journal marker" hidden></button></div>
       <div id="route-legend" class="route-legend" role="group" aria-label="Hiking route layers">
         <label class="route-switch" for="etapa-routes"><input id="etapa-routes" type="checkbox" aria-label="Show ETAPA routes" checked><span>ETAPA</span><i class="route-swatch etapa" aria-hidden="true"></i></label>
         <label class="route-switch" for="osm-routes"><input id="osm-routes" type="checkbox" aria-label="Show OSM trails" checked><span>OSM</span><i class="route-swatch osm" aria-hidden="true"></i></label>
@@ -848,7 +849,7 @@
       <button id="guide-walks" class="tool-button" type="button">Open field walks</button>
       <details class="source-details" id="sound-credits"><summary>Sound credits</summary><div>
         <p>Bootsteps, rustles and small splashes are original effects generated with OpenAI Sound and mixed for the game's ten walking surfaces.</p>
-        <p>Bird calls are short clips from <a href="https://xeno-canto.org/" target="_blank" rel="noopener">xeno-canto</a> recordings, found through GBIF. Frog calls come from <a href="https://www.inaturalist.org/" target="_blank" rel="noopener">iNaturalist</a> observations. Wind, water, rain and thunder come from Wikimedia Commons. Clips were trimmed and loops crossfaded for the game; each source keeps its licence, and the share-alike (SA) licences apply to the trimmed clips. NC licences allow non-commercial use only.</p>
+        <p>Bird recordings come from <a href="https://xeno-canto.org/" target="_blank" rel="noopener">xeno-canto</a> and <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a>. The notebook credits each reference recording and gives its location. Frog calls come from <a href="https://www.inaturalist.org/" target="_blank" rel="noopener">iNaturalist</a> observations. Wind, water, rain and thunder come from Wikimedia Commons. Clips were trimmed and loops crossfaded for the game. Each excerpt keeps its source licence, including ShareAlike terms. NC licences allow non-commercial use only.</p>
         <ul id="sound-credit-list"><li>Loading credits…</li></ul>
       </div></details>
       <details class="source-details"><summary>About this landscape &amp; its sources</summary><div>
@@ -1433,53 +1434,185 @@
   </dialog>
 
   <section id="field-camera" aria-label="Field camera" hidden>
-    <div class="camera-frame" id="photo-frame" aria-hidden="true">
+    <div class="camera-frame" id="photo-frame">
       <span class="camera-reticle"></span>
+      <span id="focus-brackets" hidden></span>
+      <span id="focus-caption" role="status" aria-live="polite" hidden></span>
     </div>
     <div class="camera-header">
-      <button type="button" id="photo-back"><span aria-hidden="true">‹</span> Back</button>
-      <span id="camera-subject">Field camera</span>
-      <div class="camera-library"><button type="button" id="camera-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook">Notebook</button>
-        <button type="button" id="camera-gallery" aria-haspopup="dialog" aria-controls="photo-gallery">Gallery <span id="camera-count"></span></button></div>
+      <button type="button" id="photo-back" aria-label="Back" title="Back · Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3 8 12l9 9"/></svg></button>
+      <div class="camera-place"><span id="camera-subject">Field camera</span><span id="camera-habitat"></span></div>
+      <button type="button" id="camera-notebook" aria-haspopup="dialog" aria-controls="wildlife-notebook" aria-keyshortcuts="J" aria-label="Open field notebook">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5q5-2 10 1 5-3 10-1v15q-5-2-10 0-5-2-10 0ZM12 6v14"/></svg><span>Journal</span><kbd>J</kbd>
+      </button>
       <button id="camera-encounter" class="tool-button" type="button" aria-haspopup="dialog" hidden></button>
       <a id="camera-lesson" class="tool-button" target="_blank" rel="noopener noreferrer" aria-label="Taller lesson (opens in a new tab)" hidden>Taller lesson <span aria-hidden="true">↗</span></a>
     </div>
+    <button type="button" id="camera-gallery" aria-label="Open photo gallery" aria-haspopup="dialog" aria-controls="photo-gallery">
+      <img id="camera-last" alt="" hidden>
+      <svg viewBox="0 0 32 26" aria-hidden="true"><rect x="2" y="2" width="28" height="22" rx="2"/><path d="m2 19 8-8 6 6 3-3 10 9"/><circle cx="22" cy="8" r="2.1"/></svg>
+      <span id="camera-count"></span>
+    </button>
+    <button id="photo-discovery" type="button" aria-haspopup="dialog" aria-controls="wildlife-notebook" hidden>
+      <span id="discovery-stage"></span>
+      <strong id="discovery-title"></strong><i id="discovery-description"></i>
+      <span class="discovery-base"><span id="discovery-total"></span><span class="discovery-open">View entry ›</span></span>
+    </button>
     <div class="camera-tools">
       <div class="camera-zoom">
-        <div class="camera-zoom-label">
-          <label for="photo-zoom">Zoom</label>
+        <div class="camera-zoom-label"><label for="photo-zoom" class="camera-sr">Zoom</label>
           <span id="photo-zoom-value" aria-hidden="true">1×</span>
         </div>
         <div class="camera-zoom-track">
-          <button type="button" id="photo-zoom-out" aria-label="Zoom out">−</button>
-          <input type="range" id="photo-zoom" min="0" max="100" step="1" value="0" aria-valuetext="1 times">
           <button type="button" id="photo-zoom-in" aria-label="Zoom in">+</button>
+          <input type="range" id="photo-zoom" min="0" max="100" step="1" value="0" aria-valuetext="1 times">
+          <button type="button" id="photo-zoom-out" aria-label="Zoom out">−</button>
         </div>
         <div class="camera-presets" role="group" aria-label="Zoom presets">
           <button type="button" data-photo-zoom="1" aria-pressed="true">1×</button>
           <button type="button" data-photo-zoom="3" aria-pressed="false">3×</button>
           <button type="button" data-photo-zoom="6" aria-pressed="false">6×</button>
           <button type="button" data-photo-zoom="12" aria-pressed="false">12×</button>
+          <button type="button" data-photo-zoom="24" aria-pressed="false">24×</button>
         </div>
       </div>
       <div class="camera-framing">
-        <button type="button" id="photo-reset" title="Restore the opening aim and zoom · R">Reset framing</button>
+        <div id="photo-orbit" role="group" aria-label="Angle around subject" hidden>
+          <button type="button" id="photo-left" aria-label="Move camera left around subject" aria-keyshortcuts="Q" title="Orbit left · Q"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a9 9 0 1 1 2 9M4 4v6h6"/></svg></button>
+          <button type="button" id="photo-right" aria-label="Move camera right around subject" aria-keyshortcuts="E" title="Orbit right · E"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a9 9 0 1 0-2 9M20 4v6h-6"/></svg></button>
+        </div>
+        <button type="button" id="photo-reset" title="Restore the opening aim and zoom · R" aria-label="Reset framing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9V4h5m10 0h5v5m0 6v5h-5M7 20H2v-5"/><circle cx="12" cy="12" r="4"/></svg></button>
       </div>
-      <button type="button" id="photo-shutter" aria-keyshortcuts="C" title="Take photo · C"><span aria-hidden="true"></span>Take photo</button>
+      <button type="button" id="photo-shutter" aria-label="Take photo" aria-describedby="photo-status" aria-keyshortcuts="C Space" title="Take photo · C or Space"><span aria-hidden="true"></span><b><kbd>Space</kbd> Take photo</b></button>
       <p id="photo-status" role="status"></p>
     </div>
   </section>
+
   <dialog id="wildlife-notebook" aria-labelledby="notebook-title">
-    <header class="notebook-header"><h1 id="notebook-title">Field notebook</h1>
+    <header class="notebook-header">
+      <h1 id="notebook-title">
+        <svg viewBox="0 0 100 38" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2.2" aria-hidden="true">
+          <path d="m2 33 22-16 5 3L49 5l20 16 7-5 21 16-23-12-7 6-9-5-9-14-15 20-8-5z"/>
+          <path d="m16 26 8-5 8 3m2-3 13-12-6 13m13-8 8 8 5 7m7-9 7 7" stroke-width="1.5"/>
+        </svg>
+        Cajas<span class="journal-sr"> field journal</span>
+      </h1>
+      <nav aria-label="Field notebook">
+        <button type="button" id="notebook-home-tab" aria-pressed="true">Journal</button>
+        <button type="button" id="notebook-birds" aria-pressed="false">Birds</button>
+        <button type="button" id="notebook-atlas-tab" aria-pressed="false">Atlas</button>
+        <button type="button" id="notebook-reference" aria-pressed="false">Field guide</button>
+      </nav>
       <form method="dialog"><button type="submit" autofocus aria-label="Close field notebook">×</button></form>
     </header>
-    <label id="notebook-index" hidden>Species <select id="notebook-species"></select></label>
+    <section id="notebook-home" hidden aria-labelledby="notebook-valley">
+      <div class="journal-landscape">
+        <div class="journal-copy">
+          <p class="journal-kicker">My field journal</p>
+          <h2 id="notebook-valley"></h2>
+          <p id="notebook-conditions"></p>
+          <button type="button" class="journal-solid" id="notebook-return">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="3.6" r="2.4" fill="currentColor" stroke="none"/><path d="m10 13 1-6 4 4 4 1m-9 1 4 3 1 6m-5-9-4 9M8 6l-2 6M19 9l1 13" stroke-width="2.4" /></svg>
+            <span>Resume walk</span>
+          </button>
+        </div>
+      </div>
+      <div class="journal-home-heading"><h2 id="notebook-local-title"></h2>
+        <button id="notebook-progress-link" type="button"><span id="notebook-tally"></span> documented</button>
+        <progress id="notebook-progress" class="journal-sr" aria-label="Birds photographed"></progress>
+      </div>
+      <div id="notebook-local-birds"></div>
+      <p class="journal-footnote" id="notebook-tip"></p>
+    </section>
+    <section id="notebook-collection" aria-labelledby="notebook-grid-title" hidden>
+      <div class="journal-home-heading"><h2 id="notebook-grid-title">Birds</h2>
+        <div class="journal-toggles">
+          <button id="notebook-only-heard" type="button" aria-pressed="false">Heard only</button>
+          <button id="notebook-mine" type="button" aria-pressed="false">My records</button>
+        </div>
+      </div>
+      <div class="book-filters">
+        <input id="notebook-search" type="search" placeholder="Search by name or place" aria-label="Search by name or place">
+        <select id="notebook-habitat" aria-label="Habitat"><option value="">All habitats</option></select>
+        <label id="notebook-unseen"><input type="checkbox" id="notebook-missing"> Still to find</label>
+      </div>
+      <p id="notebook-summary" role="status"></p>
+      <div id="notebook-grid"></div>
+    </section>
+    <section id="notebook-atlas" aria-labelledby="notebook-atlas-title" hidden>
+      <div>
+        <canvas id="notebook-map" role="img" aria-describedby="notebook-bearing"></canvas>
+        <p class="atlas-key"><span>○ Your position</span><span id="notebook-map-key"></span></p>
+      </div>
+      <div class="notebook-writing">
+        <p id="notebook-map-title" class="journal-kicker">Atlas</p>
+        <h2 id="notebook-atlas-title"></h2>
+        <p id="notebook-bearing"></p>
+        <label for="notebook-atlas-choose">Explore a place</label>
+        <select id="notebook-atlas-choose"></select>
+        <p id="notebook-map-hint"></p>
+        <button id="notebook-map-open" type="button" class="journal-solid">Open entry</button>
+        <button id="notebook-map-pin" type="button" hidden>Pin on map</button>
+      </div>
+    </section>
+    <nav id="notebook-index" aria-label="Browse species" hidden>
+      <button id="notebook-back" type="button">‹ All birds</button>
+      <select id="notebook-species" aria-label="Species"></select>
+      <button id="notebook-prev" type="button" aria-label="Previous species">‹</button>
+      <button id="notebook-next" type="button" aria-label="Next species">›</button>
+    </nav>
     <article id="notebook-entry" hidden>
-      <figure class="notebook-print"><img id="notebook-image" alt=""><figcaption><strong id="notebook-choice-state"></strong><span id="notebook-caption"></span></figcaption></figure>
+      <div class="notebook-plate">
+        <div id="notebook-study"></div>
+        <div id="notebook-model" hidden>
+          <canvas id="notebook-portrait" width="840" height="562" role="img" tabindex="0" aria-describedby="notebook-rotate"></canvas>
+          <div id="notebook-rotate">Drag to turn the model or use ← and →</div>
+        </div>
+        <p id="notebook-plate-caption" hidden></p>
+        <div class="notebook-actions" id="notebook-actions">
+          <button id="notebook-compare" type="button" hidden>Turn model</button>
+          <button id="notebook-wings" type="button" aria-pressed="false">Spread wings</button>
+          <button id="notebook-plumage" type="button" hidden></button>
+        </div>
+        <div id="notebook-audio-slot">
+          <div id="notebook-audio" hidden>
+            <div id="notebook-sounds" class="notebook-actions">
+              <button id="notebook-hear" type="button" aria-label="Play recording">▷ Play call</button>
+              <canvas id="notebook-wave" width="500" height="74" aria-hidden="true" hidden></canvas>
+              <span id="notebook-duration"></span>
+              <select id="notebook-clip" aria-label="Bird recording"></select>
+            </div>
+            <p id="notebook-credit"></p>
+          </div>
+        </div>
+      </div>
       <section class="notebook-writing">
-        <h2 id="notebook-name"></h2><p id="notebook-latin"></p><p id="notebook-first"></p>
-        <div id="notebook-field-mark" hidden><h3>Field mark</h3><p id="notebook-mark"></p></div>
-        <label for="notebook-note">My field note</label><textarea id="notebook-note" rows="3" maxlength="2400" placeholder="What did you notice?"></textarea>
+        <header class="notebook-heading">
+          <p id="notebook-number" class="journal-kicker"></p>
+          <h2 id="notebook-name" tabindex="-1"></h2>
+          <p class="notebook-names"><span id="notebook-local" lang="es"></span><i id="notebook-latin"></i></p>
+        </header>
+        <div id="notebook-mystery-slot"></div>
+        <figure class="notebook-print" id="notebook-print" hidden>
+          <img id="notebook-image" alt="">
+          <figcaption><strong id="notebook-choice-state"></strong><span id="notebook-caption"></span></figcaption>
+        </figure>
+        <div id="notebook-record" hidden>
+          <label for="notebook-note">Field notes</label>
+          <textarea id="notebook-note" rows="2" maxlength="2400" placeholder="What did you notice?"></textarea>
+          <div id="notebook-observed" hidden></div>
+        </div>
+        <div id="notebook-field-mark" hidden><h3>Field marks</h3><p id="notebook-mark"></p></div>
+        <div id="notebook-hints" hidden>
+          <h3>Where to look</h3><p id="notebook-clue"></p>
+          <p id="notebook-range"></p><p id="notebook-sites"></p>
+          <p id="notebook-source"></p>
+        </div>
+        <div class="notebook-actions" id="notebook-visits">
+          <button id="notebook-watch" class="journal-solid" type="button" hidden>Watch in habitat</button>
+          <button type="button" id="notebook-locator" hidden>Open atlas</button>
+        </div>
+        <p id="notebook-first"></p>
       </section>
       <section id="notebook-alternatives" hidden><h3>Choose a photograph</h3>
         <div id="notebook-choices"></div><button id="notebook-keep" type="button" hidden>Keep this photograph</button>

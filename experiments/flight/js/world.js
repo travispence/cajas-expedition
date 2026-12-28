@@ -3683,6 +3683,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     vegetationGroup.add(fork.group);
   }
   const world = {
+    barkMaps:fieldTrees?.barkMaps,
     get jayTree(){return jayTree && lookout.living() ? jayTree : null;},
     get guanSite(){return guanSite && feeding.living() && shelter.living() ? guanSite : null;},
     get windTime(){return wind.value;},

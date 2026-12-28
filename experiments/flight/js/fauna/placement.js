@@ -17,7 +17,7 @@ export const habitatName = {
 export function placementProfile(id) {
   const bird = SPECIES[id];
   if (bird) {
-    const habitat = bird.habitat === 'lake-air' ? 'water' : bird.habitat;
+    const habitat = bird.habitat === 'lake-air' ? 'water' : bird.habitat ?? 'ground';
     return { id, habitat, spacing:Math.max(.8, bird.length*2.4), maxSlope:.45,
       distance:Math.ceil(bird.flush*2.1+3), max:bird.social[1], count:bird.social[0] };
   }

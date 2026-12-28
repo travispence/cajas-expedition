@@ -993,8 +993,16 @@ export class SoftwareRenderer {
     }
   }
 
-  resizeBuffer(detail) {
-    const scale = Math.min(1, 640 / this.displayWidth, 420 / this.displayHeight) * detail;
+  setFieldCameraMode(active) {
+    this.fieldCameraMode=active;
+  }
+
+  resizeBuffer(detail, shutter=false) {
+    // Allocate the long edge to the long side of a portrait viewfinder.
+    // The shutter can spend more on fine field marks than a moving preview.
+    const portrait=this.fieldCameraMode && this.displayHeight>this.displayWidth;
+    const [w,h]=this.fieldCameraMode && shutter ? [1080,860] : [640,420];
+    const scale = Math.min(1, (portrait?h:w) / this.displayWidth, (portrait?w:h) / this.displayHeight) * detail;
     const width = Math.max(1, Math.round(this.displayWidth * scale));
     const height = Math.max(1, Math.round(this.displayHeight * scale));
     if (width === this.width && height === this.height && this.image) return;
@@ -1233,7 +1241,8 @@ export class SoftwareRenderer {
     const now = performance.now();
     if (!force && now - this.lastRender < 1000 / 60 - 1) return false;
     // A shutter press always receives the full image even on a slower device.
-    this.resizeBuffer(force ? 1 : this.renderScale);
+    // A viewfinder probe must use the same resolution as the visible frame.
+    this.resizeBuffer(force===true ? 1 : this.renderScale,force===true);
     this.lastRender = now;
     this.fieldFocus=focus;
     const ctx = this.context, width = this.width, height = this.height;
@@ -1537,7 +1546,10 @@ export class SoftwareRenderer {
       // traverseVisible skips hidden rigs, wings and accessories.
       actors.traverseVisible(mesh => {
         if (!mesh.isMesh || mesh.isInstancedMesh || !mesh.geometry?.attributes.position) return;
-        if(translucent && !frustum.intersectsObject(mesh))return;
+        // A wild condor can circle kilometres behind the player. Skip
+        // projecting offscreen bird parts, retaining flexible necks.
+        if((translucent || (actors.name==='Cajas wildlife' && !mesh.isSkinnedMesh && mesh.frustumCulled)) &&
+            !frustum.intersectsObject(mesh))return;
         const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
         const vertexColours = mesh.geometry.attributes.color;
         const points = [], views = [];

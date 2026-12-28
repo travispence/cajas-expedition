@@ -5,7 +5,7 @@ import { challengeState, observe, snapshot, lakeInFrame } from '../js/naturalist
 import { makeThermals, thermalLift } from '../js/soaring.js';
 import { courses } from '../js/race-courses.js';
 import { SKY_FIGURES } from '../js/night-sky.js';
-import { SPECIES_ORDER } from '../js/birds.js';
+import { ORIGINAL_BIRDS } from '../js/birds.js';
 
 test('lake streak counts unique names, resets on landing and never resumes from storage',()=>{
   const s=challengeState();
@@ -23,7 +23,7 @@ test('lake streak counts unique names, resets on landing and never resumes from 
 test('distinct animal, course and sky records unlock permanent notes once',()=>{
   const s=challengeState({earned:['bogus'],species:['plant'],figures:[null],races:'bad',best:-4});
   assert.deepEqual(observe(s,{kind:'photo',ids:['bear','bear','plant']}),['bear']);
-  assert.deepEqual(observe(s,{kind:'photo',ids:['bear',...SPECIES_ORDER]}),[]);
+  assert.deepEqual(observe(s,{kind:'photo',ids:['bear',...ORIGINAL_BIRDS]}),[]);
   assert.deepEqual(observe(s,{kind:'photo',ids:['deer'],sunsetLake:true}),['wild','gold']);
   for(const {id} of courses)observe(s,{kind:'race',id});
   for(const {id} of SKY_FIGURES.slice(0,2))observe(s,{kind:'sky',id});

@@ -84,7 +84,7 @@ export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).
   const imported = new Set();
   model.scene.traverse(mesh => { if (mesh.material) imported.add(mesh.material); });
   for (const material of imported) material.dispose();
-  return {forms, wood, crown, textures};
+  return {forms, wood, crown, textures, barkMaps:{bark,moss}};
 }
 
 // Extend the *display* geometry only. Bird perches, mounted fungi and tree

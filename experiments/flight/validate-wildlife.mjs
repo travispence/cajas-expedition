@@ -3,7 +3,7 @@
 //   node experiments/flight/validate-wildlife.mjs
 import * as THREE from './vendor/three.module.js';
 import { createWildlife } from './js/wildlife.js';
-import { SPECIES, SPECIES_ORDER } from './js/birds.js';
+import { SPECIES, ORIGINAL_BIRDS } from './js/birds.js';
 import { POND, terrain, world } from './js/bird-valley.js';
 
 const inPond = (x, z) => Math.hypot(x - POND.x, z - POND.z) < POND.r;
@@ -27,7 +27,7 @@ const hiker = { x: route[0][0], z: route[0][1] };
 let leg = 1;
 const dt = 1 / 30, duration = 600;
 const failures = [], stats = {};
-for (const kind of SPECIES_ORDER) stats[kind] = { flushes: 0, reactions: 0, landings: 0, perched: new Set(), acts: new Set(), maxAir: 0, maxUnder: 0, maxAct: 0, maxActName: '' };
+for (const kind of ORIGINAL_BIRDS) stats[kind] = { flushes: 0, reactions: 0, landings: 0, perched: new Set(), acts: new Set(), maxAir: 0, maxUnder: 0, maxAct: 0, maxActName: '' };
 const track = new Map();
 for (let step = 0, t = 0; t < duration; step++, t += dt) {
   if (leg < route.length) {
@@ -102,7 +102,7 @@ console.log(`\n${wildlife.birds.size} birds after ${duration / 60} simulated min
 const tick = (seconds, at) => { for (let t = 0; t < seconds; t += dt) wildlife.update(dt, t, { observer: at, camera: { position: new THREE.Vector3(at.x, 4, at.z) } }); };
 const standAt = { x: -90, y: terrain(-90, 80) + 1.55, z: 80 };
 let triggered = 0;
-for (const kind of SPECIES_ORDER) {
+for (const kind of ORIGINAL_BIRDS) {
   const bird = wildlife.find(kind, standAt);
   if (!bird || bird.kind !== kind) { failures.push(`find("${kind}") returned ${bird?.kind ?? 'nothing'}`); continue; }
   for (const { id } of wildlife.behaviours(bird)) {
@@ -121,7 +121,7 @@ for (const b of calmBirds.slice(0, 6)) {
   if (b.mode === 'air' && b.fleeing) failures.push(`${b.kind}: flushed while birds ignore the observer`);
 }
 wildlife.setCalm(false);
-console.log(`Triggered ${triggered} behaviours across ${SPECIES_ORDER.length} species; calm birds checked: ${Math.min(6, calmBirds.length)}.`);
+console.log(`Triggered ${triggered} behaviours across ${ORIGINAL_BIRDS.length} species; calm birds checked: ${Math.min(6, calmBirds.length)}.`);
 if (failures.length) {
   console.error(`\n${failures.length} problem(s):\n- ${[...new Set(failures)].slice(0, 20).join('\n- ')}`);
   process.exit(1);

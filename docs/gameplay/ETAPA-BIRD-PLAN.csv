@@ -1,0 +1,146 @@
+number,game_id,english,spanish,scientific,guide_name_2012,printed_page,guide_habitats,guide_min_m,guide_max_m,named_site_notes_pp44_49,simulated_habitat,sim_min_m,sim_max_m,sector,activity,months,model_variants,audio_clips,source_ids,audio_use
+1,grebe,Silvery grebe,Zambullidor plateado,Podiceps occipitalis,Podiceps occipitalis,52,P|Lg,2200,4100,,Open water,2200,4100,,Day or dusk,,1,13,XC774905|XC413549,Field and notebook
+2,teal,Andean teal,Cerceta andina,Anas andium,Anas andium,52,P|Lg,3000,4100,Laguna Llaviucu,Open water,3000,4100,,Day or dusk,,1,15,XC237962|XC257279|XC257278,Field and notebook
+3,yellow-billed-pintail,Yellow-billed Pintail,Ánade piquiamarillo,Anas georgica,Anas georgica,52,P|Lg,2200,4000,,Open water,2200,4000,,Day or dusk,,1,1,XC237960,Field and notebook
+4,andean-duck,Andean Duck,Pato rojizo andino,Oxyura jamaicensis ferruginea,Oxyura ferruginea,52,P|Lg,2100,4000,Laguna Llaviucu,Open water,2100,4000,,Day or dusk,,2,2,XC949141,Field and notebook
+5,night-heron,Black-crowned Night-Heron,Garza nocturna coroninegra,Nycticorax nycticorax,Nycticorax nycticorax,52,B|Lg,0,3100,Laguna Llaviucu,Lake margins,0,3300,,Dusk,,1,1,XC257328,Field and notebook
+6,condor,Andean condor,Cóndor andino,Vultur gryphus,Vultur gryphus,52,P,2000,4300,Llaviucu · occasional visitor,Open sky,2000,4300,,Day or dusk,,1,1,XC586591,Notebook only
+7,black-vulture,Black Vulture,Gallinazo negro,Coragyps atratus,Coragyps atratus,52,*,0,3000,,Open sky,0,3000,,Day or dusk,,1,1,XC407342,Field and notebook
+8,turkey-vulture,Turkey Vulture,Gallinazo cabecirrojo,Cathartes aura,Cathartes aura,52,B,0,3800,,Montane forest,0,3800,,Day or dusk,,1,1,XC904279,Notebook only
+9,swallow-tailed-kite,Swallow-tailed Kite,Elanio tijereta,Elanoides forficatus,Elanoides forficatus,52,B,0,3500,,Montane forest,0,3500,,Day or dusk,,1,1,XC1196686,Field and notebook
+10,sharp-shinned-hawk,Sharp-shinned Hawk,Azor pechillano,Accipiter striatus,Accipiter ventralis,52,B|Ps,1700,3500,,Montane forest,1700,3500,,Day or dusk,,1,1,XC257353,Field and notebook
+11,black-chested-buzzard-eagle,Black-chested Buzzard-Eagle,Águila pechinegra,Geranoaetus melanoleucus,Geranoaetus melanoleucus,52,P|Ma,2000,3600,,Rocky slopes,2000,3600,,Day or dusk,,1,2,XC257364,Field and notebook
+12,variable-hawk,Variable Hawk,Gavilán variable,Geranoaetus polyosoma,Buteo polyosoma,52,P,0,4000,Toreadora crags,Rocky slopes,0,4000,,Day or dusk,,2,1,XC238067,Field and notebook
+13,caracara,Carunculated caracara,Curiquingue,Phalcoboenus carunculatus,Phalcoboenus carunculatus,52,P,3000,4200,Toreadora sky,Páramo grassland,3000,4200,,Day or dusk,,1,13,XC238818|XC1027688,Field and notebook
+14,american-kestrel,American Kestrel,Quilillico,Falco sparverius,Falco sparverius,52,Ma,0,3200,,Shrubland,0,3200,,Day or dusk,,2,1,XC250844,Field and notebook
+15,aplomado-falcon,Aplomado Falcon,Halcón aplomado,Falco femoralis,Falco femoralis,52,P,3000,4100,,Páramo grassland,3000,4100,,Day or dusk,,1,1,XC1084304,Field and notebook
+16,peregrine-falcon,Peregrine Falcon,Halcón peregrino,Falco peregrinus,Falco peregrinus,52,P|Ma,0,3500,,Rocky slopes,0,3500,,Day or dusk,,1,1,XC257406,Field and notebook
+17,andean-guan,Andean Guan,Pava andina,Penelope montagnii,Penelope montagnii,52,B,2500,3600,Llaviucu forest,Montane forest,2500,3600,,Day or dusk,,1,5,XC949140|XC238789,Field and notebook
+18,andean-coot,Andean Coot,Gallareta andina,Fulica ardesiaca,Fulica ardesiaca,52,Lg|Ar,2200,3900,Laguna Llaviucu,Open water,2200,3900,,Day or dusk,,3,2,XC287245,Field and notebook
+19,spotted-sandpiper,Spotted Sandpiper,Andarríos coleador,Actitis macularius,Actitis macularia,52,Lg|Ar,0,3500,,Lake margins,0,3500,,Day or dusk,12|1|2|3|4,1,2,XC257516,Field and notebook
+20,bairds-sandpiper,Baird’s Sandpiper,Playero de Baird,Calidris bairdii,Calidris bairdii,52,P|Lg,0,4000,,Lake margins,0,4000,,Day or dusk,9|10|11,1,1,XC1187552,Field and notebook
+21,andean-snipe,Jameson’s Snipe,Becasina de Jameson,Gallinago jamesoni,Gallinago jamesoni,52,P,3100,4400,,Páramo grassland,3100,4400,,Day or dusk,,1,1,XC1184360,Field and notebook
+22,lapwing,Andean lapwing,Ligle,Vanellus resplendens,Vanellus resplendens,52,P,3500,4400,,Páramo grassland,3500,4400,,Day or dusk,,1,15,XC239200|XC947723,Field and notebook
+23,gull,Andean gull,Gaviota andina,Chroicocephalus serranus,Larus serranus,52,P|Lg,2200,4200,Laguna Llaviucu,Open water,2200,4200,,Day or dusk,,1,15,XC239365|XC238393|XC251039,Field and notebook
+24,band-tailed-pigeon,Band-tailed Pigeon,Paloma collareja,Patagioenas fasciata,Columba fasciata,52,B|Ma,0,3400,,Montane forest,0,3400,,Day or dusk,,1,2,XC238763,Field and notebook
+25,white-tipped-dove,White-tipped Dove,Paloma apical,Leptotila verreauxi,Leptotila verreauxi,52,B|Ma|Ps,0,3400,,Montane forest,0,3400,,Day or dusk,,1,2,XC257625,Field and notebook
+26,golden-plumed-parakeet,Golden-plumed Parakeet,Perico cachetidorado,Leptosittaca branickii,Leptosittaca branickii,52,B,2400,3400,Llaviucu · occasional visitor,Montane forest,2400,3400,east,Day or dusk,,1,2,XC1190419,Field and notebook
+27,barred-parakeet,Barred Parakeet,Perico barreteado,Bolborhynchus lineola,Bolborhynchus lineola,52,B,1700,3100,,Montane forest,1700,3100,west,Day or dusk,,1,1,XC238053,Field and notebook
+28,red-faced-parrot,Red-faced Parrot,Loro carirrojo,Hapalopsittaca pyrrhops,Hapalopsittaca pyrrhops,52,B,1700,3100,Llaviucu · occasional visitor,Montane forest,2700,3500,east,Day or dusk,,1,2,XC1087275|XC732953,Field and notebook
+29,speckle-faced-parrot,Speckle-faced Parrot,Loro gorriblanco,Pionus tumultuosus,Pionus seniloides,52,B,1500,3200,,Montane forest,1500,3200,,Day or dusk,,1,1,XC276390,Field and notebook
+30,scaly-naped-amazon,Scaly-naped Amazon,Amazona nuquiescamosa,Amazona mercenarius,Amazona mercenaria,52,B,1200,2600,,Montane forest,1200,2600,west,Day or dusk,,1,2,XC237952,Field and notebook
+31,white-throated-screech-owl,White-throated Screech-Owl,Autillo goliblanco,Megascops albogularis,Otus albogularis,52,B,2500,3400,,Montane forest,2500,3400,west,Dusk,,1,1,XC276166,Field and notebook
+32,paramo-horned-owl,Páramo Horned Owl,Cuscungo coronado,Bubo nigrescens,Bubo virginianus,52,B|Bq,3200,4500,,Polylepis woodland,3200,4500,,Dusk,,1,2,XC364160,Field and notebook
+33,andean-pygmy-owl,Andean Pygmy-Owl,Mochuelo andino,Glaucidium jardinii,Glaucidium jardinii,53,B,2000,3500,,Montane forest,2000,3500,,Day or dusk,,1,1,XC238335,Field and notebook
+34,rufous-banded-owl,Rufous-banded Owl,Búho rufibandeado,Strix albitarsis,Strix albitarsis,53,B,1900,3100,,Montane forest,1900,3100,,Dusk,,1,1,XC251571,Field and notebook
+35,rufous-bellied-nighthawk,Rufous-bellied Nighthawk,Añapero ventrirrufo,Lurocalis rufiventris,Lurocalis rufiventris,53,B|Ma,1500,2500,,Montane forest,1500,2500,west,Dusk,,1,1,XC260440,Field and notebook
+36,band-winged-nightjar,Band-winged Nightjar,Chotacabras alifajeado,Systellura longirostris,Caprimulgus longirostris,53,B|Ma,1800,3700,,Shrubland,1800,3700,,Dusk,,1,1,XC239059,Field and notebook
+37,white-collared-swift,White-collared Swift,Vencejo cuelliblanco,Streptoprocne zonaris,Streptoprocne zonaris,53,P|B,0,4000,,Open sky,0,4000,,Day or dusk,,1,1,XC211636,Field and notebook
+38,lesser-violetear,Lesser Violetear,Orejivioleta verde,Colibri cyanotus,Colibri thalassinus,53,B|Ma,1200,3400,,Flowering shrubs,1200,3400,west,Day or dusk,,1,1,XC238194,Field and notebook
+39,sparkling-violetear,Sparkling Violetear,Orejivioleta ventriazul,Colibri coruscans,Colibri coruscans,53,B|Ma,1000,3500,,Flowering shrubs,1000,3500,,Day or dusk,,1,2,XC257806,Field and notebook
+40,speckled-hummingbird,Speckled Hummingbird,Colibrí jaspeado,Adelomyia melanogenys,Adelomyia melanogenys,53,B|Ma,1400,2800,,Flowering shrubs,1400,2800,west,Day or dusk,,1,1,XC1196886,Field and notebook
+41,ecuadorian-hillstar,Ecuadorian Hillstar,Estrella ecuatoriana,Oreotrochilus chimborazo,Oreotrochilus chimborazo,53,P,3600,4600,Illincocha,Flowering shrubs,3600,4600,,Day or dusk,,2,2,XC442297,Field and notebook
+42,northern-giant-hummingbird,Northern Giant-Hummingbird,Colibrí gigante norteño,Patagona peruviana,Patagona gigas,53,P|B|Ma,1800,3300,,Flowering shrubs,1800,3300,,Day or dusk,,1,2,XC260501,Field and notebook
+43,shining-sunbeam,Shining Sunbeam,Rayito brillante,Aglaeactis cupripennis,Aglaeactis cupripennis,53,B|Ma,2800,3600,Llaviucu valley,Flowering shrubs,2800,3600,,Day or dusk,,1,1,XC949036,Field and notebook
+44,mountain-velvetbreast,Mountain Velvetbreast,Colibrí terciopelo,Lafresnaya lafresnayi,Lafresnaya lafresnayi,53,B|Ma,2500,3500,,Flowering shrubs,2500,3500,,Day or dusk,,2,1,XC238389,Field and notebook
+45,great-sapphirewing,Great Sapphirewing,Alizafiro grande,Pterophanes cyanopterus,Pterophanes cyanopterus,53,B|P,2000,3600,,Flowering shrubs,2000,3600,,Day or dusk,,2,2,XC257833,Field and notebook
+46,collared-inca,Collared Inca,Inca collarejo,Coeligena torquata,Coeligena torquata,53,B,2100,3000,,Flowering shrubs,2100,3000,west,Day or dusk,,1,2,XC260505,Field and notebook
+47,rainbow-starfrontlet,Rainbow Starfrontlet,Frentiestrella arcoíris,Coeligena iris,Coeligena iris,53,B|Ma,2000,3300,Llaviucu valley,Flowering shrubs,2000,3300,,Day or dusk,,1,2,XC442750,Field and notebook
+48,sword-billed-hummingbird,Sword-billed Hummingbird,Colibrí pico espada,Ensifera ensifera,Ensifera ensifera,53,B|Ma,2500,3500,Llaviucu valley,Flowering shrubs,2500,3300,,Day or dusk,,2,1,XC260507,Field and notebook
+49,chestnut-breasted-coronet,Chestnut-breasted Coronet,Coronita pechicastaña,Boissonneaua matthewsii,Boissonneaua matthewsii,53,B,1900,3500,,Flowering shrubs,1900,3500,west,Day or dusk,,1,1,XC257838,Field and notebook
+50,purple-throated-sunangel,Purple-throated Sunangel,Solángel gorjipúrpura,Heliangelus viola,Heliangelus viola,53,B|Ma,1200,3200,,Flowering shrubs,1200,3200,,Day or dusk,,2,2,XC238364,Field and notebook
+51,glowing-puffleg,Glowing Puffleg,Zamarrito luciente,Eriocnemis vestita,Eriocnemis vestitus,53,B|Ma,2500,3500,,Flowering shrubs,2500,3500,east,Day or dusk,,2,1,XC121113,Field and notebook
+52,sapphire-vented-puffleg,Sapphire-vented Puffleg,Zamarrito colilargo,Eriocnemis luciani,Eriocnemis luciani,53,B|Ma,2000,3700,,Flowering shrubs,2000,3700,east,Day or dusk,,1,1,XC257847,Field and notebook
+53,black-tailed-trainbearer,Black-tailed Trainbearer,Colacintillo colinegro,Lesbia victoriae,Lesbia victoriae,53,P|Ma,2500,3800,,Flowering shrubs,2500,3800,,Day or dusk,,2,1,XC951682,Field and notebook
+54,green-tailed-trainbearer,Green-tailed Trainbearer,Colacintillo coliverde,Lesbia nuna,Lesbia nuna,53,B|Ma,1900,3000,,Flowering shrubs,1900,3000,,Day or dusk,,2,1,XC579844,Field and notebook
+55,purple-backed-thornbill,Purple-backed Thornbill,Picoespina dorsipúrpura,Ramphomicron microrhynchum,Rhamphomicron microrhynchum,53,B|Ma,2500,3400,,Flowering shrubs,2500,3400,,Day or dusk,,2,1,XC238986,Field and notebook
+56,viridian-metaltail,Viridian Metaltail,Metalura verde,Metallura williami,Metallura williami,53,P|B,3000,3700,,Flowering shrubs,3000,3700,east,Day or dusk,,1,1,XC257857,Field and notebook
+57,metaltail,Violet-throated metaltail,Metalura gorjivioleta,Metallura baroni,Metallura baroni,53,P|B|Bq,3300,4000,Toreadora woodland|Illincocha,Flowering shrubs,3300,4000,,Day or dusk,,2,15,XC260525|XC262886|XC949042,Field and notebook
+58,tyrian-metaltail,Tyrian Metaltail,Metalura tiria,Metallura tyrianthina,Metallura tyrianthina,53,B|Ma,2300,3400,,Flowering shrubs,2300,3400,,Day or dusk,,2,2,XC1192724|XC238584,Field and notebook
+59,rainbow-bearded-thornbill,Rainbow-bearded Thornbill,Picoespina arcoíris,Chalcostigma herrani,Chalcostigma herrani,53,B|Ma,2800,3700,,Flowering shrubs,2800,3700,west,Day or dusk,,2,2,XC260528,Field and notebook
+60,blue-mantled-thornbill,Blue-mantled Thornbill,Picoespina dorsiazul,Chalcostigma stanleyi,Chalcostigma stanleyi,53,P|Bq,3600,4100,Illincocha,Flowering shrubs,3600,4100,,Day or dusk,,2,1,XC949038,Field and notebook
+61,white-bellied-woodstar,White-bellied Woodstar,Estrellita ventriblanca,Chaetocercus mulsant,Chaetocercus mulsant,53,B|Ma,1200,3500,,Flowering shrubs,1200,3500,,Day or dusk,,2,1,XC260535,Field and notebook
+62,masked-trogon,Masked Trogon,Trogón enmascarado,Trogon personatus,Trogon personatus,53,B,1500,3000,Llaviucu forest,Montane forest,1200,3400,,Day or dusk,,2,1,XC828446,Field and notebook
+63,mountain-toucan,Gray-breasted Mountain-Toucan,Tucán andino pechigrís,Andigena hypoglauca,Andigena hypoglauca,53,B,2500,3300,Llaviucu forest,Montane forest,2500,3300,,Day or dusk,,1,2,XC275725,Field and notebook
+64,crimson-woodpecker,Crimson-mantled Woodpecker,Carpintero dorsicarmesí,Colaptes rivolii,Piculus rivolii,54,B,1000,3200,,Montane forest,1000,3200,,Day or dusk,,2,2,XC275878,Field and notebook
+65,bar-bellied-woodpecker,Bar-bellied Woodpecker,Carpintero ventribarrado,Veniliornis nigriceps,Veniliornis nigriceps,54,B|Bq,2000,4000,,Montane forest,2000,4000,,Day or dusk,,2,2,XC239210,Field and notebook
+66,powerful-woodpecker,Powerful Woodpecker,Carpintero poderoso,Campephilus pollens,Campephilus pollens,54,B,1700,3200,,Montane forest,1700,3200,west,Day or dusk,,2,2,XC929111,Field and notebook
+67,cinclodes,Chestnut-winged cinclodes,Chungüi alicastaño,Cinclodes albidiventris,Cinclodes fuscus,54,P,3200,4300,,Lake margins,3200,4300,,Day or dusk,,1,20,XC258082|XC248344|XC249471,Field and notebook
+68,stout-billed-cinclodes,Stout-billed Cinclodes,Cinclodes piquigrueso,Cinclodes excelsior,Cinclodes excelsior,54,P,3300,4500,Toreadora grassland,Páramo grassland,3300,4500,,Day or dusk,,1,5,XC275869|XC248340|XC249477,Field and notebook
+69,andean-tit-spinetail,Andean Tit-Spinetail,Tijeral andino,Leptasthenura andicola,Leptasthenura andicola,54,P|Bq,3300,4500,,Polylepis woodland,3300,4500,,Day or dusk,,1,2,XC249472,Field and notebook
+70,azaras-spinetail,Azara’s Spinetail,Colaespina de Azara,Synallaxis azarae,Synallaxis azarae,54,B|Ma,1500,3200,Llaviucu scrub,Shrubland,1500,3200,,Day or dusk,,1,1,XC513872,Field and notebook
+71,white-browed-spinetail,White-browed Spinetail,Colaespina cejiblanca,Hellmayrea gularis,Hellmayrea gularis,54,B,2500,3700,,Montane forest,2500,3700,,Day or dusk,,1,1,XC250057,Field and notebook
+72,line-cheeked-spinetail,Line-cheeked Spinetail,Colaespina cachetilineada,Cranioleuca antisiensis,Cranioleuca antisiensis,54,B|Ma,1000,3000,,Shrubland,1000,3000,,Day or dusk,,1,2,XC250141,Field and notebook
+73,mouse-colored-thistletail,Mouse-colored Thistletail,Colicardo murino,Asthenes griseomurina,Schizoeaca griseomurina,54,B|Bq,2700,4000,Illincocha,Polylepis woodland,2700,4000,,Day or dusk,,1,1,XC250407,Field and notebook
+74,many-striped-canastero,Many-striped Canastero,Canastero multilistado,Asthenes flammulata,Asthenes flammulata,54,P|Bq,3200,4200,Toreadora shrubs,Shrubland,3200,4200,,Day or dusk,,1,2,XC258163,Field and notebook
+75,streaked-tuftedcheek,Streaked Tuftedcheek,Barbablanca rayada,Pseudocolaptes boissonneautii,Pseudocolaptes boissonneautii,54,B,1800,3200,,Montane forest,1800,3200,,Day or dusk,,1,1,XC250221,Field and notebook
+76,pearled-treerunner,Pearled Treerunner,Subepalo perlado,Margarornis squamiger,Margarornis squamiger,54,B|Bq|Ma,1800,4000,,Polylepis woodland,1800,4000,,Day or dusk,,1,2,XC250058,Field and notebook
+77,flammulated-treehunter,Flammulated Treehunter,Trepamusgos flamulado,Thripadectes flammulatus,Thripadectes flammulatus,54,B,2200,3500,,Montane forest,2200,3500,,Day or dusk,,1,2,XC202685,Field and notebook
+78,undulated-antpitta,Undulated Antpitta,Gralaria ondulada,Grallaria squamigera,Grallaria squamigera,54,B,2200,3700,,Montane forest,2200,3700,,Day or dusk,,1,1,XC210286,Field and notebook
+79,chestnut-crowned-antpitta,Chestnut-crowned Antpitta,Gralaria coronicastaña,Grallaria ruficapilla,Grallaria ruficapilla,54,B|Ma,1900,3200,,Montane forest,1900,3200,,Day or dusk,,1,2,XC1174766,Field and notebook
+80,equatorial-antpitta,Equatorial Antpitta,Gralaria rufa,Grallaria saturata,Grallaria rufula,54,P|B,2200,3400,,Montane forest,2200,3400,,Day or dusk,,1,1,XC211077,Field and notebook
+81,tawny-antpitta,Tawny Antpitta,Gralaria leonada,Grallaria quitensis,Grallaria quitensis,54,P|B,3000,4500,Toreadora grassland,Páramo grassland,3000,4500,,Day or dusk,,1,4,XC1190422|XC248348|XC248347,Field and notebook
+82,blackish-tapaculo,Blackish Tapaculo,Tapaculo negruzco,Scytalopus latrans,Scytalopus unicolor,54,B|Ma,2300,3500,,Montane forest,2300,3500,,Day or dusk,,1,2,XC1192728,Field and notebook
+83,black-capped-tyrannulet,Black-capped Tyrannulet,Tiranolete gorrinegro,Tyranniscus nigrocapillus,Phyllomyias nigrocapillus,54,B,2300,3300,,Montane forest,2300,3300,west,Day or dusk,,1,2,XC250052,Field and notebook
+84,tawny-rumped-tyrannulet,Tawny-rumped Tyrannulet,Tiranolete lomileonado,Tyranniscus uropygialis,Phyllomyias uropygialis,54,B,2100,3200,,Montane forest,2100,3200,,Day or dusk,,1,2,XC250095,Field and notebook
+85,white-crested-elaenia,White-crested Elaenia,Elenia crestiblanca,Elaenia albiceps,Elaenia albiceps,54,B|Ma,1900,3500,,Shrubland,1900,3500,,Day or dusk,,1,1,XC250083,Field and notebook
+86,white-throated-tyrannulet,White-throated Tyrannulet,Tiranillo barbiblanco,Mecocerculus leucophrys,Mecocerculus leucophrys,54,B|Bq|Ma,2800,4000,Toreadora woodland,Polylepis woodland,2800,4000,,Day or dusk,,1,1,XC250034,Field and notebook
+87,white-banded-tyrannulet,White-banded Tyrannulet,Tiranillo albibandeado,Mecocerculus stictopterus,Mecocerculus stictopterus,54,B,2400,3500,,Montane forest,2400,3500,,Day or dusk,,1,4,XC250152|XC258720,Field and notebook
+88,tufted-tit-tyrant,Tufted Tit-Tyrant,Cachudito torito,Anairetes parulus,Anairetes parulus,54,B|Ma,2500,3500,,Shrubland,2500,3500,,Day or dusk,,1,1,XC1192721,Field and notebook
+89,agile-tit-tyrant,Agile Tit-Tyrant,Cachudito ágil,Uromyias agilis,Uromyias agilis,54,B|Ma,2500,3500,,Montane forest,2500,3500,,Day or dusk,,1,2,XC250224,Field and notebook
+90,streak-necked-flycatcher,Streak-necked Flycatcher,Mosquerito cuellilistado,Mionectes striaticollis,Mionectes striaticollis,54,B|Ma,1500,3500,,Montane forest,1500,3500,west,Day or dusk,,1,1,XC308851,Field and notebook
+91,cinnamon-flycatcher,Cinnamon Flycatcher,Mosquerito canelo,Pyrrhomyias cinnamomeus,Pyrrhomyias cinnamomea,54,B,1200,3200,,Montane forest,1200,3200,,Day or dusk,,1,2,XC250150,Field and notebook
+92,black-phoebe,Black Phoebe,Febe guardarríos,Sayornis nigricans,Sayornis nigricans,54,Ar,1200,3200,,Running water,1200,3200,,Day or dusk,,1,2,XC428762,Field and notebook
+93,brown-backed-chat-tyrant,Brown-backed Chat-Tyrant,Pitajo dorsipardo,Ochthoeca fumicolor,Ochthoeca fumicolor,54,P|B|Bq,2800,4200,Toreadora shrubs,Shrubland,2800,4200,,Day or dusk,,1,1,XC258885,Field and notebook
+94,rufous-breasted-chat-tyrant,Rufous-breasted Chat-Tyrant,Pitajo pechirrufo,Ochthoeca rufipectoralis,Ochthoeca rufipectoralis,55,B,2500,3300,Llaviucu scrub,Shrubland,2500,3300,,Day or dusk,,1,2,XC250053,Field and notebook
+95,chestnut-bellied-chat-tyrant,Chestnut-bellied Chat-Tyrant,Pitajo dorsipizarro,Ochthoeca cinnamomeiventris,Ochthoeca cinnamomeiventris,55,B|Ar,1700,3300,,Running water,1700,3300,,Day or dusk,,1,2,XC7074,Field and notebook
+96,crowned-chat-tyrant,Crowned Chat-Tyrant,Pitajo coronado,Silvicultrix frontalis,Ochthoeca frontalis,55,B,2800,4000,,Montane forest,2800,4000,,Day or dusk,,1,2,XC121067,Field and notebook
+97,yellow-bellied-chat-tyrant,Yellow-bellied Chat-Tyrant,Pitajo ventriamarillo,Silvicultrix diadema,Ochthoeca diadema,55,B,2200,3100,,Montane forest,2200,3100,west,Day or dusk,,1,2,XC250019,Field and notebook
+98,red-rumped-bush-tyrant,Red-rumped Bush-Tyrant,Alinaranja lomirrojiza,Cnemarchus erythropygius,Cnemarchus erythropygius,55,P|Bq,2800,4100,Toreadora woodland,Polylepis woodland,2800,4100,,Day or dusk,,1,1,XC260951,Field and notebook
+99,streak-throated-bush-tyrant,Streak-throated Bush-Tyrant,Alinaranja golilistada,Myiotheretes striaticollis,Myiotheretes striaticollis,55,B|Ma,2200,3200,,Shrubland,2200,3200,,Day or dusk,,1,2,XC250087,Field and notebook
+100,smoky-bush-tyrant,Smoky Bush-Tyrant,Alinaranja ahumada,Myiotheretes fumigatus,Myiotheretes fumigatus,55,B,2000,3200,,Montane forest,2000,3200,,Day or dusk,,1,2,XC250001,Field and notebook
+101,black-billed-shrike-tyrant,Black-billed Shrike-Tyrant,Arriero piquinegro,Agriornis montanus,Agriornis montana,55,P,2000,3200,Toreadora grassland,Páramo grassland,3000,4000,,Day or dusk,,1,2,XC1184359,Field and notebook
+102,paramo-ground-tyrant,Páramo Ground-Tyrant,Dormilona del páramo,Muscisaxicola alpinus,Muscisaxicola alpina,55,P,3800,4600,,Páramo grassland,3800,4600,,Day or dusk,,1,2,XC260953,Field and notebook
+103,red-crested-cotinga,Red-crested Cotinga,Cotinga crestirroja,Ampelion rubrocristatus,Ampelion rubocristatus,55,P|B,3800,4600,,Montane forest,2500,3500,,Day or dusk,,1,3,XC210291|XC248606,Field and notebook
+104,turquoise-jay,Turquoise Jay,Urraca turquesa,Cyanolyca turcosa,Cyanolyca turcosa,55,B,2000,3200,Llaviucu forest,Montane forest,1700,3500,,Day or dusk,,1,10,XC242483|XC242485|XC242487|XC242488,Field and notebook
+105,nightingale-thrush,Slaty-backed Nightingale-Thrush,Zorzal sombrío,Catharus fuscater,Catharus fuscater,55,B,1200,2900,,Montane forest,1200,2900,west,Day or dusk,,1,2,XC250598,Field and notebook
+106,great-thrush,Great Thrush,Mirlo grande,Turdus fuscater,Turdus fuscater,55,P|B|Ps,2000,4000,,Páramo grassland,2000,4000,,Day or dusk,,1,2,XC1193327,Field and notebook
+107,glossy-black-thrush,Glossy-black Thrush,Mirlo negribrilloso,Turdus serranus,Turdus serranus,55,B,1500,3200,,Montane forest,1500,3200,,Day or dusk,,2,2,XC1197792,Field and notebook
+108,white-capped-dipper,White-capped Dipper,Mirlo de agua gorriblanco,Cinclus leucocephalus,Cinclus leucocephalus,55,Ar,700,3800,,Running water,700,3800,,Day or dusk,,1,1,XC259247,Field and notebook
+109,brown-bellied-swallow,Brown-bellied Swallow,Golondrina ventricafé,Orochelidon murina,Notiochelidon murina,55,P|Ma,2200,4000,,Open sky,2200,4000,,Day or dusk,,1,2,XC259264,Field and notebook
+110,grass-wren,Grass Wren,Soterrey sabanero,Cistothorus platensis,Cistothorus platensis,55,P|Ps|Ma,2800,4000,,Shrubland,2800,4000,,Day or dusk,,1,2,XC206054,Field and notebook
+111,mountain-wren,Mountain Wren,Soterrey montañés,Troglodytes solstitialis,Troglodytes solstitialis,55,B,1500,3200,,Montane forest,1500,3200,,Day or dusk,,1,2,XC8011,Field and notebook
+112,gray-breasted-wood-wren,Gray-breasted Wood-Wren,Soterrey montés pechigrís,Henicorhina leucophrys,Henicorhina leucophrys,55,B,1500,3000,,Montane forest,1500,3000,west,Day or dusk,,1,2,XC1196876,Field and notebook
+113,paramo-pipit,Páramo Pipit,Bisbita del páramo,Anthus bogotensis,Anthus bogotensis,55,P|Ps,3000,4000,,Páramo grassland,3000,4000,,Day or dusk,,1,2,XC242116,Field and notebook
+114,slate-throated-whitestart,Slate-throated Whitestart,Candelita goliplomiza,Myioborus miniatus,Myioborus miniatus,55,B|Ma,800,3100,,Montane forest,800,3100,,Day or dusk,,1,1,XC1173449,Field and notebook
+115,spectacled-whitestart,Spectacled Whitestart,Candelita de anteojos,Myioborus melanocephalus,Myioborus melanocephalus,55,B,2000,4000,,Montane forest,2000,4000,,Day or dusk,,1,1,XC949043,Field and notebook
+116,black-crested-warbler,Black-crested Warbler,Reinita crestinegra,Myiothlypis nigrocristata,Basileuterus nigrocristatus,55,B|Ma,2000,3500,,Shrubland,2000,3500,,Day or dusk,,1,2,XC544432,Field and notebook
+117,russet-crowned-warbler,Russet-crowned Warbler,Reinita coronirrojiza,Myiothlypis coronata,Basileuterus coronatus,55,B,1500,3200,,Montane forest,1500,3200,,Day or dusk,,1,3,XC462012|XC1192863,Field and notebook
+118,cinereous-conebill,Cinereous Conebill,Picocono cinéreo,Conirostrum cinereum,Conirostrum cinereum,55,Ma,2500,3500,,Shrubland,2500,3500,,Day or dusk,,1,2,XC242447,Field and notebook
+119,blue-backed-conebill,Blue-backed Conebill,Picocono dorsiazul,Conirostrum sitticolor,Conirostrum sitticolor,55,B,2500,3500,,Montane forest,2500,3500,,Day or dusk,,1,2,XC259528,Field and notebook
+120,giant-conebill,Giant Conebill,Picocono gigante,Conirostrum binghami,Oreomanes fraseri,55,Bq,2700,4800,Illincocha,Polylepis woodland,3500,4200,,Day or dusk,,1,2,XC261124,Field and notebook
+121,streaked-dacnis,Streaked Dacnis,Xenodacnis listado,Xenodacnis petersi,Xenodacnis parina,55,P|Bq,3700,4000,Illincocha,Polylepis woodland,3700,4000,,Day or dusk,,2,1,XC441232,Field and notebook
+122,masked-flowerpiercer,Warbling Masked Flowerpiercer,Pinchaflor enmascarado cantor,Diglossa cyanea,Diglossopis cyanea,55,B,2400,3500,,Montane forest,2400,3500,,Day or dusk,,1,2,XC259541,Field and notebook
+123,black-flowerpiercer,Black Flowerpiercer,Pinchaflor negro,Diglossa humeralis,Diglossa humeralis,55,B|Ma|Bq,2500,4000,Llaviucu scrub,Shrubland,2500,4000,,Day or dusk,,1,2,XC242554,Field and notebook
+124,white-sided-flowerpiercer,White-sided Flowerpiercer,Pinchaflor flanquiblanco,Diglossa albilatera,Diglossa albilatera,56,B,1900,3100,,Montane forest,1900,3100,west,Day or dusk,,2,2,XC259555,Field and notebook
+125,rufous-chested-tanager,Rufous-chested Tanager,Tangara pechicanela,Thlypopsis ornata,Thlypopsis ornata,56,B|Ma,1800,3200,,Shrubland,1800,3200,,Day or dusk,,1,2,XC243177,Field and notebook
+126,blue-black-tanager,Blue-and-black Tanager,Tangara azulinegra,Tangara vassorii,Tangara vassorii,56,B,2000,3300,,Montane forest,2000,3300,,Day or dusk,,1,1,XC264827,Field and notebook
+127,scarlet-bellied-tanager,Scarlet-bellied Mountain Tanager,Tangara montana ventriescarlata,Anisognathus igniventris,Anisognathus igniventris,56,B|Ma|Bq,1500,4000,,Shrubland,1500,4000,,Day or dusk,,1,1,XC1192735,Field and notebook
+128,lacrimose-tanager,Lacrimose Mountain Tanager,Tangara montana lagrimosa,Anisognathus lacrymosus,Anisognathus lacrymosus,56,B,2300,3200,,Montane forest,2300,3200,,Day or dusk,,1,2,XC154566,Field and notebook
+129,blue-winged-tanager,Blue-winged Mountain Tanager,Tangara montana aliazul,Anisognathus somptuosus,Anisognathus somptuosus,56,B,1200,2800,,Montane forest,1200,2800,west,Day or dusk,,1,2,XC242547,Field and notebook
+130,black-chested-tanager,Black-chested Mountain Tanager,Tangara montana pechinegra,Cnemathraupis eximia,Buthraupis eximia,56,B,2700,3300,,Montane forest,2700,3300,,Day or dusk,,1,2,XC242256,Field and notebook
+131,buff-banded-tanager,Buff-banded Mountain Tanager,Tangara montana pechihabana,Dubusia taeniata,Dubusia taeniata,56,B|Ma,2200,3500,,Montane forest,2200,3500,,Day or dusk,,1,2,XC261210,Field and notebook
+132,superciliaried-hemispingus,Superciliaried Hemispingus,Hemispingo cejón,Thlypopsis superciliaris,Hemispingus superciliaris,56,B|Ma,2400,3200,,Montane forest,2400,3200,,Day or dusk,,1,2,XC242710,Field and notebook
+133,black-headed-hemispingus,Black-headed Hemispingus,Hemispingo cabecinegro,Pseudospingus verticalis,Hemispingus verticalis,56,B|Ma|P,2700,3400,,Shrubland,2700,3400,,Day or dusk,,1,1,XC264844,Field and notebook
+134,plushcap,Plushcap,Gorradiadema,Catamblyrhynchus diadema,Catamblyrhynchus diadema,56,B|Ma,2000,3500,,Montane forest,2000,3500,,Day or dusk,,1,2,XC264846,Field and notebook
+135,golden-grosbeak,Golden Grosbeak,Picogrueso dorado,Pheucticus chrysogaster,Pheucticus chrysogaster,56,Ma,0,3500,,Shrubland,0,3500,,Day or dusk,,2,1,XC259813,Field and notebook
+136,plain-colored-seedeater,Plain-colored Seedeater,Semillero sencillo,Catamenia inornata,Catamenia inornata,56,P|Ps,2600,3800,,Páramo grassland,2600,3800,,Day or dusk,,2,2,XC803241,Field and notebook
+137,paramo-seedeater,Páramo Seedeater,Semillero paramero,Catamenia homochroa,Catamenia homochroa,56,P|B,2500,3500,,Shrubland,2500,3500,,Day or dusk,,2,2,XC261277,Field and notebook
+138,band-tailed-seedeater,Band-tailed Seedeater,Semillero colifajeado,Catamenia analis,Catamenia analis,56,Ma,1500,3000,,Shrubland,1500,3000,,Day or dusk,,2,2,XC259876,Field and notebook
+139,finch,Plumbeous sierra finch,Frigilo plomizo,Geospizopsis unicolor,Phrygilus unicolor,56,P|Ma|Ps,3000,4300,Toreadora grassland,Páramo grassland,3000,4300,,Day or dusk,,2,12,XC242968|XC259885|XC259883,Field and notebook
+140,yellow-breasted-brushfinch,Yellow-breasted Brushfinch,Matorralero nuquirrufo,Atlapetes latinuchus,Atlapetes latinuchus,56,B|Ma,1500,3200,Llaviucu scrub,Shrubland,1500,3200,,Day or dusk,,1,3,XC242173|XC1192720,Field and notebook
+141,white-winged-brushfinch,White-winged Brushfinch,Matorralero aliblanco,Atlapetes leucopterus,Atlapetes leucopterus,56,B|Ma,1000,2800,,Shrubland,1000,2800,west,Day or dusk,,1,2,XC513926,Field and notebook
+142,gray-browed-brushfinch,Gray-browed Brushfinch,Matorralero cejigrís,Arremon assimilis,Buarremon torquatus,56,B|Ma,900,3500,,Montane forest,900,3500,,Day or dusk,,1,2,XC259914,Field and notebook
+143,rufous-collared-sparrow,Rufous-collared Sparrow,Sabanero ruficollarejo,Zonotrichia capensis,Zonotrichia capensis,56,Ma|Ps,1500,3500,,Páramo grassland,1500,3500,,Day or dusk,,1,2,XC1196668,Field and notebook
+144,yellow-billed-cacique,Yellow-billed Cacique,Cacique piquiamarillo,Amblycercus holosericeus,Amblycercus holosericeus,56,B,0,3200,,Montane forest,0,3200,,Day or dusk,,1,2,XC242083,Field and notebook
+145,hooded-siskin,Hooded Siskin,Jilguero encapuchado,Spinus magellanicus,Carduelis magellanica,56,P|Bq|Ps,1000,4000,,Páramo grassland,1000,4000,,Day or dusk,,2,1,XC261328,Field and notebook

@@ -24,11 +24,19 @@ export const plants = [
   [984, 'pinguicula-rosettes', 'Pinguicula calyptrata', 'Look beneath the violet flower for the small pink rosettes.'],
 ].map(([metres, id, name, mark]) => ({metres, id, name, mark}));
 
-// The walk and the landscape use the same notebook identity for each model.
-const plantPages = new Map([...plants,...forestPlants,...wetlandPlants].map(plant => ['plant:' + plant.id, plant]));
+// Botanical models in the bird habitats use the same page as their
+// counterparts on a walk. Keep the additional plants off the fixed route.
+const birdPlants = [
+  {id:'fuchsia-vulcanica',name:'Fuchsia vulcanica',local:'Pena pena',mark:'Pink-red tubes hang below pairs of broad leaves. Four pointed sepals flare out around the petals.'},
+  {id:'ribes-lehmannii',name:'Ribes lehmannii',mark:'Look beneath the lobed leaves for trailing strings of salmon-pink flowers with yellow centres.'},
+  {id:'viburnum-triphyllum',name:'Viburnum triphyllum',local:'Rañas',mark:'Broad leaves form whorls along the stem. Cream flowers gather in flat clusters near the ends of the branches.'},
+  {id:'miconia-salicifolia',name:'Miconia salicifolia',mark:'Look for narrow, paired leaves along the upright stems and clusters of small blue-green or purple fruits.'},
+  {id:'hesperomeles-obtusifolia',name:'Hesperomeles obtusifolia',local:'Casha jalo',mark:'Small leaves alternate along thorn-tipped branches. Look for red or dark fruits beside the spines.'},
+];
+const plantPages = new Map([...plants,...forestPlants,...wetlandPlants,...birdPlants].map(plant => ['plant:' + plant.id, plant]));
 // The cushion is modeled in leaf. Real Plantago can flower, but there
 // are no blossoms on this mesh for an animal to visit.
-const withoutBlooms = new Set(['polylepis-3d','forest-fern','firmoss','plantago-rigida']);
+const withoutBlooms = new Set(['polylepis-3d','forest-fern','firmoss','plantago-rigida','miconia-salicifolia','hesperomeles-obtusifolia']);
 export function showsFlowers(id) { return !withoutBlooms.has(id); }
 export function notebookPlant(id) { return plantPages.get(id); }
 export function plantSubject(id) {

@@ -1,14 +1,16 @@
-import { PHOTO_LIMIT, photoCount, savePhoto, encodePhoto } from './photo-storage.js';
+import { inspectFrame, viewfinderCandidates } from './photo-wildlife.js';
+import { birdById, birdGuide, regionAt } from './avifauna/guide.js';
+import { PHOTO_LIMIT, notebookIds, photoCount, savePhoto, encodePhoto, lastThumbnail } from './photo-storage.js';
 import { Vector3 } from '../vendor/three.module.js';
 import { clamp, wrapAngle } from './motion.js';
 import { clockMinutes, conditions } from './weather-field.js';
 
 const BASE_FOV = 56;
-const MAX_ZOOM = 12;
+const MAX_ZOOM = 36;
 const ZOOM_STEP = 1.25;
 const BASE_HALF_TANGENT = Math.tan(BASE_FOV * Math.PI / 360);
 
-export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, identify, captured, sunsetLake, controllerReady, mouseLook, habitat }) {
+export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, redraw, subjectsInView, identify, captured, sunsetLake, controllerReady, mouseLook, habitat, locate }) {
   const $ = (id) => document.getElementById(id);
   const overlay = $('field-camera');
   const frame = $('photo-frame');
@@ -24,13 +26,101 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     wasCruising;
   const projected = new Vector3();
   let countVersion = 0;
+  // Field prompts may appear before the camera is opened. Only fetch keys
+  // here and recheck on every open in case of observations in another tab.
+  let identified;
+  void notebookIds().then(keys=>{identified??=keys;}).catch(()=>{});
+  const brackets = $('focus-brackets'), caption = $('focus-caption'), discovery = $('photo-discovery');
+  let discoveryTimer, thumbnailUrl;
+  function updateThumbnail(blob) {
+    if (thumbnailUrl) URL.revokeObjectURL(thumbnailUrl);
+    thumbnailUrl=null;
+    const last=$('camera-last');
+    if (blob) {thumbnailUrl=URL.createObjectURL(blob);last.src=thumbnailUrl;}
+    else last.removeAttribute('src');
+    last.hidden=!blob;
+  }
+  function titleAt(point,subject,label,studyId,study) {
+    const entry=birdById.get(studyId);
+    const region=regionAt(point.x,point.z);
+    const place=region?'Laguna '+region:locate?.(point);
+    const height=Math.round(world.baseElevation+point.y);
+    const subtitle=[entry?.habitat,Number.isFinite(height)&&height.toLocaleString('en-US')+' m',study?.season,entry&&'Guided watch'];
+    $('camera-subject').textContent=entry?(place||study?.place||'Cajas'):(label||subject?.name||place||$('location-label')?.textContent||'Field camera');
+    $('camera-habitat').textContent=subtitle.filter(Boolean).join(' · ');
+  }
+  function clearResult() {
+    clearTimeout(discoveryTimer);
+    discovery.hidden=true;
+    delete overlay.dataset.shot;
+    delete status.dataset.feedback;
+  }
+  function clearFocus() {
+    brackets.hidden=caption.hidden=true;
+    caption.textContent='';
+    delete frame.dataset.focus;
+    if (view) { view.examined=null; view.probeAt=0; }
+  }
+  function observe(time) {
+    if (!view || busy || !subjectsInView || document.querySelector('dialog[open]')) return;
+    if (time < view.inspectAt) return;
+    view.inspectAt=time+65;
+    if (view.openingTarget) findOpeningAngle();
+    const last=view.examined;
+    const candidates=viewfinderCandidates(subjectsInView(),camera,view.frame,last?.subject.animal);
+    if (!candidates.length) { clearFocus(); return; }
+    const match=last && candidates.find(c=>c.subject.species.id===last.subject.species.id &&
+      (last.subject.animal ? c.subject.animal===last.subject.animal : c.subject.objects?.[0]===last.subject.objects?.[0]));
+    // Never read back a full-sized frame continuously. Track the projection
+    // between small, periodic visibility checks.
+    if (time>=view.probeAt || !match && last) {
+      view.examined=inspectFrame({candidates,camera,frame:view.frame,source,redraw,skip:view.skip??0});
+      view.skip=view.examined || (view.skip??0)+2>=candidates.length ? 0 : (view.skip??0)+2;
+      view.probeAt=performance.now()+(renderer.isSoftwareRenderer ? 450 : 280);
+    }
+    const seen=view.examined;
+    if (!seen) {
+      brackets.hidden=caption.hidden=true;
+      delete frame.dataset.focus;
+      return;
+    }
+    const {subject,area,bounds,ready}=seen;
+    const current=seen===last && match ? match.area : area;
+    const shiftX=current.x-area.x, shiftY=current.y-area.y;
+    const dx=Math.max(.006, .5*(.044-bounds.width)), dy=Math.max(.01, .5*(.055-bounds.height));
+    const left=Math.max(.003, bounds.x+shiftX-dx), top=Math.max(.003,bounds.y+shiftY-dy);
+    Object.assign(brackets.style, {
+      left:left*100+'%',top:top*100+'%',
+      width:Math.min(.994-left,bounds.width+2*dx)*100+'%',
+      height:Math.min(.994-top,bounds.height+2*dy)*100+'%',
+    });
+    const known=view.known?.has(subject.species.id);
+    frame.dataset.focus=!ready?'far':!view.known?'checking':known?'known':'new';
+    const low=top+bounds.height+dy*2;
+    const above=low>.76 && top>.32;
+    caption.classList.toggle('above',above);
+    const pad=innerWidth<660 ? 38 : 23;
+    caption.style.left=clamp(100*current.x,pad,100-pad)+'%';
+    caption.style.top=(above?Math.max(.16,top-.024):Math.min(.8,low+.024))*100+'%';
+    const unknown=birdById.has(subject.species.id)?'Unidentified bird':
+      subject.species.id?.startsWith('plant:')?'Unidentified plant':'Unidentified animal';
+    const label=!ready?'Zoom closer':!view.known?'Subject in frame':known?'✓  '+subject.species.name:'◇  '+unknown;
+    if (caption.textContent!==label) caption.textContent=label;
+    brackets.hidden=caption.hidden=false;
+  }
+  discovery.addEventListener('click', ()=>{
+    clearResult();
+    $('camera-notebook').click();
+  });
 
   async function refreshCount() {
     if (!view) return;
     const version = ++countVersion;
     try {
-      const count = await photoCount();
+      const [count,known,last] = await Promise.all([photoCount(),notebookIds(),lastThumbnail()]);
       if (!view || version !== countVersion) return;
+      view.known=identified=known;
+      updateThumbnail(last);
       $('camera-count').textContent = count + '/' + PHOTO_LIMIT;
       if (count === PHOTO_LIMIT) showError('Gallery full. Delete a photo to make room.');
       else if (status.dataset.error !== undefined) showHint();
@@ -46,10 +136,10 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       : matchMedia('(pointer: coarse)').matches
         ? 'Tap to aim · Drag to pan · Pinch to zoom'
         : mouseLook() ? 'Move mouse to aim · Hold Alt to keep framing · C to shoot'
-          : 'Drag to aim · Click to center · C to shoot';
+          : 'Drag to aim · Scroll to zoom · Space or right-click to shoot';
   }
 
-  function open(position, subject, { zoom = 1, requireSubject = false, track, aimAt, label, panorama = false } = {}) {
+  function open(position, subject, { zoom = 1, requireSubject = false, track, aimAt, label, studyId, studyTarget, study, panorama = false } = {}) {
     if (view || busy) return;
     wasCruising = pause();
     invoker = document.activeElement;
@@ -59,14 +149,16 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       ? new Vector3(aim.x - position.x, aim.y - position.y, aim.z - position.z).normalize()
       : camera.getWorldDirection(new Vector3());
     view = {
-      position: position.clone(), track, anchor,
+      position: position.clone(), track, anchor, studyId, openingTarget:studyTarget, inspectAt:0, probeAt:0, known:identified,
       heading: Math.atan2(direction.x, -direction.z),
       pitch: Math.asin(clamp(direction.y, -1, 1)),
       zoom: clamp(zoom, 1, MAX_ZOOM),
       subject,
       requireSubject,
     };
-    $('camera-subject').textContent = label || subject?.name || 'Field camera';
+    titleAt(studyTarget??position,subject,label,studyId,study);
+    $('photo-orbit').hidden=!anchor;
+    if (anchor) view.offset=position.clone().sub(anchor);
     view.opening = { heading: view.heading, pitch: view.pitch, zoom: view.zoom };
     delete $('camera-notebook').dataset.species;
     $('camera-count').textContent = '';
@@ -74,6 +166,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     void refreshCount();
     overlay.toggleAttribute('data-panorama',panorama);
     overlay.hidden = false;
+    renderer.setFieldCameraMode?.(true);
     document.body.dataset.photo = 'true';
     $('hud').inert = true;
     hidePlayer(true);
@@ -94,6 +187,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   function updateFrame() {
     if (!view) return;
     view.frame = frameBounds();
+    clearFocus();
     apply();
   }
   function apply() {
@@ -122,21 +216,97 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   }
   function turn(dx, dy) {
     if (!view || busy) return;
+    if (dx || dy) { clearResult(); view.openingTarget=null; }
     view.heading = wrapAngle(view.heading + dx / view.zoom);
     view.pitch = clamp(view.pitch + dy / view.zoom, -1.42, 1.42);
     apply();
   }
   function resetFraming() {
     if (!view || busy) return;
+    view.openingTarget=null;
+    view.focusPoint=null;
+    clearFocus(); clearResult();
     Object.assign(view, view.opening);
+    if (view.anchor) view.position.copy(view.offset).add(view.anchor);
     syncZoomControls();
     apply();
+  }
+  function orbitBy(direction) {
+    if (!view?.anchor || busy) return;
+    view.openingTarget=null;
+    const {position,anchor}=view;
+    const dx=position.x-anchor.x, dz=position.z-anchor.z, angle=direction*Math.PI/6;
+    position.x=anchor.x+dx*Math.cos(angle)+dz*Math.sin(angle);
+    position.z=anchor.z+dz*Math.cos(angle)-dx*Math.sin(angle);
+    const elevation=Math.max(world.sampleHeight(position.x,position.z)+.15,position.y);
+    view.heading=Math.atan2(anchor.x-position.x,position.z-anchor.z);
+    view.pitch=Math.atan2(anchor.y-elevation,Math.hypot(dx,dz));
+    clearFocus(); clearResult(); apply();
+  }
+  $('photo-left').onclick=()=>orbitBy(-1);
+  $('photo-right').onclick=()=>orbitBy(1);
+  // Some banks and trees hide the opening view. Try a short arc only
+  // before the first manual input in a guided watch. Leave the same bird
+  // in place and use its actual visible pixels to choose the starting aim.
+  function findOpeningAngle() {
+    const animal=view.openingTarget;
+    view.openingTarget=null;
+    if (!view.anchor) return;
+    const subject=[...subjectsInView()].find(s=>s.animal===animal);
+    if (!subject) return;
+    const skull=animal.model?.profile?.head;
+    const joint=skull && animal.model.group.getObjectByName('Head');
+    const head=joint && {center:joint.localToWorld(new Vector3(0,skull.up,-skull.forward)),radius:skull.r};
+    let best=null;
+    for(const turns of [0,1,-3,4,2,2]) {
+      if (turns) { orbitBy(turns); redraw(); }
+      const candidates=viewfinderCandidates([subject],camera,view.frame);
+      const seen=inspectFrame({candidates,camera,frame:view.frame,source,redraw,head});
+      if (!seen?.ready) continue;
+      const score=seen.coverage*(seen.clearHead===false ? .2 : 1);
+      if (!best || score>best.score) {
+        best={position:view.position.clone(),heading:view.heading,pitch:view.pitch,seen,score};
+      }
+      // Less than one percent of the frame can be just the tail or a
+      // fragment of plumage between leaves. Keep a clearer view if possible.
+      if (seen.coverage>=.012 && seen.clearHead!==false) break;
+    }
+    if (!best) {
+      resetFraming();redraw();
+      return;
+    }
+    const {position,heading,pitch,seen}=best;
+    if (!view.position.equals(position)) {
+      view.position.copy(position);
+      view.heading=heading; view.pitch=pitch;
+      apply();redraw();
+    }
+    view.opening={heading,pitch,zoom:view.zoom};
+    view.offset.copy(position).sub(view.anchor);
+    view.examined=seen;
+    view.probeAt=performance.now()+(renderer.isSoftwareRenderer?450:280);
   }
   function aimAt(clientX, clientY) {
     if (!view || busy) return;
     const rect = frame.getBoundingClientRect();
     if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+    view.openingTarget=null;
     const canvas = source.getBoundingClientRect();
+    clearResult();
+    view.focusPoint=null;
+    const seen=view.examined;
+    if (seen) {
+      const box=brackets.getBoundingClientRect();
+      if (clientX>=box.left-8 && clientX<=box.right+8 && clientY>=box.top-8 && clientY<=box.bottom+8) {
+        if (!seen.ready) setZoom(Math.min(MAX_ZOOM,view.zoom*2.5));
+        view.focusPoint=seen.subject.center.clone();
+        projected.copy(seen.subject.center).sub(camera.position).normalize();
+        view.heading=Math.atan2(projected.x,-projected.z);
+        view.pitch=clamp(Math.asin(projected.y),-1.42,1.42);
+        clearFocus();apply();return;
+      }
+    }
+    clearFocus();
     projected.set((clientX - canvas.left) / canvas.width * 2 - 1, 1 - (clientY - canvas.top) / canvas.height * 2, .5);
     projected.unproject(camera).sub(camera.position).normalize();
     view.heading = Math.atan2(projected.x, -projected.z);
@@ -157,20 +327,59 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   }
   function setZoom(zoom) {
     if (!view || busy) return;
+    if (!Number.isFinite(zoom)) return;
+    view.openingTarget=null;
+    clearFocus(); clearResult();
     view.zoom = clamp(zoom, 1, MAX_ZOOM);
     syncZoomControls();
     apply();
   }
-  function zoomBy(factor) {
-    if (view) setZoom(view.zoom * factor);
+  function zoomBy(factor, x, y) {
+    if (!view || busy) return;
+    const rect=frame.getBoundingClientRect();
+    if (!(x>=rect.left && x<=rect.right && y>=rect.top && y<=rect.bottom)) {
+      setZoom(view.zoom * factor);return;
+    }
+    // Keep the ground or subject under the mouse when zooming in. Two
+    // angular corrections account for pitch without rolling the horizon.
+    const canvas=source.getBoundingClientRect();
+    const angles=()=>{
+      projected.set((x-canvas.left)/canvas.width*2-1,1-2*(y-canvas.top)/canvas.height,.5)
+        .unproject(camera).sub(camera.position).normalize();
+      return {yaw:Math.atan2(projected.x,-projected.z),pitch:Math.asin(projected.y)};
+    };
+    const before=angles();
+    setZoom(view.zoom * factor);
+    const after=angles();
+    view.pitch=clamp(view.pitch+before.pitch-after.pitch,-1.42,1.42);
+    apply();
+    view.heading=wrapAngle(view.heading+before.yaw-angles().yaw);
+    apply();
   }
   function stepZoom(direction) {
     zoomBy(ZOOM_STEP ** direction);
   }
+  // A guided subject has a live anchor. In free exploration a tap on a
+  // subject holds the distance until the observer aims somewhere else.
+  // Keep the same focal plane for the frame, the visibility probe and the
+  // saved exposure, even when the subject itself is hidden for comparison.
+  function focusDistance() {
+    const point=view?.anchor??view?.focusPoint;
+    if(!point || !view.frame) return 0;
+    projected.copy(point).applyMatrix4(camera.matrixWorldInverse);
+    const depth=-projected.z;
+    if (!(depth>camera.near && depth<100)) return 0;
+    projected.applyMatrix4(camera.projectionMatrix);
+    if (Math.abs(projected.x)>view.frame.width || Math.abs(projected.y)>view.frame.height) return 0;
+    return depth;
+  }
   function close() {
     if (!view || busy) return;
+    clearFocus(); clearResult();
     view = null;
+    updateThumbnail(null);
     overlay.hidden = true;
+    renderer.setFieldCameraMode?.(false);
     overlay.removeAttribute('data-panorama');
     delete document.body.dataset.photo;
     $('hud').inert = false;
@@ -204,13 +413,16 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   }
   async function shutter() {
     if (!view || busy) return;
-    updateFrame();
+    if (view.openingTarget) {draw();findOpeningAngle();}
+    const preferred = view.examined?.subject.animal;
+    clearResult();updateFrame();
     const objectiveShot = view.requireSubject && framed();
     busy = true;
     $('photo-shutter').setAttribute('aria-disabled', 'true');
     $('camera-notebook').disabled = $('camera-gallery').disabled = true;
     let savedFileName, proof;
     delete status.dataset.error;
+    status.dataset.feedback = '';
     status.textContent = 'Saving photo…';
     try {
       draw();
@@ -222,9 +434,12 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       copy.width = Math.round((x + width) * source.width) - left;
       copy.height = Math.round((y + height) * source.height) - top;
       copy.getContext('2d').drawImage(source, left, top, copy.width, copy.height, 0, 0, copy.width, copy.height);
-      const subjects = identify(copy, view.frame);
+      const subjects = identify(copy, view.frame, preferred);
       const observation=habitat?.(view.frame);
-      if(observation?.caption)for(const subject of subjects)subject.habitat=observation.caption;
+      for(const subject of subjects) {
+        if (observation?.caption) subject.habitat=observation.caption;
+        if (view.studyId && subject.origin==='Field') subject.origin='Guided watch';
+      }
       if (view.requireSubject && !objectiveShot && !subjects.length) {
         showError('Frame the open water of Unidas or a plant or animal you can recognize.');
         return;
@@ -234,6 +449,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       const weather=sky && {condition:sky.strike && sky.aloft<.88?'Lightning':conditions(sky),minutes:clockMinutes(sky.hour),
         wind:Math.round(sky.wind.speed*3.6)};
       const { blob, thumbnail } = await encodePhoto(copy);
+      if (!view.known) view.known=identified=await notebookIds();
       const takenAt = Date.now();
       const fileName = 'Cajas-' + (view.subject?.name || 'landscape') + '-' +
         new Date(takenAt).toISOString().replace(/[:.]/g, '-') + '.png';
@@ -244,9 +460,28 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       countVersion++;
       $('camera-count').textContent = count + '/' + PHOTO_LIMIT;
       savedFileName = fileName;
+      updateThumbnail(thumbnail);
       const saved = subjects.length ? subjects.map(s => s.name).join(', ') + ' · Saved to your field notebook.' : 'Photo saved to your gallery.';
       status.textContent = saved + (count === PHOTO_LIMIT ? ' Gallery full.' : '');
-      if (subjects.length) $('camera-notebook').dataset.species = subjects[0].speciesId;
+      if (!subjects.length) discoveryTimer=setTimeout(clearResult,3500);
+      if (subjects.length) {
+        delete status.dataset.feedback;
+        overlay.dataset.shot='wildlife';
+        const entry=subjects.find(s=>!view.known?.has(s.speciesId))??subjects[0];
+        const isNew=view.known && !view.known.has(entry.speciesId);
+        for (const s of subjects) view.known?.add(s.speciesId);
+        $('camera-notebook').dataset.species=entry.speciesId;
+        const bird=birdById.get(entry.speciesId);
+        $('discovery-stage').textContent=isNew?'✓  New field record':'✓  Observation saved';
+        $('discovery-title').textContent=bird?.name??entry.name;
+        $('discovery-description').textContent=bird?.latin || entry.latin || entry.activity || entry.local || '';
+        const total=birdGuide.filter(b=>view.known?.has(b.id)).length;
+        $('discovery-total').textContent=bird && view.known?total+' / '+birdGuide.length+' birds':entry.place;
+        discovery.hidden=false;
+        // Keep a focused field slip available until its reader moves on.
+        discoveryTimer=setTimeout(()=>{if(document.activeElement!==discovery)clearResult();},7500);
+      } else if (view.studyId) $('camera-notebook').dataset.species=view.studyId;
+      else delete $('camera-notebook').dataset.species;
     } catch (error) {
       if (error.name === 'GalleryFullError') {
         $('camera-count').textContent = PHOTO_LIMIT + '/' + PHOTO_LIMIT;
@@ -268,17 +503,26 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   }
   $('photo-reset').addEventListener('click', resetFraming);
   $('photo-gallery').addEventListener('close', refreshCount);
-  const tools = overlay.querySelector('.camera-tools');
-  new ResizeObserver(() => {
-    if (!view) return;
-    const bottomSpace = overlay.getBoundingClientRect().bottom - tools.getBoundingClientRect().top;
-    overlay.style.setProperty('--camera-clearance', (2 * (bottomSpace + 10)) + 'px');
-  }).observe(tools);
+  // After a pointer adjustment the next Space takes the picture. A click
+  // from the keyboard has detail 0 and keeps focus on the chosen control.
+  overlay.addEventListener('click',event=>{
+    if (view && event.detail && event.target.closest('.camera-tools button')) {
+      $('photo-shutter').focus({preventScroll:true});
+    }
+  });
+  // Returning to the live view should leave Space on the shutter.
+  // Within the toolbar a keyboard user can still activate any focused button.
+  for (const id of ['wildlife-notebook','photo-gallery']) {
+    $(id).addEventListener('close',()=>{
+      if (view && !document.querySelector('dialog[open]')) $('photo-shutter').focus({preventScroll:true});
+    });
+  }
   new ResizeObserver(updateFrame).observe(frame);
   slider.addEventListener('input', () => setZoom(MAX_ZOOM ** (slider.valueAsNumber / 100)));
   zoomOut.addEventListener('click', () => stepZoom(-1));
   zoomIn.addEventListener('click', () => stepZoom(1));
   for (const preset of presets) {
+    preset.style.setProperty('--zoom-mark',100*Math.log(Number(preset.dataset.photoZoom))/Math.log(MAX_ZOOM)+'%');
     preset.addEventListener('click', () => setZoom(Number(preset.dataset.photoZoom)));
   }
   $('photo-back').addEventListener('click', close);
@@ -286,6 +530,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   return {
     open,
     close,
+    hasRecord:id=>identified?.has(id)??false,
+    focusDistance,
     apply,
     turn,
     panPixels(dx,dy) {
@@ -295,9 +541,12 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     },
     get capturing() { return busy; },
     zoomBy,
+    setZoom,
+    observe,
     aimAt,
     resetFraming,
     stepZoom,
+    orbitBy,
     shutter,
     cancelCruiseResume() { wasCruising = false; },
     get active() {

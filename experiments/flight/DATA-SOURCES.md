@@ -252,6 +252,12 @@ where SENDEROS_ASSETS is the Android app’s main assets directory. Add newly ge
 
 ## Birds
 
+The [ETAPA inventory](../../docs/gameplay/ETAPA-BIRD-PLAN.csv) follows the 145 printed entries in [Tinoco and Astudillo’s 2012 guide](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173). The [birdwatching notes](../../docs/gameplay/ETAPA-BIRDS.md) cover the checklist, taxonomic changes, model references, eight adjusted elevation bands, habitat assets and recording credits. The species models and text are original. Distinctive visual features and sizes are approximate.
+
+The journal uses original AI-generated watercolors of the birds, valleys and habitats. The personal sketches derive from the same plates. The viewfinder and saved photographs show the live game scene. Atlas markers use simulated coordinates from the encounter or a suggested search area. The [recording credits](../../docs/gameplay/birds/recordings.md) describe the independent recording locations. Audio files retain their individual licenses.
+
+Each of the 142 terrain-based profiles has three [suggested study areas](js/avifauna/study-sites.js). The [terrain survey](../../docs/gameplay/birds/terrain.md) favors the areas named by ETAPA where they match the game map. The exact placement of every bird and plant is simulated. The condor, Turquoise Jay and Andean Guan continue to use their own encounters. The table below describes the earlier sandbox profiles and condor.
+
 The birds are illustrative. Proportions, plumage and behaviour follow field guides and the references below, but timings, distances and habitat placement are game choices tuned in the [sandbox](birds.html). The behaviour column describes what each species does in Flight World.
 
 | Species | Behaviour in Flight World |
@@ -270,11 +276,13 @@ The approach-and-flush model follows Craig Reynolds, [*Interaction with Groups o
 
 Perch choices follow the species accounts: caracaras watch from rocks, cinclodes sing from them, sierra finches move between the ground and shrubs or trees, and hummingbirds feed at Puya and other páramo flowers. The perch points come from the world's own models (`perchesNear` in [world.js](js/world.js)), which uses the same seeded placement rules as the drawn boulders, scree, Polylepis and Puya.
 
-All birds are procedural. Each species is a profile in [birds.js](js/birds.js) with body, head, wing and tail outlines and plumage painted into vertex colours. Every individual shares one material and its species' geometry, and birds outside their visible range are not drawn.
+Most birds use [shared rigs](js/birds.js) and [species profiles](js/avifauna/) with body, head, wing and tail outlines and plumage painted into vertex colours. Individuals share geometry within a plumage. The [notebook renderer](js/avifauna/portrait.js) draws the articulated models on demand.
 
 ## Sound
 
-Bird calls are short clips cut from [xeno-canto](https://xeno-canto.org/) recordings, located through the xeno-canto dataset on [GBIF](https://www.gbif.org/dataset/b1047888-ae52-4179-9dd5-5448ea342a24) with each recording's call type and licence. Cajas recordings were preferred, then the rest of Ecuador. The grebe calls come from Chile and Argentina because no Ecuadorian recording allowed trimming. The condor has no calls: wild condors are almost silent, and the only recordings are of captive birds. Wind, lake water, streams, rain and thunder come from Wikimedia Commons. None of them were recorded in Ecuador, so they stand in as general mountain ambience.
+The [expanded bird bank](data/audio/avifauna/catalog.json) adds 223 excerpts for 135 species to the [original manifest](data/audio/manifest.json). The notebook offers a clip for each of the 145 entries. The [recording notes](../../docs/gameplay/birds/recordings.md) document author credits, license links, excerpting, processing, source checksums and two notebook-only references. In the player, open **Tools → Field guide → Sound credits**.
+
+The earlier bird calls are short clips cut from [xeno-canto](https://xeno-canto.org/) recordings, located through the xeno-canto dataset on [GBIF](https://www.gbif.org/dataset/b1047888-ae52-4179-9dd5-5448ea342a24) with each recording's call type and licence. Cajas recordings were preferred, then the rest of Ecuador. The grebe calls come from Chile and Argentina because no Ecuadorian recording allowed trimming. Circling condors stay silent. The notebook can play a reference recording of a captive female in Colombia. Wind, lake water, streams, rain and thunder come from Wikimedia Commons. None of them were recorded in Ecuador, so they stand in as general mountain ambience.
 
 Frog calls come from iNaturalist research-grade observations, found through GBIF's Ecuadorian frog recordings. Three species were recorded around Cuenca and Cajas: the rain frog *Pristimantis unistrigatus*, the Cuenca marsupial frog *Gastrotheca cuencana* and the Cajas rocket frog *Hyloxalus vertebralis*. Two longer rain-frog recordings and a recording of the related *Gastrotheca riobambae* come from around Quito. The *G. riobambae* recording stands in for *G. cuencana*, whose only recording is a short phone clip. Each recording was band-limited to its frog's calls, which also removes birds and city noise. When each species calls is a game approximation tied to the light settings: rain frogs at dusk, at night and in drizzle; marsupial frogs at night; the rocket frog by day near water. Where they call from is also approximate: caller positions come from nearby water and land cover, not mapped frog habitat.
 

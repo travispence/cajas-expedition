@@ -1,3 +1,4 @@
+import { loadRecordings, notebookRecordings } from './avifauna/recordings.js';
 // Flight World sound: positional bird calls and an ambient bed of wind, lake
 // water, streams and weather. Calls are short clips trimmed from xeno-canto
 // recordings by build-audio.py; data/audio/manifest.json lists every file and
@@ -32,24 +33,28 @@ const REFERENCE = { caracara: 14, lapwing: 16, cinclodes: 6, finch: 5, metaltail
   'turquoise-jay': 8, 'andean-guan': 10 };
 const IDLE_ROLES = { song: .55, call: .45 };
 const MAX_VOICES = 10, BIRD_RANGE = 140, MAX_FROG_VOICES = 8;
+// A defensive hiss and a captive bird are useful field-guide references
+// but would be misleading as a circling raptor's voice.
+const NOTEBOOK_ONLY = new Set(['turkey-vulture','condor']);
 
-export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url), onStatus = () => {} } = {}) {
+export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url), onStatus = () => {}, onBirdHeard } = {}) {
   let ctx = null, footsteps, master, birdBus, ambientBus, manifest = null, enabled = true, volume = .8, failed = null;
   let ambientState = 'loading', resumeError = null, unsupported = false;
   const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = [];
   const chorus = world ? createFrogChorus(world) : null;
   const trailCalls = createTrailCalls(), lastPhrase = new WeakMap();
   let lastTrailSound = null, trailCount = 0, nearSpecies = null, callsEnabled = true;
+  let ear, birdLevel = 0;
   let frogBus = null, lastAtmosphere = 'daylight';
   const layers = {};
   let forwardVector = null, waterDistance = Infinity, streamFactor = 0, probeClock = 0, hum = null;
   const thunder=thunderTrack(), rolls=new Set();
   let thunderBuffer, thunderRevision, thunderCount=0, lastThunder=null, pellets=null;
-  const manifestReady = fetch(new URL('manifest.json', base)).then(r => {
-    if (!r.ok) throw new Error(`Sound manifest: ${r.status}`);
-    return r.json();
-  }).then(m => { manifest = m; return m; }).catch(error => { failed = error.message; ambientState = 'failed'; onStatus(); return null; });
-
+  const manifestReady = loadRecordings(base).then(m => { manifest = m; return m; })
+    .catch(error => { failed = error.message; ambientState = 'failed'; onStatus(); return null; });
+  async function fieldRecordings(id) {
+    return notebookRecordings(await manifestReady,id,base);
+  }
   /* -------------------------------------------------------------- loading */
   function buffer(file) {
     if (!buffers.has(file)) {
@@ -139,11 +144,28 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     sound.copyToChannel(samples,0);
     return sound;
   }
-  function playCall(bird, role, timeScale, distance, trail = false) {
+  // Evaluate the current mix after decoding. A listener can walk away, pause,
+  // or change the volume while a file loads. Only count a clear field cue.
+  function reportHeard(bird, clip, panner, trail) {
+    if (!ear || !enabled || !callsEnabled || !wildlife.enabled || ctx.state !== 'running' || globalThis.document?.hidden) return;
+    if (bird.source === 'lab' || bird.source === 'study' || bird.placed) return;
+    if (trail ? !wildlife.trailResidents?.includes(bird) : !wildlife.birds.has(bird)) return;
+    if (!manifest.credits.some(c => c.id === clip.source && c.license)) return;
+    const { x, y, z, kind: id } = bird;
+    const distance = Math.hypot(x - ear.x, y + (bird.model?.restBodyY ?? 0) - ear.y, z - ear.z);
+    // Web Audio inverse distance model. Require at least -20 dB gain.
+    const attenuation = 1 + panner.rolloffFactor * Math.max(0, distance / panner.refDistance - 1);
+    if (volume * birdLevel * (clip.gain ?? 1) / attenuation >= .1) {
+      onBirdHeard({ id, file: clip.file, x, y, z });
+    }
+  }
+  function playCall(bird, role, timeScale, distance, trail = false, manual = false) {
+    if (NOTEBOOK_ONLY.has(bird.kind)) return false;
     if (!callsEnabled || !ctx || ctx.state !== 'running' || !manifest) return false;
     const clips = manifest.birds[bird.kind];
     const wing=trail && (role==='launch' || role==='brake');
-    const options=clips?.[role]?.length ? clips[role] : !trail && clips?.call;
+    const options=clips?.[role]?.length ? clips[role] : !trail && (clips?.call ??
+      (role==='call' ? clips?.song : undefined));
     if (!wing && !options?.length) return false;
     if (voices.length >= MAX_VOICES) {
       // Replace the most distant voice rather than dropping a close call.
@@ -163,16 +185,18 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       source.playbackRate.value = clamp(timeScale, .1, 2) * (trail ? 1 : rand(.97, 1.03));
       const gain = ctx.createGain(); gain.gain.value = clip.gain ?? 1;
       const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: wing ? 4.5 : REFERENCE[bird.kind] ?? 8, rolloffFactor: 1.15, maxDistance: 600 });
-      setPosition(panner, bird, trail);
+      setPosition(panner, bird, true);
       source.connect(gain).connect(panner).connect(birdBus);
       source.onended = () => removeVoice(voice);
-      source.start();
+      try { source.start(); }
+      catch { return removeVoice(voice); }
       Object.assign(voice, { source, panner, gain, end: ctx.currentTime + audio.duration / source.playbackRate.value });
       if(trail){
         if(voice.vocal)lastPhrase.set(bird,clip);
         voice.time=ctx.currentTime;voice.offset=0;
         recordTrailSound(bird,role,clip.file);
       }
+      if (onBirdHeard && !wing && !manual) reportHeard(bird, clip, panner, trail);
     });
     return true;
   }
@@ -244,7 +268,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     trailCount++;
   }
   function canCall(kind){
-    return enabled && callsEnabled && volume>0 && ctx?.state==='running' && !!manifest?.birds[kind]?.call?.length;
+    return !NOTEBOOK_ONLY.has(kind) && enabled && callsEnabled && volume>0 && ctx?.state==='running' && !!manifest?.birds[kind]?.call?.length;
   }
   function updateTrail(dt, listener, timeScale, light) {
     const residents=wildlife?.trailResidents;
@@ -270,10 +294,11 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       for(const bank of Object.values(manifest.birds[nearSpecies]??{}))
         for(const clip of bank)buffer(clip.file);
     }
+    const manual=residents.some(b=>b.callRequested);
     trailCalls.update(Math.min(dt,.1)*timeScale,residents,listener,light,(bird,role)=>{
       for(const v of [...voices])if(v.trail && v.vocal)stopVoice(v);
       const d=Math.hypot(bird.x-listener.x,bird.y-listener.y,bird.z-listener.z);
-      return playCall(bird,role,timeScale,d,true);
+      return playCall(bird,role,timeScale,d,true,manual);
     });
   }
 
@@ -283,18 +308,23 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       const d = Math.hypot(bird.x - listener.x, bird.y - listener.y, bird.z - listener.z);
       let state = birdState.get(bird);
       if (!state) { state = { mode: bird.mode, next: now + rand(2, 20) }; birdState.set(bird, state); }
+      const singing=bird.act==='sing' && state.act!=='sing';
+      state.act=bird.act;
       if (d > BIRD_RANGE) { state.mode = bird.mode; continue; }
-      const rates = CALL_RATES[bird.kind];
+      const rates = CALL_RATES[bird.kind] ?? (bird.sp.length>.35 ? CALL_RATES.caracara : CALL_RATES.finch);
       // Events: take-off, landing on water, diving.
       if (bird.mode !== state.mode) {
         const size = bird.sp.length;
         if (bird.mode === 'air' && state.mode !== 'air') {
-          if (bird.kind !== 'metaltail') burst(bird, { duration: .5 + size, frequency: 500 / Math.sqrt(size), q: .8, level: .35 + size * .5, flutter: bird.sp.wingbeat * .8, timeScale });
+          if (bird.brain !== 'hummer') burst(bird, { duration: .5 + size, frequency: 500 / Math.sqrt(size), q: .8, level: .35 + size * .5, flutter: bird.sp.wingbeat * .8, timeScale });
           if (bird.fleeing || bird.act === 'mob') { playCall(bird, 'alarm', timeScale, d); state.next = now + rand(.6, 1.5) / timeScale; }
         }
         if (bird.mode === 'water' && state.mode === 'air') burst(bird, { duration: .45, frequency: 900, q: .6, level: .5, timeScale });
         if (bird.mode === 'under' && state.mode === 'water') burst(bird, { duration: .25, frequency: 1300, q: 1.2, level: .35, timeScale });
         state.mode = bird.mode;
+      }
+      if (singing && !voices.some(voice=>voice.bird===bird)) {
+        if (playCall(bird,'song',timeScale,d)) state.next=now+rand(...rates.idle)/Math.max(.1,timeScale);
       }
       if (bird.mode === 'under' || now < state.next) continue;
       let role, rate;
@@ -314,7 +344,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   function updateHum(listener, timeScale) {
     let nearest = null, best = 7;
     for (const bird of wildlife.birds) {
-      if (bird.kind !== 'metaltail' || (bird.mode !== 'hover' && bird.mode !== 'air')) continue;
+      if (bird.brain !== 'hummer' || (bird.mode !== 'hover' && bird.mode !== 'air')) continue;
       const d = Math.hypot(bird.x - listener.x, bird.y - listener.y, bird.z - listener.z);
       if (d < best) { best = d; nearest = bird; }
     }
@@ -485,7 +515,9 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       l.setOrientation(forward.x, forward.y, forward.z, 0, 1, 0);
     }
     const birdsPlaying = wildlife?.enabled && state.timeScale !== 0;
-    birdBus.gain.setTargetAtTime(birdsPlaying ? 1-.72*(world.livingSky?.cover??0) : 0, t, .3);
+    ear = listener;
+    birdLevel = birdsPlaying ? 1-.72*(world.livingSky?.cover??0) : 0;
+    birdBus.gain.setTargetAtTime(birdLevel, t, .3);
     if (birdsPlaying) updateBirds(dt, listener, state.timeScale ?? 1);
     updateTrail(dt,listener,state.timeScale ?? 1,state.atmosphere);
     updateAmbient(dt, { listener, speed: state.speed ?? 0, atmosphere: state.atmosphere });
@@ -670,5 +702,5 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   function footstep(contact) {
     if(enabled && ctx?.state==='running')footsteps.play(contact);
   }
-  return { chime, plink, fishing, useTool, footstep, unlock, update, setEnabled, setCalls, setVolume, credits, diagnostics, canCall, get ready() { return !!manifest; } };
+  return { fieldRecordings, chime, plink, fishing, useTool, footstep, unlock, update, setEnabled, setCalls, setVolume, credits, diagnostics, canCall, get ready() { return !!manifest; } };
 }
