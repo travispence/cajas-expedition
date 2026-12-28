@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createPlayerTravel } from '../js/player-travel.js';
 import { createCondorHandoff } from '../js/condor-handoff.js';
 import { createPilot } from '../js/motion.js';
 
@@ -308,4 +309,31 @@ test('the wider free approach search rejects cliffs, water, edges, and excess he
     assert.deepEqual(p, before);
     assert.equal(handoff.phase, null);
   }
+});
+
+test('quick swap walks after touchdown, while cancelling or choosing Perch clears that intent', () => {
+  const pilot = startingPilot({ mode: 'flight', y: 8 });
+  const travel = createPlayerTravel({
+    pilot, world: makeWorld(), notice: assert.fail, releaseInputs() {}, changed() {},
+  });
+  const advanceUntil = phase => {
+    for (let i = 0; i < 500 && travel.phase !== phase; ++i) travel.step(.04);
+    assert.equal(travel.phase, phase);
+  };
+  assert.ok(travel.request('land', {walkOnLanding:true}));
+  assert.ok(travel.cancel());
+  advanceUntil(null);
+  assert.equal(pilot.mode, 'flight');
+  assert.ok(travel.request('land'));
+  advanceUntil('perched');
+  for (let i = 0; i < 30; ++i) travel.step(.04);
+  assert.equal(travel.phase, 'perched');
+  assert.ok(travel.request('launch'));
+  advanceUntil(null);
+  assert.ok(travel.request('land', {walkOnLanding:true}));
+  advanceUntil('perched');
+  const {x, z} = pilot;
+  advanceUntil(null);
+  assert.equal(pilot.mode, 'walk');
+  assert.deepEqual([pilot.x, pilot.z], [x, z]);
 });

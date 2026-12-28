@@ -7,10 +7,10 @@ import { clockMinutes, conditions } from './weather-field.js';
 
 const BASE_FOV = 56;
 const MAX_ZOOM = 36;
-const ZOOM_STEP = 1.25;
+const ZOOM_STEP = 1.12;
 const BASE_HALF_TANGENT = Math.tan(BASE_FOV * Math.PI / 360);
 
-export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, redraw, subjectsInView, identify, captured, sunsetLake, controllerReady, mouseLook, habitat, locate }) {
+export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePlayer, draw, redraw, subjectsInView, identify, captured, sunsetLake, controllerReady, mouseLook, habitat, locate, cue, offscreenPoint }) {
   const $ = (id) => document.getElementById(id);
   const overlay = $('field-camera');
   const frame = $('photo-frame');
@@ -31,6 +31,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   let identified;
   void notebookIds().then(keys=>{identified??=keys;}).catch(()=>{});
   const brackets = $('focus-brackets'), caption = $('focus-caption'), discovery = $('photo-discovery');
+  const edge = $('focus-edge');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let discoveryTimer, thumbnailUrl;
   function updateThumbnail(blob) {
     if (thumbnailUrl) URL.revokeObjectURL(thumbnailUrl);
@@ -56,55 +58,112 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     delete status.dataset.feedback;
   }
   function clearFocus() {
-    brackets.hidden=caption.hidden=true;
+    brackets.hidden=caption.hidden=edge.hidden=true;
     caption.textContent='';
     delete frame.dataset.focus;
-    if (view) { view.examined=null; view.probeAt=0; }
+    if (view) view.examined=null;
+  }
+  const identity = subject => subject.animal ?? subject.objects?.[0];
+  function mark(subject) {
+    view.marked=subject && identity(subject);
+    view.guided=null;
+    view.focusPoint=subject?.center;
+    frame.toggleAttribute('data-marked',!!view.marked);
+    view.recent=null;
+    view.skip=0;
+    view.missingSince=null;
+    if (!subject) view.probeAt=0;
+  }
+  function toggleMark() {
+    if (!view || busy) return;
+    if (view.marked) mark(null);
+    else if (view.examined) mark(view.examined.subject);
+    else return;
+    cue?.('focus');
+  }
+  // Only point back to an individual already verified in this view. Use
+  // camera-space direction so going behind us doesn't reverse the arrow.
+  function indicateEdge(center) {
+    projected.copy(center).applyMatrix4(camera.matrixWorldInverse);
+    const w=source.clientWidth*view.frame.width, h=source.clientHeight*view.frame.height;
+    const x=projected.x, y=-projected.y;
+    const halfHeight=-projected.z*BASE_HALF_TANGENT/view.zoom;
+    if (Math.abs(y)<=halfHeight && Math.abs(x)<=halfHeight*w/h) return;
+    const angle=Math.atan2(y,x || 1e-8), dx=Math.cos(angle), dy=Math.sin(angle);
+    const right=innerWidth<540 ? 69 : 116;
+    const radius=Math.min((w/2-(dx>0?right:24))/Math.abs(dx),
+      (h/2-(dy>0?Math.min(124,h*.24):Math.min(96,h*.22)))/Math.abs(dy));
+    edge.style.transform='translate(-50%,-50%) translate('+dx*radius+'px,'+dy*radius+'px) rotate('+angle+'rad)';
+    edge.hidden=false;
   }
   function observe(time) {
     if (!view || busy || !subjectsInView || document.querySelector('dialog[open]')) return;
     if (time < view.inspectAt) return;
-    view.inspectAt=time+65;
+    view.inspectAt=time+30;
     if (view.openingTarget) findOpeningAngle();
     const last=view.examined;
-    const candidates=viewfinderCandidates(subjectsInView(),camera,view.frame,last?.subject.animal);
-    if (!candidates.length) { clearFocus(); return; }
-    const match=last && candidates.find(c=>c.subject.species.id===last.subject.species.id &&
-      (last.subject.animal ? c.subject.animal===last.subject.animal : c.subject.objects?.[0]===last.subject.objects?.[0]));
-    // Never read back a full-sized frame continuously. Track the projection
-    // between small, periodic visibility checks.
-    if (time>=view.probeAt || !match && last) {
+    const subjects=[...subjectsInView()];
+    const target=view.marked ?? (time<view.recentUntil ? view.recent : null);
+    const live=target && subjects.find(s=>identity(s)===target);
+    // Frustum culling can remove a swimming bird's mesh before the
+    // animal itself leaves. Its position is for guidance only.
+    const point=live?.center ?? (target && offscreenPoint?.(target));
+    if (view.marked) {
+      if (point) {
+        view.focusPoint=point;
+        view.missingSince=null;
+      } else {
+        view.missingSince??=time;
+        if (time-view.missingSince>650) mark(null);
+      }
+    }
+    const candidates=viewfinderCandidates(view.marked ? (live?[live]:[]) : subjects,camera,view.frame,
+      view.guided ?? last?.subject.animal);
+    edge.hidden=true;
+    if (!candidates.length || (point && !candidates.some(c=>c.subject===live) && time<view.recentUntil)) {
+      clearFocus();
+      if (point) indicateEdge(point);
+      return;
+    }
+    const match=last && candidates.find(c=>identity(c.subject)===identity(last.subject) &&
+      c.subject.species.id===last.subject.species.id);
+    // Keep expensive pixel checks independent of input rate. Reproject
+    // the confirmed silhouette between probes, including its new scale.
+    if (time>=view.probeAt) {
       view.examined=inspectFrame({candidates,camera,frame:view.frame,source,redraw,skip:view.skip??0});
       view.skip=view.examined || (view.skip??0)+2>=candidates.length ? 0 : (view.skip??0)+2;
       view.probeAt=performance.now()+(renderer.isSoftwareRenderer ? 450 : 280);
-    }
+    } else if (!match) view.examined=null;
     const seen=view.examined;
-    if (!seen) {
-      brackets.hidden=caption.hidden=true;
-      delete frame.dataset.focus;
-      return;
-    }
+    if (!seen) {clearFocus(); return;}
+    // Keep the tap target current without changing the reference bounds.
+    if (seen===last && match) seen.subject=match.subject;
     const {subject,area,bounds,ready}=seen;
     const current=seen===last && match ? match.area : area;
-    const shiftX=current.x-area.x, shiftY=current.y-area.y;
-    const dx=Math.max(.006, .5*(.044-bounds.width)), dy=Math.max(.01, .5*(.055-bounds.height));
-    const left=Math.max(.003, bounds.x+shiftX-dx), top=Math.max(.003,bounds.y+shiftY-dy);
+    view.recent=subject.animal;
+    view.recentUntil=time+1900;
+    if (subject.animal && subject.animal===view.guided) mark(subject);
+    const sx=current.rx/area.rx, sy=current.ry/area.ry;
+    const width=bounds.width*sx, height=bounds.height*sy;
+    const dx=Math.max(.006,.5*(.044-width)), dy=Math.max(.01,.5*(.055-height));
+    const left=Math.max(.003,current.x+(bounds.x-area.x)*sx-dx);
+    const top=Math.max(.003,current.y+(bounds.y-area.y)*sy-dy);
     Object.assign(brackets.style, {
       left:left*100+'%',top:top*100+'%',
-      width:Math.min(.994-left,bounds.width+2*dx)*100+'%',
-      height:Math.min(.994-top,bounds.height+2*dy)*100+'%',
+      width:Math.min(.994-left,width+2*dx)*100+'%',
+      height:Math.min(.994-top,height+2*dy)*100+'%',
     });
     const known=view.known?.has(subject.species.id);
     frame.dataset.focus=!ready?'far':!view.known?'checking':known?'known':'new';
-    const low=top+bounds.height+dy*2;
-    const above=low>.76 && top>.32;
+    const low=top+height+dy*2;
+    const above=low>.76 && top>.26;
     caption.classList.toggle('above',above);
     const pad=innerWidth<660 ? 38 : 23;
     caption.style.left=clamp(100*current.x,pad,100-pad)+'%';
-    caption.style.top=(above?Math.max(.16,top-.024):Math.min(.8,low+.024))*100+'%';
+    caption.style.top=(above?Math.max(.16,top-.045):Math.min(.8,low+.024))*100+'%';
     const unknown=birdById.has(subject.species.id)?'Unidentified bird':
       subject.species.id?.startsWith('plant:')?'Unidentified plant':'Unidentified animal';
-    const label=!ready?'Zoom closer':!view.known?'Subject in frame':known?'✓  '+subject.species.name:'◇  '+unknown;
+    const label=!ready?'Zoom closer':!view.known?'Subject in frame':known?'✓  '+subject.species.name:(view.marked?'':'◇  ')+unknown;
     if (caption.textContent!==label) caption.textContent=label;
     brackets.hidden=caption.hidden=false;
   }
@@ -132,14 +191,14 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   function showHint() {
     delete status.dataset.error;
     status.textContent = controllerReady?.()
-      ? 'Right stick to aim · Shoulders to zoom · Bottom button to shoot'
+      ? 'Right stick to aim · Hold shoulders to zoom · Left trigger to mark · Bottom button to shoot'
       : matchMedia('(pointer: coarse)').matches
-        ? 'Tap to aim · Drag to pan · Pinch to zoom'
+        ? 'Tap to aim · Drag to pan · Pinch or hold + / − to zoom'
         : mouseLook() ? 'Move mouse to aim · Hold Alt to keep framing · C to shoot'
-          : 'Drag to aim · Scroll to zoom · Space or right-click to shoot';
+          : 'Drag to aim · Hold + / − to zoom · F to mark · Space or right-click to shoot';
   }
 
-  function open(position, subject, { zoom = 1, requireSubject = false, track, aimAt, label, studyId, studyTarget, study, panorama = false } = {}) {
+  function open(position, subject, { zoom = 1, requireSubject = false, track, aimAt, label, studyId, studyTarget, trackedAnimal=studyTarget, study, panorama = false } = {}) {
     if (view || busy) return;
     wasCruising = pause();
     invoker = document.activeElement;
@@ -149,7 +208,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       ? new Vector3(aim.x - position.x, aim.y - position.y, aim.z - position.z).normalize()
       : camera.getWorldDirection(new Vector3());
     view = {
-      position: position.clone(), track, anchor, studyId, openingTarget:studyTarget, inspectAt:0, probeAt:0, known:identified,
+      position: position.clone(), track, anchor, studyId, trackedAnimal, guided:trackedAnimal, panKeys:new Map(), openingTarget:studyTarget, inspectAt:0, probeAt:0, known:identified,
       heading: Math.atan2(direction.x, -direction.z),
       pitch: Math.asin(clamp(direction.y, -1, 1)),
       zoom: clamp(zoom, 1, MAX_ZOOM),
@@ -166,6 +225,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     void refreshCount();
     overlay.toggleAttribute('data-panorama',panorama);
     overlay.hidden = false;
+    cue?.('open');
     renderer.setFieldCameraMode?.(true);
     document.body.dataset.photo = 'true';
     $('hud').inert = true;
@@ -188,22 +248,18 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     if (!view) return;
     view.frame = frameBounds();
     clearFocus();
+    view.probeAt=0;
     apply();
   }
   function apply() {
-    // Translate with the same live individual. Panning and zooming remain
-    // relative to it and the shutter still identifies only visible pixels.
-    const next = view.track?.();
-    if (next && view.anchor) {
-      const p = view.position;
-      p.x += next.x - view.anchor.x;
-      p.z += next.z - view.anchor.z;
-      p.y += next.y - view.anchor.y;
-      view.anchor = next;
+    // Only deliberate orbit and reset commands move the tripod.
+    if (view.track) {
+      view.anchor=view.track();
+      const orbit=$('photo-orbit');
+      if (orbit.hidden===!!view.anchor) orbit.hidden=!view.anchor;
     }
     camera.position.copy(view.position);
-    // Keep clearance local to this frame. A ridge should not permanently
-    // raise the camera as the animal returns to open ground.
+    // Orbiting can place the camera over higher ground.
     if (view.track) camera.position.y = Math.max(camera.position.y,world.sampleHeight(camera.position.x,camera.position.z)+.15);
     camera.rotation.set(view.pitch, -view.heading, 0, 'YXZ');
     // Compensate for the crop so the displayed zoom describes the framed image.
@@ -224,10 +280,13 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   function resetFraming() {
     if (!view || busy) return;
     view.openingTarget=null;
-    view.focusPoint=null;
+    stopInput();
+    mark(null);
+    view.guided=view.trackedAnimal;
     clearFocus(); clearResult();
     Object.assign(view, view.opening);
-    if (view.anchor) view.position.copy(view.offset).add(view.anchor);
+    view.detent=view.zoom;
+    if (view.anchor && view.offset) view.position.copy(view.offset).add(view.anchor);
     syncZoomControls();
     apply();
   }
@@ -293,19 +352,19 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     view.openingTarget=null;
     const canvas = source.getBoundingClientRect();
     clearResult();
-    view.focusPoint=null;
     const seen=view.examined;
     if (seen) {
       const box=brackets.getBoundingClientRect();
       if (clientX>=box.left-8 && clientX<=box.right+8 && clientY>=box.top-8 && clientY<=box.bottom+8) {
-        if (!seen.ready) setZoom(Math.min(MAX_ZOOM,view.zoom*2.5));
-        view.focusPoint=seen.subject.center.clone();
+        mark(seen.subject);
+        cue?.('focus');
         projected.copy(seen.subject.center).sub(camera.position).normalize();
         view.heading=Math.atan2(projected.x,-projected.z);
         view.pitch=clamp(Math.asin(projected.y),-1.42,1.42);
-        clearFocus();apply();return;
+        apply();return;
       }
     }
+    mark(null);
     clearFocus();
     projected.set((clientX - canvas.left) / canvas.width * 2 - 1, 1 - (clientY - canvas.top) / canvas.height * 2, .5);
     projected.unproject(camera).sub(camera.position).normalize();
@@ -317,6 +376,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     const { zoom } = view;
     const label = String(Math.round(zoom * 10) / 10);
     slider.value = String(Math.round(100 * Math.log(zoom) / Math.log(MAX_ZOOM)));
+    slider.style.setProperty('--zoom-fill',slider.value+'%');
     slider.setAttribute('aria-valuetext', label + (label === '1' ? ' time' : ' times'));
     $('photo-zoom-value').textContent = label + '×';
     zoomOut.setAttribute('aria-disabled', String(zoom === 1));
@@ -329,8 +389,14 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     if (!view || busy) return;
     if (!Number.isFinite(zoom)) return;
     view.openingTarget=null;
-    clearFocus(); clearResult();
-    view.zoom = clamp(zoom, 1, MAX_ZOOM);
+    zoom=clamp(zoom,1,MAX_ZOOM);
+    if (zoom===view.zoom) return;
+    clearResult();
+    if (Math.abs(Math.log(zoom/(view.detent??view.zoom)))>=.085) {
+      cue?.(zoom>view.zoom?'in':'out');
+      view.detent=zoom;
+    } else view.detent??=view.zoom;
+    view.zoom=zoom;
     syncZoomControls();
     apply();
   }
@@ -356,15 +422,49 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     view.heading=wrapAngle(view.heading+before.yaw-angles().yaw);
     apply();
   }
-  function stepZoom(direction) {
-    zoomBy(ZOOM_STEP ** direction);
+  function holdZoom(direction,id) {
+    if (!view || busy) return;
+    if (!direction) return release(id);
+    if (view.hold?.id===id && view.hold.direction===direction) return;
+    view.hold={direction,id,seconds:0};
+    setZoom(view.zoom*ZOOM_STEP**direction);
+  }
+  function holdPan(id,dx,dy) {
+    if (!view || busy) return;
+    view.panKeys.set(id,[dx,dy]);
+    turn(dx*.018,dy*.018);
+  }
+  function release(id) {
+    if (!view) return;
+    if (view.hold?.id===id) view.hold=null;
+    view.panKeys.delete(id);
+  }
+  function stopInput() {
+    if (!view) return;
+    view.hold=null;
+    view.panKeys.clear();
+  }
+  function advance(dt) {
+    if (!view || busy) return;
+    const {hold,panKeys}=view;
+    if (hold) {
+      hold.seconds+=dt;
+      const ramp=clamp((hold.seconds-.16)/.45,0,1);
+      if (ramp) setZoom(view.zoom*Math.exp(hold.direction*dt*(.42+.9*ramp)));
+    }
+    if (panKeys.size) {
+      let x=0,y=0;
+      for (const [dx,dy] of panKeys.values()) { x+=dx; y+=dy; }
+      const scale=dt*.86/Math.max(1,Math.hypot(x,y));
+      turn(x*scale,y*scale);
+    }
   }
   // A guided subject has a live anchor. In free exploration a tap on a
   // subject holds the distance until the observer aims somewhere else.
   // Keep the same focal plane for the frame, the visibility probe and the
   // saved exposure, even when the subject itself is hidden for comparison.
   function focusDistance() {
-    const point=view?.anchor??view?.focusPoint;
+    const point=view?.focusPoint??view?.anchor;
     if(!point || !view.frame) return 0;
     projected.copy(point).applyMatrix4(camera.matrixWorldInverse);
     const depth=-projected.z;
@@ -376,6 +476,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   function close() {
     if (!view || busy) return;
     clearFocus(); clearResult();
+    delete frame.dataset.marked;
+    cue?.('close');
     view = null;
     updateThumbnail(null);
     overlay.hidden = true;
@@ -417,6 +519,11 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     const preferred = view.examined?.subject.animal;
     clearResult();updateFrame();
     const objectiveShot = view.requireSubject && framed();
+    stopInput();
+    cue?.('shutter');
+    if (!reduced.matches) $('photo-curtain').animate?.([
+      {transform:'scaleY(0)'},{transform:'scaleY(1)',offset:.32},{transform:'scaleY(0)'}
+    ],{duration:175,easing:'ease-out'});
     busy = true;
     $('photo-shutter').setAttribute('aria-disabled', 'true');
     $('camera-notebook').disabled = $('camera-gallery').disabled = true;
@@ -519,8 +626,19 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   }
   new ResizeObserver(updateFrame).observe(frame);
   slider.addEventListener('input', () => setZoom(MAX_ZOOM ** (slider.valueAsNumber / 100)));
-  zoomOut.addEventListener('click', () => stepZoom(-1));
-  zoomIn.addEventListener('click', () => stepZoom(1));
+  for (const [button,dir] of [[zoomOut,-1],[zoomIn,1]]) {
+    button.addEventListener('pointerdown',e=>{
+      if (e.button!==0) return;
+      button.setPointerCapture(e.pointerId);
+      holdZoom(dir,e.pointerId);
+    });
+    for (const event of ['pointerup','pointercancel','lostpointercapture'])
+      button.addEventListener(event,e=>release(e.pointerId));
+    // Native keyboard, controller navigation and assistive activation.
+    button.addEventListener('click',e=>{
+      if (!e.detail && view) setZoom(view.zoom*ZOOM_STEP**dir);
+    });
+  }
   for (const preset of presets) {
     preset.style.setProperty('--zoom-mark',100*Math.log(Number(preset.dataset.photoZoom))/Math.log(MAX_ZOOM)+'%');
     preset.addEventListener('click', () => setZoom(Number(preset.dataset.photoZoom)));
@@ -545,10 +663,10 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     observe,
     aimAt,
     resetFraming,
-    stepZoom,
+    holdZoom, holdPan, release, stopInput, advance, toggleMark,
     orbitBy,
     shutter,
-    cancelCruiseResume() { wasCruising = false; },
+    cancelCruiseResume() { stopInput(); wasCruising = false; },
     get active() {
       return !!view;
     },

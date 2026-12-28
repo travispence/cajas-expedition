@@ -20,7 +20,8 @@ const modes = {
       ['Change pace', '− / +', 'Settings → Hiker pace', 'D-pad up / down'],
       ['Eye level / follow hiker', 'G', 'Settings → First-person walking', 'Left face button'],
       ['Follow distance', 'Scroll', 'Settings → Follow camera distance', 'Settings → Follow camera distance'],
-      ['Take flight', 'T or 1', 'Fly', 'Left trigger in Free Explore'],
+      ['Take flight', 'T or 1', 'Fly', 'X · Top button'],
+      ['Retrieve nearby print', 'V', 'Retrieve photograph', 'D-pad left'],
       ['Cut grass, bushes or reeds', 'C or right-click', 'Cut', 'Bottom button while moving'],
       ['Chop a tree', 'Hold C or right-click', 'Hold Cut', 'Hold bottom button'],
       ['Smash a rock', 'Hold C or right-click', 'Hold Smash', 'Hold bottom button'],
@@ -41,8 +42,10 @@ const modes = {
       ['Flap', 'Hold F', 'Hold Flap', 'Hold bottom button'],
       ['Boost', 'Hold Shift', 'Hold Boost', 'Hold right trigger'],
       ['First person / chase', 'G', 'First person / Chase', 'Left face button'],
-      ['Land / walk from perch', 'T or 2', 'Land / Walk', 'Left trigger in Free Explore'],
-      ['Cancel approach', 'Esc', 'Cancel', 'Right face button'],
+      ['Land and walk', 'T', 'Walk', 'X · Top button'],
+      ['Land and stay perched', '2', 'Perch', 'Left trigger in Free Explore'],
+      ['Walk from perch', 'T or 2', 'Walk', 'X · Top button'],
+      ['Cancel takeoff or landing', 'T or Esc', 'Cancel', 'X · Top button'],
       ['Circle in rising air', 'Hold A or D', 'Hold left or right', 'Hold left stick sideways'],
       ['Dive and pull out', 'S then W', 'Down then up', 'Left stick down then up'],
       ['Fish low over Toreadora or Luspa', 'K · Space to swoop', 'Condor fishing, then Swoop', 'D-pad down · Bottom button to swoop'],
@@ -55,21 +58,22 @@ const modes = {
       ['Circle the terrain', lookBinding, 'Drag the landscape', 'Right stick'],
       ['Orbit with keys', '← ↑ ↓ →'],
       ['Zoom in / out', '+ / − or scroll', 'Zoom + / −', 'Right / left shoulder'],
-      ['Return to your position', '2 on foot · 1 in flight', 'Walk or Fly', 'D-pad left / right'],
+      ['Return to your position', 'T', 'Return', 'X · Top button'],
     ],
   },
   camera: {
     title: 'Field camera',
     rows: [
       ['Aim', aim, 'Drag the view', 'Right stick'],
-      ['Center a subject', 'Click the subject', 'Tap the subject'],
+      ['Mark or release', 'F', 'Tap brackets or empty space', 'ZL · Left trigger'],
+      ['Center once', 'Click the view', 'Tap the view'],
       ['Orbit a tracked subject', 'Q / E', 'Angle arrows'],
-      ['Zoom', 'Scroll, 1–5 or + / −', 'Pinch or tap + / −', 'Shoulders'],
+      ['Zoom', 'Hold + / −, scroll or 1–5', 'Pinch or hold + / −', 'Hold R / L'],
       ['Take photo', 'C, Space or right-click', 'Take photo', 'Bottom button on shutter'],
       ['Reset framing', 'R', 'Reset', 'Click right stick'],
       ['Bird journal', 'J', 'Journal'],
       ['Review photos', 'Gallery', 'Gallery', 'Click left stick'],
-      ['Close camera', 'P or Esc', 'Back', 'Right face button'],
+      ['Close camera', 'P, middle-click or Esc', 'Back', 'A · Right button'],
     ],
   },
 };
@@ -78,16 +82,16 @@ const shared = (hasWildlife, worldStyles) => [
   ['Game menu', 'Esc', 'Menu', 'Start / + on foot · In flight, click left stick then Start'],
   ['Overview map', 'M', 'Map', 'Select / −'],
   ['Field journal', 'J', 'Journal', 'Click left stick'],
-  ['Field camera', 'P', 'Camera', 'Right face button'],
+  ['Field camera', 'P or middle-click', 'Camera', 'A · Right button'],
   ['Mountain weather', 'Y', 'Tools → Weather', 'Journal → Field tools → Weather'],
   ['Observe a habitat', 'O', 'Tools → Field lens', 'Journal → Field tools → Field lens'],
-  ['Walk / Fly / Orbit', '2 / 1 / 3', 'View bar', 'D-pad left / right in Free Explore'],
+  ['Terrain orbit', '3', 'Orbit', 'D-pad left / right in Free Explore'],
   ['Field atlas in Free Explore', 'I · Pick a clue with 1–9', 'Map → Field atlas', 'Map → Field atlas'],
   ['Condor Vision', 'X', 'Tools → Condor Vision', 'Journal → Field tools → Condor Vision'],
   ...(worldStyles ? [['Cycle world style', 'Z', 'Settings → Graphics', 'Settings → Graphics']] : []),
   ...(hasWildlife ? [['Watch wildlife', 'B · L to place animals', 'Tools → Wildlife', 'Journal → Field tools → Wildlife']] : []),
   ['Clean view', 'H', 'Tools → Clean view', 'Journal → Field tools → Clean view'],
-  ['Controls', '?', 'Controls', 'Menu → Controls'],
+  ['Controls', '?', 'Menu → Controls', 'Menu → Controls'],
 ];
 
 export function renderBindings(id, rows, device, mouse) {
@@ -109,8 +113,154 @@ export function showControlGuide(mode, device, mouse, hasWildlife) {
   const radio = panel.querySelector('input[value="' + device + '"]');
   radio.checked = true;
   const guide = modes[mode];
+  drawControlMap(mode,device);
   document.getElementById('guide-mode').textContent = guide.title;
   renderBindings('mode-bindings', guide.rows, device, mouse);
-  renderBindings('shared-bindings', shared(hasWildlife, !document.getElementById('world-style-row').hidden), device, mouse);
+  const camera = mode === 'camera';
+  document.getElementById('shared-bindings').parentElement.hidden = camera;
+  document.querySelector('.guide-lists').classList.toggle('camera-guide',camera);
+  if (!camera) {
+    const shortcuts = shared(hasWildlife, !document.getElementById('world-style-row').hidden);
+    renderBindings('shared-bindings', shortcuts, device, mouse);
+  }
   document.getElementById('controller-guide').hidden = device !== 'controller';
+}
+
+// The diagrams show physical positions on a standard Switch Pro and a
+// staggered QWERTY board. Both legends and key highlights use the same groups.
+const padMap = {
+  walk: [
+    ['LS','Move'], ['ZR','Run'], ['R','Jump'], ['RS','Look'],
+    ['X','Take flight'], ['A','Camera'], ['B','Use tool'], ['Y','Change view'],
+  ],
+  flight: [
+    ['LS','Steer'], ['ZR','Boost'], ['L R','Down / up'], ['RS','Look'],
+    ['X','Land & walk'], ['A','Camera'], ['B','Flap'], ['+','Pause / fly'],
+  ],
+  orbit: [
+    ['RS','Orbit'], ['L R','Zoom out / in'], ['−','Map'], ['LS','Click for journal'],
+    ['X','Return'], ['A','Camera'], ['+','Menu'],
+  ],
+  camera: [
+    ['RS','Aim'], ['L R','Hold to zoom'], ['ZL','Mark subject'], ['LS','Click for gallery'],
+    ['B','Shutter'], ['A','Put away'], ['RS','Click to reset'],
+  ],
+};
+const keyMap = {
+  walk: [
+    ['W A S D','Move'], ['Shift','Run'], ['Space','Jump'], ['Mouse','Look'],
+    ['T','Take flight'], ['P','Camera'], ['C','Use tool'], ['G','Change view'],
+  ],
+  flight: [
+    ['W A S D','Steer'], ['Shift','Boost'], ['Q E','Down / up'], ['Mouse','Look'],
+    ['T','Land & walk'], ['P','Camera'], ['F','Flap'], ['Space','Pause / fly'],
+  ],
+  orbit: [
+    ['Mouse','Orbit'], ['− +','Zoom out / in'], ['M','Map'], ['J','Journal'],
+    ['T','Return'], ['P','Camera'], ['Esc','Menu'],
+  ],
+  camera: [
+    ['Mouse','Aim'], ['− +','Hold to zoom'], ['F','Mark subject'], ['Q E','Orbit subject'],
+    ['Space','Shutter'], ['P','Put away'], ['R','Reset'],
+  ],
+};
+
+function switchDrawing() {
+  const stick = (id,x,y) => `<g transform="translate(${x} ${y})" data-cap="${id}">
+    <circle r="33" class="well"/><circle r="25" class="cap"/><circle r="20" fill="none" stroke="currentColor" opacity=".45"/>
+    <text y="1">${id}</text></g>`;
+  const face = (id,x,y) => `<g transform="translate(${x} ${y})" data-cap="${id}">
+    <circle r="17" class="well"/><circle r="14.5" class="cap"/><text y="1">${id}</text></g>`;
+  const shoulder = (id,x,y) => `<g transform="translate(${x} ${y})" data-cap="${id}">
+    <rect x="-27" y="-11" width="54" height="22" rx="9" class="cap"/><text y="1">${id}</text></g>`;
+  return `<svg viewBox="0 0 392 258" aria-hidden="true">
+    ${shoulder('ZL',95,14)}${shoulder('ZR',297,14)}
+    <path class="shell" d="M97 33Q42 31 28 94Q-4 217 13 241Q37 269 63 237L112 188Q196 174 280 188L329 237Q355 269 379 241Q396 217 364 94Q350 31 295 33Q196 43 97 33Z"/>
+    <path fill="none" stroke="#64887a" d="M48 54Q7 165 110 188M344 54Q385 165 282 188M121 46Q196 54 271 46"/>
+    ${shoulder('L',74,39)}${shoulder('R',318,39)}
+    ${stick('LS',84,95)}${stick('RS',253,145)}
+    <g transform="translate(139 145)" class="cap"><path d="M-10-28H10V-10H28V10H10V28H-10V10H-28V-10H-10Z"/>
+      <circle r="6" class="well"/></g>
+    ${face('X',308,67)}${face('Y',280,95)}${face('A',336,95)}${face('B',308,123)}
+    ${face('−',148,70)}${face('+',244,70)}
+    <rect x="164" y="93" width="15" height="15" rx="3" class="well"/>
+    <circle cx="221" cy="101" r="10" class="well"/><circle cx="221" cy="101" r="6" fill="none" stroke="#64887a"/>
+  </svg>`;
+}
+
+function keyboardDrawing() {
+  const rows = [
+    [['Esc',1.5],...'1234567890−+', ['Del',1.5]],
+    [['Tab',1.5],...'QWERTYUIOP[]', ['\\',1.5]],
+    [['Caps',1.8],...'ASDFGHJKL', ';', "'", ['Enter',2.2]],
+    [['Shift',2.3],...'ZXCVBNM,./',['Shift',2.7]],
+    [['Ctrl',1.4],['Alt',1.4],['Cmd',1.4],['Space',5.4],['Alt',1.4],'←','↑','↓','→'],
+  ];
+  let keys = '';
+  rows.forEach((row,i)=>{
+    let x = 12;
+    for(const entry of row) {
+      const [id,units] = Array.isArray(entry) ? entry : [entry,1];
+      const width = units * 34 - 4;
+      keys += `<g transform="translate(${x} ${i*36+12})" data-cap="${id}">
+        <rect width="${width}" height="32" rx="5" class="well"/>
+        <rect width="${width}" height="29" rx="5" class="cap"/>
+        <text x="${width/2}" y="16">${id}</text></g>`;
+      x += units*34;
+    }
+  });
+  return `<svg viewBox="0 0 630 202" aria-hidden="true">
+    <rect x="1" y="1" width="530" height="200" rx="15" class="shell"/>${keys}
+    <g data-cap="Mouse"><rect x="551" y="36" width="76" height="130" rx="38" class="cap"/>
+    <path d="M589 36V97M551 97H627" stroke="currentColor" opacity=".6"/>
+    <rect x="584" y="52" width="10" height="23" rx="5" class="well"/></g>
+  </svg>`;
+}
+
+function drawControlMap(mode,device) {
+  const figure = document.getElementById('control-map');
+  figure.hidden = device === 'touch';
+  figure.replaceChildren();
+  if (figure.hidden) return;
+  const pad = device === 'controller';
+  const groups = (pad ? padMap : keyMap)[mode];
+  const drawing = document.createElement('div');
+  drawing.className = 'device-drawing';
+  drawing.innerHTML = pad ? switchDrawing() : keyboardDrawing();
+  const caps = Array.from(drawing.querySelectorAll('[data-cap]'));
+  const legend = rows => {
+    const list = document.createElement('dl');
+    for (const [binding,action] of rows) {
+      const pair = document.createElement('div');
+      const key = document.createElement('dt');
+      const label = document.createElement('dd');
+      key.textContent = binding;
+      label.textContent = action;
+      const matching = caps.filter(cap => binding.split(' ').includes(cap.dataset.cap));
+      const primary = (pad ? ['X','A'] : ['T','P']).includes(binding);
+      for (const item of [pair,...matching]) item.dataset.tone = primary ? 'gold' : 'mint';
+      // Point at either the drawing or a legend entry to trace the binding.
+      for (const target of [pair,...matching]) {
+        for (const event of ['pointerenter','pointerleave']) {
+          target.addEventListener(event, () => {
+            const lit = event === 'pointerenter';
+            pair.classList.toggle('lit',lit);
+            matching.forEach(cap => cap.classList.toggle('lit',lit));
+          });
+        }
+      }
+      pair.append(key,label);
+      list.append(pair);
+    }
+    return list;
+  };
+  const split = Math.ceil(groups.length/2);
+  figure.dataset.device = device;
+  figure.setAttribute('aria-label', (pad ? 'Switch Pro' : 'Keyboard and mouse') + ' · ' + modes[mode].title);
+  const note = document.createElement('figcaption');
+  note.textContent = mode === 'camera'
+    ? 'Mark a subject to follow it with the brackets. The arrow points back when it leaves the frame.'
+    : pad ? 'Switch Pro · Default layout. LS and RS are the left and right sticks.'
+    : 'Middle-click also opens the camera.';
+  figure.append(legend(groups.slice(0,split)), drawing, legend(groups.slice(split)), note);
 }

@@ -203,8 +203,24 @@ test('study and hear a bird, record it, keep a second image and reopen the noteb
   await el('notebook-watch').click();
   await waitForFocus(page,'new');
   assert.match(await el('focus-caption').innerText(),/Unidentified/);
+  // A mark follows the bird without steering the lens, even at high zoom.
+  const aim=()=>page.evaluate(()=>cajasExplorer.getView());
+  const initialAim=await aim();
+  await page.keyboard.down('=');
+  await page.waitForFunction(()=>parseFloat(document.getElementById('photo-zoom-value').textContent)>4);
+  await page.keyboard.up('=');
+  const stopped=await el('photo-zoom-value').innerText();
+  await page.waitForTimeout(300);
+  assert.equal(await el('photo-zoom-value').innerText(),stopped);
+  assert.deepEqual(await aim(),initialAim);
   await page.keyboard.press('5');
   assert.equal(await el('photo-zoom-value').innerText(),'24×');
+  await page.keyboard.down('ArrowLeft');
+  await el('focus-edge').waitFor();
+  await page.keyboard.up('ArrowLeft');
+  assert.equal(await el('focus-brackets').isVisible(),false);
+  await page.keyboard.press('f');
+  await el('focus-edge').waitFor({state:'hidden'});
   await page.keyboard.press('q');
   await page.keyboard.press('r');
   assert.equal(await el('photo-zoom-value').innerText(),'3×');
@@ -275,7 +291,10 @@ test('a touch observer can find a bird, aim, zoom, take a photo and browse it on
   await el('photo-reset').tap();
   await waitForFocus(page,'new');
   const {x,y,width,height}=await el('focus-brackets').boundingBox();
+  const zoom=await el('photo-zoom-value').innerText();
   await page.touchscreen.tap(x+width/2,y+height/2);
+  assert.equal(await el('photo-zoom-value').innerText(),zoom);
+  assert.equal(await el('photo-frame').getAttribute('data-marked'),'');
   await waitForFocus(page,'new');
   await shot(page,'touch-camera');
   await el('photo-shutter').tap();

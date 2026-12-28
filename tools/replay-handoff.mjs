@@ -128,20 +128,20 @@ try {
   const start = await until('Loading the practice site', state => state.ready, 90000);
   assert.equal(start.practice, practice);
   if (values.canvas) assert.equal(start.renderer, 'software');
-  const walkButton = page.locator('#mode-walk');
+  const swapButton = page.locator('#swap-form');
   const flightButton = page.locator('#fly-button');
   let approachStart = start;
   if (values['trail-return']) {
     assert.equal(start.mode, 'walk');
     await capture('ruta-1-launch-site');
-    await page.locator('#mode-flight').click();
+    await swapButton.click();
     await page.waitForFunction(() => window.handoffReplay.read()?.x >= 3417);
     approachStart = await read();
-    await page.keyboard.press('t');
+    await page.keyboard.press('2');
   } else {
     assert.equal(start.mode, 'flight');
     await capture('lookout-approach-start');
-    await walkButton.click();
+    await page.locator('#perch').click();
   }
   await until('Starting the landing approach', state => ['guide', 'approach'].includes(state.handoff?.phase));
   await flightButton.click();
@@ -166,7 +166,7 @@ try {
   const returned = await capture('returned-to-perch');
   assert.ok(distance(returned, perched) < .001, 'The field camera moved the perched condor.');
 
-  await walkButton.click();
+  await swapButton.click();
   await until('Settling onto walking footing', state => state.mode === 'walk' && !state.handoff?.phase);
   const onFoot = await capture('same-location-on-foot');
   assert.ok(xzDistance(onFoot, perched) < .05, 'Walking handoff jumped horizontally.');
@@ -180,7 +180,7 @@ try {
   }
   await capture('walking');
 
-  await page.locator('#mode-flight').click();
+  await swapButton.click();
   await until('Unfolding for takeoff', state => state.handoff?.phase === 'unfold');
   await capture('relaunch-unfold');
   await until('Returning to flight', state => state.mode === 'flight' && state.cruising && !state.handoff?.phase);

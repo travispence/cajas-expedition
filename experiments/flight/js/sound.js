@@ -617,10 +617,8 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     source.connect(filter).connect(gain).connect(master);
     source.start(t,0,duration);
   }
-  function useTool(hit) {
-    if(!enabled || ctx?.state!=='running')return;
-    const t=ctx.currentTime;
-    function brush(delay,hz,end,duration,level) {
+  function noiseBrush(t) {
+    return (delay,hz,end,duration,level)=>{
       const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
       source.buffer=noiseBuffer();
       filter.type='bandpass';
@@ -631,7 +629,36 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       gain.gain.exponentialRampToValueAtTime(.0001,t+delay+duration);
       source.connect(filter).connect(gain).connect(master);
       source.start(t+delay,Math.random()*.5,duration);
+    };
+  }
+  let nextDetent=0;
+  function cameraCue(action) {
+    if (!enabled || ctx?.state!=='running') return;
+    const t=ctx.currentTime, brush=noiseBrush(t);
+    if (action==='in' || action==='out') {
+      if (t<nextDetent) return;
+      nextDetent=t+.1;
+      brush(0,action==='in'?2150:1550,680,.034,.095);
+      brush(.006,490,290,.068,.08);
+    } else if (action==='shutter') {
+      // Mirror lift, curtain travel, and the softer return of the latch.
+      brush(0,1850,270,.054,.44);
+      brush(.009,4700,1450,.026,.22);
+      brush(.026,790,375,.09,.2);
+      brush(.084,2900,560,.052,.32);
+      brush(.095,510,132,.094,.27);
+    } else if (action==='focus') {
+      brush(0,3100,1550,.032,.13);
+      brush(.034,1400,480,.046,.12);
+    } else {
+      brush(0,action==='open'?260:940,action==='open'?1300:220,.175,.15);
+      brush(.086,1730,350,.055,.18);
     }
+  }
+  function useTool(hit) {
+    if(!enabled || ctx?.state!=='running')return;
+    const t=ctx.currentTime;
+    const brush=noiseBrush(t);
     if(hit?.kind==='soil'){
       // Steel through turf, a muffled impact, then falling crumbs of earth.
       const contact=hit.delay;
@@ -702,5 +729,5 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   function footstep(contact) {
     if(enabled && ctx?.state==='running')footsteps.play(contact);
   }
-  return { fieldRecordings, chime, plink, fishing, useTool, footstep, unlock, update, setEnabled, setCalls, setVolume, credits, diagnostics, canCall, get ready() { return !!manifest; } };
+  return { fieldRecordings, chime, plink, fishing, cameraCue, useTool, footstep, unlock, update, setEnabled, setCalls, setVolume, credits, diagnostics, canCall, get ready() { return !!manifest; } };
 }

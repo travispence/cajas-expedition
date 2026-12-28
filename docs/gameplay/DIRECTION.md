@@ -59,12 +59,13 @@ A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bi
 | Walk, steer, accelerate | WASD, Shift | Direction pad, Run or Boost | Left stick, right trigger |
 | Jump on foot | Space | Jump | Right shoulder while moving |
 | Look around | Click the landscape to lock, Esc or Alt to release. Drag also works. | Drag landscape | Right stick |
-| Take flight, land, dismount | T in the world, or 1 and 2 | Fly, Land, Walk | Left trigger in Free Explore |
+| Switch hiker and condor, return from Orbit | T | Fly, Walk, Return | Top face (Switch X) |
+| Take flight or perch without dismounting | 1 or 2 | Fly or Perch | Left trigger in Free Explore outside a guided activity |
 | Follow the guided objective | Enter or the objective button | Objective button | Left trigger in the expedition |
 | Flap, climb, descend | F, E, Q | Flap, Climb, Descend | Bottom face, right shoulder, left shoulder |
-| Pause a handoff, cancel it | Space, Escape | Flight action, Cancel | Start, right face |
+| Pause a handoff, cancel it | Space, T or Escape | Flight action, Cancel | Start, top face |
 | Switch eye level and follow view | G | Settings on foot, First person in flight | Left face |
-| Inspect a field print, watch an attended bird | V, N | Context button | Right face for print, bottom face for bird |
+| Inspect a field print, watch an attended bird | V, N | Context button | D-pad left for print, bottom face for bird |
 | Offer hand to butterflies in Free Explore | F while still | Offer hand | Bottom face while still, after any bird prompt |
 | Observe living habitats | O, drag or use arrows, scroll to zoom | Tools → Field lens, drag, Widen | Field lens in Tools, right stick and shoulders |
 | Cut grass, bushes or reeds | C or right-click | Cut | Bottom face while moving |
@@ -74,7 +75,7 @@ A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bi
 | Fish as the condor over Toreadora or Luspa | K in low flight, A/D or mouse to steer, Space or click to swoop | Fish, hold the arrows or drag the bar, tap Swoop | D-pad down, left stick to steer, bottom face to swoop |
 | Skip a stone from a low lakeshore | Click water or hold K and release in gold | Tap water or hold Skip stone | Stand still and hold right shoulder and release in gold |
 | Send a wave through a joined flock | Tap F | Tap Flap | Tap bottom face |
-| Photograph, map, journal | P, M, J | Camera, Map, Journal | Right face, Select, left-stick click |
+| Photograph, map, journal | P or middle-click, M, J | Camera, Map, Journal | Right face (Switch A), Select, left-stick click |
 
 Adapters feed intent into one motion loop. The loop budgets short simulation steps, preserving response on slow frames and limiting the jump after an interruption. The field camera owns aim and shutter. The journal, map and panels suspend traversal. Explicit travel from the map, a place or a checkpoint is a relocation. Opening Orbit to inspect the current area keeps the physical position. Camera follow, free look and character facing have distinct state. A disconnect releases buttons and stops motion before rearming.
 

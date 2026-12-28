@@ -176,6 +176,9 @@ test('Controls leads with movement, teaches each device and returns to the activ
   await page.locator('#home-panel').waitFor();
   await key('Shift+Slash');
   await guide.waitFor();
+  const diagram = page.locator('#control-map');
+  assert.equal(await diagram.getAttribute('data-device'),'keyboard');
+  assert.equal(await diagram.locator('[data-tone=gold][data-cap]').count(),2);
   assert.match(await guide.locator('dt').first().innerText(),/Walk|Move/);
   assert.match(await guide.innerText(),/Click .*lock/i);
   assert.match(await guide.innerText(),/Cut grass, bushes or reeds\s+C or right-click/i);
@@ -187,10 +190,17 @@ test('Controls leads with movement, teaches each device and returns to the activ
     assert.equal(await selected(),mode);
   }
   assert.match(await guide.innerText(),/Take photo\s+C/);
+  assert.match(await diagram.innerText(),/Mark subject/);
+  assert.ok(await diagram.locator('[data-cap=F][data-tone=mint]').isVisible());
   await page.locator('.input-method label').filter({hasText:'Touch'}).click();
   assert.match(await guide.innerText(),/Pinch/i);
+  assert.equal(await diagram.isVisible(),false);
   await page.locator('.input-method label').filter({hasText:'Controller'}).click();
   assert.match(await guide.innerText(),/Right stick/i);
+  assert.equal(await diagram.getAttribute('data-device'),'controller');
+  assert.match(await diagram.innerText(),/Put away/);
+  assert.ok(await diagram.locator('[data-cap=ZL][data-tone=mint]').isVisible());
+  assert.ok(await diagram.locator('[data-cap=A][data-tone=gold]').isVisible());
   assert.ok(await page.locator('#controller-guide').isVisible());
   await page.locator('.input-method label').filter({hasText:'Keyboard'}).click();
   await key('Escape');
@@ -411,7 +421,7 @@ test('players can tune the mouse from Controls and keep their choice on the next
 
 test('flight and orbit keep full turns and a visible aim point across a keyboard view change', async t => {
   const page = await player(t,'?explore',{reducedMotion:'no-preference'});
-  await page.locator('#mode-flight[aria-pressed=true]').waitFor();
+  await page.locator('body[data-mode=flight] #swap-form[data-action=Walk]').waitFor();
   await clickLandscape(page,535,340);
   await lockState(page,true);
   let x = 535;
@@ -428,7 +438,7 @@ test('flight and orbit keep full turns and a visible aim point across a keyboard
   }
   await spin();
   await page.keyboard.press('3');
-  await page.locator('#mode-orbit[aria-pressed=true]').waitFor();
+  await page.locator('body[data-mode=orbit] #swap-form[data-action=Return]').waitFor();
   await settle(page);
   await lockState(page,true);
   await spin();
@@ -764,7 +774,7 @@ test('touch Cut works beside Run and stays out of the flight controls', async t 
   await page.waitForFunction(()=>window.cajasExplorer.getGrassCuts().swings>=3,null,{timeout:8000});
   await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   const swings = await page.evaluate(()=>window.cajasExplorer.getGrassCuts().swings);
-  await page.locator('#mode-flight').tap();
+  await page.locator('#swap-form').tap();
   await page.locator('#flight-readout').waitFor();
   assert.equal(await cut.isVisible(),false);
   await page.keyboard.press('c');
@@ -1012,7 +1022,7 @@ test('touch Dig fits above Cut in both orientations and Q still belongs to fligh
   await dig.tap();
   await page.waitForFunction(()=>cajasExplorer.getDigging().digs===1);
   assert.equal(await page.evaluate(()=>cajasExplorer.getGrassCuts().swings),0);
-  await page.locator('#mode-flight').tap();
+  await page.locator('#swap-form').tap();
   await page.locator('#flight-readout').waitFor();
   assert.equal(await dig.isVisible(),false);
   await page.keyboard.press('q');
@@ -1975,4 +1985,57 @@ test('plant survey on Canvas selects a stamp without changing the saved vegetati
   const now=await page.evaluate(()=>({enabled:cajasExplorer.getState().renderSettings.vegetationEnabled,
     saved:JSON.parse(localStorage.getItem('cajas-explorer-preferences-v2')).vegetation}));
   assert.deepEqual(now,{enabled:false,saved:false});
+});
+
+test('Switch quick swap, camera and orbit share the keyboard actions', async t => {
+  const page = await player(t,'',{init:()=>{
+    const pad = {index:0,id:'Nintendo Switch Pro Controller',mapping:'standard',connected:true,
+      axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+  }});
+  const press = async index => {
+    await page.evaluate(i=>navigator.getGamepads()[0].buttons[i]={pressed:true,value:1},index);
+    await settle(page);
+    await page.evaluate(i=>navigator.getGamepads()[0].buttons[i]={pressed:false,value:0},index);
+    await settle(page);
+  };
+  await page.waitForFunction(()=>cajasExplorer.getController().status==='ready');
+  await page.locator('#book-free').click();
+  await settle(page);
+  const swap = page.locator('#swap-form');
+  const camera = page.locator('#field-camera');
+  assert.ok(await swap.locator('kbd').isVisible());
+  assert.ok(await page.locator('#photo-open kbd').isVisible());
+  assert.equal(await swap.locator('kbd').innerText(),'X');
+  assert.equal(await page.locator('#photo-open kbd').innerText(),'A');
+  await press(1);
+  await camera.waitFor();
+  await page.keyboard.press('t');
+  assert.equal(await page.evaluate(()=>cajasExplorer.getState().handoff.phase),null);
+  // Hold the right shoulder beyond one tap, then let go.
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[5]={pressed:true,value:1});
+  await page.waitForFunction(()=>parseFloat(document.getElementById('photo-zoom-value').textContent)>1.5);
+  await page.evaluate(()=>navigator.getGamepads()[0].buttons[5]={pressed:false,value:0});
+  await settle(page);
+  const stopped=await page.locator('#photo-zoom-value').innerText();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#photo-zoom-value').innerText(),stopped);
+  await press(1);
+  await camera.waitFor({state:'hidden'});
+  await press(3);
+  await page.locator('body[data-mode=flight]:not([data-handoff])').waitFor();
+  assert.equal(await swap.getAttribute('data-action'),'Walk');
+  await page.keyboard.press('3');
+  await page.locator('#swap-form[data-action=Return]').waitFor();
+  await settle(page);
+  await press(3);
+  await page.locator('body[data-mode=flight]:not([data-handoff])').waitFor();
+  const middle = () => page.mouse.click(520,365,{button:'middle'});
+  await middle();
+  await camera.waitFor();
+  await middle();
+  await camera.waitFor({state:'hidden'});
+  await page.keyboard.press('t');
+  await page.locator('body[data-mode=walk]:not([data-handoff])').waitFor();
+  assert.equal(await swap.getAttribute('data-action'),'Fly');
 });

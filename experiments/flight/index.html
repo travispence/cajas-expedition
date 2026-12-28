@@ -223,20 +223,26 @@
     </div>
     <div class="play-dock">
       <div class="view-strip" role="group" aria-label="Exploration views and controls">
-        <div class="mode-switch" role="group" aria-label="Travel mode">
-          <button id="mode-walk" class="mode-button" type="button" aria-pressed="false" aria-keyshortcuts="2" title="Walk · 2"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 5 4 1M12 7l-1 7"/></svg><span>Walk</span><kbd class="input-hint">2</kbd></button>
-          <button id="mode-flight" class="mode-button active" type="button" aria-pressed="true" aria-keyshortcuts="1" title="Fly · 1"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 11 18-7-7 18-3-8-8-3Z"/><path d="m11 14 5-5"/></svg><span>Fly</span><kbd class="input-hint">1</kbd></button>
-          <button id="mode-orbit" class="mode-button" type="button" aria-pressed="false" aria-keyshortcuts="3" title="Orbit · 3"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Orbit</span><kbd class="input-hint">3</kbd></button>
-        </div>
-        <button id="photo-open" type="button" aria-label="Open field camera" aria-controls="field-camera" title="Field camera · P"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3.5"/></svg><span>Camera</span><kbd class="input-hint">P</kbd></button>
-        <button id="controls-toggle" type="button" aria-controls="controls-panel" aria-expanded="false" title="Controls · ?"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg><span>Controls</span><kbd class="input-hint">?</kbd></button>
+        <button id="swap-form" type="button" aria-keyshortcuts="T" title="Fly · T">
+          <svg viewBox="0 0 36 32" aria-hidden="true" fill="currentColor">
+            <path class="wing-mark" d="M17 11q1-4 4-1l-1 2 3-1Q26 6 36 5l-4 3 4-1-4 3 3-.3-4 3 2 .1-6 3-5 1-2 5 2 4-4 1-4-1 2-4-2-5-5-1-6-3 2-.1-4-3 3 .3-4-3 4 1-4-3q10 1 13 6l3 1Z"/>
+            <g class="boot-mark" fill="none" stroke-width="2.35"><circle cx="19" cy="5" r="2.4" fill="currentColor"/><path d="m10 30 5-9 3-11 6 7h5m-13 3 6 3 2 7m4-17-2 17M13 9l-3 9" /></g>
+            <path class="return-mark" fill="none" stroke-width="2.4" d="m14 7-9 8 9 8M6 15h17a7 7 0 0 1 0 14h-5"/>
+            <path class="cancel-mark" fill="none" stroke-width="2.6" d="m9 7 18 18M9 25 27 7"/>
+          </svg><span>Fly</span><kbd class="input-hint">T</kbd>
+        </button>
+        <button id="photo-open" type="button" aria-label="Open field camera" aria-keyshortcuts="P" aria-controls="field-camera" title="Field camera · P">
+          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 11q0-2 2-2h5l2-4h8l2 4h5q2 0 2 2v13q0 2-2 2H5q-2 0-2-2Z"/><circle cx="16" cy="17" r="6"/><path d="M13 17a3 3 0 0 1 3-3m8-2h1"/></svg><span>Camera</span><kbd class="input-hint">P</kbd>
+        </button>
+        <button id="mode-orbit" type="button" aria-keyshortcuts="3" title="Terrain orbit · 3"><svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><ellipse cx="14" cy="14" rx="14" ry="6" transform="rotate(-30 14 14)"/><circle cx="14" cy="14" r="3"/></svg><span>Orbit</span><kbd class="input-hint">3</kbd></button>
       </div>
     </div>
 
     <div class="orbit-command" role="group" aria-label="Orbit zoom">
-      <button id="orbit-out" type="button" aria-label="Zoom out">−</button><span>Zoom</span><button id="orbit-in" type="button" aria-label="Zoom in">+</button>
+      <button id="orbit-out" type="button" aria-label="Zoom out" title="Hold to zoom out" aria-keyshortcuts="-">−</button><span>Zoom</span><button id="orbit-in" type="button" aria-label="Zoom in" title="Hold to zoom in" aria-keyshortcuts="+">+</button>
     </div>
     <div class="flight-command">
+      <button id="perch" type="button" title="Land and stay perched · 2" aria-keyshortcuts="2">Perch</button>
       <button id="camera-toggle" class="perspective-button" type="button" aria-pressed="false" title="First-person flight · G">First person</button>
       <button id="fly-button" class="primary-button" type="button"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m7 4 9 6-9 6Z"/></svg><span data-button-label>Start flight</span></button>
       <button id="fish-flight" type="button" aria-keyshortcuts="K" aria-haspopup="dialog" aria-label="Condor fishing" title="Swoop for trout · K" hidden>
@@ -843,7 +849,7 @@
         <p>These encounters are playful illustrations. You can turn them off under Settings → Wildlife.</p>
       </details>
       <p class="help-tip">Open <strong>Tools → Wildlife</strong> (B) to follow an animal or <strong>Place</strong> (L) to add a group. Use Controls for behaviours and playback speed, N for the next animal and P for a photograph.</p>
-      <p class="help-tip">Gold dots on the map mark places where field photographs were taken. On foot, follow the glint or the arrow to a nearby site, then choose <strong>Retrieve photograph</strong> (V, or the controller’s right face button). Teal lines trace mapped watercourses.</p>
+      <p class="help-tip">Gold dots on the map mark places where field photographs were taken. On foot, follow the glint or the arrow to a nearby site, then choose <strong>Retrieve photograph</strong> (V or D-pad left). Teal lines trace mapped watercourses.</p>
       <p class="help-tip">Open <strong>Journal</strong> (J) for your expedition, or the <strong>Field camera</strong> (P) for a photograph. Use <strong>Places</strong> to find a lake or hiking route, or click the overview map to move anywhere in the landscape. The map legend switches the two route layers on and off. Turn on <strong>Route color guides</strong> in World settings to see the gold and cyan lines in the 3D scene.</p>
       <p>Plant artwork and Andean teal models from <a href="https://github.com/travispence/taller-del-paramo" target="_blank" rel="noopener noreferrer">Taller del Páramo</a>. <a href="https://github.com/travispence/cajas-expedition/blob/main/experiments/flight/DATA-SOURCES.md" target="_blank" rel="noopener noreferrer">Full credits and data licenses</a>. Made for exploration and perspective. Use appropriate maps for a trip in the park.</p>
       <button id="guide-walks" class="tool-button" type="button">Open field walks</button>
@@ -923,7 +929,7 @@
         <div class="atlas-board">
           <canvas id="atlas-map" width="600" height="596" role="img" aria-label="Explored terrain, lakes and numbered wind roses. Select a location on the map or choose its number in the collection."></canvas>
           <div class="atlas-zoom">
-            <button id="atlas-in" aria-label="Zoom in">+</button><button id="atlas-out" aria-label="Zoom out">−</button>
+            <button id="atlas-in" aria-label="Zoom in" title="Hold to zoom in" aria-keyshortcuts="+">+</button><button id="atlas-out" aria-label="Zoom out" title="Hold to zoom out" aria-keyshortcuts="-">−</button>
             <button id="atlas-fit" aria-label="Fit whole map" title="Fit whole map"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7V2H7M13 2H18V7M18 13V18H13M7 18H2V13"/></svg></button>
           </div>
         </div>
@@ -1260,6 +1266,7 @@
               <button data-view="camera">Camera</button>
             </nav>
           </div>
+          <figure id="control-map" hidden></figure>
           <div class="guide-lists">
             <section>
               <h3 id="guide-mode" aria-live="polite"></h3>
@@ -1279,9 +1286,9 @@
               <div><dt>Left stick</dt><dd>Walk or steer the condor</dd></div>
               <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
               <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
-              <div><dt>Face buttons</dt><dd>Bottom selects, cuts plants on foot, takes a photo or flaps. Hold it facing a tree to chop or a rock to smash. Right goes back or opens the camera or a nearby field photograph. Top switches walk and flight. Left changes the flight view.</dd></div>
+              <div><dt>Face buttons</dt><dd>Bottom selects, cuts plants on foot, takes a photo or flaps. Hold it facing a tree to chop or a rock to smash. Right opens or closes the camera and goes back in menus. Top switches between hiker and condor, cancels a transition or returns from Orbit. Left changes perspective.</dd></div>
               <div><dt>Shoulders</dt><dd>On foot, left digs on land or fishes at the water. Press right to jump. Stand still facing a lake and hold right to skip a stone. In flight, right climbs and left descends. In camera and orbit views they zoom.</dd></div>
-              <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes.</dd></div>
+              <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes in Free Explore. Near a field print, left retrieves it.</dd></div>
               <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open the game menu. In flight, click the left stick for the journal, then press Start for the menu.</dd></div>
               <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal and choose Field tools for wildlife, places, or settings.</dd></div>
             </dl>
@@ -1436,6 +1443,8 @@
   <section id="field-camera" aria-label="Field camera" hidden>
     <div class="camera-frame" id="photo-frame">
       <span class="camera-reticle"></span>
+      <span id="focus-edge" hidden aria-hidden="true"><svg viewBox="0 0 28 28"><circle cx="10" cy="14" r="2"/><path d="m14 7 7 7-7 7"/></svg></span>
+      <span id="photo-curtain" aria-hidden="true"></span>
       <span id="focus-brackets" hidden></span>
       <span id="focus-caption" role="status" aria-live="polite" hidden></span>
     </div>
@@ -1464,9 +1473,9 @@
           <span id="photo-zoom-value" aria-hidden="true">1×</span>
         </div>
         <div class="camera-zoom-track">
-          <button type="button" id="photo-zoom-in" aria-label="Zoom in">+</button>
-          <input type="range" id="photo-zoom" min="0" max="100" step="1" value="0" aria-valuetext="1 times">
-          <button type="button" id="photo-zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" id="photo-zoom-in" aria-label="Zoom in" title="Hold to zoom in" aria-keyshortcuts="+">+</button>
+          <input type="range" id="photo-zoom" aria-orientation="vertical" min="0" max="100" step="1" value="0" aria-valuetext="1 times">
+          <button type="button" id="photo-zoom-out" aria-label="Zoom out" title="Hold to zoom out" aria-keyshortcuts="-">−</button>
         </div>
         <div class="camera-presets" role="group" aria-label="Zoom presets">
           <button type="button" data-photo-zoom="1" aria-pressed="true">1×</button>

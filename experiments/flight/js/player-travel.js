@@ -4,9 +4,9 @@ import { FLIGHT_CLEARANCE, resetFlightDynamics } from './flight-dynamics.js';
 
 const advice = {
   'approach-site': 'Approach the lookout and try the landing again.',
-  'descend': 'Descend closer to the ground, then choose Land.',
+  'descend': 'Fly closer to the ground before landing.',
   'edge': 'Turn back toward the park before changing travel mode.',
-  'no-site': 'Fly toward a wider dry bank or meadow, then choose Land.',
+  'no-site': 'Try landing on a wider dry bank or meadow.',
   'path-blocked': 'The wings need a clear path. Turn toward open ground and try again.',
   'rough-ground': 'Move to a gentler patch of ground for takeoff.',
   'wet-ground': 'Choose a dry bank for takeoff.',
@@ -27,6 +27,7 @@ export function createPlayerTravel({ pilot, world, notice, releaseInputs, change
   const foldTime = .58;
   let paused = false;
   let fold = 0;
+  let walkAfterLanding = false;
   let onFoot = null;
   let onAir = null;
 
@@ -34,9 +35,10 @@ export function createPlayerTravel({ pilot, world, notice, releaseInputs, change
     handoff.reset();
     paused = false;
     fold = 0;
+    walkAfterLanding = false;
     onFoot = onAir = null;
   }
-  function request(kind, { target, landed, launched } = {}) {
+  function request(kind, { target, landed, launched, walkOnLanding = false } = {}) {
     let result;
     if (kind === 'launch') result = handoff.startLaunch(pilot, world);
     else if (kind === 'walk') result = handoff.startWalk(pilot, world);
@@ -48,6 +50,7 @@ export function createPlayerTravel({ pilot, world, notice, releaseInputs, change
     }
     paused = false;
     fold = 0;
+    walkAfterLanding = kind === 'land' && (walkOnLanding || !!landed);
     onFoot = landed ?? null;
     onAir = launched ?? null;
     releaseInputs();
@@ -65,6 +68,7 @@ export function createPlayerTravel({ pilot, world, notice, releaseInputs, change
     if (!handoff.cancel(pilot, world).ok) return false;
     paused = false;
     fold = 0;
+    walkAfterLanding = false;
     onFoot = onAir = null;
     releaseInputs();
     changed();
@@ -77,15 +81,21 @@ export function createPlayerTravel({ pilot, world, notice, releaseInputs, change
     const { event, reason } = handoff.update(pilot, world, dt);
     if (before === 'perched' && fold > 0) {
       fold = Math.max(0, fold - dt);
-      if (fold === 0 && onFoot) handoff.startWalk(pilot, world);
+      if (fold === 0 && walkAfterLanding) {
+        walkAfterLanding = false;
+        const result = handoff.startWalk(pilot, world);
+        if (!result.ok) notice(advice[result.reason] ?? 'Stay perched or try another landing site.');
+      }
     }
     if (event === 'perched') {
       fold = foldTime;
     } else if (event === 'walking' || event === 'airborne') {
       const callback = event === 'walking' ? onFoot : onAir;
+      walkAfterLanding = false;
       onFoot = onAir = null;
       callback?.();
     } else if (event === 'rejected' || event === 'cancelled') {
+      walkAfterLanding = false;
       onFoot = onAir = null;
       if (reason) notice(advice[reason] ?? 'The approach ended. Choose a new direction.');
     }

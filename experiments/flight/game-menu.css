@@ -416,7 +416,7 @@ body.mouse-locked #hud #pause-toggle kbd {display:inline-flex;}
   #game-keys,#map-toggle kbd {display:none;}
   #game-bindings::after {display:none;}
 }
-body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle kbd) {display:none;}
+body:has(#book-pad-hint:not([hidden])) #hud :where(.input-hint,#pause-toggle kbd) {display:none;}
 
 @media(max-width:1000px) {
   #journey-book {--unit:24px;--menu-width:95vw;}
@@ -704,4 +704,149 @@ body:has(#book-pad-hint:not([hidden])) :is(#hud .input-hint,#hud #pause-toggle k
   #journey-book .game-feature .lesson-actions {gap:6px;}
   #journey-book .game-feature .lesson-actions button {font-size:.82rem;padding-inline:7px;}
   #journey-book .settings-group .setting-row:not(.range-setting) {grid-template-columns:1fr;}
+}
+
+/* Equipment plate. The diagrams and the two legends share their key colours. */
+#control-map {
+  display:grid;grid-template-columns:minmax(0,1fr) 55% minmax(0,1fr);
+  align-items:center;gap:12px 2%;padding:24px 0 16px;margin:0;
+  border-bottom:1px solid var(--line);
+}
+#control-map dl {display:grid;gap:8px;margin:0;}
+#control-map dl > div {display:flex;align-items:center;gap:10px;min-height:36px;}
+#control-map dl:first-child > div {flex-direction:row-reverse;text-align:right;}
+#control-map dd {margin:0;line-height:1.2;font-weight:550;font-size:.94rem;}
+#control-map dt {
+  min-width:32px;padding:5px 7px;text-align:center;white-space:nowrap;
+  font:650 .82rem/1.25 var(--font);color:var(--face);border:1px solid;border-radius:6px;
+}
+#control-map [data-tone="mint"] {--face:#9edcca;}
+#control-map [data-tone="gold"] {--face:#ffdb88;}
+#control-map [data-tone="gold"] dd {color:#ffdf99;}
+#control-map .lit dt {background:var(--face);color:#092821;border-color:var(--face);}
+#control-map dl .lit dd {color:#fff5db;}
+#control-map figcaption {grid-column:1/-1;text-align:center;color:var(--muted);font-size:.84rem;line-height:1.4;}
+.device-drawing svg {display:block;width:100%;margin:auto;color:#8aa99d;}
+[data-device="controller"] .device-drawing svg {width:75%;max-height:clamp(172px,31vh,268px);}
+.device-drawing .shell {fill:#23453e;stroke:#8db2a1;stroke-width:1.5;}
+.device-drawing .well {fill:#061f1e;stroke:#54756c;stroke-width:1;}
+.device-drawing .cap {fill:var(--face,#183630);stroke:#65897a;stroke-width:1;}
+.device-drawing text {fill:#a9c0b6;font:600 14px var(--font);text-anchor:middle;dominant-baseline:middle;}
+.device-drawing [data-tone] text {fill:#0c3029;font-weight:750;}
+.device-drawing .lit .cap {fill:#fff5db;stroke:#fff5db;stroke-width:3;}
+#journey-book .camera-guide {display:block;}
+@media(min-width:761px) {
+  .camera-guide dl {columns:2;column-gap:clamp(24px,4vw,56px);}
+  .camera-guide dl > div {break-inside:avoid;}
+}
+@media(max-width:930px) {
+  #control-map {grid-template-columns:minmax(0,1fr) 50% minmax(0,1fr);}
+  #control-map dl > div {gap:6px;}
+  #control-map dd {font-size:.86rem;}
+}
+@media(max-width:760px) {
+  #control-map {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;padding-top:16px;}
+  .device-drawing {grid-column:1/-1;grid-row:1;width:100%;max-width:470px;justify-self:center;}
+  [data-device="controller"] .device-drawing svg {max-height:195px;width:90%;}
+  #control-map dl:first-child > div {flex-direction:row;text-align:left;}
+  #control-map dl {gap:1px;}
+  #control-map dt {padding:4px;min-width:26px;font-size:.76rem;}
+  #control-map figcaption {font-size:.8rem;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .device-drawing .cap {transition:fill .14s,stroke-width .14s;}
+}
+
+/* Keep the two actions under the same fingers as the view changes. */
+#hud .view-strip {
+  gap:4px;padding:0;background:none;border:0;
+}
+#hud .view-strip button {
+  color:#fff6dc;gap:8px;padding:0 13px 0 7px;min-height:46px;
+  background:#082722e6;border:1px solid #d6ebcb47;border-radius:30px;
+}
+#hud .view-strip button:hover,#hud .view-strip button:focus-visible {background:#235046;border-color:#f7d78c;}
+#hud .view-strip svg {width:31px;height:31px;stroke-width:1.8;}
+#hud #swap-form {min-width:130px;}
+#hud #swap-form svg {color:#ffda87;}
+#hud #mode-orbit:disabled {visibility:hidden;}
+#hud.pad-prompts #swap-form {min-width:142px;}
+#hud #swap-form .wing-mark {stroke:none;}
+#swap-form:not([data-action="Fly"]) .wing-mark,
+#swap-form:not([data-action="Walk"]) .boot-mark,
+#swap-form:not([data-action="Return"]) .return-mark,
+#swap-form:not([data-action="Cancel"]) .cancel-mark {display:none;}
+#hud #photo-open svg {color:#a5ead9;width:26px;margin-left:3px;}
+#hud #mode-orbit svg {width:20px;margin-left:5px;}
+#hud #mode-orbit {background:#0b231fc9;}
+#hud .view-strip kbd {border-color:#cde5d475;opacity:1;}
+body #hud.pad-prompts .view-strip :is(#swap-form,#photo-open) kbd {
+  display:inline-flex;min-width:23px;height:23px;border-radius:16px;color:#fff6dc;font-weight:700;
+}
+#hud.pad-prompts :is(#fish-flight,#explore-actions) kbd {display:none;}
+#hud .top-actions {gap:0;background:#0a2622dd;border-radius:26px;padding:0 5px;}
+#hud .top-actions :is(.tool-button,#map-show-button,#journal-open) {
+  min-width:44px;min-height:44px;justify-content:center;border:none;
+  padding:0 11px;gap:6px;background:none;backdrop-filter:none;border-radius:22px;
+}
+#hud .top-actions button:is(:hover,[aria-expanded=true],:focus-visible) {background:#305348;}
+#hud .top-actions kbd {display:none;}
+#hud #pause-toggle {border-radius:24px;background:#0a2622dd;border:0;}
+#hud #pause-toggle:hover {background:#305348;}
+#hud .flight-command,#hud .orbit-command {border-radius:25px;background:#082722e6;padding:1px;}
+#hud .flight-command button,#hud .orbit-command button {border-radius:24px;padding-inline:10px;min-width:44px;}
+#hud .flight-command #fly-button {background:none;color:#ffdf99;}
+#hud .flight-command #fly-button:hover {background:#305348;}
+#hud .flight-command #perch:hover {background:#305348;}
+@media(min-width:1041px) and (pointer:fine) {
+  #hud .play-dock {left:auto;right:var(--hud-right);transform:none;}
+  #hud :is(.flight-command,.orbit-command), #hud #explore-actions {
+    left:var(--hud-x);transform:none;bottom:var(--hud-bottom);max-width:52vw;
+  }
+  #hud #explore-actions :is(p,div) {left:0;}
+  #hud:has(#map-container:not([hidden])) .play-dock {visibility:hidden;}
+}
+@media(pointer:fine) {
+  #hud.travelling :is(.play-dock,.flight-command,.top-actions,#pause-toggle):not(:hover,:focus-within),
+  #hud.travelling #explore-actions:not(:hover,:focus-within):not(:has(:is(p,div):not([hidden]),[aria-pressed=true])) {
+    opacity:.52;transition-delay:1.6s;
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    #hud :is(.play-dock,.flight-command,.top-actions,#pause-toggle,#explore-actions) {transition:opacity .32s ease-out;}
+  }
+}
+@media(max-width:700px),(pointer:coarse) and (orientation:landscape) and (max-width:900px) {
+  #hud .view-strip button {min-width:56px;gap:0;font-size:.75rem;min-height:54px;padding:2px 7px;border-radius:16px;}
+  #hud #swap-form {min-width:62px;}
+  #hud.pad-prompts #swap-form {min-width:62px;}
+  #hud .view-strip svg,#hud #photo-open svg,#hud #mode-orbit svg {height:26px;margin:0;}
+  #hud.pad-prompts .view-strip :is(#swap-form,#photo-open) {position:relative;}
+  body #hud.pad-prompts .view-strip :is(#swap-form,#photo-open) kbd {
+    position:absolute;right:-2px;top:-6px;background:#14342e;
+  }
+  #hud .top-actions .tool-button span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+  #hud .flight-command button {font-size:.8rem;gap:4px;padding-inline:6px;}
+  #hud .perspective-button::before {display:none;}
+}
+.compact-hud #hud .view-strip button,.compact-hud #hud #swap-form {min-width:46px;padding:0;gap:0;}
+.compact-hud #hud .view-strip svg {margin:0!important;}
+.compact-hud #hud.pad-prompts .view-strip :is(#swap-form,#photo-open) kbd {display:none;}
+
+@media(pointer:coarse) {
+  #hud.travelling :is(.top-actions,.play-dock,.flight-command,#pause-toggle):not(:focus-within,:active) {opacity:.8;}
+}
+#hud.travelling #atlas-cue:has(#atlas-pocket[hidden]):not(:hover,:focus-visible) {
+  border-radius:50%;padding:7px;
+}
+#hud.travelling #atlas-cue:has(#atlas-pocket[hidden]):not(:hover,:focus-visible) :is(span,kbd) {
+  position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+}
+#hud .flight-readout {
+  padding:7px 13px;background:#092721df;border:0;border-radius:14px;
+  grid-template-columns:auto auto auto auto;gap:0 12px;
+}
+#hud .flight-vertical {color:#a9e4d6;}
+#hud .flight-height dd {color:#fff1ce;}
+@media(max-width:520px) {
+  #hud .flight-readout {grid-template-columns:auto auto;gap:3px 14px;}
 }
