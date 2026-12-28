@@ -1,3 +1,5 @@
+import {notebookIds} from './photo-storage.js';
+import {progress,species} from './nature-guide.js';
 import {simulations, lessons, descriptions} from './menu-lessons.js';
 import {landscape} from './menu-art.js';
 import {navigatePanel, focusPanelControl} from './panel-navigation.js';
@@ -155,6 +157,12 @@ export function createGameMenu({mode,device,mouseMode,software,hasWildlife,openP
 
   function draw(page,previous) {
     current=page;
+    if (page==='journal') {
+      const tally=$('book-life-total');
+      void notebookIds().then(ids=>{
+        tally.textContent=progress(ids).total+' / '+species.size;
+      }).catch(()=>{tally.textContent='';});
+    }
     book.dataset.page=page;
     book.dataset.opening=String(opening);
     const root=page==='home';

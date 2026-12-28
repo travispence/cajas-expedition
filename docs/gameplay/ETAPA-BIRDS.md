@@ -1,6 +1,6 @@
 # Birdwatching in Cajas
 
-Open [your journal](../../experiments/flight/?notebook=journal) in the player or choose **Tools → Bird journal & guide**. The first spread shows the local landscape and five birds to look for. A drawing begins as an outline. A nearby call adds pencil shading. A photograph brings the plumage into color.
+Open [your journal](../../experiments/flight/?notebook=journal) in the player or choose **Tools → Field journal**. The first spread shows the local landscape and five birds to look for. Each entry begins as a silhouette. A nearby call adds pencil shading. A photograph brings the plumage into color.
 
 ## Try an encounter on foot
 
@@ -9,7 +9,7 @@ Open [your journal](../../experiments/flight/?notebook=journal) in the player or
 3. Read the habitat clue and replay the recording. **Open atlas** marks the bird's position when you heard it. A new bird with no prior encounter may have a suggested search area instead. Your walking position is the white circle.
 4. Return to the walk, frame the bird and take a photograph. Open its field slip to see the plate, your photo, names, location and behavior. The atlas now shows the photo location. The colored drawing stays in **Birds** and can reappear on the local spread.
 
-The [Field guide](../../experiments/flight/?notebook=birds) is always open for study. Search in English or Spanish, by scientific name, guide number or place. Select **Turn model** to rotate a bird or compare wing positions and available plumages. Looking up the answer or playing a guide recording leaves your own records unchanged.
+The [bird collection](../../experiments/flight/?notebook=birds) opens to clues, even from an individual species link. Search by clue, guide number or place. A saved photo reveals the field marks and makes the English, Spanish and scientific names searchable. Select **Turn model** to rotate the bird or compare wing positions and available plumages. The next clue points to another entry you can earn.
 
 ## Follow a clue in Free Explore
 
@@ -33,7 +33,7 @@ The first suggested area gives the bird a chance to settle before other flocks a
 
 Amber brackets and **Unidentified bird** mark a new subject. A check and a name mark a species already in your notebook. Take a photo with **Space**, **C**, right-click or the shutter. Only visible subjects of sufficient size inside the saved crop qualify. One shot can record several species. The saved image omits the controls.
 
-Use **J** in the camera or select the new observation to see the page. **My records** includes animals and plants. Keep a different photograph or write a note. The gallery holds up to 500 shots subject to available browser storage. The chosen picture survives deleting a gallery original. The browser and site address determine which collection opens. Clearing site data removes the local collection.
+Use **J** in the camera, the top face button on a controller or **View entry** to see the page. The camera stays ready for another shot. **My records** includes animals and plants. Keep a different photograph or write a note. The gallery holds up to 500 shots subject to available browser storage. The chosen picture survives deleting a gallery original. The browser and site address determine which collection opens. Clearing site data removes the local collection.
 
 **Watch in habitat** opens a guided camera in Free Explore and leaves the hiker in place. Dusk and seasonal studies let you observe species outside the usual conditions. Photographs are labeled **Guided watch**. Closing the camera returns you to the outing. The guide itself, model rotation and audio playback never create records.
 

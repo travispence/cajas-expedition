@@ -390,18 +390,64 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
 #focus-caption.above {transform:translate(-50%,-100%);}
 [data-focus="known"] :is(#focus-brackets,#focus-caption),[data-focus="far"] :is(#focus-brackets,#focus-caption) {color:#fff9e9;}
 #field-camera[data-shot=wildlife] #focus-caption {opacity:0;}
+/* An ink wash on a field slip. Composited over the finder, never the saved print. */
+.journal-symbols {position:absolute;pointer-events:none;}
 #field-camera #photo-discovery {
   position:absolute; z-index:1; bottom:var(--bottom); left:var(--edge);
-  width:clamp(278px,28vw,425px); padding:clamp(14px,1.35vw,23px); text-align:left;
-  background:repeating-linear-gradient(30deg,#704c2805 0 1px,transparent 2px 4px),#fff5df;
-  text-shadow:none; color:#103829; border-radius:3px; box-shadow:0 4px 18px #08141155;
+  width:min(440px,calc(50% - 74px)); padding:13px 17px; text-align:left;
+  display:grid; grid-template-columns:29% minmax(0,1fr); gap:10px 16px; align-items:center;
+  background:linear-gradient(100deg,#ecdfc7,#fff9eb 65%,#f4ebd5);
+  text-shadow:none; color:#123c2d; border-radius:2px 7px 3px 2px; border:0;
+  box-shadow:0 2px #c6b89c,0 6px 19px #061e195c;
 }
-#discovery-stage {display:block; text-transform:uppercase; letter-spacing:.15em; font:600 clamp(.82rem,1.07vw,1.15rem)/1.2 Georgia,serif; color:#9a3a0f;}
-#discovery-title {display:block; margin-top:.16em; font:600 clamp(1.35rem,2.32vw,2.6rem)/1.06 Georgia,serif; text-wrap:balance;}
-#discovery-description {display:block; margin:.16em 0 .52em; font:italic clamp(1rem,1.56vw,1.53rem)/1.24 Georgia,serif;}
-.discovery-base {display:flex; gap:10px; align-items:baseline; border-top:1px solid #10382988; padding-top:.55em; font:clamp(.93rem,1.3vw,1.37rem)/1.2 Georgia,serif;}
-.discovery-open {margin-left:auto; flex:none; font-weight:600;}
-#photo-discovery:hover .discovery-open {text-decoration:underline;}
+.discovery-plate {position:relative;display:grid;aspect-ratio:1;mix-blend-mode:multiply;}
+.discovery-plate canvas {width:100%;height:auto;grid-area:1/1;}
+#field-camera .first-find,#wildlife-notebook .first-find,.find-stamp .first-find {
+  display:block;position:absolute;bottom:-8%;right:-9%;width:49%;height:auto;
+  color:#a13916;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:none;transform:rotate(-13deg);
+}
+#photo-discovery:not([data-painted]) .discovery-plate,.discovery-plate canvas:first-of-type {visibility:hidden;}
+.find-stamp {
+  position:absolute;pointer-events:none;top:16px;right:16px;width:clamp(68px,min(18vw,17dvh),125px);
+  padding:6px;background:#fff8e9;transform:rotate(3deg);border-radius:3px;box-shadow:0 4px 10px #11241955;
+}
+#fishing .find-stamp {top:calc(76px + env(safe-area-inset-top));right:var(--pad);}
+.find-stamp:not([data-painted]) {display:none;}
+#discovery-title {display:block;font:600 clamp(1.3rem,1.9vw,1.83rem)/1.06 Georgia,serif;letter-spacing:-.028em;text-wrap:balance;}
+#discovery-description {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:.18em 0 .42em;font:italic 1.04rem/1.19 Georgia,serif;}
+#discovery-stage {display:block;color:#913915;font:650 .87rem/1.23 var(--font);}
+.discovery-base {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;align-items:center;position:relative;
+  padding-top:10px;font:500 .9rem/1.22 var(--font);font-variant-numeric:tabular-nums;}
+.discovery-base::before,.discovery-base::after {content:"";position:absolute;inset:0 0 auto;height:3px;background:#203e302b;}
+.discovery-base::after {background:#287051;transform-origin:left;transform:scaleX(var(--filled));}
+.discovery-open {margin-left:auto;font-weight:650;}
+#field-camera .discovery-open kbd {background:none;font-size:.8rem;padding:0 5px;margin-right:3px;}
+#photo-discovery:hover .discovery-open {text-decoration:underline;text-underline-offset:3px;}
+#field-camera #photo-discovery[data-reward=saved] {display:block;max-width:320px;}
+#photo-discovery[data-reward=saved] :is(.discovery-plate,#discovery-description),
+#photo-discovery[data-reward=saved] .discovery-base::before,#photo-discovery[data-reward=saved] .discovery-base::after {display:none;}
+#photo-discovery[data-reward=saved] #discovery-title {font-size:1.25rem;}
+#photo-discovery[data-reward=saved] #discovery-stage {margin-top:3px;color:#365744;}
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes wash-in {0%,18% {clip-path:inset(0 0 100% 0);}100% {clip-path:inset(0);}}
+  @keyframes wash-out {0%,18% {visibility:visible;clip-path:inset(0);}100% {visibility:visible;clip-path:inset(100% 0 0 0);}}
+  @keyframes seal-print {from {opacity:0;transform:scale(1.55) rotate(-19deg);}to {opacity:1;transform:scale(1) rotate(-13deg);}}
+  @keyframes fill-record {from {transform:scaleX(var(--before));}}
+  @keyframes slip-in {from {opacity:0;transform:translateY(12px) rotate(-1deg);}}
+  #photo-discovery[data-reward=new] {animation:slip-in .28s ease-out;}
+  [data-painted] .discovery-plate canvas:last-of-type {animation:wash-in 1s ease-out;}
+  [data-painted] .discovery-plate canvas:first-of-type {animation:wash-out 1s ease-out;}
+  [data-painted] .discovery-plate .first-find {animation:seal-print .24s .77s ease-out backwards;}
+  #photo-discovery[data-painted] .discovery-base::after {animation:fill-record .55s .5s ease-out backwards;}
+}
+@media(max-width:990px) {
+  #field-camera #photo-discovery {padding:10px 13px;gap:8px 12px;}
+  #discovery-description {font-size:.95rem;}
+  .discovery-base {font-size:.84rem;}
+}
+@media(pointer:coarse) {
+  #field-camera .discovery-open kbd {display:none;}
+}
 @media (max-width:900px),(max-height:540px),(pointer:coarse) {
   #photo-shutter b,#camera-notebook kbd {display:none;}
 }
@@ -424,15 +470,19 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
   #photo-orbit {gap:0;}
   .camera-framing svg {width:22px; height:22px;}
   #field-camera #photo-discovery {
-    bottom:calc(var(--bottom) + var(--shutter) + 9px); left:var(--edge);
-    padding:10px 14px; width:min(340px,calc(100% - 2 * var(--edge)));
+    bottom:calc(var(--bottom) + var(--shutter) + 14px); left:var(--edge);
+    padding:10px 13px; width:min(369px,calc(100% - 2 * var(--edge) - 54px));
   }
-  #discovery-title {font-size:1.3rem;}
-  #discovery-description {font-size:.96rem; margin-bottom:5px;}
-  .discovery-base {padding-top:5px;}
+  #field-camera:has(#photo-orbit:not([hidden])) #photo-discovery {bottom:calc(var(--bottom) + 102px);}
+  #field-camera .discovery-open kbd {display:none;}
+  #discovery-title {font-size:clamp(1.02rem,4.65vw,1.3rem);overflow-wrap:anywhere;}
+  #discovery-description {font-size:.9rem; margin-bottom:5px;}
+  .discovery-base {padding-top:8px;}
 }
 @media(max-width:455px) {
   .camera-framing {display:grid; justify-items:end; gap:0;}
+  #field-camera #photo-discovery {padding:9px 11px;gap:8px 10px;}
+  #discovery-stage,.discovery-base {font-size:.8rem;}
   #photo-reset {grid-row:1;}
 }
 @media (max-height:540px) and (orientation:landscape) {
@@ -448,8 +498,9 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
   #field-camera .camera-presets button {min-height:32px; font-size:.82rem;}
   #field-camera #photo-discovery {bottom:var(--bottom); width:min(290px,calc(50% - 50px)); padding:8px 12px;}
   #discovery-title {font-size:1.13rem;}
-  #discovery-description,.discovery-base {font-size:.9rem; margin-bottom:3px;}
-  .discovery-base {padding-top:4px;}
+  #discovery-description,#discovery-stage,.discovery-base {font-size:.8rem; margin-bottom:3px;}
+  #field-camera .discovery-open kbd,#discovery-description {display:none;}
+  .discovery-base {padding-top:6px;}
   #focus-caption {font-size:.9rem; padding:5px 10px;}
 }
 
@@ -1111,6 +1162,8 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
   display: block; width: 100%; max-height: 57dvh; object-fit: contain; background: #0d1c17; margin: 16px 0 12px;
 }
 #gallery-place { font-size: 1.25rem; }
+#gallery-subjects {display:flex;flex-wrap:wrap;gap:0 16px;}
+#gallery-subjects button {min-height:44px;color:var(--accent);font-size:.91rem;text-decoration:underline;text-underline-offset:4px;text-align:left;}
 #gallery-close, .gallery-pages button, .gallery-actions button {
   min-height: 44px; min-width: 44px; border-radius: 6px; padding: 6px 12px; font-size: .88rem;
   background: #243c33; border: 1px solid var(--line);
@@ -1146,7 +1199,7 @@ body[data-mode="flight"] #touch-controls .touch-run { display: flex; }
 #camera-lesson { grid-column: 1 / -1; justify-self: start; }
 :is(#walk-lesson, #camera-lesson)[hidden],
 body:is(.cinematic, .clean-view) #walk-lesson { display: none; }
-#wildlife-notebook::backdrop { background:#13251a; overscroll-behavior:contain; }
+#wildlife-notebook::backdrop { background:#03181180; overscroll-behavior:contain; }
 body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-command { display: flex; }
 .flight-command button[hidden] { display: none; }
 
@@ -1460,176 +1513,6 @@ body[data-mode="walk"]:has(#explore-actions:not([hidden]) :is(p,div):not([hidden
   #hud:has(#valley-guide:not([hidden])) #atlas-cue { display:none; }
 }
 
-/* Naturalist's journal. The artwork, live photograph, notes and model
-   share the same spread. No illustrations are painted into a photograph. */
-#wildlife-notebook {
-  --page:clamp(24px,3.1vw,72px); --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
-  --ink:#0d3123; --rule:#2446356b; --clay:#a24313; --sheet:#fbf5e8; --faint:#485c4f;
-  position:fixed; inset:0; height:100dvh; width:100%; max-width:none; max-height:none;
-  padding:0 var(--page) max(30px,env(safe-area-inset-bottom)); margin:0;
-  border:none; border-radius:0; box-shadow:none; overflow:auto; overscroll-behavior:contain;
-  background-color:var(--sheet); color:var(--ink); font-family:var(--serif); font-size:clamp(17px,1.42vw,24px);
-  background-image:radial-gradient(ellipse at 45% 35%,#fffdf686,transparent 80%),
-    repeating-linear-gradient(129deg,#bd926307,transparent 1px,transparent 4px,#a9926511 5px,transparent 6px);
-  scroll-padding-block:90px 32px; line-height:1.3; color-scheme:light;
-}
-#wildlife-notebook [hidden] {display:none!important}
-#wildlife-notebook .journal-sr {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap;}
-#wildlife-notebook :is(h1,h2,h3,p,figure) {margin:0;}
-#wildlife-notebook h1,#wildlife-notebook h2,#wildlife-notebook h3 {font-family:var(--serif); font-weight:600; line-height:1.06; letter-spacing:-.03em; text-wrap:balance;}
-#wildlife-notebook h2 {font-size:clamp(1.75rem,3vw,3.65rem);}
-#wildlife-notebook h3,#wildlife-notebook .notebook-writing label {font-size:1.16em; font-weight:600; line-height:1.2; font-style:italic; display:block; margin:0 0 .28em; letter-spacing:-.01em;}
-#wildlife-notebook :is(button,select,textarea,input) {font:inherit; background:none; color:inherit; border-radius:3px; line-height:1.2;}
-#wildlife-notebook :is(button,select,input[type=search]) {min-height:44px; padding:7px 11px;}
-#wildlife-notebook :is(select,input[type=search]) {border:1px solid var(--rule); font:500 .92rem/1.3 var(--font); min-width:0; max-width:100%; background-color:#fffaf073;}
-#wildlife-notebook button {border:none; cursor:pointer;}
-#wildlife-notebook button:hover {background-color:#a99a5b12; color:#8a3c15;}
-#wildlife-notebook :focus-visible {outline:2px solid #ae4d1a; outline-offset:2px;}
-#wildlife-notebook button.journal-solid {display:inline-flex; align-items:center; justify-content:center; gap:.72em; background:#113827; color:#fff9ea; font-weight:600; padding:.53em 1em; border-radius:4px;}
-#wildlife-notebook button.journal-solid:hover {background:#225339;}
-#wildlife-notebook svg {width:1.3em; height:1.3em; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round;}
-#wildlife-notebook .notebook-header {
-  position:sticky; top:0; z-index:4; background:var(--sheet); border-bottom:1px solid var(--rule);
-  display:flex; gap:clamp(20px,3vw,62px); justify-content:flex-start; align-items:center;
-  padding:max(2px,env(safe-area-inset-top)) 0 0; min-height:clamp(60px,4.5vw,82px);
-  box-shadow:var(--page) 0 var(--sheet),calc(-1 * var(--page)) 0 var(--sheet);
-}
-#wildlife-notebook .notebook-header h1 {display:flex; align-items:center; gap:.26em; font-size:clamp(33px,2.95vw,62px); letter-spacing:-.025em;}
-#wildlife-notebook .notebook-header h1 svg {width:2.36em; height:1.1em;}
-.notebook-header nav {display:flex; align-items:center; align-self:stretch; gap:clamp(20px,3.45vw,62px);}
-.notebook-header nav::before {content:""; display:block; height:62%; width:1px; background:var(--rule);}
-#wildlife-notebook .notebook-header nav button {font-size:clamp(18px,1.88vw,34px); position:relative; padding:.25em .08em; min-width:auto; height:100%; font-weight:550; white-space:nowrap;}
-.notebook-header nav button[aria-pressed=true]::after {content:"";position:absolute;left:0;right:0;bottom:4px;background:var(--clay);height:3px;border-radius:2px;}
-.notebook-header form {margin:0 0 0 auto;}
-#wildlife-notebook .notebook-header form button {font:300 2.05rem/1 var(--font); padding:0; min-width:44px;}
-#wildlife-notebook .journal-kicker {font:600 clamp(.78rem,1.14vw,1.3rem)/1.5 var(--serif);text-transform:uppercase;letter-spacing:.19em;}
-.journal-landscape {
-  position:relative; display:flex; align-items:center; margin:0 calc(-1 * var(--page)); isolation:isolate;
-  min-height:clamp(285px,min(27vw,51dvh),580px);
-}
-#notebook-home[data-valley=forest] {--valley:url('./data/avifauna/llaviucu.webp');}
-#notebook-home[data-valley=grass] {--valley:url('./data/avifauna/toreadora.webp');}
-#notebook-hints {--valley:url('./data/avifauna/highlands.webp');}
-#notebook-hints:is([data-zone=water],[data-zone=shore]) {--valley:url('./data/avifauna/marsh.webp');}
-#notebook-hints[data-zone=stream] {--valley:url('./data/avifauna/rapids.webp');}
-#notebook-hints[data-zone=forest] {--valley:url('./data/avifauna/canopy.webp');}
-#notebook-hints[data-zone=polylepis] {--valley:url('./data/avifauna/polylepis.webp');}
-#notebook-hints:is([data-zone=flowers],[data-zone=scrub]) {--valley:url('./data/avifauna/flowers.webp');}
-.journal-landscape::before {
-  content:"";position:absolute; inset:0 0 -6% 21%; z-index:-1; background:var(--valley) right center/100% 100% no-repeat;
-  mix-blend-mode:multiply; mask-image:linear-gradient(to right,transparent,#0002 5%,#000b 23%,#000 42%);
-}
-.journal-copy {z-index:1; padding:2.5em 0 2em 4.4%; max-width:51%; text-shadow:0 2px 10px var(--sheet),0 0 19px var(--sheet),0 0 7px var(--sheet);}
-.journal-copy .journal-kicker {letter-spacing:.34em;}
-#wildlife-notebook #notebook-valley {margin:.17em 0 .18em;font-size:clamp(2.7rem,4.45vw,6rem);line-height:1.03;}
-#notebook-conditions {font-size:1.28em;white-space:pre-wrap;}
-#wildlife-notebook #notebook-return {font-size:1.16em; min-width:10.4em; margin-top:1.2em;}
-.journal-home-heading {display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; position:relative;}
-#wildlife-notebook #notebook-progress-link {font-size:1.14em; padding-inline:0;}
-#notebook-local-birds {display:grid; grid-template-columns:repeat(5,minmax(0,1fr));gap:1.5vw; margin-top:.2em;}
-#wildlife-notebook :is(#notebook-grid,#notebook-local-birds) button {
-  display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
-  padding:4px 0; text-align:center; font-weight:500; font-size:clamp(17px,1.6vw,30px); position:relative;
-  min-width:0; background:none; overflow-wrap:anywhere; border:0;
-}
-#wildlife-notebook :is(#notebook-grid,#notebook-local-birds) button:hover strong {text-decoration:underline;text-underline-offset:5px;}
-.journal-specimen {display:block; width:100%; height:auto; aspect-ratio:1; object-fit:contain; mix-blend-mode:multiply;}
-#notebook-local-birds .journal-specimen {height:clamp(110px,min(16vw,30dvh),420px);}
-#notebook-local-birds strong,#notebook-grid strong {font-weight:550; line-height:1.17; text-wrap:balance;}
-#notebook-local-birds [data-state=heard] strong,#notebook-grid [data-state=heard] strong {font-style:italic;color:var(--clay);}
-.journal-voice {width:54px; height:24px; display:block; margin-top:-25px; position:relative; background:currentColor; color:var(--clay); clip-path:polygon(0 45%,5% 45%,5% 55%,0 55%,0 45%,10% 45%,10% 35%,15% 35%,15% 65%,10% 65%,10% 45%,22% 45%,22% 15%,27% 15%,27% 85%,22% 85%,22% 45%,35% 45%,35% 25%,40% 25%,40% 75%,35% 75%,35% 45%,47% 45%,47% 0,53% 0,53% 100%,47% 100%,47% 45%,60% 45%,60% 20%,65% 20%,65% 80%,60% 80%,60% 45%,73% 45%,73% 31%,78% 31%,78% 69%,73% 69%,73% 45%,87% 45%,87% 40%,92% 40%,92% 60%,87% 60%,87% 45%,100% 45%,100% 53%,0 53%);}
-#wildlife-notebook .journal-footnote {margin:1.4em 0; text-align:center; font: .9rem/1.5 var(--font);color:var(--faint);}
-#notebook-collection {padding-top:1.35em;}
-#notebook-collection .journal-home-heading {margin-bottom:1em;}
-.journal-toggles {display:flex; gap:15px; flex-wrap:wrap;}
-#wildlife-notebook .journal-toggles button {border-radius:0;border-bottom:2px solid transparent;padding-inline:0;}
-#wildlife-notebook .journal-toggles button[aria-pressed=true] {border-color:var(--clay);color:var(--clay);}
-.book-filters {display:flex;gap:14px;align-items:center;}
-#notebook-search {flex:1; width:100%;color:var(--ink);}
-#wildlife-notebook ::placeholder {color:#606854;}
-#notebook-unseen {display:flex;align-items:center;min-height:44px;gap:8px;cursor:pointer;}
-#notebook-missing {width:18px;height:18px;accent-color:var(--ink);}
-#wildlife-notebook #notebook-summary {font:.93rem/1.4 var(--font);color:var(--faint);margin:18px 0;}
-#notebook-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(172px,14vw,300px),1fr));gap:24px 14px;}
-#wildlife-notebook #notebook-grid button {font-size:clamp(17px,1.32vw,26px);gap:4px;}
-#notebook-grid .journal-specimen {aspect-ratio:1.23/1;}
-#notebook-grid img {width:100%;aspect-ratio:1.5;object-fit:cover;border-radius:2px; margin-bottom:5px;}
-#notebook-grid small {color:var(--faint);font:.82rem/1.4 var(--font);padding-top:2px;}
-#notebook-index:not([hidden]) {display:grid;grid-template-columns:auto minmax(0,1fr) 44px 44px;gap:6px;align-items:center;margin:12px 0 6px;}
-#wildlife-notebook #notebook-back {padding-inline:0 8px;}
-#wildlife-notebook #notebook-species {max-width:100%; justify-self:end; width:min(100%,360px);text-overflow:ellipsis; padding:8px; background:transparent; border-color:transparent;}
-#wildlife-notebook #notebook-species:hover {border-color:var(--rule);}
-#wildlife-notebook :is(#notebook-prev,#notebook-next) {font-size:1.6rem;line-height:1;}
-#wildlife-notebook #notebook-entry:not([hidden]),#notebook-atlas:not([hidden]) {
-  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:18px 4.5vw;
-  position:relative; margin:0; padding-block:14px;
-}
-#notebook-atlas:not([hidden]) {margin-top:1em; align-items:center;}
-#notebook-entry::before,#notebook-atlas::before {content:"";position:absolute;pointer-events:none; width:2vw;top:-10px;left:49%;bottom:0;background:linear-gradient(90deg,transparent,#784b1712,transparent);}
-#notebook-entry[data-state=other] .notebook-plate {display:none;}
-#notebook-entry[data-state=other] .notebook-writing {grid-column:1/-1;max-width:770px;width:100%;margin:auto;}
-#notebook-entry[data-state=other]::before {display:none;}
-.notebook-plate {position:sticky;top:84px; align-self:start; min-width:0; text-align:center;mix-blend-mode:multiply;}
-#notebook-study .journal-specimen {height:min(43vw,62dvh);max-height:850px;}
-#notebook-portrait {width:100%; max-height:min(44vw,59dvh);aspect-ratio:1.5;object-fit:contain;cursor:grab;touch-action:none;}
-#notebook-portrait:active {cursor:grabbing;}
-#notebook-rotate,#notebook-plate-caption {color:var(--faint);font-size:.87em;}
-#wildlife-notebook #notebook-plate-caption {margin-top:1em; font-size:1.35em; font-style:italic;}
-.notebook-actions {display:flex; flex-wrap:wrap; justify-content:center;align-items:center;gap:5px;font-size:1.02em; margin-top:.48em;}
-#wildlife-notebook .notebook-actions button:not(.journal-solid) {padding-inline:9px;}
-#notebook-actions button:not(:first-child) {border-left:1px solid var(--rule); border-radius:0;}
-#notebook-sounds {display:flex;flex-wrap:wrap;gap:10px;font-size:1em;}
-#notebook-clip {max-width:236px;flex:1;min-width:0;}
-#notebook-credit {font: .805rem/1.43 var(--font);color:var(--faint);overflow-wrap:anywhere;}
-#notebook-credit a {color:var(--ink);text-decoration:underline;text-underline-offset:2px;}
-#notebook-duration:empty {display:none;}
-#notebook-mystery-slot #notebook-sounds {display:flex;gap:.88em;justify-content:flex-start;}
-#wildlife-notebook #notebook-mystery-slot #notebook-hear {border:2px solid currentColor;border-radius:50%;width:54px;height:54px;flex:none;}
-#notebook-wave {min-width:0;width:100%;height:45px;flex:1;}
-#notebook-mystery-slot #notebook-credit {margin:.8em 0 1em;}
-#wildlife-notebook #notebook-name {font-size:clamp(2rem,min(4.15vw,7.3dvh),5rem);line-height:1.03;overflow-wrap:anywhere;}
-#wildlife-notebook #notebook-name:focus {outline:0;}
-#wildlife-notebook #notebook-number {color:var(--clay);letter-spacing:.13em;margin-bottom:6px;text-wrap:balance;}
-.notebook-names {font-size:1.14em;line-height:1.35;}
-#wildlife-notebook .notebook-names:not(:has(span:empty, i:empty)),#wildlife-notebook .notebook-names:has(i:not(:empty)) {margin-top:8px;}
-#notebook-local:not(:empty)+i:not(:empty)::before {content:"   ·   ";white-space:pre;}
-#wildlife-notebook #notebook-latin {font:italic 1em var(--serif);}
-#wildlife-notebook .notebook-writing > :is(.notebook-print,#notebook-record,#notebook-field-mark,#notebook-hints,#notebook-visits) {
-  border-top:1px solid var(--rule);margin-top:.9em; padding-top:.85em;
-}
-#wildlife-notebook #notebook-image {
-  display:block; width:auto; max-width:100%; max-height:37dvh; height:auto; margin-inline:auto;
-  border:5px solid #fffdf7; box-shadow:0 2px 7px #51381136;
-}
-#wildlife-notebook .notebook-print figcaption {display:block;line-height:1.42;margin-top:.5em;}
-#notebook-caption,#notebook-choice-state,#notebook-first,#notebook-source {color:var(--faint); font: .87rem/1.45 var(--font);}
-#notebook-choice-state:not(:empty)::after {content:" · ";}
-#wildlife-notebook #notebook-record {border-top:0; margin-top:.67em;padding-top:0;}
-#wildlife-notebook #notebook-note {width:100%; display:block; font:1.11em/1.52 "Bradley Hand","Segoe Print",var(--serif); height:3.15em; min-height:3.15em; resize:vertical; border:none; border-radius:0;padding:0 .24em;background:repeating-linear-gradient(to bottom,transparent 0 calc(1.52em - 1px),var(--rule) calc(1.52em - 1px) 1.52em);}
-#notebook-observed {display:flex;flex-wrap:wrap;align-items:center;gap:8px 1em;margin-top:.65em;font-size:.95em;}
-#wildlife-notebook #notebook-observed h3 {margin:0 .2em 0 0;}
-#notebook-observed span::before {content:"";border:1px solid var(--ink);display:inline-grid;place-items:center;width:.84em;height:.84em;color:var(--clay); margin-right:.38em;line-height:.85;vertical-align:-.025em;}
-#notebook-observed [data-done=true]::before {content:"✓";font-weight:bold;}
-#notebook-clue {font-size:1.07em;}
-#notebook-hints :is(#notebook-range,#notebook-sites,#notebook-source) {margin-top:.34em;font-size:.9em;line-height:1.45;}
-#notebook-hints #notebook-source {font-size:.81rem;}
-#notebook-entry:is([data-state=heard],[data-state=unknown]) #notebook-hints::before {
- content:"";display:block;width:100%;height:clamp(120px,15vw,320px);
- background:var(--valley) right center/cover no-repeat; mix-blend-mode:multiply; margin-bottom:.56em;
- mask-image:linear-gradient(transparent,#000 9%,#000 88%,transparent);
-}
-#notebook-visits {justify-content:flex-start;gap:14px;}
-#wildlife-notebook #notebook-first:not(:empty) {margin-top:1.1em;}
-#wildlife-notebook #notebook-alternatives {grid-column:1/-1; border-top:1px solid var(--rule); padding-top:1em;}
-#notebook-choices {display:flex;align-items:start;gap:12px;overflow:auto;max-width:100%;padding:4px;}
-#wildlife-notebook #notebook-choices button {padding:6px; font-size:.89rem; flex-shrink:0;}
-#notebook-choices button[aria-pressed=true] {outline:2px solid var(--ink);}
-#notebook-choices img {width:126px;height:86px;display:block;object-fit:cover;}
-#wildlife-notebook #notebook-keep {margin-top:.5em;border:1px solid var(--rule);}
-#notebook-map {width:100%;height:auto;display:block;border-radius:3px;}
-#wildlife-notebook .atlas-key {display:flex;flex-wrap:wrap;gap:10px 30px;font-size:.95em;margin-top:.42em;}
-#notebook-map-key {color:#944619;}
-#wildlife-notebook #notebook-map-pin {margin-left:.45em;text-decoration:underline;text-underline-offset:4px;}
 #journal-map-marker {
   position:absolute;transform:translate(-50%,-50%);width:28px;height:28px;
   padding:0;border-radius:50%;display:grid;place-items:center;
@@ -1639,104 +1522,321 @@ body[data-mode="walk"]:has(#explore-actions:not([hidden]) :is(p,div):not([hidden
   box-shadow:inset 0 0 0 2px #12291f,0 0 0 2px #12291f,0 1px 6px #0009;
 }
 #journal-map-marker:hover::before,#journal-map-marker:focus-visible::before {border-color:#fff9d0;}
-#wildlife-notebook #notebook-atlas-title {margin-top:.34em;}
+/* The field journal rests over the paused view. The central fold belongs
+   to the paper only, so the player can still pan a large collection. */
+body:has(#wildlife-notebook[open]) :is(#field-camera,#hud,#journey-book[open],#field-tools,#toast,#watch-bar) {visibility:hidden;}
+body:has(#wildlife-notebook[open]) #journey-book::backdrop {background:transparent;}
+#wildlife-notebook {
+  --page:clamp(23px,3.1vw,55px); --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --ink:#143a2c; --rule:#34554145; --clay:#913e18; --sheet:#fbf6e8; --faint:#455e50;
+  --cover:#14392e; --gold:#f5cf82; --gutter:clamp(13px,4dvh,56px);
+  position:fixed;inset:0;width:min(1160px,93vw);max-width:100%;
+  height:fit-content;max-height:calc(100dvh - 2 * var(--gutter));padding:0;margin:auto;
+  overflow:auto;overscroll-behavior:contain;scroll-padding:82px 0 28px;
+  border:0;border-radius:12px 12px 6px 6px;box-shadow:0 2px #b9a88e,0 4px #f5e9ce,0 6px #af9d80,0 10px 0 2px var(--cover),0 16px 65px #041a16ad;
+  background:repeating-linear-gradient(128deg,#99632904,transparent 1px,transparent 4px,#88623205 5px,transparent 6px),
+    radial-gradient(ellipse at 50% 28%,#fffdf5,transparent 85%),var(--sheet);
+  font:clamp(1.02rem,1.31vw,1.23rem)/1.4 var(--serif);color:var(--ink);color-scheme:light;
+  scrollbar-color:#6a8369 #ede3cf;scrollbar-width:thin;
+}
+#wildlife-notebook [hidden] {display:none!important;}
+#wildlife-notebook .journal-sr {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;}
+#wildlife-notebook :is(h1,h2,h3,p,figure) {margin:0;}
+#wildlife-notebook :is(h1,h2,h3) {font-family:var(--serif);font-weight:600;line-height:1.07;letter-spacing:-.032em;text-wrap:balance;}
+#wildlife-notebook h2 {font-size:clamp(1.94rem,3.25vw,3.11rem);}
+#wildlife-notebook h3,#wildlife-notebook .notebook-writing label {font-size:1.14em;font-weight:600;line-height:1.15;display:block;margin:0 0 .3em;letter-spacing:-.018em;}
+#wildlife-notebook :is(button,select,textarea,input) {font:600 .92rem/1.3 var(--font);background:none;color:inherit;border-radius:4px;}
+#wildlife-notebook :is(button,select,input[type=search]) {min-height:44px;padding:7px 11px;}
+#wildlife-notebook :is(select,input[type=search]) {border:1px solid #687f706b;font-weight:500;min-width:0;max-width:100%;background-color:#fffdf56b;}
+#wildlife-notebook button {border:none;cursor:pointer;}
+#wildlife-notebook button:hover {background-color:#9d7e3012;color:var(--clay);}
+#wildlife-notebook :focus-visible {outline:3px solid #a84a1e;outline-offset:2px;}
+#wildlife-notebook button.journal-solid {display:inline-flex;align-items:center;justify-content:center;gap:.7em;background:var(--cover);color:#fff9ea;padding:.65em 1.2em;}
+#wildlife-notebook button.journal-solid:hover {background:#285843;color:#fffdf6;}
+#wildlife-notebook svg {width:1.34em;height:1.34em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;}
+#wildlife-notebook .notebook-header {
+  display:flex;align-items:center;gap:clamp(19px,5vw,85px);padding:0 var(--page);
+  background:var(--cover);color:#fff9e9;position:sticky;top:0;z-index:5;
+  min-height:clamp(59px,8dvh,76px);border-bottom:2px solid #998558;
+}
+#wildlife-notebook .notebook-header h1 {display:flex;align-items:center;gap:.43em;font-size:clamp(24px,2vw,33px);letter-spacing:-.015em;}
+#wildlife-notebook .notebook-header h1 svg {color:var(--gold);}
+.notebook-header nav {display:flex;align-self:stretch;gap:clamp(18px,3vw,52px);}
+#wildlife-notebook .notebook-header nav button {font-size:1rem;position:relative;padding:0 3px;font-weight:550;}
+#wildlife-notebook .notebook-header button:is(:hover,[aria-pressed=true]) {color:var(--gold);}
+#wildlife-notebook .notebook-header :is(button:focus-visible,[data-pad-focus]:focus) {outline-color:var(--gold);outline-offset:-3px;}
+.notebook-header nav button[aria-pressed=true]::after {content:"";position:absolute;left:0;right:0;bottom:-1px;background:var(--gold);height:3px;}
+.notebook-header form {margin:0 -11px 0 auto;}
+#wildlife-notebook .notebook-header form button {display:grid;place-items:center;min-width:44px;padding:0;font-size:1.15rem;}
+.journal-spread,#notebook-atlas {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:clamp(24px,4.2dvh,44px) var(--page);gap:calc(2 * var(--page));
+  background:linear-gradient(90deg,#9167360a 0%,transparent 8% 43%,#b585480c 47%,#6543231a 49.65%,#5a3b2042 49.97%,#fff9ed 50.14%,#ba9e7433 50.46%,transparent 55% 96%,#91673609);
+}
+.journal-spread>* {min-width:0;}
+#notebook-home[data-valley=forest] {--valley:url('./data/avifauna/llaviucu.webp');}
+#notebook-home[data-valley=grass] {--valley:url('./data/avifauna/toreadora.webp');}
+.journal-landscape {display:flex;flex-direction:column;}
+#notebook-conditions,#notebook-tip {font:500 .94rem/1.45 var(--font);color:var(--faint);}
+#wildlife-notebook :is(#notebook-conditions,#notebook-tip) {margin:.52em 0 .7em;}
+.journal-view {flex:1 0 auto;min-height:clamp(180px,min(21vw,30dvh),340px);margin-inline:calc(-.85 * var(--page));
+  background:var(--valley) center/cover no-repeat;mix-blend-mode:multiply;
+  mask-image:linear-gradient(to bottom,transparent,#000 9% 90%,transparent),linear-gradient(to right,transparent,#000 9% 91%,transparent);mask-composite:intersect;}
+#wildlife-notebook #notebook-return {margin-top:1.2em;align-self:flex-start;}
+#wildlife-notebook button.journal-lead {
+  text-align:left;font:inherit;position:relative;width:100%;padding:.8em 1.55em .8em 0;
+  border:solid var(--rule);border-width:1px 0;border-radius:0;margin-top:1em;text-wrap:pretty;
+}
+#wildlife-notebook button.journal-lead strong {display:block;color:var(--clay);font-size:1.12em;line-height:1.15;margin-bottom:.3em;}
+#notebook-groups button::after,.journal-lead::after,#notebook-latest::after {
+  content:"";position:absolute;right:7px;top:50%;width:.57em;height:.57em;border:solid currentColor;
+  border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg);
+}
+.journal-home-heading {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+#notebook-total {font:600 1.01rem/1.25 var(--font);font-variant-numeric:tabular-nums;color:var(--clay);}
+#notebook-groups {border-top:1px solid var(--rule);}
+#wildlife-notebook #notebook-groups button {
+  position:relative;display:grid;grid-template-columns:clamp(62px,min(6.9vw,9.25dvh),107px) 1fr auto;grid-template-rows:1fr 1fr;
+  column-gap:1em;align-items:center;width:100%;text-align:left;padding:4px 2.4em 4px 0;
+  border-bottom:1px solid var(--rule);border-radius:0;
+}
+#notebook-groups canvas {grid-row:1/3;}
+#notebook-groups strong {align-self:end;font:600 1.43rem/1.22 var(--serif);}
+#notebook-groups span {align-self:end;font-variant-numeric:tabular-nums;}
+#notebook-groups progress {display:block;grid-column:2/-1;align-self:start;margin-top:10px;width:100%;height:5px;border:0;background:#28423324;appearance:none;accent-color:#26724e;}
+#notebook-groups progress::-webkit-progress-bar {background:transparent;}
+#notebook-groups progress::-webkit-progress-value {background:#26724e;}
+#notebook-groups progress::-moz-progress-bar {background:#26724e;}
+#wildlife-notebook #notebook-local-title {margin-top:1.13em;}
+#notebook-local-birds {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;}
+.journal-specimen {display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain;mix-blend-mode:multiply;}
+#wildlife-notebook :is(#notebook-grid,#notebook-local-birds) button {
+  position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;
+  text-align:center;padding:4px 0 8px;font:550 1.09em/1.17 var(--serif);overflow-wrap:anywhere;
+}
+#wildlife-notebook :is(#notebook-grid,#notebook-local-birds) button:hover strong {text-decoration:underline;text-underline-offset:4px;}
+#wildlife-notebook #notebook-local-birds button {font:500 .8rem/1.23 var(--font);text-wrap:balance;}
+#notebook-local-birds strong {font-weight:500;}
+#notebook-local-birds .journal-specimen {height:min(7vw,92px);}
+#notebook-local-birds [data-state=recorded] strong {font-weight:700;}
+#wildlife-notebook #notebook-latest {position:relative;display:flex;align-items:center;gap:.8em;text-align:left;width:100%;margin-top:.6em;padding:8px 1.4em 0 0;border-top:1px solid var(--rule);}
+#notebook-latest img {width:65px;height:44px;object-fit:cover;border:3px solid #fffef9;box-shadow:0 1px 4px #3b210833;transform:rotate(-2deg);}
+#notebook-collection {padding:clamp(18px,3.6dvh,40px) var(--page) var(--page);min-height:min(70dvh,640px);}
+.journal-toggles,.book-filters,.notebook-actions {display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+#wildlife-notebook :is(.journal-toggles,#notebook-only-heard) [aria-pressed=true],#wildlife-notebook #notebook-only-heard[aria-pressed=true] {background:var(--cover);color:#fff9ea;}
+.book-filters {gap:10px;margin-top:1.12em;}
+#notebook-search {flex:1 1 186px;}
+#notebook-habitat {flex:1 1 150px;}
+#notebook-unseen {display:flex;align-items:center;min-height:44px;gap:.6em;padding-inline:.34em;font:550 .9rem/1.32 var(--font);cursor:pointer;}
+#wildlife-notebook #notebook-missing {margin:0;width:1.17em;height:1.17em;accent-color:var(--ink);}
+#wildlife-notebook #notebook-summary {font:500 .91rem/1.4 var(--font);color:var(--faint);padding:.88em 0;border-bottom:1px solid var(--rule);}
+#notebook-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(169px,1fr));gap:14px 17px;margin-top:10px;}
+#notebook-grid small {font:500 .8rem/1.3 var(--font);color:var(--faint);margin-top:5px;}
+#notebook-grid [data-state=heard] strong {color:var(--clay);}
+#notebook-grid [data-state=recorded] strong {font-weight:700;}
+#notebook-grid img {width:97%;height:auto;aspect-ratio:1.38;object-fit:cover;border:5px solid #fff;box-shadow:0 2px 7px #43351b30;margin:8px 0 12px;}
+#notebook-grid [data-state=unknown] .journal-specimen {opacity:.78;}
+#notebook-index {
+  display:grid;grid-template-columns:auto minmax(0,1fr) 44px 44px;align-items:center;
+  gap:6px;padding:9px var(--page);border-bottom:1px solid var(--rule);
+}
+#notebook-index .prev {transform:rotate(180deg);}
+#wildlife-notebook #notebook-index button {display:flex;align-items:center;justify-content:center;gap:.45em;padding-inline:4px;}
+#wildlife-notebook #notebook-back {margin-right:1.2em;}
+.journal-picker {display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;}
+#notebook-page-count {color:var(--clay);font:600 .92rem/1.3 var(--font);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.journal-picker svg {display:none;}
+#wildlife-notebook #notebook-species {width:min(100%,380px);text-overflow:ellipsis;}
+#notebook-entry {align-items:start;}
+#notebook-entry:not(.recorded) {align-items:center;min-height:clamp(435px,60dvh,640px);}
+.notebook-plate {text-align:center;}
+#notebook-study .journal-specimen {height:clamp(220px,min(37vw,55dvh),540px);}
+#notebook-entry.recorded #notebook-study .journal-specimen {height:clamp(168px,min(22vw,26dvh),320px);}
+#notebook-entry.recorded .notebook-illustration {margin-top:.5em;}
+#notebook-portrait {width:100%;height:auto;touch-action:pan-y;cursor:grab;mix-blend-mode:multiply;}
+#notebook-portrait:active {cursor:grabbing;}
+#notebook-rotate,#notebook-plate-caption {color:var(--faint);font-size:.88em;}
+#wildlife-notebook #notebook-plate-caption {margin-top:1em;font-size:1.15em;font-style:italic;}
+.notebook-actions {justify-content:center;}
+#wildlife-notebook .notebook-actions button:not(.journal-solid),#wildlife-notebook #notebook-keep {border:1px solid var(--rule);}
+#notebook-actions,#notebook-sounds {margin:.66em 0;}
+#notebook-clip {flex:1;min-width:0;max-width:255px;}
+#notebook-credit {font: .805rem/1.43 var(--font);color:var(--faint);overflow-wrap:anywhere;}
+#notebook-credit a {color:var(--ink);text-decoration:underline;text-underline-offset:2px;}
+#notebook-duration:empty {display:none;}
+#notebook-mystery-slot #notebook-sounds {gap:.88em;justify-content:flex-start;}
+#notebook-wave {min-width:0;width:100%;height:45px;flex:1;}
+#wildlife-notebook #notebook-mystery-slot #notebook-credit {margin:.8em 0 1em;}
+#wildlife-notebook #notebook-name {font-size:clamp(1.95rem,min(3.43vw,6.2dvh),3.4rem);line-height:1.02;overflow-wrap:anywhere;}
+#wildlife-notebook #notebook-name:focus {outline:none;}
+#wildlife-notebook #notebook-number,#notebook-map-title {color:var(--clay);font:600 .92rem/1.4 var(--font);margin-top:.67em;}
+.notebook-names {font-size:1.08em;line-height:1.25;}
+#wildlife-notebook .notebook-names:has(:not(:empty)) {margin-top:7px;}
+#notebook-local:not(:empty)+i:not(:empty)::before {content:"   ·   ";white-space:pre;}
+#wildlife-notebook #notebook-latin {font:italic 1em var(--serif);}
+#wildlife-notebook .notebook-writing > :is(#notebook-field-mark,#notebook-hints) {border-top:1px solid var(--rule);margin-top:.9em;padding-top:.85em;}
+#notebook-entry .notebook-writing p {text-wrap:pretty;}
+#wildlife-notebook #notebook-entry.recorded #notebook-hints {border:0;margin-top:.85em;padding-top:0;}
+#notebook-entry .notebook-plate .journal-mount {
+  display:inline-block;position:relative;max-width:98%;background:#fffdf8;border:8px solid #fffdf8;
+  box-shadow:0 3px 10px #51381142;transform:rotate(-1.35deg);margin:6px 1% .95em;
+}
+#wildlife-notebook #notebook-image {display:block;width:auto;max-width:100%;max-height:38dvh;height:auto;}
+#wildlife-notebook .journal-mount .first-find {width:min(31%,105px);bottom:-22px;right:-19px;
+  background:#fff9e7ed;border-radius:50%;display:none;}
+#wildlife-notebook .journal-mount .first-find.visible {display:block;}
+#wildlife-notebook .notebook-print figcaption {text-align:left;line-height:1.38;margin-top:.5em;}
+#notebook-caption,#notebook-choice-state,#notebook-first,#notebook-source,#notebook-companions {color:var(--faint);font:.87rem/1.46 var(--font);}
+#notebook-choice-state:not(:empty)::after {content:" · ";}
+#notebook-companions {text-align:left;}
+#wildlife-notebook #notebook-companions button {text-decoration:underline;text-underline-offset:3px;font-size:inherit;padding:4px;}
+#wildlife-notebook #notebook-record {margin-top:1.05em;}
+#wildlife-notebook #notebook-note {width:100%;display:block;font:1.08em/1.52 "Bradley Hand","Segoe Print",var(--serif);height:3.15em;min-height:3.15em;resize:vertical;border:none;border-radius:0;padding:0 .24em;background:repeating-linear-gradient(to bottom,transparent 0 calc(1.52em - 1px),var(--rule) calc(1.52em - 1px) 1.52em);}
+#notebook-observed {display:flex;flex-wrap:wrap;align-items:center;gap:7px 1em;font-size:.95em;margin-bottom:1em;}
+#wildlife-notebook #notebook-observed h3 {margin:0 .2em 0 0;}
+#notebook-observed span::before {content:"";border:1px solid var(--faint);display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.38em;}
+#notebook-observed [data-done=true]::before {background:#24734c;box-shadow:inset 0 0 0 2px #fffbe9;}
+#notebook-hints {--valley:url('./data/avifauna/highlands.webp');}
+#notebook-hints:is([data-zone=water],[data-zone=shore]) {--valley:url('./data/avifauna/marsh.webp');}
+#notebook-hints[data-zone=stream] {--valley:url('./data/avifauna/rapids.webp');}
+#notebook-hints[data-zone=forest] {--valley:url('./data/avifauna/canopy.webp');}
+#notebook-hints[data-zone=polylepis] {--valley:url('./data/avifauna/polylepis.webp');}
+#notebook-hints:is([data-zone=flowers],[data-zone=scrub]) {--valley:url('./data/avifauna/flowers.webp');}
+#notebook-hints :is(#notebook-range,#notebook-sites,#notebook-source):not(:empty) {margin-top:.42em;font-size:.93em;line-height:1.39;}
+#notebook-hints #notebook-source:not(:empty) {font-size:.83rem;}
+#notebook-entry:not(.recorded) #notebook-source:not(:empty) {font-size:.94rem;font-weight:600;color:var(--ink);margin-top:1em;}
+#notebook-entry:not(.recorded) #notebook-hints::before {
+  content:"";display:block;width:100%;height:clamp(95px,min(13vw,18dvh),205px);
+  background:var(--valley) center/cover no-repeat;mix-blend-mode:multiply;margin-bottom:.84em;
+  mask-image:linear-gradient(transparent,#000 11%,#000 84%,transparent);
+}
+#notebook-visits {justify-content:flex-start;gap:10px;}
+#notebook-visits:has(button:not([hidden])) {margin-top:1em;}
+#wildlife-notebook #notebook-first:not(:empty) {margin-top:1.1em;}
+#wildlife-notebook #notebook-alternatives {text-align:left;padding-top:1em;}
+#notebook-choices {display:flex;align-items:start;gap:9px;overflow:auto;max-width:100%;padding:5px;}
+#wildlife-notebook #notebook-choices button {padding:4px;font-size:.82rem;flex-shrink:0;}
+#notebook-choices button[aria-pressed=true] {outline:2px solid var(--ink);}
+#notebook-choices img {width:114px;height:75px;display:block;object-fit:cover;margin-bottom:6px;}
+#wildlife-notebook #notebook-keep {margin-top:.5em;}
+#notebook-atlas {align-items:center;}
+#notebook-map {width:100%;height:auto;display:block;border-radius:3px;}
+#wildlife-notebook .atlas-key {display:flex;flex-wrap:wrap;gap:10px 30px;font-size:.95em;margin-top:.42em;}
+.atlas-key span::before {content:"";display:inline-block;height:.76em;width:.76em;border:2px solid currentColor;border-radius:50%;margin-right:.35em;}
+#notebook-map-key {color:#944619;}
+#wildlife-notebook #notebook-map-pin {text-decoration:underline;text-underline-offset:4px;}
 #notebook-atlas-choose {width:100%;margin:5px 0;}
 #wildlife-notebook #notebook-bearing,#wildlife-notebook #notebook-map-hint {margin:1em 0;}
-#wildlife-notebook #notebook-status {margin-top:8px;color:var(--faint);font: .92rem/1.4 var(--font);}
+#wildlife-notebook #notebook-status {position:sticky;bottom:0;z-index:3;background:var(--sheet);border-top:1px solid var(--rule);padding:10px var(--page);color:var(--ink);font:500 .92rem/1.4 var(--font);}
 #notebook-status:empty {display:none;}
-@media (max-width:960px) {
-  #wildlife-notebook {--page:22px;}
-  #wildlife-notebook .notebook-header {gap:22px;}
-  .notebook-header nav {gap:3vw;}
-  #wildlife-notebook .notebook-header h1 {font-size:30px;}
-  #wildlife-notebook .notebook-header h1 svg {width:1.8em;}
-  .journal-copy {padding-left:4%;}
-  #wildlife-notebook #notebook-valley {font-size:clamp(33px,4.6vw,52px);}
-  #notebook-conditions {font-size:1.1em;}
-  #wildlife-notebook #notebook-return {font-size:1.02em;margin-top:.85em;}
-  #notebook-local-birds {gap:1vw;}
-  #wildlife-notebook #notebook-entry:not([hidden]) {column-gap:3.8vw;}
-  .notebook-actions {font-size:.95em;}
-  #wildlife-notebook .notebook-actions button:not(.journal-solid) {padding-inline:5px;}
-  #wildlife-notebook #notebook-atlas-title {font-size:1.76rem;}
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes unfold-journal {from {opacity:0;transform:translateY(9px) scale(.99);}}
+  #wildlife-notebook[open] {animation:unfold-journal .24s ease-out;}
+  #wildlife-notebook .journal-mount .first-find.visible {animation:seal-print .24s ease-out;}
 }
-@media(max-width:740px) {
-  #wildlife-notebook {--page:16px;font-size:1.02rem;scroll-padding-top:100px;}
-  #wildlife-notebook .notebook-header {min-height:52px;justify-content:space-between;gap:12px;}
-  #wildlife-notebook .notebook-header h1 {font-size:26px;}
-  #wildlife-notebook .notebook-header h1 svg {display:none;}
-  .notebook-header nav::before {display:none;}
-  .notebook-header nav {gap:2.8vw;}
-  #wildlife-notebook .notebook-header nav button {font-size:clamp(15px,3vw,18px);}
-  .notebook-header form {margin-left:0;}
-  .journal-landscape {min-height:220px;}
-  .journal-copy {max-width:58%;padding-block:1.5em;}
-  .journal-copy .journal-kicker {letter-spacing:.16em;}
-  .journal-home-heading {gap:4px 12px;}
-  #wildlife-notebook .journal-home-heading h2 {font-size:clamp(1.45rem,4.35vw,1.9rem);}
-  #wildlife-notebook #notebook-progress-link {font-size:1em;}
-  #wildlife-notebook #notebook-local-birds button {font-size:1.05rem;}
-  #notebook-local-birds {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px;}
-  #notebook-local-birds .journal-specimen {height:auto; aspect-ratio:1.14;}
-  .book-filters {flex-wrap:wrap;gap:8px;}
-  #notebook-search {flex-basis:100%;}
-  #notebook-habitat {flex:1;}
-  #notebook-grid {grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:18px 10px;}
-  #notebook-index:not([hidden]) {margin:6px 0 0;gap:2px;}
-  #wildlife-notebook #notebook-index button {font-size:1rem;}
-  #wildlife-notebook #notebook-entry:not([hidden]),#notebook-atlas:not([hidden]) {grid-template-columns:minmax(0,1fr);gap:12px;}
-  #notebook-entry::before,#notebook-atlas::before {display:none;}
-  #notebook-entry .notebook-writing {display:contents;}
-  .notebook-heading {order:-3;}
-  #notebook-study .journal-specimen {height:min(35dvh,72vw);}
-  #notebook-entry.recorded #notebook-study .journal-specimen {height:min(23dvh,54vw);}
-  #notebook-entry.recorded .notebook-print {order:-1;}
-  #notebook-entry .notebook-plate {position:static;order:-2;}
-  #notebook-portrait {max-height:33dvh; width:min(100%,460px);}
-  #wildlife-notebook #notebook-name {font-size:clamp(1.7rem,6.4vw,2.6rem);}
-  .notebook-names {font-size:1.05em;}
-  #wildlife-notebook #notebook-number {letter-spacing:.1em; margin-bottom:4px;}
-  #wildlife-notebook #notebook-note {font-size:1.13rem;}
-  #wildlife-notebook #notebook-credit {font-size:.75rem;}
-  .notebook-actions {margin-top:4px;gap:3px;}
-  #notebook-sounds {margin:0;}
-  #notebook-entry:not(.recorded) #notebook-visits {order:-1;}
-  #wildlife-notebook .notebook-writing > :is(.notebook-print,#notebook-record,#notebook-field-mark,#notebook-hints,#notebook-visits) {margin:0;padding-top:.6em;}
-  #notebook-entry:is([data-state=heard],[data-state=unknown]) #notebook-hints::before {height:36vw;}
-  #notebook-entry[data-state=heard] #notebook-mystery-slot {order:-2;}
-  #notebook-atlas {padding-bottom:1.5em;}
-  #notebook-atlas>div:first-child {max-width:440px;margin:auto;}
+@media(max-width:980px) {
+  #wildlife-notebook {--page:23px;width:96vw;}
+  #wildlife-notebook .notebook-header {gap:24px;}
+  #notebook-grid {grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:12px;}
+  #wildlife-notebook #notebook-local-birds button {font-size:.77rem;}
+  #notebook-groups strong {font-size:1.24rem;}
+  #notebook-total {font-size:.92rem;}
+  #wildlife-notebook .notebook-actions button {padding-inline:8px;}
 }
-@media(max-width:520px) {
-  #wildlife-notebook .notebook-header {display:grid;grid-template-columns:1fr auto;gap:0;}
-  #wildlife-notebook .notebook-header h1 svg {display:block;width:2.2em;}
-  .notebook-header form {grid-row:1;grid-column:2;}
-  #wildlife-notebook .notebook-header nav {grid-row:2;grid-column:1/-1;justify-content:space-between;gap:0;}
-  #wildlife-notebook .notebook-header nav button {font-size:clamp(16px,4.6vw,20px);padding:0 0 6px;}
-  .journal-landscape {min-height:0;display:grid;margin-bottom:1em;}
-  .journal-landscape::before {position:relative;grid-column:1;grid-row:1;aspect-ratio:1.69;inset:auto;
-    background-size:cover;mask-image:linear-gradient(black 61%,transparent 99%);}
-  .journal-copy {grid-column:1;grid-row:2;padding:0 var(--page);margin-top:-15vw;max-width:100%;text-align:left;}
-  .journal-copy .journal-kicker {font-size:.7rem;letter-spacing:.2em;}
-  #wildlife-notebook #notebook-valley {font-size:clamp(30px,8.8vw,46px);margin:.07em 0;}
-  #notebook-conditions {font-size:1.08em;}
-  #wildlife-notebook #notebook-return {font-size:1.06em; margin-top:10px;}
-  #notebook-local-birds {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
-  #wildlife-notebook #notebook-progress-link {min-height:36px;padding:0;font-size:.91em;}
-  .journal-home-heading {gap:4px 12px;}
-  #notebook-index:not([hidden]) {grid-template-columns:auto minmax(0,1fr) 42px 42px;}
-  #wildlife-notebook #notebook-species {padding-inline:2px;font-size:.86rem;}
-  #wildlife-notebook #notebook-index :is(#notebook-prev,#notebook-next) {font-size:1.42rem;}
-  #notebook-observed {gap:6px 12px;}
+@media(max-width:760px) {
+  #wildlife-notebook {--page:clamp(15px,4.5vw,24px);--gutter:max(14px,env(safe-area-inset-top),env(safe-area-inset-bottom));width:min(97vw,595px);font-size:1.07rem;scroll-padding-top:65px;}
+  #wildlife-notebook .notebook-header {gap:12px;min-height:53px;}
+  #wildlife-notebook .notebook-header h1 {font-size:21px;}
+  .notebook-header nav {gap:16px;}
+  #wildlife-notebook .notebook-header nav button {font-size:.91rem;}
+  #wildlife-notebook .journal-spread,#notebook-atlas {grid-template-columns:minmax(0,1fr);background:none;gap:18px;padding:22px var(--page);}
+  #notebook-home .journal-landscape {display:contents;}
+  #wildlife-notebook .journal-landscape #notebook-conditions {margin:-12px 0 -7px;}
+  .journal-view {min-height:clamp(105px,34vw,186px);margin-block:-3px -8px;}
+  #notebook-home #notebook-lead {margin:0;}
+  #wildlife-notebook #notebook-return {margin-top:0;order:3;justify-self:start;}
+  #notebook-local-birds .journal-specimen {height:min(16vw,90px);}
+  #notebook-home #notebook-groups button {grid-template-columns:59px 1fr auto;padding-block:1px;column-gap:10px;}
+  #notebook-collection {padding-top:19px;}
+  #notebook-collection .journal-home-heading {gap:7px;}
+  .journal-toggles {gap:2px;}
+  #wildlife-notebook .journal-toggles button {padding-inline:8px;font-size:.88rem;}
+  .book-filters {gap:6px;margin-top:.42em;}
+  #wildlife-notebook #notebook-summary {padding-top:.34em;}
+  #notebook-grid {grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;}
+  #notebook-index {gap:1px;padding:6px 8px;}
+  #wildlife-notebook #notebook-index button {gap:1px;font-size:.89rem;}
+  #wildlife-notebook #notebook-back {margin-right:3px;}
+  .journal-picker {position:relative;justify-content:center;gap:7px;min-height:44px;border:1px solid var(--rule);border-radius:4px;}
+  #notebook-page-count {font-size:.87rem;}
+  #wildlife-notebook .journal-picker svg {display:block;transform:rotate(90deg);width:1.1em;}
+  #wildlife-notebook .journal-picker:has(:focus-visible,[data-pad-focus]) {outline:3px solid var(--clay);outline-offset:2px;}
+  #wildlife-notebook #notebook-species {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;}
+  #notebook-entry .notebook-plate,#notebook-entry .notebook-writing {display:contents;}
+  #notebook-entry .notebook-heading {order:-4;}
+  #notebook-entry .notebook-print,#notebook-entry:not(.recorded) .notebook-illustration {order:-3;}
+  #notebook-entry #notebook-mystery-slot:not(:has(#notebook-audio:not([hidden]))) {display:none;}
+  #notebook-entry:not(.recorded) #notebook-mystery-slot {order:-2;}
+  #notebook-entry .notebook-illustration {order:4;text-align:center;}
+  #notebook-entry #notebook-alternatives {order:3;}
+  #notebook-entry #notebook-visits:not(:has(button:not([hidden]))) {display:none;}
+  #notebook-entry #notebook-study .journal-specimen {height:min(49vw,25dvh,255px);}
+  #wildlife-notebook #notebook-entry:not(.recorded) {gap:12px;padding-block:17px;}
+  #wildlife-notebook #notebook-entry .notebook-names {display:flex;flex-wrap:wrap;gap:1px 12px;}
+  #notebook-entry #notebook-local:not(:empty)+i:not(:empty)::before {content:none;}
+  #notebook-entry .notebook-names :empty {display:none;}
+  #notebook-entry #notebook-plate-caption {font-size:1em;margin-top:.4em;}
+  #notebook-entry:not(.recorded) #notebook-hints::before {height:min(20vw,90px);}
+  #wildlife-notebook #notebook-entry :is(#notebook-field-mark,#notebook-hints,#notebook-visits,#notebook-suggestion,#notebook-record,.notebook-illustration) {margin-top:0;}
+  #notebook-entry .journal-mount {justify-self:center;}
+  /* A tall print and its illustration fit on the same line on a phone. */
+  #wildlife-notebook #notebook-entry.portrait {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+  #notebook-entry.portrait :is(.notebook-print,.notebook-illustration) {display:contents;}
+  #notebook-entry.portrait :is(.notebook-writing,.notebook-plate,.notebook-print,.notebook-illustration)>* {grid-column:1/-1;min-width:0;}
+  #notebook-entry.portrait .notebook-plate .journal-mount {grid-column:1;order:-3;align-self:center;margin-bottom:6px;border-width:6px;}
+  #wildlife-notebook #notebook-entry.portrait #notebook-image {max-height:min(32dvh,72vw);}
+  #notebook-entry.portrait .notebook-illustration .notebook-art {grid-column:2;order:-3;align-self:center;}
+  #notebook-entry.portrait #notebook-study .journal-specimen {height:min(45vw,24dvh);}
+  #notebook-entry.portrait .notebook-art:has(#notebook-model[hidden]) :is(#notebook-wings,#notebook-plumage) {display:none;}
+  #notebook-entry.portrait #notebook-actions {margin:0;gap:3px;}
+  #notebook-entry.portrait #notebook-rotate {font-size:.82rem;}
+  #notebook-entry.portrait figcaption {order:-2;}
+  #notebook-entry.portrait #notebook-companions {order:-1;}
+  #notebook-entry.portrait #notebook-audio-slot {order:4;}
+  #notebook-entry.portrait #notebook-audio-slot:not(:has(#notebook-audio:not([hidden]))) {display:none;}
+  #wildlife-notebook .journal-mount .first-find {right:-12px;}
+  #notebook-atlas>div:first-child {order:2;}
 }
-@media(max-width:365px) {
-  #wildlife-notebook {--page:12px;}
+@media(max-width:580px) {
+  #wildlife-notebook .notebook-header h1 span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+  #wildlife-notebook .notebook-header {justify-content:space-between;gap:8px;padding:0 10px 0 var(--page);}
+  .notebook-header nav {gap:clamp(8px,2.7vw,15px);}
+  .notebook-header form {margin:0;}
+  #wildlife-notebook .notebook-header nav button {font-size:.89rem;}
+  #notebook-home #notebook-local-birds {grid-template-columns:repeat(3,minmax(0,1fr));}
+  #notebook-home #notebook-local-birds button {font-size:.85rem;}
+  #notebook-local-birds .journal-specimen {height:min(21vw,98px);}
   #notebook-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
-  #notebook-unseen {font-size:.9rem;}
+  #wildlife-notebook .journal-toggles {width:100%;justify-content:space-between;}
+  #wildlife-notebook .journal-toggles button {font-size:.84rem;padding:6px 7px;}
+  #wildlife-notebook #notebook-search {flex-basis:100%;}
+  #wildlife-notebook #notebook-habitat {flex-basis:120px;}
+  #wildlife-notebook #notebook-habitat,#wildlife-notebook #notebook-search,#wildlife-notebook #notebook-species {font-size:1rem;}
+  #notebook-entry #notebook-visits button {flex:1;white-space:nowrap;}
 }
-@media(max-height:580px) {
-  .notebook-plate {position:static;}
+@media(max-width:380px) {
+  #wildlife-notebook .notebook-header h1 svg {display:none;}
+  #wildlife-notebook .notebook-header nav button {font-size:.85rem;}
+  #notebook-home #notebook-groups button {grid-template-columns:45px 1fr auto;}
+  .journal-life .journal-home-heading {gap:6px;}
+  #wildlife-notebook .journal-toggles button {font-size:.8rem;padding-inline:4px;}
+  #wildlife-notebook #notebook-index button {gap:0;}
+  #notebook-index {padding-inline:3px;}
+  .journal-picker {gap:0;}
+  #notebook-page-count {font-size:.8rem;}
+}
+@media(max-height:540px) {
+  #wildlife-notebook {--gutter:12px;scroll-padding-top:52px;}
   #wildlife-notebook .notebook-header {min-height:46px;}
   #wildlife-notebook #notebook-name {font-size:1.85rem;}
-  #notebook-study .journal-specimen {height:min(56dvh,40vw);}
+  #notebook-index {padding-block:3px;}
 }

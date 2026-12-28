@@ -76,16 +76,30 @@ for(const [slug,pose,ids,zoom=3,options] of [
     assert.ok(Math.abs(start.clearance-1.85)<.1);
     if(options?.hasTouch)await page.locator('#photo-open').tap();
     else await page.keyboard.press('p');
-    await page.locator(`[data-photo-zoom="${zoom}"]`).click();
+    if (options?.hasTouch) {
+      // At phone width the 6× mark is halfway along the logarithmic slider.
+      await page.locator('#photo-zoom').tap();
+      assert.equal(parseFloat(await page.locator('#photo-zoom-value').innerText()),zoom);
+    } else await page.locator(`[data-photo-zoom="${zoom}"]`).click();
     for(let i=0;i<200 && loaded.size<ids.length;i++)await page.waitForTimeout(100);
     assert.deepEqual(loaded,new Set(ids));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await page.locator('#photo-shutter').click();
     await page.locator('#photo-status').filter({hasText:'Saved to your field notebook'}).waitFor();
-    await page.locator('#camera-notebook').click();
+    await page.locator('#photo-discovery[data-painted=true]').waitFor();
+    if(slug==='cushions'){
+      assert.match(await page.locator('#discovery-stage').innerText(),/new field records/i);
+      assert.ok(parseInt(await page.locator('#discovery-total').innerText())>=2);
+    }
+    await page.locator('#photo-discovery').click();
     // The dialog opens before IndexedDB has populated its species list.
     await page.locator('#notebook-entry').waitFor({state:'visible'});
     const picker=page.locator('#notebook-species');
+    if(slug==='cushions'){
+      const first=await picker.inputValue();
+      await page.locator('#notebook-companions button').first().click();
+      assert.notEqual(await picker.inputValue(),first);
+    }
     if(options?.hasTouch)assert.equal(await picker.inputValue(),'plant:barnadesia');
     for(const id of ids){
       await picker.selectOption('plant:'+id);

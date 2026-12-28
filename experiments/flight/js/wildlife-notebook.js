@@ -1,11 +1,10 @@
 import { chooseNotebookPhoto, listNotebookPages, listPhotos, saveNotebookNote } from './photo-storage.js';
-import { notebookPlant } from '../botanical/plants.js';
-import { FAUNA } from './fauna/species.js';
+import { species, groups, groupNames, category, fieldClue, nextFind, progress } from './nature-guide.js';
 import { SPECIES } from './birds.js';
 import { birdGuide, birdById, habitats } from './avifauna/guide.js';
 import { entryLabel, rangeHint, matchingEntries, notebookPoint, directionTo, drawNotebookMap } from './avifauna/index-entries.js';
 import { drawBirdPortrait } from './avifauna/portrait.js';
-import { loadHearings, rememberHearing, discovery, clueFor, indexName, isMystery,
+import { loadHearings, rememberHearing, discovery, isMystery, indexName,
   valleyAt, valleyBirds, behaviorList, paintPlate } from './avifauna/journal.js';
 
 const date=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
@@ -21,7 +20,7 @@ function link(textContent,href) {
   return href ? Object.assign(document.createElement('a'),{textContent,href,target:'_blank',rel:'noopener'}) : textContent;
 }
 
-export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world,locate,currentPoint,mapView,markMap}={}) {
+export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit,canVisit,follow,canFollow,mammals=true,world,locate,currentPoint,mapView,markMap}={}) {
   const dialog=$('wildlife-notebook'),picker=$('notebook-species'),choices=$('notebook-choices');
   const note=$('notebook-note'),status=$('notebook-status'),keep=$('notebook-keep');
   const grid=$('notebook-grid'),search=$('notebook-search'),zone=$('notebook-habitat'),missing=$('notebook-missing');
@@ -31,33 +30,36 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
   const atlasPicker=$('notebook-atlas-choose'),locator=$('notebook-locator');
   const pin=$('notebook-map-pin');
   let marker;
-  const tabs={home:$('notebook-home-tab'),personal:$('notebook-birds'),atlas:$('notebook-atlas-tab'),guide:$('notebook-reference')};
+  const tabs={home:$('notebook-home-tab'),collection:$('notebook-reference'),atlas:$('notebook-atlas-tab')};
+  const groupButtons=dialog.querySelectorAll('[data-collection]');
+  const plates=new WeakMap(),tiles=new WeakMap();
   const pages=new Map(),urls=[],hearings=loadHearings();
   let photos=[],page,preview,version=0,noteWrites=Promise.resolve(),bird,printUrl;
-  let mine=false,heardOnly=false,scroll=0,storageError='',angle=0,variant=0,flying=false,drag,paintFrame,player;
-  let tab='home',collection='personal',latest,fromHome=false,atlasTarget,artEpoch=0;
-  for (const [value,name] of Object.entries(habitats)) zone.add(new Option(name,value));
+  let heardOnly=false,scroll=0,storageError='',angle=0,variant=0,flying=false,drag,paintFrame,player;
+  let tab='home',collection='birds',latest,fromHome=false,atlasTarget,artEpoch=0;
+  let nearby=[],counts,entry;
+  const entryFor=id=>species.get(id)??pages.get(id);
 
   function heard({id,file,x,y,z}) {
     if (!birdById.has(id) || hearings.has(id) || ![x,y,z].every(Number.isFinite)) return;
     return rememberHearing(hearings,{id,file,at:Date.now(),place:locate({x,z}),
       gamePoint:{x:Math.round(x),z:Math.round(z),elevation:Math.round(y+world.baseElevation)}});
   }
-  const stateFor=entry=>discovery(entry,pages,hearings,collection==='guide');
-  const maskName=entry=>entry.number?indexName(entry,stateFor(entry)):entry.name;
+  const stateFor=item=>discovery(item,pages,hearings);
+  const maskName=item=>indexName(item,stateFor(item));
   const callFor=entry=>entry && hearings.get(entry.id);
   const observer=new IntersectionObserver(entries=>{
     for (const {target,isIntersecting} of entries) {
       if (!isIntersecting || !dialog.contains(target)) continue;
       observer.unobserve(target);
-      void paintPlate(target,birdGuide[Number(target.dataset.number)-1],target.dataset.ink,drawBirdPortrait);
+      void paintPlate(target,plates.get(target),target.dataset.ink,drawBirdPortrait);
     }
   },{root:dialog,rootMargin:'120px 0px'});
   function plate(entry,state,full=false) {
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=full?(entry.number===63?1010:600):306;
     canvas.className='journal-specimen';
-    canvas.dataset.number=entry.number; canvas.dataset.ink=state;
+    plates.set(canvas,entry); canvas.dataset.ink=state;
     canvas.setAttribute('aria-hidden','true');
     observer.observe(canvas);
     return canvas;
@@ -70,7 +72,14 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     for (const url of urls.splice(0)) URL.revokeObjectURL(url);
     if (printUrl) URL.revokeObjectURL(printUrl);
     printUrl=null;
-    $('notebook-image').removeAttribute('src');
+    const image=$('notebook-image');
+    image.removeAttribute('src');image.alt='';
+    $('notebook-entry').classList.remove('portrait');
+    note.value='';
+    $('notebook-companions').replaceChildren();
+    $('notebook-latest').replaceChildren();
+    for (const id of ['notebook-lead','notebook-suggestion','notebook-birds','notebook-animals','notebook-plants']) $(id).replaceChildren();
+    clipPicker.replaceChildren(); credit.replaceChildren();
     choices.replaceChildren();grid.replaceChildren();$('notebook-local-birds').replaceChildren();
     $('notebook-study').replaceChildren();
     player?.pause();player=null;sounds.hidden=true;
@@ -81,130 +90,188 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     for (const [key,button] of Object.entries(tabs)) button.setAttribute('aria-pressed',String(key===name));
     for (const part of ['home','atlas','collection','entry']) $('notebook-'+part).hidden=screen!==part;
     $('notebook-index').hidden=screen!=='entry';
-    dialog.dataset.section=screen;dialog.scrollTop=0;
+    dialog.dataset.section=screen;
+    if (screen!=='collection' || !grid.contains(document.activeElement)) dialog.scrollTop=0;
     status.textContent=storageError;
   }
-  function tile(entry,local=false) {
-    const record=pages.get(entry.id),state=stateFor(entry);
+  function tile(item,local=false) {
+    const record=pages.get(item.id),state=stateFor(item);
     const button=document.createElement('button'),name=document.createElement('strong');
     button.type='button';button.dataset.state=state;
-    if (isMystery(state)) button.dataset.number=entry.number;
-    else button.dataset.entry=entry.id;
-    if (mine && !local) {
+    tiles.set(button,item.id);
+    if (isMystery(state)) {
+      if (item.number) button.dataset.number=item.number;
+    } else button.dataset.entry=item.id;
+    if (collection==='mine' && !local) {
       const image=document.createElement('img');
       image.alt='';image.loading='lazy';image.src=urlFor(record.featured.thumbnail);
       button.append(image);
-    } else button.append(plate(entry,state));
-    if (state==='heard') {
-      const voice=document.createElement('span');
-      voice.className='journal-voice'; voice.setAttribute('aria-hidden','true');
-      button.append(voice);
-    }
-    name.textContent=state==='heard'?'Heard · '+clueFor(entry).title:maskName(entry);
-    if (state==='recorded') name.append(' ✓');
+    } else button.append(plate(item,state));
+    name.textContent=(state==='heard'?'Heard · ':'')+maskName(item);
     button.append(name);
     if (!local) {
       const hint=document.createElement('small');
-      hint.textContent=mine?location(record.first):entryLabel(entry)+' · '+entry.habitat;
+      hint.textContent=collection==='mine'?location(record.first):[entryLabel(item.number&&item),item.habitat].filter(Boolean).join(' · ');
       button.append(hint);
     }
-    button.onclick=()=>{scroll=dialog.scrollTop;fromHome=local;showPage(entry.id,true);};
+    button.onclick=()=>{scroll=dialog.scrollTop;fromHome=local;showPage(item.id,true);};
     return button;
   }
-
-  function resetFilters() {
-    mine=false;heardOnly=false;missing.checked=false;
-    zone.value=search.value='';scroll=0;
+  function fillLead(button,after) {
+    const item=nextFind(pages,hearings,nearby,after,{mammals});
+    const label=document.createElement('strong'),hint=document.createElement('span');
+    button.hidden=false;
+    if (!item) {
+      const complete=counts.total===species.size;
+      label.textContent=complete?'Your life list is complete':'Only mammals left';
+      hint.textContent=complete?'Revisit all '+species.size+' entries in My records.':
+        'The remaining animals appear in the full WebGL landscape. Open Animals to see their clues.';
+      button.replaceChildren(label,hint);
+      button.onclick=()=>chooseIndex(complete?'mine':'animals',true);
+      return;
+    }
+    const clue=fieldClue(item);
+    label.textContent=(hearings.has(item.id)?'From a call':counts.total?'Next find':'First find')+' · '+clue.title;
+    hint.textContent=clue.hint;
+    button.replaceChildren(label,hint);
+    button.onclick=()=>{
+      if (tab==='home') fromHome=true;
+      if (!fromHome && collection!==category(item.id)) resetFilters(category(item.id));
+      showPage(item.id,true);
+    };
+  }
+  function resetFilters(group) {
+    collection=group;heardOnly=false;missing.checked=false;
+    search.value='';scroll=0;
+    const areas=group==='birds'?Object.entries(habitats):
+      [...new Set(groups[group]?.map(e=>e.habitat))].map(area=>[area,area]);
+    zone.replaceChildren(new Option('All habitats',''),...areas.map(([value,name])=>new Option(name,value)));
   }
   function home(focus=false) {
-    clearImages();resetFilters();collection='personal';page=bird=preview=null;
+    clearImages();resetFilters('birds');entry=page=bird=preview=null;
     activate('home','home');
     const point=currentPoint(),context=valleyAt(point,world,locate(point));
-    const local=valleyBirds(context,pages,hearings,latest);
     $('notebook-home').dataset.valley=context.forest?'forest':'grass';
     put('notebook-valley',context.title);
-    $('notebook-return').querySelector('span').textContent=!$('field-camera').hidden?'Back to camera':
+    $('notebook-return').querySelector('span').textContent=$('photo-gallery').open?'Back to gallery':
+      $('fishing').open?'Back to fishing':$('close-up').open?'Back to encounter':!$('field-camera').hidden?'Back to camera':
       $('journey-book').open?'Back to menu':point.mode==='flight'?'Resume flight':
         point.mode==='walk'?'Resume walk':'Keep exploring';
     put('notebook-conditions',context.habitat+'  ·  '+context.elevation.toLocaleString('en-US')+' m');
     put('notebook-local-title',context.region || context.valley==='Ruta 7'?'Birds of '+context.valley:'Birds of Cajas');
-    $('notebook-local-birds').replaceChildren(...local.map(entry=>tile(entry,true)));
+    $('notebook-local-birds').replaceChildren(...nearby.map(item=>tile(item,true)));
     const awaitingPhoto=[...hearings.keys()].filter(id=>!pages.has(id)).length;
-    put('notebook-tip',awaitingPhoto?(awaitingPhoto===1?'One bird still needs a photo. Find its sketch':awaitingPhoto+' birds still need photos. Find their sketches')+' under Birds → Heard only.':
-      'A call adds a pencil study. A photograph brings it into color. Explore the full collection in Field guide.');
+    put('notebook-tip',counts.total===species.size?'All three collections complete.':
+      awaitingPhoto?awaitingPhoto+(awaitingPhoto===1?' bird heard':' birds heard')+' and still to photograph.':
+      'Photograph a subject to reveal its name and field marks.');
+    put('notebook-total',counts.total+' / '+species.size+' found');
+    for (const [key,list] of Object.entries(groups)) {
+      const row=$('notebook-'+key);
+      const representative=list.find(item=>pages.has(item.id))??list[key==='birds'?62:0];
+      const label=document.createElement('strong'),tally=document.createElement('span'),line=document.createElement('progress');
+      label.textContent=groupNames[key];
+      tally.textContent=counts[key]+' / '+list.length;
+      line.setAttribute('aria-label',groupNames[key]+' photographed');
+      line.max=list.length;line.value=counts[key];
+      row.replaceChildren(plate(representative,stateFor(representative)),label,tally,line);
+      row.onclick=()=>chooseIndex(key,true);
+    }
+    fillLead($('notebook-lead'));
+    const recent=$('notebook-latest');
+    recent.hidden=!latest;
+    if (latest) {
+      const img=document.createElement('img');
+      img.alt='';img.src=urlFor(pages.get(latest).featured.thumbnail);
+      recent.replaceChildren(img,'Last record · '+entryFor(latest).name);
+      recent.onclick=()=>{fromHome=true;showPage(latest,true);};
+    }
     if (focus) tabs.home.focus({preventScroll:true});
   }
   $('notebook-return').onclick=()=>dialog.close();
-  $('notebook-progress-link').onclick=()=>chooseIndex('personal');
   tabs.home.onclick=()=>home();
   function showGrid(restoreId) {
-    clearImages();page=bird=preview=null;fromHome=false;
-    activate(collection,'collection');
-    const personal=collection==='personal';
-    put('notebook-grid-title',mine?'My records':personal?'My birds':'Field guide');
-    $('notebook-mine').setAttribute('aria-pressed',String(mine));
-    $('notebook-only-heard').hidden=!personal || mine;
+    clearImages();entry=page=bird=preview=null;fromHome=false;
+    activate('collection','collection');
+    const mine=collection==='mine',birds=collection==='birds';
+    put('notebook-grid-title',mine?'My records':groupNames[collection]);
+    for (const button of groupButtons) button.setAttribute('aria-pressed',String(button.dataset.collection===collection));
+    $('notebook-only-heard').hidden=!birds;
     $('notebook-only-heard').setAttribute('aria-pressed',String(heardOnly));
     zone.hidden=mine;$('notebook-unseen').hidden=mine||heardOnly;
-    search.placeholder=mine?'Search records or notes':personal?'Search a place, clue or known bird':'Search by name, number or place';
+    search.placeholder=mine?'Search records or notes':birds?'Clue, place, number or known bird':'Clue, habitat or known name';
     search.setAttribute('aria-label',search.placeholder);
     const entries=matchingEntries({pages,mine,zone:zone.value,query:search.value,
-      missing:missing.checked,personal,hearings,heardOnly});
+      missing:missing.checked,personal:true,hearings,heardOnly,group:groups[collection]});
     const n=entries.length;
-    put('notebook-summary',n ? (mine ? n+' recorded · Most recent first' :
-      n+' '+(n===1?'bird':'birds')+' · '+(personal?'Photograph a bird to reveal its name':'ETAPA 2012 checklist order · All names and recordings')) :
+    put('notebook-summary',n ? (mine?n+' recorded · Most recent first':
+      counts[collection]+' / '+groups[collection].length+' found · '+(heardOnly?n+' heard only':
+        missing.checked?n+' still to find':search.value||zone.value?n+(n===1?' match':' matches'):'Choose a silhouette for a clue')) :
       mine && !pages.size ? 'Photograph wildlife or a plant to start your collection.' :
       heardOnly && !search.value && !zone.value?'Calls heard on your walk appear here until you photograph the bird.':
-      'No matches. Clear the filters or try the Field guide.');
-    grid.replaceChildren(...entries.map(entry=>tile(entry)));
+      missing.checked && counts[collection]===groups[collection].length?'Every entry in this collection is yours.':
+      'No matches. Try a clue or a place. Names appear after your first photo.');
+    grid.replaceChildren(...entries.map(item=>tile(entryFor(item.id))));
     if (restoreId) {
       dialog.scrollTop=scroll;
-      const back=[...grid.children].find(el=>el.dataset.entry===restoreId || Number(el.dataset.number)===birdById.get(restoreId)?.number);
+      const back=[...grid.children].find(el=>tiles.get(el)===restoreId);
       if (back) {back.focus({preventScroll:true});back.scrollIntoView({block:'nearest'});}
       else search.focus();
     }
   }
-  function chooseIndex(which) {resetFilters();collection=which;showGrid();}
-  tabs.personal.onclick=()=>chooseIndex('personal');
-  tabs.guide.onclick=()=>chooseIndex('guide');
-  $('notebook-mine').onclick=()=>{const show=!mine;resetFilters();mine=show;showGrid();};
-  $('notebook-only-heard').onclick=()=>{const show=!heardOnly;resetFilters();heardOnly=show;showGrid();};
+  function chooseIndex(which,focus=false) {
+    resetFilters(which);showGrid();
+    if (focus) dialog.querySelector('[data-collection][aria-pressed="true"]').focus({preventScroll:true});
+  }
+  tabs.collection.onclick=()=>chooseIndex(collection);
+  for (const button of groupButtons) button.onclick=()=>chooseIndex(button.dataset.collection);
+  $('notebook-only-heard').onclick=()=>{heardOnly=!heardOnly;missing.checked=false;showGrid();};
   $('notebook-back').onclick=()=>fromHome?home(true):showGrid(picker.value);
   search.oninput=zone.onchange=missing.onchange=()=>showGrid();
 
   function writePicker(select,entries) {
-    const group=document.createDocumentFragment();
-    for (const e of entries) group.append(new Option([entryLabel(e.number && e),maskName(e)].filter(Boolean).join('  '),e.id));
-    select.replaceChildren(group);
+    const options=document.createDocumentFragment();
+    let parent=options,lastGroup;
+    for (const e of entries) {
+      // Keep the atlas in order of evidence. The book follows its three sections.
+      const group=category(e.id)??'mine';
+      if (select===picker && group!==lastGroup) {
+        parent=document.createElement('optgroup');
+        parent.label=groupNames[group]??'Other records';
+        options.append(parent);
+        lastGroup=group;
+      }
+      parent.append(new Option([entryLabel(e.number && e),maskName(e)].filter(Boolean).join('  '),e.id));
+    }
+    select.replaceChildren(options);
   }
-  const allEntries=()=>[...birdGuide,...[...pages.values()].filter(e=>!birdById.has(e.id)).sort((a,b)=>a.name.localeCompare(b.name))];
+  const allEntries=()=>[...species.values(),...[...pages.values()].filter(e=>!species.has(e.id)).sort((a,b)=>a.name.localeCompare(b.name))];
   function plotFor(entry,shot) {
     return notebookPoint(world,entry.number?entry:null,shot??pages.get(entry.id)?.featured??callFor(entry));
   }
   function showAtlasItem() {
-    const id=atlasPicker.value,entry=birdById.get(id)??pages.get(id);
+    const id=atlasPicker.value,entry=entryFor(id);
     if (!entry) return;
     const shot=atlasTarget?.id===id?atlasTarget.shot:null;
     const point=plotFor(entry,shot),view=mapView();
     if (!point || !view.base) return;
     const label=point.photographed?'Photo location':point.heard?'Call location':'Suggested habitat';
-    const name=stateFor(entry)==='unknown'?clueFor(entry).title:maskName(entry);
+    const name=maskName(entry);
     put('notebook-map-title',label+' · Simulation');
-    put('notebook-map-key','◎ '+label);
+    put('notebook-map-key',label);
     put('notebook-atlas-title',name);
     const place=(point.photographed && (shot??pages.get(id)?.featured)?.place) ||
       (point.heard && callFor(entry)?.place) || locate(point);
     const direction=directionTo(point,view.observer);
     put('notebook-bearing',place+' · '+direction);
     const timing=entry.number && (entry.months?.length || entry.nocturnal) ? ' '+rangeHint(entry) : '';
-    put('notebook-map-hint',entry.number?clueFor(entry).hint+timing:'This is where the subject appeared in your photograph.');
+    put('notebook-map-hint',entry.number?fieldClue(entry).hint+timing:'This is where the subject appeared in your photograph.');
     const selected=marker?.id===id && marker.x===point.x && marker.z===point.z;
     pin.hidden=!markMap;
     pin.textContent=selected?'Remove pin':marker?'Replace map pin':'Pin on map';
     status.textContent=selected?'Open the map (M) while exploring. Select the amber ring to move nearby.':storageError;
     pin.onclick=()=>{
       // Carry a single location onto the ordinary map for this session.
-      // Its public label omits names, even if pinned in the reference guide.
+      // Keep the label focused on the location, without revealing identities.
       marker=selected?null:{id,x:point.x,z:point.z,label:[entryLabel(entry.number && entry),label,place].filter(Boolean).join(' · ')};
       markMap(marker);
       showAtlasItem();
@@ -215,7 +282,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     drawNotebookMap(canvas,view,point);
   }
   function showAtlas() {
-    const featured=bird??page;
+    const featured=entry;
     if (tab==='atlas') return;
     atlasTarget=featured?{id:featured.id,shot:preview}:null;
     clearImages();activate('atlas','atlas');
@@ -229,7 +296,10 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
   }
   tabs.atlas.onclick=locator.onclick=showAtlas;
   atlasPicker.onchange=showAtlasItem;
-  $('notebook-map-open').onclick=()=>showPage(atlasPicker.value,true);
+  $('notebook-map-open').onclick=()=>{
+    fromHome=false;resetFilters(category(atlasPicker.value)??'mine');
+    showPage(atlasPicker.value,true,atlasPicker.value===atlasTarget?.id?atlasTarget.shot?.id:undefined);
+  };
   function renderPortrait() {
     paintFrame=0;
     if (!bird || $('notebook-model').hidden || !dialog.open) return;
@@ -260,7 +330,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     wings.setAttribute('aria-pressed',String(flying));
     wings.textContent=flying?'Fold wings':'Spread wings';
     plumage.hidden=count<2;
-    plumage.textContent='Plumage '+(variant+1)+' / '+count+'  ›';
+    plumage.textContent='Plumage '+(variant+1)+' / '+count;
     portrait.setAttribute('aria-label',bird.name+' model, '+(flying?'wings spread':'at rest')+', plumage '+(variant+1));
     if (show) renderPortrait();
   }
@@ -313,7 +383,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     sounds.hidden=false;wave.hidden=true;
     let audio,clip;
     function playbackLabel(active) {
-      hear.textContent=call?(active?'■':'▶'):(active?'■  Stop':'▷  Play call');
+      hear.textContent=active?'Stop':call?'Replay':'Play call';
       hear.setAttribute('aria-label',active?'Stop recording':'Play recording');
     }
     function selectRecording() {
@@ -345,16 +415,20 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     };
   }
   watch.onclick=async()=>{
-    if(!bird || !canWatch?.()) return;
-    const entry=bird;
+    if(!(bird || entry?.shrubWatch) || !canWatch?.()) return;
+    const subject=entry;
     watch.disabled=true;status.textContent='Looking for suitable habitat…';
     try {
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      if (!dialog.open || entry!==bird) return;
-      const result=watchBird(entry);
+      if (!dialog.open || subject!==entry) return;
+      const result=watchBird(subject);
       if (typeof result==='function') {dialog.close();result();}
       else status.textContent=result || 'No suitable habitat nearby. Try another valley.';
     } finally {watch.disabled=false;}
+  };
+  $('notebook-image').onload=({target})=>{
+    // Photos in old saves have no stored dimensions. Use the actual print.
+    $('notebook-entry').classList.toggle('portrait',target.naturalWidth<target.naturalHeight && !!category(page?.id));
   };
   function showPrint(shot) {
     preview=shot;
@@ -366,9 +440,23 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     keep.hidden=shot.id===page.featured.id;
     put('notebook-choice-state',keep.hidden?'':'Preview');
     for (const button of choices.children) button.setAttribute('aria-pressed',String(Number(button.dataset.photo)===shot.id));
-    locator.hidden=!plotFor(bird??page,shot);
+    const first=page.first.photoId!=null?page.first.photoId===shot.id:page.first.takenAt===shot.takenAt;
+    $('notebook-print').querySelector('.first-find').classList.toggle('visible',first && species.has(page.id));
+    const others=photos.find(photo=>photo.id===shot.id)?.subjects??[];
+    const companions=$('notebook-companions');
+    companions.replaceChildren();
+    for (const id of new Set(others.map(s=>s.speciesId))) {
+      if (id===page.id || !pages.has(id)) continue;
+      const button=document.createElement('button');
+      button.type='button';button.textContent=entryFor(id).name;
+      button.onclick=()=>showPage(id,true,shot.id);
+      companions.append(button);
+    }
+    companions.hidden=!companions.childElementCount;
+    if (!companions.hidden) companions.prepend('Also in this photo ');
+    locator.hidden=!plotFor(entry,shot);
   }
-  function showRecord() {
+  function showRecord(photoId) {
     put('notebook-first','First recorded · '+location(page.first)+' · '+date.format(page.first.takenAt));
     const call=callFor(bird);
     if (call) $('notebook-first').append(document.createElement('br'),'First heard · '+call.place+' · '+date.format(call.at));
@@ -401,57 +489,80 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
         observed.append(mark);
       }
     }
-    showPrint(page.featured);
+    showPrint(shots.find(shot=>shot.id===photoId)??page.featured);
   }
-  let pickerCollection;
-  function showPage(id,focus=false) {
+  function showPage(id,focus=false,photoId) {
     clearImages();preview=null;
-    bird=birdById.get(id);page=pages.get(id);
-    if(!page&&!bird){showGrid();return;}
-    if (pickerCollection!==collection) {writePicker(picker,allEntries());pickerCollection=collection;}
+    entry=entryFor(id);bird=birdById.get(id);page=pages.get(id);
+    if (!entry) {home();return;}
+    const group=category(id);
+    if (collection!=='mine' && collection!==(group??'mine')) resetFilters(group??'mine');
     picker.value=id;angle=variant=0;flying=id==='condor';
-    activate(collection,'entry');
-    const state=bird?stateFor(bird):'other',mystery=isMystery(state);
+    put('notebook-page-count',group?counts[group]+' / '+groups[group].length+' found':'Other records');
+    activate('collection','entry');
+    const state=stateFor(entry),mystery=isMystery(state);
     const call=state==='heard'?callFor(bird):null;
     const article=$('notebook-entry');
     article.dataset.state=state;
     article.classList.toggle('recorded',!!page);
-    $('notebook-back').textContent=fromHome?'‹ Journal':mine?'‹ My records':collection==='guide'?'‹ Field guide':'‹ All birds';
-    const plant=notebookPlant(id),card=bird??FAUNA[id]??page.featured,n=page?.observations??1;
-    const stage=page?(n===1?'✓ First field record':'✓ '+n+' observations'):
-      state==='heard'?'Heard only':state==='unknown'?'Undiscovered':'Field guide';
-    put('notebook-number',[stage,entryLabel(bird),!mystery&&bird&&'≈ '+(Math.round(bird.length*1000)/10)+' cm'].filter(Boolean).join('  ·  '));
-    put('notebook-name',mystery?clueFor(bird).title:bird?.name??page.name);
-    put('notebook-local',call?call.place:mystery?'':card.local);
-    put('notebook-latin',call?date.format(call.at):mystery?'':bird?.latin??page.latin);
-    const mark=plant?.mark||card.notes;
+    $('notebook-back').querySelector('span').textContent=fromHome?'Outing':collection==='mine'?'My records':groupNames[collection];
+    const n=page?.observations??1;
+    const stage=page?(n===1?'First field record':n+' observations'):
+      call?'Heard only':'Still to find';
+    put('notebook-name',maskName(entry));
+    put('notebook-local',call?call.place:mystery?'':entry.local);
+    put('notebook-latin',call?date.format(call.at):mystery?'':entry.latin??page?.latin);
+    put('notebook-number',[stage,bird?entryLabel(bird):groupNames[group],
+      !mystery&&bird&&'About '+(Math.round(bird.length*1000)/10)+' cm'].filter(Boolean).join('  ·  '));
+    const mark=entry.notes??page?.featured.notes;
     $('notebook-field-mark').hidden=mystery||!mark;
     put('notebook-mark',mystery?'':mark);
-    $('notebook-hints').hidden=!bird;
+    $('notebook-hints').hidden=!mystery&&!bird;
+    $('notebook-hints').querySelector('h3').textContent=mystery?'Where to look':'Habitat';
+    $('notebook-clue').hidden=!mystery;
     $('notebook-record').hidden=$('notebook-print').hidden=!page;
     $('notebook-alternatives').hidden=true;
     $('notebook-model').hidden=true;
-    $('notebook-study').hidden=!bird;
+    $('notebook-study').hidden=!group;
     $('notebook-actions').hidden=compare.hidden=!bird||mystery;
     $('notebook-plate-caption').hidden=!mystery;
     put('notebook-first','');
     (mystery?$('notebook-mystery-slot'):$('notebook-audio-slot')).append(sounds);
-    watch.hidden=!bird || !canWatch?.();
-    watch.textContent=bird?.nocturnal?'Watch at dusk':bird?.months?'Seasonal watch':'Watch in habitat';
+    const browsingGallery=$('photo-gallery').open;
+    watch.hidden=browsingGallery || !(bird || entry.shrubWatch) || !canWatch?.();
+    watch.textContent=entry.shrubWatch?'Watch this shrub':bird?.nocturnal?'Watch at dusk':bird?.months?'Seasonal watch':'Watch in habitat';
     watch.title='Open a simulated encounter without moving the hiker';
-    locator.hidden=!plotFor(bird??page);
-    if (bird) {
-      $('notebook-study').replaceChildren(plate(bird,state,true));
-      $('notebook-hints').dataset.zone=bird.zone;
-      put('notebook-plate-caption',call?'Heard · '+bird.habitat:bird.habitat);
-      put('notebook-clue',clueFor(bird).hint);
-      put('notebook-range',rangeHint(bird));
-      put('notebook-sites',bird.sites.length?'Guide sites · '+bird.sites.join(' / '):'');
-      put('notebook-source',mystery?'Simulated habitat':bird.book+' · p. '+bird.page+' · Simulated habitat'+(bird.adjusted?', adjusted range':''));
-      if (!mystery) showModel(false);
-      if (!mystery || call) void attachRecording(bird,call);
+    locator.hidden=!plotFor(entry);
+    const stop=$('notebook-visit');
+    const destination=entry.stop?['Visit this stop','botanical/index.html?plant='+encodeURIComponent(entry.stop)]:
+      id==='red-dragonfly'?['Try Reed patrol','?watch=dragonfly']:
+      entry.habitat==='Catch and release'?['Try fishing','?watch=fishing']:
+      entry.habitat==='High wetland'?['Visit the wetland','?watch=cushions']:
+      entry.group==='plants' && entry.habitat==='Montane forest'?['Visit the forest',id==='plant:barnadesia'?'?watch=montane-edge':'?watch=montane']:null;
+    stop.hidden=browsingGallery || (destination?!canVisit?.():!entry.mammal||!canFollow?.());
+    if (!stop.hidden) {
+      stop.textContent=destination?.[0]??(id==='deer'||id==='rabbit'?'Watch the meadow':'Find in Wildlife');
+      stop.onclick=()=>{dialog.close();if (destination) visit(destination[1]);else follow(id);};
     }
-    if(page) showRecord();
+    if (group) {
+      $('notebook-study').replaceChildren(plate(entry,state,true));
+      $('notebook-hints').dataset.zone=bird?.zone??(group==='plants'?'flowers':id==='red-dragonfly'?'shore':
+        entry.habitat==='Catch and release'?'water':'grass');
+      put('notebook-plate-caption',entry.habitat);
+      put('notebook-clue',fieldClue(entry).hint);
+      put('notebook-range',bird?rangeHint(bird):'');
+      put('notebook-sites',bird?.sites.length?'Guide sites · '+bird.sites.join(' / '):'');
+      put('notebook-source',mystery && entry.mammal && !mammals?'This animal can only be photographed in the full WebGL landscape.':
+        mystery?'Take a clear photo to reveal this entry.':
+        bird?bird.book+' · p. '+bird.page+' · Simulated habitat'+(bird.adjusted?', adjusted range':''):'');
+    }
+    if (bird && !mystery) showModel(false);
+    if (bird && (!mystery || call)) void attachRecording(bird,call);
+    $('notebook-suggestion').hidden=!page;
+    if (page) {
+      showRecord(photoId);
+      fillLead($('notebook-suggestion'),id);
+    }
     dialog.scrollTop=0;
     if(focus) $('notebook-name').focus({preventScroll:true});
   }
@@ -462,33 +573,42 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
   $('notebook-prev').onclick=()=>step(-1);
   $('notebook-next').onclick=()=>step(1);
   picker.onchange=()=>showPage(picker.value);
-  async function load(preferred,deepLink) {
+  async function load(preferred,photoId) {
     const request=++version;
     let entries=[],gallery=[];
     try {
       await noteWrites;
       [entries,gallery]=await Promise.all([listNotebookPages(),listPhotos()]);
     } catch {
-      storageError='Photo storage is unavailable. You can still browse the field guide.';
+      storageError='Photo storage is unavailable. You can still browse clues.';
     }
     if (!dialog.open || request!==version) return;
-    photos=gallery;pickerCollection=null;fromHome=false;dialog.querySelector('nav').inert=false;
-    for(const entry of entries)pages.set(entry.id,entry);
+    photos=gallery;fromHome=false;dialog.querySelector('nav').inert=false;
+    for(const item of entries)pages.set(item.id,item);
     for(const [id,row] of loadHearings())hearings.set(id,row);
-    const count=birdGuide.filter(b=>pages.has(b.id)).length;
-    put('notebook-tally',count+' / '+birdGuide.length+' birds');
-    $('notebook-progress').max=birdGuide.length;$('notebook-progress').value=count;
-    latest=gallery.find(photo=>photo.subjects?.length)?.subjects[0].speciesId;
-    collection=deepLink && birdById.has(preferred)?'guide':'personal';
-    if(preferred==='birds'||preferred==='guide') chooseIndex('guide');
-    else if(preferred==='personal')chooseIndex('personal');
-    else if(preferred==='atlas')showAtlas();
-    else if(preferred==='journal')home();
+    counts=progress(pages);
+    put('notebook-tally',counts.birds+' / '+birdGuide.length+' birds');
+    // The journal survives gallery deletion. When a frame has several
+    // subjects, prefer a new discovery over a repeat of an older one.
+    const lastTime=record=>(record.last??record.first).takenAt;
+    const newest=entries.sort((a,b)=>lastTime(b)-lastTime(a)||b.first.takenAt-a.first.takenAt)[0];
+    const lastFrame=gallery.find(photo=>photo.subjects?.length);
+    const sameFrame=lastFrame?.subjects.find(s=>{
+      const record=pages.get(s.speciesId);
+      return record && lastTime(record)===lastTime(newest) && record.first.takenAt===newest.first.takenAt;
+    });
+    latest=sameFrame?.speciesId??newest?.id;
+    const point=currentPoint();
+    nearby=valleyBirds(valleyAt(point,world,locate(point)),pages,hearings,latest);
+    writePicker(picker,allEntries());
+    if (Object.hasOwn(groups,preferred)) chooseIndex(preferred);
+    else if (preferred==='guide'||preferred==='personal') chooseIndex('birds');
+    else if (preferred==='atlas') showAtlas();
+    else if (preferred==='journal') home();
     else {
       const id=preferred??latest;
-      if (pages.has(id) || birdById.has(id)) {
-        mine=!birdById.has(id); showPage(id);
-      } else home();
+      if (entryFor(id)) showPage(id,false,photoId);
+      else home();
     }
   }
   note.addEventListener('input', () => {
@@ -518,15 +638,15 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,world
     } finally { keep.disabled = false; }
   });
   dialog.addEventListener('close', () => {
-    version++; clearImages(); pages.clear(); photos=[]; page=bird=preview=null;
+    version++; clearImages(); pages.clear(); photos=[]; entry=page=bird=preview=null;
   });
-  return {heard,open(preferred,{deepLink=false}={}) {
+  return {heard,open(preferred,photoId) {
     if(dialog.open)return;
-    resetFilters();storageError='';tab='home';atlasTarget=null;
+    resetFilters('birds');storageError='';tab='home';atlasTarget=null;
     for (const part of ['home','atlas','collection','entry','index']) $('notebook-'+part).hidden=true;
     dialog.querySelector('nav').inert=true;
     status.textContent='Opening journal…';
     dialog.showModal();
-    void load(preferred,deepLink);
+    void load(preferred,photoId);
   }};
 }

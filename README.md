@@ -45,7 +45,7 @@ Under **Simulations → Close encounters**, photograph a hover and a flower visi
 
 **[Fish as the condor](experiments/flight/?watch=condor-fishing)** in a fantasy flight over Toreadora or Luspa. Steer with the mouse or **A / D** and click or press **Space** when the ripple turns gold. Catch five trout in a row to build a streak. You can also press **K** while flying low over either lake in Free Explore.
 
-Choose **Start guided expedition** to follow the route. Press **Enter** for the action on the objective, including **Follow trail**. You can look around as you walk. Use WASD to take over. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 20 pictures and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
+Choose **Start guided expedition** to follow the route. Press **Enter** for the action on the objective, including **Follow trail**. You can look around as you walk. Use WASD to take over. At Unidas, open the field camera and take a photograph. It saves in **Photo gallery** in this browser. Keep up to 500 pictures, subject to browser storage, and open the gallery from the camera, Tools or the journal. On your next visit, **Continue expedition** restores your position and journal in the same browser at the same address.
 
 Open **Settings → Graphics → Scenery detail** in the WebGL player to adjust nearby shadows, lake and stream detail, or plant density separately. Each starts on **Match quality** and follows the main rendering setting, including automatic changes. For a smoother woodland walk, try **Performance** for plant density while leaving nearby shadows on. Canvas adjusts detail automatically. The nearby dirt paths follow the enabled OSM and ETAPA routes. The coloured guide lines in the landscape require WebGL.
 
@@ -59,7 +59,7 @@ Choose **Night sky → Time → Live now** to follow the current sky over Cajas.
 
 Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select a badge for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
 
-Photograph a plant, bird or other animal to open its page in the **Field notebook**. Plant pages include an identification clue. The Botanical Walk records specimens in the same notebook. Write a field note and choose the photograph you want to keep. **Tools → Return to base** opens the notebook at Toreadora.
+Open [Tools → Field journal](experiments/flight/?notebook=journal) and choose a silhouette. A clear photo reveals the name, illustration, field marks and a clue for the next find. Your life list has 145 birds, 9 other animals and 29 plants. The Botanical Walk saves to the same journal. Select **My records** to write a note or choose a favorite photograph.
 
 Open **[Tools → Wildlife](experiments/flight/?watch=wildlife)** with **B**. Choose a nearby animal, visit the [Toreadora meadow](experiments/flight/?watch=meadow) or watch an Andean teal at the lagoon. The camera follows the animal while your hiker or condor stays in place. **Next** or **N** moves through the group. Open **Controls** for actions, slow motion and other individuals. Press **P** for a photograph or **Esc** to return.
 

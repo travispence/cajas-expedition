@@ -6,7 +6,9 @@ import { makeHike, HIKE } from '../js/expedition-route.js';
 import { makeTrailSurface, makeTrailFootprint } from '../js/trail-surface.js';
 import { plants, plantSubject } from './plants.js';
 import { identifySubjects } from '../js/photo-wildlife.js';
-import { encodePhoto, savePhoto } from '../js/photo-storage.js';
+import { species, photoReward } from '../js/nature-guide.js';
+import { paintPlate } from '../js/avifauna/journal.js';
+import { encodePhoto, notebookIds, savePhoto } from '../js/photo-storage.js';
 
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -93,11 +95,15 @@ function setProgress(metres) {
   $('progress').setAttribute('aria-valuenow', value);
   $('progress').firstElementChild.style.transform = 'scaleX(' + metres/1000 + ')';
 }
+const entryFor=stop=>species.get('plant:'+stop.id);
+const stopLabel=stop=>stop.recorded?stop.name:entryFor(stop).title;
 function describe() {
   const stop = stops[current];
   $('location').textContent = 'Toreadora — Unidas  ·  ' + Math.round(along) + ' m  ·  ' + (current+1) + ' / ' + stops.length;
-  $('name').textContent = stop.name;
-  $('mark').textContent = stop.mark;
+  $('name').textContent = stopLabel(stop);
+  $('mark').textContent = stop.recorded?stop.mark:'Photograph this plant to learn its name and field marks.';
+  $('record').textContent = stop.recorded?'Take another photo':'Photograph plant';
+  index.options[current].textContent=(current+1)+'. '+stopLabel(stop);
   index.value = String(current);
   $('prev').disabled = current === 0;
   $('next').disabled = current === stops.length-1;
@@ -115,7 +121,9 @@ async function visit(i) {
   $('record-tools').hidden = false;
   $('record').disabled = true;
   $('record-status').textContent = '';
+  $('plant-reveal').hidden=true;
   $('open-notebook').hidden = !stop.recorded;
+  $('open-notebook').dataset.photo=stop.photoId??'';
   $('open-notebook').href = '../index.html?notebook=' + encodeURIComponent(plantSubject(stop.id).id);
   dirty = true;
   try {
@@ -194,7 +202,7 @@ function walk() {
   if (reduced.matches) { visit(to); return; }
   journey = {to, direction:Math.sign(to-current),paused:false};
   prepare(stops[to]).catch(()=>{});
-  $('name').textContent = 'Walking to ' + stops[to].name;
+  $('name').textContent = 'Walking to ' + stopLabel(stops[to]);
   $('mark').textContent = 'Follow Ruta 1 to the next specimen.';
   $('walk').textContent = 'Pause walk';
   $('lens').hidden = true;
@@ -206,6 +214,7 @@ async function recordPlant() {
   const stop = stops[current];
   if (journey || !stop.mesh || stop.saving) return;
   stop.saving = true;
+  $('plant-reveal').hidden=true;
   $('record').disabled = true;
   $('record-status').textContent = 'Saving photograph…';
   const isCurrent = () => stops[current] === stop && !journey;
@@ -227,12 +236,20 @@ async function recordPlant() {
     }
     const takenAt = Date.now(), magnification = 1 / zoom;
     const images = await encodePhoto(copy);
-    await savePhoto({ ...images, subjects, place, takenAt, zoom: magnification,
+    const {added,known,photoId}=await savePhoto({ ...images, subjects, place, takenAt, zoom: magnification,
       fileName: 'Cajas-' + stop.id + '-' + takenAt + '.png' });
-    stop.recorded = true;
+    stop.recorded=true;stop.photoId=photoId;
+    index.options[stops.indexOf(stop)].textContent=(stops.indexOf(stop)+1)+'. '+stop.name;
     if (isCurrent()) {
-      $('open-notebook').hidden = false;
-      $('record-status').textContent = 'Photograph saved.';
+      describe();
+      $('open-notebook').hidden=false;
+      $('open-notebook').dataset.photo=photoId;
+      const entry=entryFor(stop),reward=photoReward(added,known);
+      $('record-status').textContent=reward.message||'Photograph saved.';
+      if (reward.finds.includes(entry.id)) {
+        await Promise.all(['ink','color'].map(layer=>paintPlate($('plant-'+layer),entry,layer==='ink'?'silhouette':'recorded')));
+        if (isCurrent()) $('plant-reveal').hidden=false;
+      }
     }
   } catch (error) {
     if (isCurrent()) $('record-status').textContent = error.name === 'GalleryFullError'
@@ -318,7 +335,11 @@ async function start() {
   renderer.setWorld?.(world);
   onTrail = makeTrailFootprint([...routes.etapa,...routes.network],.18);
   stops = plants.map(site);
-  for (const [i,stop] of stops.entries()) index.add(new Option((i+1)+'. '+stop.name,String(i)));
+  const known=await notebookIds().catch(()=>new Set());
+  for (const [i,stop] of stops.entries()) {
+    stop.recorded=known.has(entryFor(stop).id);
+    index.add(new Option((i+1)+'. '+stopLabel(stop),String(i)));
+  }
   controls(); index.disabled=false;
   const requested = new URL(location.href).searchParams.get('plant');
   await visit(Math.max(0,stops.findIndex(s=>s.id===requested)));

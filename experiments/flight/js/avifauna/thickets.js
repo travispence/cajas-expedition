@@ -171,9 +171,15 @@ function grow(form,variant) {
   return {geometry,perch};
 }
 
-export function createThicket(seed=1,{elevation=3600,forest=false,scrub=false}={}) {
-  const kind=elevation<3400 ? 'ranas' :
+const plantIds={ranas:'viburnum-triphyllum',miconia:'miconia-salicifolia',casha:'hesperomeles-obtusifolia'};
+function thicketKind({elevation=3600,forest=false,scrub=false}={}) {
+  return elevation<3400 ? 'ranas' :
     elevation<3650 || (forest && !scrub) ? 'miconia' : 'casha';
+}
+export const thicketPlantId=habitat=>plantIds[thicketKind(habitat)];
+
+export function createThicket(seed=1,habitat) {
+  const kind=thicketKind(habitat);
   const form=forms[kind];
   const variant=(seed>>>0)%3;
   const key=kind+variant;
@@ -181,7 +187,7 @@ export function createThicket(seed=1,{elevation=3600,forest=false,scrub=false}={
   const {geometry,perch}=meshes.get(key);
   const mesh=new Mesh(geometry,material);
   mesh.name=form.name;
-  mesh.userData.plantId=({ranas:'viburnum-triphyllum',miconia:'miconia-salicifolia',casha:'hesperomeles-obtusifolia'})[kind];
+  mesh.userData.plantId=plantIds[kind];
   mesh.rotation.y=seed*2.39996%(Math.PI*2);
   mesh.scale.setScalar(.93+(seed*.61803399%1+1)%1*.19);
   return {mesh,perch:perch.clone()};

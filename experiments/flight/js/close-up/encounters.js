@@ -1,4 +1,6 @@
 import { navigatePanel } from '../panel-navigation.js';
+import { showFindStamp } from '../avifauna/journal.js';
+import { photoReward, species } from '../nature-guide.js';
 import { encodePhoto, savePhoto } from '../photo-storage.js';
 
 export const closeUpNames = Object.freeze({
@@ -44,7 +46,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
   const dialog = document.getElementById('close-up');
   const areas = ['scene','task','hint','feedback','progress','actions','transport','record','frame'];
   const ui = Object.fromEntries(areas.map(key => [key,$(key)]));
-  let activity, name, session;
+  let activity, name, session, lastEntry;
   function end() {
     session?.abort();
     session = null;
@@ -78,10 +80,16 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
     canvas.setAttribute('role','img');
     canvas.setAttribute('aria-label',closeUpNames[id]);
     ui.frame.append(canvas);
+    lastEntry=null;
     $('badge').textContent='';
+    $('notebook').textContent='Field journal';
+    let awardText='',findText='';
+    function showAwards() {
+      if (!signal.aborted) $('badge').textContent=[findText,awardText].filter(Boolean).join(' · ');
+    }
     function award(event) {
       const earned=challenge.record(event,false);
-      if(!signal.aborted && earned?.length)$('badge').textContent='Badge earned · '+earned.join(' & ');
+      if (earned?.length) {awardText='Badge earned · '+earned.join(' & ');showAwards();}
     }
     const record = 'cajas-close-up-v1-'+id;
     function load() {
@@ -101,8 +109,16 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
       copy.getContext('2d').drawImage(source,0,0,copy.width,copy.height);
       const takenAt = Date.now();
       const images = await encodePhoto(copy);
-      await savePhoto({ ...images, takenAt, place, zoom, subjects:subjects.map(({id,name,latin,activity}) =>
+      const {added,known,photoId}=await savePhoto({ ...images, takenAt, place, zoom, subjects:subjects.map(({id,name,latin,activity}) =>
         ({ speciesId:id, name, latin, activity, place, origin:'Close encounters' })) });
+      if (!signal.aborted) {
+        const {finds,message}=photoReward(added,known);
+        lastEntry={id:finds[0]??subjects[0].id,photoId};
+        showFindStamp(ui.frame,species.get(finds[0]));
+        $('notebook').textContent='View entry';
+        findText=message;
+        showAwards();
+      }
       award({kind:'photo',ids:subjects.map(subject=>subject.id)});
       return images;
     }
@@ -147,7 +163,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
   }
   $('return').onclick = leave;
   $('gallery').onclick = () => { activity?.pause?.(); gallery.open(); };
-  $('notebook').onclick = () => { activity?.pause?.(); notebook.open(activity?.species?.()); };
+  $('notebook').onclick = () => { activity?.pause?.(); notebook.open(lastEntry?.id??activity?.species?.(),lastEntry?.photoId); };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)activity?.pause?.();});
   dialog.addEventListener('close',()=>{if(!dialog.open && session)end();});
   dialog.addEventListener('keydown',event=>{

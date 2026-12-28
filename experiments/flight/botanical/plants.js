@@ -33,7 +33,8 @@ const birdPlants = [
   {id:'miconia-salicifolia',name:'Miconia salicifolia',mark:'Look for narrow, paired leaves along the upright stems and clusters of small blue-green or purple fruits.'},
   {id:'hesperomeles-obtusifolia',name:'Hesperomeles obtusifolia',local:'Casha jalo',mark:'Small leaves alternate along thorn-tipped branches. Look for red or dark fruits beside the spines.'},
 ];
-const plantPages = new Map([...plants,...forestPlants,...wetlandPlants,...birdPlants].map(plant => ['plant:' + plant.id, plant]));
+export const journalPlants = [...plants,...forestPlants,...wetlandPlants,...birdPlants];
+const plantPages = new Map(journalPlants.map(plant => ['plant:' + plant.id, plant]));
 // The cushion is modeled in leaf. Real Plantago can flower, but there
 // are no blossoms on this mesh for an animal to visit.
 const withoutBlooms = new Set(['polylepis-3d','forest-fern','firmoss','plantago-rigida','miconia-salicifolia','hesperomeles-obtusifolia']);

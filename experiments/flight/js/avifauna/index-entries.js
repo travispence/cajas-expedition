@@ -11,16 +11,21 @@ const birdSearch = new Map(birdGuide.map(b=>[b.id,normalize([
 
 // Lookups include historic names so the printed 2012 guide is searchable
 // even where the identification on the current notebook page has changed.
-export function matchingEntries({pages,mine,query,zone,missing,personal=false,hearings,heardOnly=false}) {
+export function matchingEntries({pages,mine,query,zone,missing,personal=false,hearings,heardOnly=false,group=birdGuide}) {
   const search=normalize(query);
-  const list=mine ? [...pages.values()].sort((a,b)=>(b.last??b.first).takenAt-(a.last??a.first).takenAt) : birdGuide;
+  const list=mine ? [...pages.values()].sort((a,b)=>(b.last??b.first).takenAt-(a.last??a.first).takenAt) : group;
   return list.filter(entry=>{
-    if (!mine && ((zone && entry.zone!==zone) || (missing && pages.has(entry.id)))) return false;
+    if (!mine && ((zone && (entry.zone??entry.habitat)!==zone) || (missing && pages.has(entry.id)))) return false;
+    if (!mine && !entry.number) {
+      const text=[entry.title,entry.hint,entry.habitat];
+      if (pages.has(entry.id)) text.push(entry.name,entry.local,entry.latin);
+      return !search || normalize(text.join(' ')).includes(search);
+    }
     if (!mine && personal && isMystery(discovery(entry,pages,hearings))) {
       const call=hearings.get(entry.id);
       if (heardOnly && !call) return false;
       return !search || normalize([serial(entry),entry.habitat,...entry.sites,call?.place,
-        call && clueFor(entry).title].join(' ')).includes(search);
+        clueFor(entry).title,clueFor(entry).hint].join(' ')).includes(search);
     }
     if (heardOnly) return false;
     if (!search || birdSearch.get(entry.id)?.includes(search)) return true;

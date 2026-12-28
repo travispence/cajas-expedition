@@ -1,5 +1,5 @@
 // Field hints for the personal journal in ETAPA checklist order.
-// Names and identifying field marks stay in the separate educational guide.
+// A saved photograph unlocks the name, identifying field marks and recordings.
 export const clues={
   1: ["A silver ripple","Scan open water for a tiny pale swimmer. After a dive, look several metres beyond the ripples."],
   2: ["Tails in the air","Check mountain lakes for small groups of mottled brown swimmers. Watch for one tipping forward to feed."],

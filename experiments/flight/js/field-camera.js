@@ -1,5 +1,8 @@
-import { inspectFrame, viewfinderCandidates } from './photo-wildlife.js';
-import { birdById, birdGuide, regionAt } from './avifauna/guide.js';
+import { inspectFrame, viewfinderCandidates, subjectIdentity as identity } from './photo-wildlife.js';
+import { birdById, regionAt } from './avifauna/guide.js';
+import { species, photoReward } from './nature-guide.js';
+import { paintPlate } from './avifauna/journal.js';
+import { drawBirdPortrait } from './avifauna/portrait.js';
 import { PHOTO_LIMIT, notebookIds, photoCount, savePhoto, encodePhoto, lastThumbnail } from './photo-storage.js';
 import { Vector3 } from '../vendor/three.module.js';
 import { clamp, wrapAngle } from './motion.js';
@@ -33,7 +36,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   const brackets = $('focus-brackets'), caption = $('focus-caption'), discovery = $('photo-discovery');
   const edge = $('focus-edge');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let discoveryTimer, thumbnailUrl;
+  let discoveryTimer, thumbnailUrl, reveal=0;
   function updateThumbnail(blob) {
     if (thumbnailUrl) URL.revokeObjectURL(thumbnailUrl);
     thumbnailUrl=null;
@@ -43,7 +46,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     last.hidden=!blob;
   }
   function titleAt(point,subject,label,studyId,study) {
-    const entry=birdById.get(studyId);
+    const entry=species.get(studyId);
     const region=regionAt(point.x,point.z);
     const place=region?'Laguna '+region:locate?.(point);
     const height=Math.round(world.baseElevation+point.y);
@@ -53,6 +56,8 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   }
   function clearResult() {
     clearTimeout(discoveryTimer);
+    reveal++;
+    delete discovery.dataset.painted;
     discovery.hidden=true;
     delete overlay.dataset.shot;
     delete status.dataset.feedback;
@@ -63,7 +68,6 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     delete frame.dataset.focus;
     if (view) view.examined=null;
   }
-  const identity = subject => subject.animal ?? subject.objects?.[0];
   function mark(subject) {
     view.marked=subject && identity(subject);
     view.guided=null;
@@ -142,7 +146,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     const current=seen===last && match ? match.area : area;
     view.recent=subject.animal;
     view.recentUntil=time+1900;
-    if (subject.animal && subject.animal===view.guided) mark(subject);
+    if (view.guided && identity(subject)===view.guided) mark(subject);
     const sx=current.rx/area.rx, sy=current.ry/area.ry;
     const width=bounds.width*sx, height=bounds.height*sy;
     const dx=Math.max(.006,.5*(.044-width)), dy=Math.max(.01,.5*(.055-height));
@@ -166,6 +170,48 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     const label=!ready?'Zoom closer':!view.known?'Subject in frame':known?'✓  '+subject.species.name:(view.marked?'':'◇  ')+unknown;
     if (caption.textContent!==label) caption.textContent=label;
     brackets.hidden=caption.hidden=false;
+  }
+  function dismissDiscoveryAfter(delay) {
+    clearTimeout(discoveryTimer);
+    discoveryTimer=setTimeout(()=>{
+      // Do not take the button away while someone is reaching for it.
+      const reading=discovery===document.activeElement ||
+        (matchMedia('(hover: hover)').matches && discovery.matches(':hover'));
+      if (reading) dismissDiscoveryAfter(1300);
+      else clearResult();
+    },delay);
+  }
+  function showDiscovery(subjects,added,known) {
+    const {finds,total,stage:award,tally,message}=photoReward(added,known);
+    const id=finds[0]??added[0]??subjects[0].speciesId;
+    const shot=subjects.find(s=>s.speciesId===id),entry=species.get(id);
+    const first=finds.length>0;
+    const stage=award || (entry?'Observation saved':'Saved in My records');
+    $('camera-notebook').dataset.species=id;
+    $('discovery-stage').textContent=stage;
+    $('discovery-title').textContent=entry?.name??shot.name;
+    $('discovery-description').textContent=finds.length>1
+      ? finds.slice(1).map(key=>species.get(key).name).join(' · ')
+      : entry?.latin || entry?.local || shot.latin || shot.activity || shot.place || '';
+    $('discovery-total').textContent=entry?tally:'Wildlife Lab';
+    discovery.style.setProperty('--filled',total/species.size);
+    discovery.style.setProperty('--before',(total-finds.length)/species.size);
+    discovery.dataset.reward=first?'new':'saved';
+    delete status.dataset.feedback;
+    overlay.dataset.shot='wildlife';
+    discovery.hidden=false;
+    if (first) {
+      const token=++reveal;
+      // Wait for the actual sheet before starting the ink wash, even on a
+      // cold cache. A second shutter press can supersede this one at any time.
+      void Promise.all(['ink','color'].map(layer=>paintPlate($('discovery-'+layer),entry,
+        layer==='ink'?'silhouette':'recorded',drawBirdPortrait))).then(()=>{
+          if (token!==reveal) return;
+          discovery.dataset.painted='true';
+          dismissDiscoveryAfter(7600);
+        });
+    } else dismissDiscoveryAfter(3800);
+    return message||stage;
   }
   discovery.addEventListener('click', ()=>{
     clearResult();
@@ -215,11 +261,12 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       subject,
       requireSubject,
     };
-    titleAt(studyTarget??position,subject,label,studyId,study);
+    titleAt(studyTarget?.isObject3D?anchor:studyTarget??position,subject,label,studyId,study);
     $('photo-orbit').hidden=!anchor;
     if (anchor) view.offset=position.clone().sub(anchor);
     view.opening = { heading: view.heading, pitch: view.pitch, zoom: view.zoom };
     delete $('camera-notebook').dataset.species;
+    delete $('camera-notebook').dataset.photo;
     $('camera-count').textContent = '';
     showHint();
     void refreshCount();
@@ -272,7 +319,11 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   }
   function turn(dx, dy) {
     if (!view || busy) return;
-    if (dx || dy) { clearResult(); view.openingTarget=null; }
+    if (dx || dy) {
+      // A small mouse movement on the way to the new entry must not dismiss it.
+      if (discovery.hidden || discovery.dataset.reward!=='new') clearResult();
+      view.openingTarget=null;
+    }
     view.heading = wrapAngle(view.heading + dx / view.zoom);
     view.pitch = clamp(view.pitch + dy / view.zoom, -1.42, 1.42);
     apply();
@@ -305,13 +356,13 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   $('photo-left').onclick=()=>orbitBy(-1);
   $('photo-right').onclick=()=>orbitBy(1);
   // Some banks and trees hide the opening view. Try a short arc only
-  // before the first manual input in a guided watch. Leave the same bird
+  // before the first manual input in a guided watch. Leave the same subject
   // in place and use its actual visible pixels to choose the starting aim.
   function findOpeningAngle() {
     const animal=view.openingTarget;
     view.openingTarget=null;
     if (!view.anchor) return;
-    const subject=[...subjectsInView()].find(s=>s.animal===animal);
+    const subject=[...subjectsInView()].find(s=>identity(s)===animal);
     if (!subject) return;
     const skull=animal.model?.profile?.head;
     const joint=skull && animal.model.group.getObjectByName('Head');
@@ -516,7 +567,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   async function shutter() {
     if (!view || busy) return;
     if (view.openingTarget) {draw();findOpeningAngle();}
-    const preferred = view.examined?.subject.animal;
+    const preferred = identity(view.examined?.subject);
     clearResult();updateFrame();
     const objectiveShot = view.requireSubject && framed();
     stopInput();
@@ -556,11 +607,10 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       const weather=sky && {condition:sky.strike && sky.aloft<.88?'Lightning':conditions(sky),minutes:clockMinutes(sky.hour),
         wind:Math.round(sky.wind.speed*3.6)};
       const { blob, thumbnail } = await encodePhoto(copy);
-      if (!view.known) view.known=identified=await notebookIds();
       const takenAt = Date.now();
       const fileName = 'Cajas-' + (view.subject?.name || 'landscape') + '-' +
         new Date(takenAt).toISOString().replace(/[:.]/g, '-') + '.png';
-      const count = await savePhoto({
+      const {count,photoId,added,known} = await savePhoto({
         blob, thumbnail, takenAt, fileName, subjects, zoom: view.zoom,weather, habitat:observation?.caption,
         place: subjects[0]?.place || observation?.place || view.subject?.name || $('location-label').textContent || 'Cajas massif',
       });
@@ -568,27 +618,19 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       $('camera-count').textContent = count + '/' + PHOTO_LIMIT;
       savedFileName = fileName;
       updateThumbnail(thumbnail);
-      const saved = subjects.length ? subjects.map(s => s.name).join(', ') + ' · Saved to your field notebook.' : 'Photo saved to your gallery.';
-      status.textContent = saved + (count === PHOTO_LIMIT ? ' Gallery full.' : '');
-      if (!subjects.length) discoveryTimer=setTimeout(clearResult,3500);
+      view.known=identified=known;
       if (subjects.length) {
-        delete status.dataset.feedback;
-        overlay.dataset.shot='wildlife';
-        const entry=subjects.find(s=>!view.known?.has(s.speciesId))??subjects[0];
-        const isNew=view.known && !view.known.has(entry.speciesId);
-        for (const s of subjects) view.known?.add(s.speciesId);
-        $('camera-notebook').dataset.species=entry.speciesId;
-        const bird=birdById.get(entry.speciesId);
-        $('discovery-stage').textContent=isNew?'✓  New field record':'✓  Observation saved';
-        $('discovery-title').textContent=bird?.name??entry.name;
-        $('discovery-description').textContent=bird?.latin || entry.latin || entry.activity || entry.local || '';
-        const total=birdGuide.filter(b=>view.known?.has(b.id)).length;
-        $('discovery-total').textContent=bird && view.known?total+' / '+birdGuide.length+' birds':entry.place;
-        discovery.hidden=false;
-        // Keep a focused field slip available until its reader moves on.
-        discoveryTimer=setTimeout(()=>{if(document.activeElement!==discovery)clearResult();},7500);
-      } else if (view.studyId) $('camera-notebook').dataset.species=view.studyId;
-      else delete $('camera-notebook').dataset.species;
+        $('camera-notebook').dataset.photo=photoId;
+        const stage=showDiscovery(subjects,added,known);
+        status.textContent=stage+' · '+subjects.map(s=>s.name).join(', ')+' · Saved to your field notebook.';
+      } else {
+        delete $('camera-notebook').dataset.photo;
+        status.textContent='Photo saved to your gallery.';
+        discoveryTimer=setTimeout(clearResult,3500);
+        if (view.studyId) $('camera-notebook').dataset.species=view.studyId;
+        else delete $('camera-notebook').dataset.species;
+      }
+      if (count===PHOTO_LIMIT) status.textContent+=' Gallery full.';
     } catch (error) {
       if (error.name === 'GalleryFullError') {
         $('camera-count').textContent = PHOTO_LIMIT + '/' + PHOTO_LIMIT;
@@ -605,7 +647,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     }
     if (savedFileName) {
       captured(savedFileName, objectiveShot ? view.subject : null, proof);
-      if (objectiveShot) close();
+      if (objectiveShot && discovery.hidden) close();
     }
   }
   $('photo-reset').addEventListener('click', resetFraming);

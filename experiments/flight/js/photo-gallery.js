@@ -2,7 +2,7 @@ import { PHOTO_LIMIT, deletePhoto, listPhotos } from './photo-storage.js';
 
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function makePhotoGallery() {
+export function makePhotoGallery(openEntry) {
   const $ = id => document.getElementById(id);
   const dialog = $('photo-gallery');
   const confirm = $('gallery-confirm');
@@ -47,6 +47,17 @@ export function makePhotoGallery() {
     image.alt = 'Expedition photograph · ' + photo.place;
     image.src = previewUrl;
     $('gallery-place').textContent = photo.place;
+    const subjects=$('gallery-subjects');
+    subjects.replaceChildren();
+    for (const subject of photo.subjects??[]) {
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=subject.name;
+      button.setAttribute('aria-label','View '+subject.name+' in the field journal');
+      button.setAttribute('aria-haspopup','dialog');
+      button.onclick=()=>openEntry(subject.speciesId,photo.id);
+      subjects.append(button);
+    }
     const caption = $('gallery-date');
     const zoom = photo.zoom.toLocaleString(undefined, {maximumFractionDigits: 1}) + '× zoom';
     caption.textContent = dateLabel.format(photo.takenAt);
@@ -138,6 +149,7 @@ export function makePhotoGallery() {
     loadVersion++;
     releaseImages();
     photos = [];
+    $('gallery-subjects').replaceChildren();
     index = -1;
     grid.replaceChildren();
   });

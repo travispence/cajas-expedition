@@ -6,6 +6,8 @@ import { tealActions } from './lagoon-wildlife.js';
 // Match the inverse-depth interval of the portrait lens. A patch of
 // blurred colour behind a bird is too little evidence for a second record.
 export const fieldFocusBand=.4;
+// Plants are identified by the visible mesh. Animals have a moving model.
+export const subjectIdentity=subject=>subject?.animal??subject?.objects?.[0];
 export function* fieldSubjects(options) {
   const {camera,focus}=options;
   if (!focus) return yield* sceneSubjects(options);
@@ -184,7 +186,7 @@ export function identifySubjects({ subjects, camera, frame, source, copy, redraw
   try {
     // Prefer the watched individual when several animals share a species.
     // It still has to pass the same crop and pixel visibility checks.
-    const ordered = preferred ? [...subjects].sort((a,b)=>Number(b.animal===preferred)-Number(a.animal===preferred)) : subjects;
+    const ordered = preferred ? [...subjects].sort((a,b)=>Number(subjectIdentity(b)===preferred)-Number(subjectIdentity(a)===preferred)) : subjects;
     for (const subject of ordered) {
       if (result.has(subject.species.id)) continue;
       const area = photoRegion(subject, camera, frame);
@@ -231,7 +233,7 @@ export function viewfinderCandidates(subjects, camera, frame, preferred) {
     const area = photoRegion(subject,camera,frame);
     if (!area || Math.max(area.rx,area.ry) < .006) continue;
     const score = Math.hypot(area.x-.5,area.y-.5) - Math.min(.15,area.ry) -
-      (preferred && subject.animal === preferred ? .2 : 0);
+      (preferred && subjectIdentity(subject) === preferred ? .2 : 0);
     candidates.push({subject,area,score});
   }
   return candidates.sort((a,b)=>a.score-b.score);

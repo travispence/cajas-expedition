@@ -207,6 +207,10 @@
 #journal-slot {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;}
 #journal-panel .journal-list {display:flex;flex-direction:column;gap:9px;}
 #journey-book .journal-list button {justify-content:flex-start;font-size:1rem;min-height:54px;}
+#book-life-total:not(:empty) {margin-inline-start:auto;color:var(--gold);font-variant-numeric:tabular-nums;font-size:.91em;}
+@media(max-width:580px) {
+  #book-life-total:not(:empty) {margin-inline-start:0;}
+}
 #journal-panel #book-entries {
   grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
   column-gap:var(--unit);margin:0;overflow:visible;max-height:none;

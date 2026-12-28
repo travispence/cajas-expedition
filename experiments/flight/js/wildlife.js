@@ -8,7 +8,7 @@ import { createJayEncounter, jayCard } from './montane/jay-encounter.js';
 import { canVocalize } from './montane/calls.js';
 import { birdById, birdGuide, condorCard, fitsRange, regionAt, selectResident } from './avifauna/guide.js';
 import { createNectarPlant, disposeNectarPlants } from './avifauna/nectar.js';
-import { createForagingCover, createThicket, disposeThickets } from './avifauna/thickets.js';
+import { createForagingCover, createThicket, thicketPlantId, disposeThickets } from './avifauna/thickets.js';
 import { createBough, disposeBoughAssets } from './avifauna/bough.js';
 import { barkPose } from './avifauna/forest.js';
 import { createStreamRock, disposeStreamRockAssets } from './avifauna/stream-rock.js';
@@ -1704,7 +1704,7 @@ export function createWildlife(scene, world, options = {}) {
   }
   // A notebook visit creates a temporary encounter. The photo stores where
   // it came from. The pilot, staged animals and their saved positions stay put.
-  function prepareStudy(kind) {
+  function prepareStudy(kind,plantId) {
     const entry=birdById.get(kind);
     if (!entry || !enabled) return;
     if (sites.has(kind)) {
@@ -1737,6 +1737,7 @@ export function createWildlife(scene, world, options = {}) {
       const rng=mulberry(cellSeed(ix,iz)^entry.number);
       for (const point of patches) {
         if (!fitsRange(entry,point,season)) continue;
+        if (plantId && entry.zone==='scrub' && thicketPlantId(point)!==plantId) continue;
         makeRoom(point);
         const cell={birds:[],props:[]};
         const flock=spawnGroup(kind,point.x,point.z,{cell,rng,r:HOME_RADIUS[kind],study:true});
@@ -1744,9 +1745,12 @@ export function createWildlife(scene, world, options = {}) {
           for (const b of cell.birds) if (birds.has(b)) removeBird(b);
           for (const mesh of cell.props) mesh.removeFromParent();
         };
-        if (!flock.length) { remove();continue; }
+        // A shrub clue needs the requested mesh, even when a flock
+        // settled a few metres away from the original habitat sample.
+        const plant=plantId && cell.props.find(mesh=>mesh.userData.plantId===plantId);
+        if (!flock.length || (plantId && !plant)) { remove();continue; }
         for (const b of flock) b.source='study';
-        return {target:flock[0],month,remove};
+        return {target:flock[0],plant,month,remove};
       }
     }
   }

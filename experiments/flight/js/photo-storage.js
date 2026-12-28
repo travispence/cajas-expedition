@@ -63,6 +63,15 @@ function featured(photo, subject) {
 }
 
 export async function savePhoto(photo) {
+  // Derive rewards inside the gallery write. Another tab may have added the
+  // same species since the viewfinder last checked. Nothing is announced
+  // until both the photo and every journal entry have committed.
+  const added = [], known = new Set();
+  let photoId;
+  const subjects = new Map();
+  for (const item of photo.subjects ?? []) {
+    if (item.speciesId && !subjects.has(item.speciesId)) subjects.set(item.speciesId,item);
+  }
   const before = await transaction([photos, pages], 'readwrite', tx => {
     const gallery = tx.objectStore(photos), notebook = tx.objectStore(pages);
     const count = gallery.count();
@@ -70,10 +79,13 @@ export async function savePhoto(photo) {
       if (count.result >= PHOTO_LIMIT) return;
       const insert = gallery.add(photo);
       insert.onsuccess = () => {
-        for (const subject of photo.subjects || []) {
+        photoId=insert.result;
+        const keys = notebook.getAllKeys();
+        keys.onsuccess = () => { for (const id of keys.result) known.add(id); };
+        for (const subject of subjects.values()) {
           const found = notebook.get(subject.speciesId);
           found.onsuccess = () => {
-            const record = { takenAt: photo.takenAt, place: subject.place, origin: subject.origin,
+            const record = { photoId, takenAt: photo.takenAt, place: subject.place, origin: subject.origin,
               ...(subject.gamePoint && {gamePoint:subject.gamePoint}) };
             const observed=[...new Set([...(found.result?.observed??[]),...(subject.behaviors??[])])];
             if (found.result) {
@@ -81,10 +93,12 @@ export async function savePhoto(photo) {
               notebook.put({ ...entry, last: record, observed, observations: (entry.observations ?? 1) + 1 });
               return;
             }
+            added.push(subject.speciesId);
+            known.add(subject.speciesId);
             notebook.add({
               id: subject.speciesId, name: subject.name, latin: subject.latin, note: '',
               first: record, last: record, observations: 1, observed,
-              featured: featured({ ...photo, id: insert.result }, subject),
+              featured: featured({ ...photo, id: photoId }, subject),
             });
           };
         }
@@ -93,7 +107,7 @@ export async function savePhoto(photo) {
     return count;
   });
   if (before >= PHOTO_LIMIT) throw new DOMException('Photo gallery is full.', 'GalleryFullError');
-  return before + 1;
+  return {count:before+1, photoId, added, known};
 }
 
 export async function saveNotebookNote(id, note) {

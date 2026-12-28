@@ -149,10 +149,10 @@ const groups = [
     lesson: fieldLessons.wetland,
     walks: [
       {
-        name: 'Birdwatching · ETAPA field guide',
-        note: 'Listen to a recording, compare field marks and open a guided camera. Try a forest branch at Llaviucu, a stream boulder or the grass at Toreadora.',
-        starts: [['Browse 145 birds', '?notebook=birds'], ['Mountain-Toucan', '?notebook=mountain-toucan'],
-          ['White-capped Dipper', '?notebook=white-capped-dipper'], ['Tawny Antpitta', '?notebook=tawny-antpitta']],
+        name: 'Birdwatching · Field journal',
+        note: 'Follow a clue and photograph the bird. Each first photo unlocks its name, field marks and calls in your journal.',
+        starts: [['Browse 145 birds', '?notebook=birds'], ['Llaviucu canopy', '?notebook=mountain-toucan'],
+          ['Stream boulder', '?notebook=white-capped-dipper'], ['Toreadora grass', '?notebook=tawny-antpitta']],
       },
       {
         name: 'Living habitats · Toreadora',

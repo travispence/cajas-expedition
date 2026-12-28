@@ -7,6 +7,11 @@ import { clueFor, discovery, indexName, isMystery, valleyAt, valleyBirds, behavi
 import { matchingEntries, directionTo, notebookPoint } from '../js/avifauna/index-entries.js';
 import { observedBehaviors } from '../js/photo-wildlife.js';
 
+import {groups, species, progress, photoReward, nextFind, fieldClue, category} from '../js/nature-guide.js';
+import {FAUNA} from '../js/fauna/species.js';
+import {fish} from '../js/fishing/round.js';
+import {journalPlants, plantSubject} from '../botanical/plants.js';
+
 const toucan=birdById.get('mountain-toucan');
 const played={id:toucan.id,at:7312,place:'Laguna Llaviucu',file:'avifauna/call.mp3',
   gamePoint:{x:10985,z:4752,elevation:3151}};
@@ -38,16 +43,16 @@ test('every numbered bird has one unique, shippable illustration and an individu
   assert.equal(titles.size,145);
 });
 
-test('only the personal journal masks names, including search and unphotographed calls',()=>{
+test('journal masks identities until a photo, including searches, guide links and unphotographed calls',()=>{
   const pages=new Map(),hearings=new Map(),input={pages,hearings,personal:true};
   const find=query=>matchingEntries({...input,query});
   assert.equal(discovery(toucan,pages,hearings),'unknown');
-  assert.equal(indexName(toucan,'unknown'),'Undiscovered');
+  assert.equal(indexName(toucan,'unknown'),'Call in the canopy');
   for(const query of ['Tucán',toucan.latin,'mountain-toucan'])assert.equal(find(query).length,0);
   assert.deepEqual(find('063'),[toucan]);
   assert.equal(matchingEntries({...input,query:'',heardOnly:true}).length,0);
-  assert.equal(discovery(toucan,pages,hearings,true),'guide');
-  assert.equal(indexName(toucan,'guide'),toucan.name);
+  assert.equal(discovery(toucan,pages,hearings,true),'unknown');
+  assert.equal(indexName(toucan,'recorded'),toucan.name);
   assert.deepEqual(matchingEntries({...input,personal:false,query:'tucan'}),[toucan]);
   assert.equal(pages.size+hearings.size,0);
   hearings.set(played.id,played);
@@ -59,7 +64,7 @@ test('only the personal journal masks names, including search and unphotographed
   assert.deepEqual(matchingEntries({...input,heardOnly:true,query:''}),[toucan]);
   pages.set(toucan.id,{...toucan,first:{place:'Llaviucu'},featured:{place:'Llaviucu'},note:'bright yellow flank'});
   assert.equal(discovery(toucan,pages,hearings),'recorded');
-  assert.deepEqual(find('bright yellow'),[toucan]);
+  assert.deepEqual(find('bright yellow flank'),[toucan]);
   assert.deepEqual(find(toucan.latin),[toucan]);
   assert.equal(matchingEntries({...input,heardOnly:true,query:''}).length,0);
   assert.equal(matchingEntries({...input,missing:true,query:''}).length,144);
@@ -124,4 +129,87 @@ test('behavior marks reflect the movement and activity in the actual exposure',(
   assert.deepEqual(seen.filter(row=>row.observed).map(row=>row.label).sort(),['Gliding','In flight','Perched','Preening']);
   assert.equal(seen.find(row=>row.label==='Feeding').observed,false);
   assert.deepEqual(observedBehaviors({animal:{mode:'water'},activity:'Dabbling in the shallows'}),['Swimming','Feeding']);
+});
+
+test('life list matches the camera identities and all 183 original illustrations fit their sheets',()=>{
+  assert.equal(species.size,183);
+  const files=JSON.parse(readFileSync(new URL('../../../files.json',import.meta.url)));
+  const all=[...birdGuide.map(b=>b.id),...Object.keys(FAUNA),'red-dragonfly',
+    ...Object.values(fish).map(f=>f.id),...journalPlants.map(p=>plantSubject(p.id).id)];
+  assert.deepEqual(new Set(species.keys()),new Set(all));
+  const cells=new Set();
+  for(const [id,item] of species) {
+    assert.ok(item.name && item.notes?.length>10 && item.habitat,id);
+    const clue=fieldClue(item);
+    assert.ok(clue.title && clue.hint.length>20,id);
+    const area=illustrationArea(item);
+    const {name,l,t,width,height}=area;
+    assert.ok(files.includes('/experiments/flight/data/avifauna/'+name+'.webp'),id);
+    assert.ok(l>=0 && t>=0 && l+width<=1.00001 && t+height<=1.00001,id);
+    cells.add(JSON.stringify(area));
+  }
+  assert.equal(cells.size,all.length);
+  assert.equal(groups.plants.filter(item=>item.stop).length,18);
+  const shrubs=groups.plants.filter(item=>item.shrubWatch);
+  assert.equal(shrubs.length,5);
+  for (const item of shrubs) {
+    assert.ok(['flowers','scrub'].includes(birdById.get(item.shrubWatch)?.zone),item.id);
+  }
+  assert.deepEqual(progress(species),{birds:145,animals:9,plants:29,total:183});
+});
+
+test('prior photos count once across groups, preview models and calls do not, and clues run to completion',()=>{
+  const pages=new Map([['teal',{observations:4}],['plant:vallea',{}],['rabbit',{}],['shark',{}]]);
+  const heard=new Map([[toucan.id,played]]);
+  assert.deepEqual(progress(pages),{birds:1,plants:1,animals:1,total:3});
+  assert.equal(category('shark'),undefined);
+  assert.equal(nextFind(pages,heard,[toucan]).id,toucan.id);
+  assert.equal(nextFind(pages,heard,[],'rabbit').id,'deer');
+  assert.equal(nextFind(pages,heard,[],'plant:vallea').id,'plant:salvia');
+  let after;
+  for(let i=3;i<species.size;i++){
+    const find=nextFind(pages,heard,[toucan],after);
+    assert.ok(find && !pages.has(find.id));
+    after=find.id;
+    pages.set(after,{});
+  }
+  assert.equal(nextFind(pages,heard,[toucan],after),undefined);
+  assert.equal(progress(pages).total,species.size);
+});
+
+test('a name becomes searchable after a photo while undiscovered plants and animals are found by clue or habitat',()=>{
+  for(const id of ['deer','plant:puya-clava-herculis','rainbow-trout']) {
+    const item=species.get(id),pages=new Map(),hearings=new Map();
+    const find=(query,zone,missing)=>matchingEntries({pages,hearings,personal:true,group:groups[category(id)],query,zone,missing});
+    assert.ok(!find(item.name).includes(item));
+    assert.ok(find(item.title).includes(item));
+    assert.ok(find('',item.habitat).includes(item));
+    pages.set(id,{});
+    assert.ok(find(item.name).includes(item));
+    assert.ok(!find(item.name,'',true).includes(item));
+  }
+});
+
+test('first exposures can complete individual sections or the full list, once',()=>{
+  const known=new Set(['library-model']);
+  assert.equal(photoReward(['library-model'],known).message,'');
+  for (const key of ['animals','plants','birds']) {
+    const added=groups[key].map(e=>e.id);
+    for (const id of added) known.add(id);
+    const award=photoReward([added.at(-1)],known);
+    assert.equal(award.stage,{animals:'Animals complete',plants:'Plants complete',birds:'Life list complete'}[key]);
+    assert.equal(photoReward([],known).message,'');
+    assert.equal(award.total,known.size-1);
+  }
+  assert.equal(photoReward([],known).tally,'183 / 183 found');
+  assert.equal(photoReward(['rabbit','deer'],new Set(['rabbit','deer'])).message,'2 new field records · 2 / 183 found');
+});
+
+test('suggestions skip unrendered mammals in Canvas without counting them as found',()=>{
+  const known=new Set([...species.values()].filter(e=>!e.mammal).map(e=>e.id));
+  assert.equal(progress(known).total,178);
+  assert.equal(nextFind(known,new Map(),[],null,{mammals:false}),undefined);
+  assert.equal(nextFind(known,new Map(),[]).id,'rabbit');
+  known.delete('red-dragonfly');
+  assert.equal(nextFind(known,new Map(),[],null,{mammals:false}).id,'red-dragonfly');
 });

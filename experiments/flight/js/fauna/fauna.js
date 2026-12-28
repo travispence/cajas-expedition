@@ -304,19 +304,20 @@ export function createFauna(scene, world, options = {}) {
     return animals.filter(a => a.encounter === 'meadow' && watch.alive(a))
       .sort((a,b) => a.speciesId.localeCompare(b.speciesId) || a.order-b.order);
   }
-  async function meadow() {
+  async function meadow(requested) {
     await ready;
     if (!roster?.enabled) return null;
     const entries = roster.entries.filter(entry => entry.encounter === 'meadow');
-    // Begin watching as soon as the first deer is ready. Other animals
-    // continue loading in the same jobs that serve the ordinary trail.
-    const first = entries.find(entry => entry.species === 'deer');
-    const existing = meadowAnimals()[0];
+    // The journal follows a specific clue. Ordinary visits can still start
+    // with any resident while the rest of the herd finishes loading.
+    const target = () => meadowAnimals().find(animal => !requested || animal.speciesId === requested);
+    const first = entries.find(entry => entry.species === (requested ?? 'deer'));
+    const existing = target();
     const opening = new Promise(resolve => {
       if (existing) resolve(existing);
       else if (first) first.onMember = resolve;
     });
-    const all = Promise.all(entries.map(populate)).then(() => meadowAnimals()[0]);
+    const all = Promise.all(entries.map(populate)).then(target);
     try { return await Promise.race([opening, all]); }
     finally { if (first) first.onMember = null; }
   }

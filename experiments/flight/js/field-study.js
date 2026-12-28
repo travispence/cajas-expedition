@@ -50,7 +50,8 @@ export function openFieldStudy({kind,params},{walk,notebook,focus}){
       if(link.id==='open-notebook'){
         const entry=new URL(link.href).searchParams.get('notebook');
         event.preventDefault();
-        next=()=>notebook.open(entry);
+        const photoId=Number(link.dataset.photo)||undefined;
+        next=()=>notebook.open(entry,photoId);
         panel.close();
       }else if(link===back){
         event.preventDefault();panel.close();

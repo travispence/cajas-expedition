@@ -191,6 +191,7 @@ test('Controls leads with movement, teaches each device and returns to the activ
   }
   assert.match(await guide.innerText(),/Take photo\s+C/);
   assert.match(await diagram.innerText(),/Mark subject/);
+  assert.match(await diagram.innerText(),/Field journal/);
   assert.ok(await diagram.locator('[data-cap=F][data-tone=mint]').isVisible());
   await page.locator('.input-method label').filter({hasText:'Touch'}).click();
   assert.match(await guide.innerText(),/Pinch/i);
@@ -538,10 +539,24 @@ test('fishing frees mouse look, saves three notebook pictures, awards Two trout 
   assert.equal((await fishing(page)).time,before.time);
   await key('Space');
   await reel(page,down=>down?page.keyboard.down('Space'):page.keyboard.up('Space'));
+  let records=0;
   const save=async()=>{
     await page.locator('#fish-extra').click();
     await page.locator('#fish-notice').filter({hasText:'Saved to gallery'}).waitFor();
+    await page.locator('#fishing .find-stamp[data-painted=true]').waitFor();
     assert.equal(await page.evaluate(()=>document.activeElement.id),'fish-action');
+    assert.ok((await page.locator('#fish-notice').innerText()).includes('New field record · '+(++records)+' / 183 found'));
+    if (records===1) {
+      if(process.env.CAJAS_BIRD_SCREENSHOTS)await page.screenshot({path:process.env.CAJAS_BIRD_SCREENSHOTS+'/fishing-discovery.jpg',quality:91});
+      await page.locator('#fish-extra').click();
+      await page.locator('#notebook-entry').waitFor();
+      assert.equal(await page.locator('#notebook-name').innerText(),'Rainbow trout');
+      assert.ok(await page.locator('#notebook-suggestion').isVisible());
+      await key('Escape');
+      await page.locator('#wildlife-notebook').waitFor({state:'hidden'});
+      assert.ok(await page.locator('#fishing').isVisible());
+      await page.locator('#fish-action').focus();
+    }
     await key('Space');
   };
   assert.equal((await fishing(page)).kind,'rainbow');
@@ -574,7 +589,9 @@ test('fishing frees mouse look, saves three notebook pictures, awards Two trout 
   await clickLandscape(page,460,155);
   await lockState(page,true);
   await key('j');
+  await page.locator('#book-life-total').filter({hasText:'3 / 183'}).waitFor();
   await page.locator('#book-notebook').click();
+  await page.locator('#notebook-latest').click();
   await page.locator('#notebook-entry').waitFor();
   for(const [id,name] of [['rainbow-trout','Rainbow trout'],['brown-trout','Brown trout'],['prenadilla','Preñadilla']]){
     await page.locator('#notebook-species').selectOption(id);
@@ -1200,6 +1217,9 @@ test('Wildlife keeps the same outing, animal, controls and photo across the guid
   await page.locator('#lab-panel [data-visit=meadow]').click();
   await page.locator('#watch-bar').waitFor();
   assert.equal((await get()).watch.kind,'deer');
+  assert.equal(await page.locator('#watch-name').innerText(),'A pause in the meadow');
+  assert.ok(!(await page.locator('#watch-local').textContent()));
+  assert.match(await page.locator('#watch-notes').textContent(),/Photograph/);
   await page.locator('#watch-more').click();
   await page.locator('#watch-extra [data-speed="0.5"]').click();
   await page.locator('#watch-calm').click();
@@ -1233,6 +1253,8 @@ test('Wildlife keeps the same outing, animal, controls and photo across the guid
   assert.equal((await get()).watch.id,duck.id);
   await page.locator('#watch-record').waitFor();
   await page.locator('#watch-record img').evaluate(img=>img.decode());
+  assert.match(await page.locator('#watch-local').textContent(),/Anas/);
+  assert.match(await page.locator('#watch-name').innerText(),/teal/i);
   await page.locator('#watch-guide').click();
   await page.locator('[aria-controls=guide-species]').click();
   assert.match(await page.locator('#guide-species [aria-current=true]').innerText(),/Following/);
@@ -2010,6 +2032,13 @@ test('Switch quick swap, camera and orbit share the keyboard actions', async t =
   assert.equal(await page.locator('#photo-open kbd').innerText(),'A');
   await press(1);
   await camera.waitFor();
+  assert.equal(await camera.locator('#camera-notebook kbd').textContent(),'X');
+  assert.equal(await camera.locator('#photo-shutter kbd').textContent(),'B');
+  await press(3);
+  await page.locator('#notebook-home').waitFor();
+  await press(1);
+  await page.locator('#wildlife-notebook').waitFor({state:'hidden'});
+  assert.ok(await camera.isVisible());
   await page.keyboard.press('t');
   assert.equal(await page.evaluate(()=>cajasExplorer.getState().handoff.phase),null);
   // Hold the right shoulder beyond one tap, then let go.

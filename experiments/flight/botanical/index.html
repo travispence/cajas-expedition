@@ -14,12 +14,16 @@
     <label class="index">Plant index <select id="index" aria-label="Jump to plant" disabled></select></label>
   </header>
   <section id="note" aria-live="polite">
+    <span id="plant-reveal" aria-hidden="true" hidden>
+      <canvas id="plant-ink" width="190" height="190"></canvas>
+      <canvas id="plant-color" width="190" height="190"></canvas>
+    </span>
     <p id="location">Toreadora — Unidas</p>
     <h1 id="name">Páramo botanical walk</h1>
     <p id="mark">Opening the mountain trail…</p>
     <div id="record-tools" hidden>
-      <button id="record" type="button" disabled>Record plant</button>
-      <a id="open-notebook" href="../index.html?notebook=" hidden>Open field notebook</a>
+      <button id="record" type="button" disabled>Photograph plant</button>
+      <a id="open-notebook" href="../index.html?notebook=" hidden>View entry</a>
       <span id="record-status" role="status"></span>
     </div>
   </section>

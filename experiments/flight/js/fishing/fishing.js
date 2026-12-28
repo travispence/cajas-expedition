@@ -3,6 +3,8 @@ import { canSwoop, courseBelow } from './swoop.js';
 import { fishingBank } from './bank.js';
 import { createView, printLog } from './view.js';
 import { CASTS, GREEN, advance, fish, inFrame, lures, newRound, press, records, runSide, skipPhoto, sweetSpot, trout, underwaterPhase } from './round.js';
+import { showFindStamp } from '../avifauna/journal.js';
+import { species, photoReward } from '../nature-guide.js';
 import { encodePhoto, savePhoto } from '../photo-storage.js';
 
 const recordKey = 'cajas-fishing-v1';
@@ -18,7 +20,7 @@ function readRecords() {
   catch { return records(); }
 }
 
-export function createFishing({world, camera, pilot, condor, hiker, reduced, place, clear, challenge, sound, androidTv}) {
+export function createFishing({world, camera, pilot, condor, hiker, reduced, place, clear, challenge, sound, androidTv, openRecord}) {
   const dialog=document.getElementById('fishing');
   const $=id=>document.getElementById('fish-'+id);
   const call=$('call'), fly=$('flight'), canvas=$('view'), lanes=[...$('lanes').children];
@@ -34,7 +36,7 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
   let tapReel=false;
   try { tapReel=localStorage.getItem(tapKey)==='true'; } catch {}
   const book=readRecords();
-  let saved=true, record=false, longest=false, badge='', photo='';
+  let saved=true, record=false, longest=false, badge='', photo='',photoEntry;
   const label=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 
   function showRecords() {
@@ -65,7 +67,8 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
 
   function changed(from) {
     if(from===s.phase)return;
-    photo=badge='';
+    if(photoEntry)showFindStamp(dialog);
+    photo=badge='';photoEntry=null;
     owner=null;
     switch(s.phase) {
       case 'aim': if(!s.casts)record=false; break;
@@ -181,8 +184,8 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
     label($('notice'),airborne?'':[badge && (s.angler?badge:'Badge earned · '+badge),photo,rod,tip].filter(Boolean).join(' · '));
     pauseButton.hidden=s.paused || phase==='summary';
     extra.hidden=!secondary;
-    if(secondary)label(extra.firstElementChild,secondary);
-    extra.disabled=!airborne && !!photo && !s.paused && phase!=='spot';
+    if(secondary)label(extra.firstElementChild,photoEntry && !airborne && !s.paused?'View entry':secondary);
+    extra.disabled=!airborne && !!photo && !photoEntry && !s.paused && phase!=='spot';
     $('lanes').hidden=phase!=='aim';
     if(phase==='aim')lanes.forEach((button,i)=>{
       const pos=view.position(bank,i);
@@ -224,18 +227,25 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
     action.focus({preventScroll:true});
     photo='Saving…';
     render();
-    let result;
+    let result,recorded,first;
     try {
       const images=await encodePhoto(view.photograph(s));
-      await savePhoto({...images,takenAt,place:spec.name+' · '+location,zoom:1,subjects:[subject]});
+      const {added,known,photoId}=await savePhoto({...images,takenAt,place:spec.name+' · '+location,zoom:1,subjects:[subject]});
       const newBadges=challenge.record({kind:'photo',ids:[spec.id]},false);
-      result='Saved to gallery and notebook'+(newBadges.length?' · Badge earned · '+newBadges.join(' · '):'');
+      recorded={id:spec.id,photoId};
+      const {finds,message}=photoReward(added,known);
+      first=species.get(finds[0]);
+      result=[message,'Saved to gallery and journal',newBadges.length && 'Badge earned · '+newBadges.join(' · ')].filter(Boolean).join(' · ');
     } catch(error) {
       result=error.name==='GalleryFullError'?'Gallery full · Free a space in the journal.':'Photo storage unavailable on this device.';
     }
     if(dialog.open && bankRound===round && phase===round.phase && cast===round.casts){
       photo=result;
-      if(!airborne)render();
+      if(recorded)photoEntry=recorded;
+      if(!airborne){
+        render();
+        if(first)showFindStamp(dialog,first);
+      }
     }
   }
 
@@ -304,6 +314,7 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
       s=firstFlight?flight.start():flight.resume();
       firstFlight=false;
     }
+    showFindStamp(dialog);
     airborne=!airborne;
     showMode();
   }
@@ -327,7 +338,7 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
     showRecords();
     record=false;
     owner=null;
-    photo=badge='';
+    photo=badge='';photoEntry=null;
     $('exit').firstChild.textContent=platform?'‹ Paddle ':route?'‹ Fly ':'‹ Walk ';
     $('exit').title=platform?'Return to kayak':route?'Return to free flight':'Return to the trail';
     if(bank){
@@ -343,6 +354,7 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
     if(!dialog.open)return;
     owner=null;
     if(airborne){flight.stop();view?.resize();airborne=false;}
+    showFindStamp(dialog);
     dialog.close();
     clear();
   }
@@ -412,7 +424,8 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
       skipPhoto(s);
       changed('spot');
       render();
-    }else void photograph();
+    }else if(photoEntry)openRecord(photoEntry.id,photoEntry.photoId);
+    else void photograph();
   }
   function aim(index) {
     if(s.phase==='aim' && !s.paused){s.lane=index;render();}

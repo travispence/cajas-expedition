@@ -398,8 +398,9 @@ function nearbyCue() {
 function showBirdCue(species) {
   // Named trail lessons deliberately point out their subject. An unsolicited
   // cue during exploration leaves the identification to the photographer.
-  const mystery=birdById.has(species.id) && params.get('watch')!==species.id && !fieldCamera?.hasRecord(species.id);
-  text('wildlife-label-text', mystery ? 'Watch unidentified bird' : `Watch ${species.name}`);
+  const mystery=params.get('watch')!==species.id && !fieldCamera?.hasRecord(species.id);
+  const lead=birdById.has(species.id)?'Watch unidentified bird':'Watch unidentified animal';
+  text('wildlife-label-text', mystery ? lead : `Watch ${species.name}`);
   text('wildlife-label-shortcut', lastPad?.status === 'ready' ? 'Bottom button' : 'N');
   $('wildlife-label').hidden = false;
 }
@@ -1756,6 +1757,7 @@ function controlOverlay(overlay, pad, dt) {
       if (!fieldCamera.active && invoker) openFieldTools(invoker);
       return;
     }
+    if (pressed.toggleMode) { $('camera-notebook').click(); return; }
     if (pressed.journal) {
       const gallery = $('camera-gallery');
       focusPanelControl(overlay, gallery);
@@ -1819,7 +1821,7 @@ function openFieldCamera() {
     const {target,view} = watch;
     const track = () => guide.alive(target) ? {x:target.x,y:watchHeight(target,view),z:target.z} : null;
     const id=guide.kind(target);
-    const label=birdById.has(id) && !fieldCamera.hasRecord(id) ? undefined : guide.title(target);
+    const label=fieldCamera.hasRecord(id) ? guide.title(target) : undefined;
     fieldCamera.open(camera.position.clone(),null,{track,label,trackedAnimal:target});
   } else if (!expedition.openObjectiveCamera()) fieldCamera.open(camera.position.clone(),null,wilderness?.cameraOptions());
 }
@@ -1887,6 +1889,10 @@ function pollController(dt, overlay) {
     $('hud').classList.toggle('pad-prompts', padReady);
     $('swap-form').querySelector('kbd').textContent = padReady ? (nintendo ? 'X' : 'Top') : 'T';
     $('photo-open').querySelector('kbd').textContent = padReady ? (nintendo ? 'A' : 'Right') : 'P';
+    const journalKey=padReady ? (nintendo?'X':'Top') : 'J';
+    $('camera-notebook').querySelector('kbd').textContent=journalKey;
+    $('photo-discovery').querySelector('kbd').textContent=journalKey;
+    $('photo-shutter').querySelector('kbd').textContent=padReady?(nintendo?'B':'Bottom'):'Space';
     $('field-photo-open').querySelector('kbd').textContent = padReady ? 'D-pad left' : 'V';
     if(!guideDevice)gameMenu?.inputChanged();
   }
@@ -3079,9 +3085,10 @@ function canStudyBirds() {
 }
 function prepareBirdCamera(entry,locate) {
   if (birdStudy?.entry.id===entry.id) return ()=>fieldCamera.resetFraming();
-  const birds=wildlife??trailBirds, study=birds.prepareStudy(entry.id);
+  const birds=wildlife??trailBirds;
+  const study=entry.shrubWatch ? birds.prepareStudy(entry.shrubWatch,entry.id.slice('plant:'.length)) : birds.prepareStudy(entry.id);
   if (!study) return 'No suitable perch or open patch is available. Try another habitat.';
-  const {target}=study, view=birds.viewing(target);
+  const {target,plant}=study, view=birds.viewing(target);
   return ()=>{
     if (fieldCamera.active) fieldCamera.close();
     if ($('journey-book').open) $('journey-book').close();
@@ -3091,12 +3098,17 @@ function prepareBirdCamera(entry,locate) {
     if (entry.nocturnal && light!=='golden') atmosphere('golden',false);
     birds.pin(target);
     birdStudy={...study,entry,light,near};
-    const track=()=>birds.alive(target) ? new THREE.Vector3(target.x,watchHeight(target,view),target.z) : null;
+    // A journal shrub is the actual perch or nectar source. Keep the
+    // plant still in the finder even when its visitor takes off.
+    if (plant && !plant.geometry.boundingSphere) plant.geometry.computeBoundingSphere();
+    const bounds=plant?.geometry.boundingSphere;
+    const track=plant ? ()=>plant.localToWorld(bounds.center.clone()) :
+      ()=>birds.alive(target) ? new THREE.Vector3(target.x,watchHeight(target,view),target.z) : null;
     const owl=entry.number>=31 && entry.number<=34;
-    const focus=track(), d=view.camera;
+    const focus=track(), d=plant ? Math.max(1,3.8*bounds.radius*plant.scale.x) : view.camera;
     const sideView=target.mode==='ground' || target.mode==='water' || (target.slot?.support && !target.slot.bark);
     const angle=target.heading+(owl ? 2.32 : sideView ? 1.83 : view.yaw??1.15);
-    const rise=target.slot?.support ? .36 : target.mode==='ground' ? .5 : target.sp?.zone==='stream' ? .35 : view.pitch??.2;
+    const rise=plant ? .21 : target.slot?.support ? .36 : target.mode==='ground' ? .5 : target.sp?.zone==='stream' ? .35 : view.pitch??.2;
     const eye=new THREE.Vector3(focus.x-d*Math.sin(angle),focus.y+d*rise,focus.z+d*Math.cos(angle));
     const floor=Math.max(world.sampleHeight(eye.x,eye.z),world.sampleWaterLevel(eye.x,eye.z)??-Infinity);
     eye.y=Math.max(eye.y,floor+.16);
@@ -3104,15 +3116,15 @@ function prepareBirdCamera(entry,locate) {
     camera.updateProjectionMatrix();
     const month=entry.months && new Date(2026,study.month-1,1).toLocaleString('en',{month:'long'});
     const season=[entry.nocturnal && 'dusk',month].filter(Boolean).join(' in ');
-    birdStudy.observation={place:locate(target),caption:season && 'Simulated '+season};
+    birdStudy.observation={place:locate(plant?focus:target),caption:season && 'Simulated '+season};
     const location={place:birdStudy.observation.place,season};
     // The two Ruta 7 portraits have much closer camera positions than the
     // size-based field views. Leave room for their tails on either crop.
     const flying=target.mode==='air' && !target.isSoarer;
-    const scale=entry.id==='andean-guan' ? 1.5 : entry.id==='turquoise-jay' ? 1.8 :
+    const scale=plant ? 1.65 : entry.id==='andean-guan' ? 1.5 : entry.id==='turquoise-jay' ? 1.8 :
       target.brain==='hummer' ? clamp(.54*d/entry.length,3.1,5.4) : flying ? 2.15 : 3;
     const zoom=innerWidth<innerHeight ? Math.max(1,Math.round(scale*5.7)/10) : scale;
-    fieldCamera.open(eye,null,{track,study:location,zoom,studyId:entry.id,studyTarget:target});
+    fieldCamera.open(eye,null,{track,study:location,zoom,studyId:entry.id,studyTarget:plant??target});
     $('camera-notebook').dataset.species=entry.id;
     updateWildlife(0,0);
   };
@@ -3138,6 +3150,7 @@ function setupExpedition(rawRoutes) {
     ],
     chime:(n,accent)=>soundscape.chime(n,accent),splash:n=>soundscape.plink(n)});
   fishing=createFishing({world,camera,pilot,condor,hiker,reduced:motionPref,challenge,sound:soundscape,androidTv,
+    openRecord:(id,photoId)=>notebook.open(id,photoId),
     place:()=>nearbyLakeLabel(pilot),
     clear:()=>{
       stopFlight();
@@ -3238,10 +3251,29 @@ function setupExpedition(rawRoutes) {
       herdButton.textContent = 'Toreadora meadow';
     }
   });
-  const gallery = makePhotoGallery();
+  const gallery = makePhotoGallery((id,photoId)=>notebook.open(id,photoId));
   const notebook = makeWildlifeNotebook({
     recordings:id=>soundscape?.fieldRecordings(id), volume:()=>preferences.soundVolume,
     watchBird:entry=>prepareBirdCamera(entry,photoPlace), canWatch:canStudyBirds,
+    canVisit:()=>!!launchVisit && !fieldCamera.capturing && !expedition.active && !travel.phase && !pilot.jump &&
+      !thermalPractice && !practiceId && !skyLook && pilot.mode!=='orbit' &&
+      !fishing.active && !closeUps.active && !lens.active && !wildStart && !wilderness?.travel && !wilderness?.climbing && !wilderness?.boat?.boat,
+    mammals:!!lab,canFollow:()=>!!lab && !wildlifeUnavailable() && canStudyBirds(),
+    follow:id=>{
+      if (fieldCamera.active) fieldCamera.close();
+      $('journey-book').close();
+      closePanels();
+      const animal=guide.list().find(t=>guide.kind(t)===id);
+      if (animal) {startWatch(animal);return;}
+      togglePanel('lab-panel');
+      if (id==='deer'||id==='rabbit') lab.watchMeadow(id);
+      else lab.choose(id);
+    },
+    visit:href=>{
+      if (fieldCamera.active) fieldCamera.close();
+      stopWatch();
+      launchVisit(href);
+    },
     locate:p=>photoPlace(p), currentPoint:()=>birdStudy?.target??(pilot.mode==='orbit'?orbit.target:pilot),
     markMap(point) {
       const button=$('journal-map-marker');
@@ -3313,8 +3345,11 @@ function setupExpedition(rawRoutes) {
     const id=smallWildlife?.inView(camera);
     if(id)void closeUps.open(id);
   });
-  on($('book-notebook'), 'click', () => notebook.open());
-  on($('camera-notebook'), 'click', () => notebook.open($('camera-notebook').dataset.species));
+  on($('book-notebook'), 'click', () => notebook.open('journal'));
+  on($('camera-notebook'), 'click', () => {
+    const {species,photo}=$('camera-notebook').dataset;
+    notebook.open(species??'journal',Number(photo)||undefined);
+  });
   on($('field-base'), 'click', () => {
     closeTools(); clearInputs(); stopWatch(); expedition.leave(); expedition.preview();
     notebook.open();
@@ -3356,7 +3391,7 @@ function setupExpedition(rawRoutes) {
     draw:()=>{world.update(0,elapsed,camera,motionPref,0,null,focusedAnimal());lens.draw(true);},
     identify:(copy,frame,preferred)=>identifySubjects({
       subjects:subjectsInView(), locate:photoPlace, baseElevation:world.baseElevation,
-      camera,frame,preferred:preferred??birdStudy?.target??watch?.target??lens.animal,source:renderer.domElement,copy,redraw:()=>lens.draw(true),
+      camera,frame,preferred:preferred??birdStudy?.plant??birdStudy?.target??watch?.target??lens.animal,source:renderer.domElement,copy,redraw:()=>lens.draw(true),
     }),
     sunsetLake:frame=>(sceneAtmosphere==='golden' || weather.frame?.sunset) && lakeInFrame(camera,frame,world),
     captured:(name,subject,proof)=>{
@@ -3515,13 +3550,14 @@ function practicingTrail() {
   return !!trailPractice && pilot.mode==='walk' && !expedition.active && !travel.phase;
 }
 function controllerOverlay() {
+  if ($('wildlife-notebook').open) return $('wildlife-notebook');
   if($('field-study').open)return $('field-study');
   if (fishing?.active) return $('fishing');
   if ($('backpack').open) return $('backpack');
   if ($('kayak').open) return $('kayak');
   if ($('field-atlas').open) return $('field-atlas');
   if ($('naturalist').open) return $('naturalist');
-  return $('wildlife-notebook').open ? $('wildlife-notebook') : $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
+  return $('gallery-confirm').open ? $('gallery-confirm') : $('photo-gallery').open ? $('photo-gallery') :
     closeUps?.active ? $('close-up') : $('field-print').open ? $('field-print') : $('journey-restart').open ? $('journey-restart') : expedition.inBook ? $('journey-book') :
     fieldCamera.active ? $('field-camera') : fieldToolsOpen ? $('tools-popover') :
     document.querySelector('.panel:not([hidden])') ?? (mapOn ? $('map-container') : watch ? $('watch-bar') :
@@ -4040,7 +4076,7 @@ async function init(){
         if (notebook.heard(event) && !introducedBirdCalls && !fieldCamera?.hasRecord(event.id) &&
             $('toast')?.hidden && !fieldCamera?.active) {
           introducedBirdCalls=true;
-          toast('Bird call added to your journal. Find the sketch under Tools → Bird journal & guide.',4800);
+          toast('New bird sketch in Tools → Field journal. Take a photo to identify it.',4800);
         }
       },
     });
@@ -4390,7 +4426,9 @@ async function init(){
       });
     }
 
-    if(freeRoamSave){
+    // A journal link can start a field visit too. Its temporary return
+    // point is separate from the player's saved Free Explore pose.
+    if(freeRoamSave || (entryBook && params.has('notebook'))){
       // The optional backpack manages its own return point and borrowed light.
       const occupied=()=>!!(wildStart || wilderness?.travel || wilderness?.climbing || wilderness?.boat?.boat);
       const leave=(stay=false)=>{
@@ -4707,7 +4745,7 @@ async function init(){
       togglePanel('field-walks-panel');
       const section = $(location.hash.slice(1));
       if (section && $('field-walk-directory').contains(section)) section.scrollIntoView({ block: 'start' });
-    } else if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'),{deepLink:true});
+    } else if (entryBook && params.has('notebook')) notebook.open(params.get('notebook'));
     else if (entryBook) {
       openingJournal = true;
       expedition.openBook(params.has('learn')?'learn':params.has('simulations')?'simulations':'home');

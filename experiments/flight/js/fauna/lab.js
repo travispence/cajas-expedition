@@ -1,5 +1,6 @@
 import { Vector3 } from '../../vendor/three.module.js';
 import { SPECIES } from '../birds.js';
+import { species as checklist, fieldClue } from '../nature-guide.js';
 import { listNotebookPages } from '../photo-storage.js';
 import { FAUNA, MANDATORY, profileFor } from './species.js';
 import { bearing, habitatName, placementProfile } from './placement.js';
@@ -46,11 +47,22 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
   // including when the original has been removed from the gallery.
   const photos = new Map();
   let photoVersion = 0;
+  const clue=id=>!photos.has(id) && checklist.has(id) ? fieldClue(checklist.get(id)) : null;
+  const title=t=>clue(guide.kind(t))?.title??guide.title(t);
   function showRecord() {
     const url = selected && photos.get(guide.kind(selected));
     const b = $('watch-record');
-    b.hidden = !url;
-    if (url) b.firstElementChild.src = url;
+    if (!selected) {b.hidden=true;return;}
+    const id=guide.kind(selected),lead=clue(id);
+    const sp=guide.card(id);
+    text($('watch-name'),title(selected));
+    text($('watch-local'),lead?'': [sp.local,sp.latin].filter(Boolean).join(' · '));
+    text($('watch-notes'),lead?'Photograph this animal to unlock its field marks.':sp.notes??'');
+    b.hidden = !url && !lead;
+    b.firstElementChild.hidden=!url;
+    if (url) b.firstElementChild.src=url;
+    else b.firstElementChild.removeAttribute('src');
+    text(b.querySelector('span'),url?'Open field journal':'View field clue');
   }
   async function refreshPhotos() {
     if (panel.hidden && !selected) { photoVersion=0; return; }
@@ -64,7 +76,9 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
         photos.set(p.id,URL.createObjectURL(p.featured.thumbnail));
       $('guide-recorded').hidden = !guide.roster.some(k=>photos.has(k));
       for (const [key,r] of records) if (key.startsWith('species-')) photoLink(r,key.slice(8));
+      pickKey=null;
       showRecord();
+      render();
     } catch { /* The guide still works with site storage disabled. */ }
   }
   function photoLink(r,k) {
@@ -75,7 +89,7 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
       wrap.className = 'guide-entry';
       r.button.before(wrap);
       b.type = 'button';
-      b.setAttribute('aria-label','Open '+guide.card(k).name+' in field notebook');
+      b.setAttribute('aria-label','Open '+guide.card(k).name+' in field journal');
       b.setAttribute('aria-haspopup','dialog');
       b.dataset.record = k;
       r.photo = document.createElement('img');
@@ -96,7 +110,7 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
     }
     content.scrollTop = 0;
     if (!loading) say('');
-    if (name==='species' && !photoVersion) void refreshPhotos();
+    if (name!=='place' && !photoVersion) void refreshPhotos();
     render();
   }
   for (const b of tabs.children) b.onclick = ()=>show(b.getAttribute('aria-controls').slice(6));
@@ -145,13 +159,13 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
   function names(animals) {
     const byName = new Map(), result = new Map();
     for (const a of animals) {
-      const key = guide.origin(a)+'/'+guide.title(a);
+      const key = guide.origin(a)+'/'+guide.kind(a);
       if (!byName.has(key)) byName.set(key,[]);
       byName.get(key).push(a);
     }
     for (const list of byName.values()) {
       list.sort((a,b)=>guide.id(a)-guide.id(b));
-      list.forEach((a,i)=>result.set(a,guide.title(a)+(list.length>1 ? ' '+(i+1) : '')));
+      list.forEach((a,i)=>result.set(a,title(a)+(list.length>1 ? ' '+(i+1) : '')));
     }
     return result;
   }
@@ -177,7 +191,7 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
         const r = row($(staged ? 'placed-list':'nearby-list'),key,item=>follow(item.target));
         const total = staged ? 1 : local.filter(a=>guide.kind(a)===k).length;
         const {activity} = guide.source(t).describe(t);
-        const label = staged ? labels.get(t) : guide.card(k).name;
+        const label = staged ? labels.get(t) : clue(k)?.title??guide.card(k).name;
         updateRow(r,t,label,[total>1 ? total+' nearby' : staged ? guide.origin(t) : t.member?.role,activity].filter(Boolean).join(' · '),from);
       }
       for (const [key,r] of records) if (!key.startsWith('species-') && !active.has(key)) {
@@ -192,7 +206,8 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
         if (!r.photo) photoLink(r,k);
         const card = guide.card(k), habitat = k==='condor' ? 'Ridges' : habitatName[placementProfile(k).habitat];
         r.button.disabled = k==='condor' && !t;
-        updateRow(r,t,card.name,card.local+' · '+habitat,from,r.button.disabled);
+        const lead=clue(k);
+        updateRow(r,t,lead?.title??card.name,lead?habitat:card.local+' · '+habitat,from,r.button.disabled);
       }
     }
   }
@@ -353,7 +368,6 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
     const t = selected, open = !$('watch-extra').hidden;
     const info = guide.source(t).describe(t);
     const loc = bearing(observer(),t);
-    text($('watch-name'),guide.title(t));
     const activity = info.activity[0].toUpperCase()+info.activity.slice(1);
     text($('watch-activity'),[guide.speed===0 ? 'Paused' : guide.speed!==1 ? guide.speed+'×' : '',activity,loc.label,guide.origin(t)].filter(Boolean).join(' · '));
     const live = guide.cycle(t,queue);
@@ -410,9 +424,6 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
     // leaves the picker, even as its subjects pass one another.
     if (document.activeElement!==individual) pickKey=null;
     else individual.value=guide.id(t);
-    const sp = guide.card(guide.kind(t));
-    text($('watch-local'),[sp.local,sp.latin].filter(Boolean).join(' · '));
-    text($('watch-notes'),sp.notes ?? '');
     $('watch-remove').hidden = t.source!=='lab';
     message($('watch-feedback'),'');
     inspector.select(t);
@@ -457,7 +468,7 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
     }
     while (labels.children.length>i) labels.lastChild.remove();
   }
-  return {frame,select,next,request,refreshWatch,refreshPhotos,
+  return {frame,select,next,request,refreshWatch,refreshPhotos,choose,
     open(name='nearby') {visit++; show(name);},
     close() {
       visit++;
@@ -468,6 +479,7 @@ export function createWildlifeLab({guide,fauna,observer,follow,current,stop,toas
     },
     deselect() {selected = null; queue = []; inspector.select(null);},
     get page(){return page;},
+    watchMeadow:id=>run(()=>guide.encounter('meadow',id)),
     watchBear:()=>run(()=>guide.encounter('bear'),true),
   };
 }

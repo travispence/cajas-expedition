@@ -112,10 +112,10 @@ export function createWildlifeGuide({world, birds, fauna, lagoon, observer}) {
       return fauna.stage(spots.map(({x,z})=>({x,z,...model,home,speciesId:k})));
     });
   }
-  function encounter(name) {
+  function encounter(name, species) {
     return run(async()=>{
       if (name==='teals' || name==='meadow') {
-        const t = await (name==='teals' ? lagoon.watchFlock() : fauna.meadow());
+        const t = await (name==='teals' ? lagoon.watchFlock() : fauna.meadow(species));
         return t ? {animals:[t]} : {error:'No animals available here right now. Try another encounter.'};
       }
       const from = observer(), n = name==='mixed' ? 7 : name==='pair' ? 2 : 1;

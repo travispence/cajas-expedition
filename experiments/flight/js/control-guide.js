@@ -71,7 +71,7 @@ const modes = {
       ['Zoom', 'Hold + / −, scroll or 1–5', 'Pinch or hold + / −', 'Hold R / L'],
       ['Take photo', 'C, Space or right-click', 'Take photo', 'Bottom button on shutter'],
       ['Reset framing', 'R', 'Reset', 'Click right stick'],
-      ['Bird journal', 'J', 'Journal'],
+      ['Field journal', 'J', 'Journal', 'X · Top button'],
       ['Review photos', 'Gallery', 'Gallery', 'Click left stick'],
       ['Close camera', 'P, middle-click or Esc', 'Back', 'A · Right button'],
     ],
@@ -143,7 +143,7 @@ const padMap = {
   ],
   camera: [
     ['RS','Aim'], ['L R','Hold to zoom'], ['ZL','Mark subject'], ['LS','Click for gallery'],
-    ['B','Shutter'], ['A','Put away'], ['RS','Click to reset'],
+    ['B','Shutter'], ['X','Field journal'], ['A','Put away'], ['RS','Click to reset'],
   ],
 };
 const keyMap = {
@@ -161,7 +161,7 @@ const keyMap = {
   ],
   camera: [
     ['Mouse','Aim'], ['− +','Hold to zoom'], ['F','Mark subject'], ['Q E','Orbit subject'],
-    ['Space','Shutter'], ['P','Put away'], ['R','Reset'],
+    ['Space','Shutter'], ['J','Field journal'], ['P','Put away'], ['R','Reset'],
   ],
 };
 
