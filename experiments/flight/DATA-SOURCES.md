@@ -84,6 +84,34 @@ The gold lines use the modern OpenStreetMap alignments for Rutas 7 and 9 inside 
 
 The other stops draw on the [Pallcacocha sediment study](https://doi.org/10.1016/j.quascirev.2021.106900), [ETAPA bird guide](https://www.etapa.net.ec/Portals/0/Parque%20Nacional%20Cajas/Documentos/GUIA_AVES_2012_FINAL-edited.pdf?ver=2018-11-07-074822-173#page=12), [ETAPA limnology overview](https://www.etapa.net.ec/gestion-ambiental/parque-nacional-cajas/biofisico-cultural/limnologia/), [Ramsar site 1203](https://rsis.ramsar.org/sites/default/files/rsiswp_search/exports/Ramsar-Sites-annotated-summary-Ecuador.pdf#page=8) and [park management plan, figure 7](https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf#page=29). Each print links to its source. Personal nicknames stay in the local game save and leave the inventory unchanged.
 
+## Satellite skies
+
+[Open the replay](./?watch=atmosphere). The five files in `data/atmosphere/` contain regional extracts of NOAA GOES-19 Advanced Baseline Imager (ABI) Level 2 full-disk products from the [public NOAA archive](https://noaa-goes19.s3.amazonaws.com/). See [NOAA’s GOES-R product guide](https://www.nesdis.noaa.gov/our-satellites/currently-flying/goes-east-west/goes-r-series-data-products). Each file preserves the NOAA object keys, scan start and end times, midpoints, valid fractions and two estimated pattern displacements. No remote requests are needed during play.
+
+| Study | 2025 date | Scan midpoints in mainland Ecuador (UTC−5) | Cloudy area at middle scan | Median cloud top |
+| --- | --- | --- | ---: | ---: |
+| [Clear morning](./?watch=atmosphere&scene=morning) | 31 Aug | 09:55 · 10:05 · 10:15 | 12% | 3.9 km |
+| [Valley inversion](./?watch=atmosphere&scene=inversion&view=clouds) | 9 Aug | 08:25 · 08:35 · 08:45 | 34% | 4.1 km |
+| [Western ridges](./?watch=atmosphere&scene=ridge&view=ridge) | 1 Sep | 08:25 · 08:35 · 08:45 | 99% | 5.0 km |
+| [Afternoon storm](./?watch=atmosphere&scene=storm) | 2 Oct | 15:25 · 15:35 · 15:45 | 100% | 11.5 km |
+| [Broken sunset](./?watch=atmosphere&scene=sunset) | 9 Aug | 17:45 · 17:55 · 18:05 | 88% | 10.0 km |
+
+The import centres a north-up 100 × 100 km square near Toreadora (2.77967° S, 79.22416° W). The NetCDF geostationary projection maps each 500 m game-grid sample to its nearest source pixel. The statistics use the inner 20 × 20 km. Cloudy area counts cloudy and probably cloudy classifications among valid mask samples. Height is the median of valid top retrievals on cloudy samples above sea level. Midpoints describe full-disk scans. Individual pixels were sensed at different times during each scan.
+
+| NOAA field | Nominal resolution at nadir | Use |
+| --- | ---: | --- |
+| ACMF · ACM | 2 km | Four-category cloud mask |
+| ACHA2KMF · HT | 2 km | Retrieved cloud-top altitude |
+| CMIPF · C02 | 0.5 km | Visible red reflectance factor |
+| CMIPF · C13 | 2 km | Infrared brightness temperature |
+| CODF · COD | 4 km | Retrieved cloud optical depth where available |
+
+The importer rejects fill values, out-of-range samples and quality flags other than good. COD uses its own good-quality bit test. Sampling on a common grid retains the coarser products’ native limitations. The renderer smooths the fields separately and estimates opacity from visible or thermal contrast when optical depth is missing. It estimates bulk pattern displacement by matching features between scans and interpolates between them. This does not measure near-surface wind.
+
+The sky is a visual interpretation of those measurements. Overlapping cloud layers, viewing parallax, steep terrain and poor illumination limit local accuracy. There is no independent cloud-base or surface station measurement. The 3D cloud interiors, fog in valleys, shower, fine motion, scattering, shadows and water reflections are modeled. The scene names do not confirm a local inversion or thunderstorm. Do not use these examples to assess present weather or trail conditions.
+
+The source checkout includes `tools/atmosphere/` for reproduction. The companion Cajas Atmospheric Observatory in Taller del Páramo compares the unfiltered resampled observations with the simulation and the original procedural sky.
+
 ## Night sky and Andean traditions
 
 The star panorama places 7,008 entries through visual magnitude 6.3 from Hoffleit and Warren’s *Bright Star Catalogue*, fifth revised edition. The observer’s coordinates and mainland Ecuador time determine the sky orientation. [Yale Bright Star Catalogue](https://vizier.cfa.harvard.edu/ftp/cats/V/50/ReadMe) · [USNO sidereal time](https://aa.usno.navy.mil/faq/GAST)

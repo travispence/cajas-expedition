@@ -155,6 +155,7 @@ vec3 slopeNoise(vec2 point){
 export function makeSky() {
   const uniforms = {
     ...nightUniforms(),...volumeUniforms(),
+    uScan:{value:new THREE.Vector4(-1,0,0,0)},uDeck:{value:new THREE.Vector4()},uScans:{value:null},
     uTime: { value: 0 }, uTop: { value: new THREE.Color('#467a9a') },
     uHorizon: { value: new THREE.Color('#c4d9db') }, uCloud: { value: new THREE.Color('#f1eee1') },
     uSun: { value: new THREE.Vector3(-.53, .69, -.49).normalize() },
@@ -174,6 +175,7 @@ export function makeSky() {
         vec3 ray=normalize(vDir);
         float height=max(ray.y,0.0);
         vec3 col=mix(uHorizon,uTop,1.-exp(-4.75*height));
+        if(uScan.x>=0.)col=mountainSky(ray,uSun,uHorizon,uTop,cameraPosition.y);
         float s=max(0.0,dot(ray,uSun));
         vec3 glow=vec3(1.,.74,.42)*uSunStrength;
         col+=glow*(.24*pow(s,9.)+.48*pow(s,90.)+5.*pow(s,4400.));
@@ -424,6 +426,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const compactSky=terrainDetail==='compact' || globalThis.matchMedia?.('(pointer: coarse)').matches;
   const {uCloudLight,uCloudDepth,uCloudPixel}=sky.uniforms;
   Object.assign(alpine,{uCloudLight,uCloudDepth,uCloudPixel,uWindGain:wind.gain,
+    uScan:sky.uniforms.uScan,uDeck:sky.uniforms.uDeck,uScans:sky.uniforms.uScans,
     uCell:{value:new THREE.Vector4(0,0,0,-2)},uWeatherNoise:{value:null},
     uStrike:{value:new THREE.Vector4(0,0,0,0)},uCloudView:{value:new THREE.Matrix4()},
   });
@@ -3154,10 +3157,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
 
   let livingSky=null;
-  function setLivingSky(frame,{top,horizon,cloud,water,plants,sunRay,strength}) {
+  function setLivingSky(frame,{top,horizon,cloud,water,plants,sunRay,strength,scans}) {
     livingSky=frame;
     const {cover,day,rainbow}=frame;
     const u=sky.uniforms, lake=waterMaterial.uniforms;
+    const archive=frame.archive;
+    u.uScans.value=scans??null;
+    if(scans){
+      u.uScan.value.set(archive.layer,archive.f,archive.dx,archive.dz);
+      u.uDeck.value.set(archive.base,+archive.inversion,+archive.ridge,+archive.storm);
+    }else u.uScan.value.x=-1;
     alpine.uMist.value=frame.mist*.72;
     alpine.uFrontCover.value=cover;
     const {origin,strike}=frame;
@@ -3185,6 +3194,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   function setAtmosphere(preset) {
     livingSky=null;
+    sky.uniforms.uScan.value.x=-1;
+    sky.uniforms.uScans.value=null;
     wind.gain.value=1;
     uCloudPixel.value.set(0,0);
     alpine.uFrontCover.value=-1;

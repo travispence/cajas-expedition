@@ -10,6 +10,7 @@ import { createToolSwing } from './grass-cut.js';
 import { playerShadows } from './alpine-light.js';
 import { createAutoQuality } from './auto-quality.js';
 import { createSoaring, thermalLift } from './soaring.js';
+import { station } from './satellite-weather.js';
 import { livingWeather } from './weather.js';
 import { createWeatherPanel } from './weather-panel.js';
 import { createWaterStudy } from './hydrology/study.js';
@@ -80,7 +81,8 @@ const params = new URLSearchParams(location.search);
 const webglPreview = androidTv && params.get('renderer') === 'webgl-preview';
 const streamCourse=courseForWalk(params.get('watch'));
 const waterStart=params.get('watch')==='water';
-const stormStart=waterStart || params.get('watch')==='storm';
+const archiveStart=params.get('watch')==='atmosphere';
+const stormStart=archiveStart || waterStart || params.get('watch')==='storm';
 const surveyStart=params.get('watch')==='vegetation';
 const habitatStart=params.get('watch')==='habitats';
 const practiceSite=PRACTICE_SITES.find(site=>site.id===params.get('practice'));
@@ -4024,13 +4026,20 @@ async function init(){
       if(portrait && moment==='clearing')poses.east=[2640,-2230,978,2.22,-.1];
       if(portrait && moment==='dawn')poses.east=[2640,-2230,978,1.56,-.1];
       if(portrait && moment==='sunset')poses.ridge=[3380,-2270,1010,-1.52,-.11];
+      if(weather.archive && view!=='east'){
+        const pose=station(view,world,weather.archive.name);
+        chase=false;
+        preferences.walkFirstPerson=true;
+        placePilot({...pose,mode:view==='shore'?'walk':'flight'});
+        return;
+      }
       const [x,z,height,heading,pitch]=waterStudy?.pose(view,portrait)??poses[view];
       chase=false;
       preferences.walkFirstPerson=true;
       placePilot({mode:height?'flight':'walk',x,z,y:height||world.sampleHeight(x,z)+1.85,heading,pitch});
     }
     weatherPanel=createWeatherPanel({
-      weather,waterStudy,reduced:motionPref,open:()=>togglePanel('weather-panel'),close:closePanels,photo:openWeatherCamera,
+      weather,waterStudy,archiveTour:archiveStart && stormTour,reduced:motionPref,open:()=>togglePanel('weather-panel'),close:closePanels,photo:openWeatherCamera,
       vantage:stormTour?stormView:null,canTravel:()=>!expedition.active && !watch && !travel?.phase,
       activate:()=>{
         riverWalk?.resumeSky();
@@ -4052,8 +4061,15 @@ async function init(){
       if(!params.has('site') || params.get('site')==='puya')await smallWildlife.preparePlant();
     }else if(stormTour){
       labelsOn=false;
-      stormView(waterStudy?.start??'ridge');
-      togglePanel('weather-panel',params.get('moment')||'approach');
+      if(archiveStart){
+        const view=['shore','ridge','clouds'].includes(params.get('view'))?params.get('view'):'shore';
+        await weatherPanel.loadStudy(params.get('scene')||'sunset',view);
+        stormView(view);
+        togglePanel('weather-panel');
+      }else{
+        stormView(waterStudy?.start??'ridge');
+        togglePanel('weather-panel',params.get('moment')||'approach');
+      }
     }else if (practice) {
       placePilot(practice);
       if(hikingPractice){

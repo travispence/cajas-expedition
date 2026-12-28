@@ -1,3 +1,4 @@
+import { observationGLSL } from './satellite-light.js';
 import { FLOW, FRONT_SPEED, PERIOD, TRANSITIONS } from './weather-field.js';
 
 const deltas=TRANSITIONS.map(({start,end,delta})=>
@@ -141,6 +142,7 @@ vec3 wetTread(vec3 soil,vec3 point,float tread,float wet,float grade,float grain
 // small billows, while the shadow on the land has a soft penumbra.
 export const cloudGLSL = `
 ${frontGLSL}
+${observationGLSL}
 uniform float uCloudAmount;
 uniform highp sampler3D uWeatherNoise;
 vec2 cloudPoint(vec3 origin,vec3 ray,float t){
@@ -159,6 +161,16 @@ float cloudBody(vec2 p){
 float cloudEdge(){return 1.062-uCloudAmount;}
 float cloudShade(vec3 root,vec3 sun,float t){
   if(sun.y<.035)return 0.;
+  if(uScan.x>=0.){
+    vec4 here=scanAt(root.xz);
+    float height=mix(scanBase(here)+260.,1020.,uDeck.y);
+    vec3 p=root+sun*max(0.,height-root.y)/max(.08,sun.y);
+    vec4 obs=scanAt(p.xz);
+    vec2 n=texture(uWeatherNoise,driftCoord(p,t)).rg;
+    float density=n.r+.234*(n.g-.5)+.391*obs.r*(.48+.52*obs.b)+uDeck.y*.232;
+    float low=1.-uDeck.y*smoothstep(1020.,1180.,root.y);
+    return low*.83*smoothstep(.035,.14,sun.y)*smoothstep(.676,.881,density);
+  }
   if(uCell.w>=-1.){
     float height=mix(1790.,1460.,front(root.xz));
     vec3 p=root+sun*max(0.,height-root.y)/max(.12,sun.y);

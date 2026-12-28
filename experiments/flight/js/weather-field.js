@@ -101,6 +101,8 @@ export function weatherAt({hour,time,origin,eye,front='auto',clock=time,strikes=
 }
 
 export function conditions(frame){
+  if(frame.archive)return frame.archive.storm?'Simulated rain':frame.archive.inversion?'Valley mist':
+    frame.sunset?'Sunset':frame.aloft>.88?'Above the clouds':frame.archive.ridge?'Low cloud':'Fair weather';
   if(frame.aloft>.88)return 'Above the clouds';
   if(frame.hail>.32)return 'Hail';
   if(frame.strike || frame.cover>.71)return 'Thunderstorm';

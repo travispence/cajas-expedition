@@ -228,6 +228,7 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
   const lastSun=new THREE.Vector3(Infinity,Infinity,Infinity);
   const lastEye=new THREE.Vector3(Infinity,Infinity,Infinity);
   let lastLit=-1, lastDetail=-1, lastMist=-1, lastCloud=-1, lastTime=Infinity, checkedFormat=false;
+  let lastScans;
   function update(renderer,camera) {
     if(!checkedFormat && renderer.extensions){
       checkedFormat=true;
@@ -242,7 +243,8 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
       (!renderer.properties.get(map).__webglFramebuffer || !renderer.properties.get(shadeMap).__webglFramebuffer));
     const shadeMoved=lost || lit!==lastLit || detail!==lastDetail ||
       (lit && lastSun.distanceToSquared(s)>2e-6);
-    const airMoved=shadeMoved || mist!==lastMist || cloudAmount.value!==lastCloud ||
+    // Comparing the two skies can change the shadow field at a fixed instant.
+    const airMoved=shadeMoved || alpine.uScans?.value!==lastScans || mist!==lastMist || cloudAmount.value!==lastCloud ||
       (mist>0 && (lens.position.distanceToSquared(lastEye)>.06 || Math.abs(t-lastTime)>=.03 ||
         lastSun.distanceToSquared(s)>2e-6));
     if(!shadeMoved && !airMoved)return;
@@ -257,6 +259,7 @@ export function landscapeLight({alpine,noiseGLSL,sun,strength,time,cloudAmount={
       renderer.setRenderTarget(map);
       renderer.render(scene,lens);
       lastEye.copy(lens.position);
+      lastScans=alpine.uScans?.value;
       lastMist=mist;lastDetail=detail;lastTime=t;lastCloud=cloudAmount.value;
       if(!lit)lastSun.copy(s);
     }

@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 
 import { FLOW, PERIOD, START_HOUR, SECONDS_PER_HOUR, clockMinutes, strikesFor, weatherAt, wrap } from './weather-field.js';
+import { sampleSequence, DURATION } from './satellite-weather.js';
 import { createLightning } from './lightning.js';
 export { sampleWeather } from './weather-field.js';
 
@@ -73,64 +74,22 @@ export function paintWeatherColours(frame,out={}){
   return out;
 }
 
-export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,software,observer}){
-  const $=id=>document.getElementById(id);
-  const range=$('weather-clock'), label=$('weather-hour'), pause=$('weather-pause'), front=$('weather-front');
-  let hour=START_HOUR, time=0, frame=null, drops=[], bolt=null, origin=null, strikes=null;
-  let revision=0, lightning=!reduced;
+export function weatherLighting({scene,hemi,sun,ambient,sunDirection,reduced,software}){
+  let drops=[],bolt=null;
   const sunRay=new THREE.Vector3(), palette={
     top:new THREE.Color(),horizon:new THREE.Color(),cloud:new THREE.Color(),
     water:new THREE.Color(),plants:new THREE.Color(),sun:sun.color,ground:hemi.groundColor,
   };
-  pause.checked=reduced;
-  range.oninput=()=>{hour=+range.value/60;pause.checked=true;revision++;};
-  front.onchange=()=>{revision++;};
-  function reset(){
+  function clear(){
     for(const d of drops)d.visible=false;
     bolt?.update(null);
-    frame=origin=strikes=null;
-    revision++;
   }
-  function anchor({x,z}){
-    origin={x,z};
-    strikes=null;
-  }
-  // The strip runs on the storm's clock, so its strike marks stay accurate
-  // even as the observer flies downwind into a different local phase.
-  function seek(second,{sunHour,play=false,recenter=false}={}){
-    // Capture the eye on the input event. Another viewpoint can be chosen
-    // before the next paint, even when the storm itself has been paused.
-    if(recenter)anchor(observer());
-    time=second;
-    if(sunHour!==undefined)hour=wrap(sunHour,24);
-    front.value='auto';
-    pause.checked=!play;
-    revision++;
-  }
-  function update(world,dt,distance,replay){
-    if(!pause.checked && !replay){time+=dt;hour=wrap(hour+dt/SECONDS_PER_HOUR,24);}
-    const minutes=clockMinutes(hour);
-    if(+range.value!==minutes)range.value=minutes;
-    const clock=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
-    if(label.textContent!==clock)label.textContent=clock;
-    const eye=observer();
-    if(!origin)anchor(eye);
-    strikes??=strikesFor(origin,(x,z)=>world.sampleHeight(x,z));
-    // The ford and river lessons author their own gauge times. They can
-    // borrow the sky without moving the storm or sun in the player's session.
-    frame=weatherAt(replay
-      ? {hour:replay.hour,time:replay.seconds,origin:{x:eye.x,z:eye.z},eye,clock:replay.clock,lightning:false}
-      : {hour,time,origin,eye,front:front.value,strikes,lightning});
-    if(!replay)frame.seconds=wrap(frame.seconds,PERIOD);
-    frame.revision=revision;
-    frame.playing=!pause.checked && !replay && dt>0;
-    frame.replay=Boolean(replay);
-    const canopy=world.canopyCover?.(eye.x,eye.z)??0;
-    frame.shelter=canopy ? canopy*(1-THREE.MathUtils.smoothstep(eye.y-world.sampleHeight(eye.x,eye.z),3,10)) : 0;
+  function apply(world,frame,distance,scans){
     const {day,cover,rain,hail,angle,flash}=frame;
     const strength=day*(1-.91*cover);
     const {top,horizon,cloud,water,plants}=paintWeatherColours(frame,palette);
-    sunRay.set(Math.cos(angle),Math.sin(angle),-.14).normalize();
+    if(frame.sunVector)sunRay.fromArray(frame.sunVector);
+    else sunRay.set(Math.cos(angle),Math.sin(angle),-.14).normalize();
     sunDirection.copy(sunRay).multiplyScalar(sunRay.y<0?-9000:9000);
     sun.position.copy(sunDirection);
     sun.intensity=2.85*strength+.32*(1-day);
@@ -143,7 +102,7 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
     scene.fog.near=scene.fog.far*(.34-.28*cover);
     scene.fog.color.copy(horizon);
     scene.background.copy(horizon);
-    world.setLivingSky(frame,{top,horizon,cloud,water,plants,sunRay,strength});
+    world.setLivingSky(frame,{top,horizon,cloud,water,plants,sunRay,strength,scans});
     if(software)return;
     if(!bolt && frame.strike){
       bolt=createLightning();
@@ -164,12 +123,98 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
       u.strength.value=level*(i ? .93 : .32)*(.35+.65*day)*(1-.68*frame.shelter);
     });
   }
+  return {clear,apply};
+}
+
+export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,software,observer}){
+  const $=id=>document.getElementById(id);
+  const range=$('weather-clock'), label=$('weather-hour'), pause=$('weather-pause'), front=$('weather-front');
+  let hour=START_HOUR, time=0, frame=null, archive=null, origin=null, strikes=null;
+  let revision=0, lightning=!reduced;
+  const light=weatherLighting({scene,hemi,sun,ambient,sunDirection,reduced,software});
+  pause.checked=reduced;
+  function releaseArchive(){
+    if(!archive)return;
+    archive.map.dispose();
+    archive=null;
+    if(front.value==='satellite')front.value='auto';
+    front.querySelector('[value=satellite]')?.remove();
+  }
+  range.oninput=()=>{releaseArchive();hour=+range.value/60;pause.checked=true;revision++;};
+  front.onchange=()=>{releaseArchive();revision++;};
+  function reset(){
+    light.clear();
+    frame=origin=strikes=null;
+    revision++;
+  }
+  function anchor({x,z}){
+    origin={x,z};
+    strikes=null;
+  }
+  // The strip runs on the storm's clock, so its strike marks stay accurate
+  // even as the observer flies downwind into a different local phase.
+  function seek(second,{sunHour,play=false,recenter=false}={}){
+    // Capture the eye on the input event. Another viewpoint can be chosen
+    // before the next paint, even when the storm itself has been paused.
+    if(recenter)anchor(observer());
+    releaseArchive();
+    time=second;
+    if(sunHour!==undefined)hour=wrap(sunHour,24);
+    front.value='auto';
+    pause.checked=!play;
+    revision++;
+  }
+  function update(world,dt,distance,replay){
+    const active=replay?null:archive;
+    if(!pause.checked && !replay){
+      time+=dt;
+      if(!active)hour=wrap(hour+dt/SECONDS_PER_HOUR,24);
+      else if(time>=DURATION){time=DURATION;pause.checked=true;}
+    }
+    const eye=observer();
+    if(active){
+      frame=sampleSequence(active,time,eye);
+      hour=frame.hour;
+    }
+    const minutes=clockMinutes(hour);
+    if(+range.value!==minutes)range.value=minutes;
+    const clock=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+    if(label.textContent!==clock)label.textContent=clock;
+    if(!origin)anchor(eye);
+    strikes??=strikesFor(origin,(x,z)=>world.sampleHeight(x,z));
+    // The ford and river lessons author their own gauge times. They can
+    // borrow the sky without moving the storm or sun in the player's session.
+    if(!active)frame=weatherAt(replay
+      ? {hour:replay.hour,time:replay.seconds,origin:{x:eye.x,z:eye.z},eye,clock:replay.clock,lightning:false}
+      : {hour,time,origin,eye,front:front.value,strikes,lightning});
+    if(!replay)frame.seconds=wrap(frame.seconds,PERIOD);
+    frame.revision=revision;
+    frame.playing=!pause.checked && !replay && dt>0;
+    frame.replay=Boolean(replay);
+    const canopy=world.canopyCover?.(eye.x,eye.z)??0;
+    frame.shelter=canopy ? canopy*(1-THREE.MathUtils.smoothstep(eye.y-world.sampleHeight(eye.x,eye.z),3,10)) : 0;
+    light.apply(world,frame,distance,active?.map);
+  }
   return {
     update,reset,seek,
+    observe(sequence,second,play=false){
+      if(sequence!==archive){
+        releaseArchive();
+        archive=sequence;
+        const option=new Option('Satellite replay','satellite');
+        option.disabled=true;
+        front.add(option);
+        front.value='satellite';
+      }
+      time=Math.min(DURATION,Math.max(0,second));
+      pause.checked=!play;
+      revision++;
+    },
+    get archive(){return archive;},
     recenter(){anchor(observer());revision++;},
-    snapshot:()=>({time,hour,origin:origin&&{...origin},front:front.value,paused:pause.checked}),
+    snapshot:()=>({time,hour,archive,origin:origin&&{...origin},front:front.value,paused:pause.checked}),
     restore(state){
-      time=state.time;hour=state.hour;origin=state.origin&&{...state.origin};
+      archive=state.archive;time=state.time;hour=state.hour;origin=state.origin&&{...state.origin};
       strikes=null;front.value=state.front;pause.checked=state.paused;revision++;
     },
     get frame(){return frame;},

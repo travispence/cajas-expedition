@@ -1,3 +1,4 @@
+import { scenes, loadSequence, localTime, DURATION } from './satellite-weather.js';
 import { conditions, PERIOD, sampleWeather, SECONDS_PER_HOUR, START_HOUR, STRIKES, wrap } from './weather-field.js';
 
 const $=id=>document.getElementById(id);
@@ -73,7 +74,7 @@ function drawFront(canvas,startHour,lightning){
   }
 }
 
-export function createWeatherPanel({weather,activate,restore,open,close,photo,vantage,canTravel,reduced,waterStudy}){
+export function createWeatherPanel({weather,activate,restore,open,close,photo,vantage,canTravel,reduced,waterStudy,archiveTour=false}){
   const panel=$('weather-panel'),mini=$('weather-mini'),settings=$('living-settings');
   const track=$('weather-seek'),pause=$('weather-pause'),play=$('weather-play');
   const flash=$('weather-lightning'),adjust=$('weather-adjust'),options=$('weather-options');
@@ -82,6 +83,63 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
   const marker=$('weather-playhead');
   let folded=false,history=null,returnFromPhoto=false,base=START_HOUR,profile='',lastPlay=null;
   let dragging=false,lastPosition=-1;
+  const picker=$('archive-scene'),seek=$('archive-seek'),status=$('archive-status');
+  let loading=null,configured=null;
+  if(archiveTour){
+    picker.hidden=false;
+    $('weather-now').hidden=true;
+    for(const [key,study] of Object.entries(scenes)){
+      if(key!=='recent')picker.add(new Option(study.name,key));
+    }
+    picker.onchange=()=>loadStudy(picker.value);
+    seek.oninput=()=>{if(weather.archive)weather.observe(weather.archive,Number(seek.value));};
+  }
+  async function loadStudy(requested,initialView){
+    loading?.abort();
+    const job=loading=new AbortController();
+    const name=Array.from(picker.options).some(o=>o.value===requested)?requested:'sunset';
+    picker.value=name;
+    if(initialView)views.value=initialView;
+    status.hidden=name==='living';
+    set(status,'Opening satellite scans…');
+    try{
+      if(name==='living')weather.seek(17,{sunHour:START_HOUR+17/SECONDS_PER_HOUR,play:!reduced,recenter:true});
+      else{
+        const sequence=await loadSequence(name,null,job.signal);
+        if(job.signal.aborted){sequence.dispose();return;}
+        weather.observe(sequence,DURATION/2);
+      }
+      status.hidden=true;
+      if(!initialView && !panel.hidden){
+        activate();
+        if(canTravel())changeView(views.value);
+      }
+    }catch(error){
+      if(job.signal.aborted)return;
+      picker.value=weather.archive?.name??'living';
+      set(status,'Scans unavailable. Choose another sky or try again.');
+    }finally{if(loading===job)loading=null;}
+  }
+  function configureArchive(sequence){
+    if(configured===sequence)return;
+    configured=sequence;
+    const enabled=!!sequence;
+    panel.classList.toggle('satellite',enabled);
+    $('archive-time').hidden=!enabled;
+    $('weather-replay').title=enabled?'Replay 20 minutes of satellite observations':'Replay the storm from 15:15';
+    if(!loading)picker.value=sequence?.name??'living';
+    views.querySelector('[value=ridge]').textContent=enabled?'Toreadora summit':'Toreadora ridge';
+    views.querySelector('[value=clouds]').textContent=enabled?'Condor flight':'Above the clouds';
+    if(!enabled)return;
+    const stamp=localTime(sequence.instants[1],true).split(',')[0];
+    set($('archive-caption'),'GOES-19 · '+stamp+' · Modeled sky');
+    $('archive-stamps').replaceChildren(...sequence.instants.map((ms,i)=>{
+      const stop=document.createElement('button');
+      stop.textContent=localTime(ms);
+      stop.onclick=()=>weather.observe(sequence,i*DURATION/2);
+      return stop;
+    }));
+  }
   flash.checked=weather.lightning;
   flash.onchange=()=>{weather.lightning=flash.checked;};
   function changeView(name,moment){
@@ -120,8 +178,12 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
   $('weather-fold').onclick=()=>{close();folded=true;};
   mini.onclick=()=>open();
   $('weather-restore').onclick=()=>{close();restore(history??'daylight');history=null;};
-  $('weather-replay').onclick=()=>weather.seek(0,{sunHour:START_HOUR,play:true,recenter:true});
-  play.onclick=()=>{pause.checked=!pause.checked;};
+  $('weather-replay').onclick=()=>weather.archive?weather.observe(weather.archive,0,true):
+    weather.seek(0,{sunHour:START_HOUR,play:true,recenter:true});
+  play.onclick=()=>{
+    if(weather.archive && weather.frame.time>=DURATION)weather.observe(weather.archive,0,true);
+    else pause.checked=!pause.checked;
+  };
   track.onpointerdown=()=>{dragging=true;pause.checked=true;};
   track.onpointercancel=track.onlostpointercapture=track.onpointerup=track.onblur=()=>{dragging=false;};
   track.oninput=()=>{
@@ -146,7 +208,8 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
     const compact=folded && showMini;
     if(mini.hidden===compact)mini.hidden=!compact;
     if(!frame || panel.hidden && !compact)return;
-    const state=conditions(frame);
+    if(archiveTour)configureArchive(frame.archive?weather.archive:null);
+    const state=frame.archive?scenes[frame.archive.name].name:conditions(frame);
     const clock=$('weather-hour').textContent;
     if(compact){
       set(mini.querySelector('span'),state+' · '+clock);
@@ -162,6 +225,12 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
     waterStudy?.update(frame,!$('weather-vantage-row').hidden);
     set($('weather-now'),state);
     set($('weather-local'),clock);
+    if(frame.archive){
+      set($('weather-wind'),'· 20× replay');
+      if(+seek.value!==+frame.time.toFixed(1))seek.value=frame.time;
+      if(seek.getAttribute('aria-valuetext')!==clock)seek.setAttribute('aria-valuetext',clock);
+      return;
+    }
     set($('weather-wind'),'SW '+Math.round(frame.wind.speed*3.6)+' km/h');
     const label=frame.front!=='auto'?'Fixed weather · drag to replay':frame.strike?strikeLabel(frame.toStrike):
       frame.rainbow>.6 && !vantage?(frame.hour>12?'Rainbow to the east':'Rainbow to the west'):t<12?'Before the rain':t<27?'Storm approaching':
@@ -221,6 +290,6 @@ export function createWeatherPanel({weather,activate,restore,open,close,photo,va
       open();
       queueMicrotask(()=>$('weather-photo').focus({preventScroll:true}));
     },
-    update,takePhoto,
+    update,takePhoto,loadStudy,
   };
 }

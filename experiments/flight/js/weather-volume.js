@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { satelliteVolumeGLSL, resolveScansGLSL } from './satellite-light.js';
 import { frontGLSL } from './landscape-weather.js';
 
 // One small periodic volume, generated only when the living sky is visited.
@@ -277,6 +278,7 @@ export function createCloudVolume(renderer,sky,compact,alpine){
     uMassif:alpine.uMassif,uMapScale:alpine.uMapScale,uDatum:alpine.uDatum,
     uNoise:{value:noise},uEye:{value:new THREE.Vector3()},uRay:{value:new THREE.Matrix4()},
     uCell:alpine.uCell,uStrike:alpine.uStrike,
+    uScans:alpine.uScans,uScan:alpine.uScan,uDeck:alpine.uDeck,uCeiling:{value:0},
     uSun:sky.uSun,uHorizon:sky.uHorizon,uDay:{value:0},uGold:{value:0},
     uMist:{value:0},uSteps:{value:0},uTime:{value:-Infinity},uRainbow:sky.uRainbow,
   };
@@ -285,6 +287,7 @@ export function createCloudVolume(renderer,sky,compact,alpine){
     vertexShader:'out vec2 vScreen; void main(){ vScreen=position.xy; gl_Position=vec4(vScreen,0.,1.); }',
     fragmentShader:scatter,
   });
+  let satellite,raw,resolve;
   const mesh=new THREE.Mesh(quad,material);
   mesh.frustumCulled=false;
   const pass=new THREE.Scene(),lens=new THREE.Camera();
@@ -299,11 +302,28 @@ export function createCloudVolume(renderer,sky,compact,alpine){
     else renderer.getDrawingBufferSize(size);
     if(!size.x || !size.y)return;
     const [w,h,steps]=volumeBudget(size.x,size.y,quality,compact);
+    const observed=alpine.uScan.value.x>=0.;
+    if(observed){
+      satellite??=new THREE.ShaderMaterial({
+        glslVersion:THREE.GLSL3,uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,
+        vertexShader:material.vertexShader,fragmentShader:satelliteVolumeGLSL,
+      });
+      raw??=target.clone();
+      resolve??=new THREE.ShaderMaterial({
+        glslVersion:THREE.GLSL3,depthTest:false,depthWrite:false,toneMapped:false,
+        uniforms:{litSky:{value:raw.textures[0]},litGround:{value:raw.textures[1]}},
+        vertexShader:material.vertexShader,fragmentShader:resolveScansGLSL,
+      });
+      u.uCeiling.value=frame.archive.inversion?1530.:frame.archive.ridge?3200.:
+        frame.archive.name==='morning'?3900.:13500.;
+    }
+    mesh.material=observed?satellite:material;
     const eye=camera.position;
     const {time,clock,hour,day,gold,origin,mist,strike,front}=frame;
     ray.copy(camera.matrixWorld).setPosition(0,0,0).multiply(camera.projectionMatrixInverse);
     sky.uCloudPixel.value.set(1/size.x,1/size.y);
     if(last && w===target.width && h===target.height && steps===u.uSteps.value &&
+      frame.archive?.name===last.archive?.name && frame.archive?.reference===last.archive?.reference &&
       time===last.time && clock===last.clock && hour===last.hour && front===last.front &&
       origin.x===last.origin.x && origin.z===last.origin.z && strike?.flash===last.strike?.flash &&
       eye.equals(u.uEye.value) && ray.equals(u.uRay.value) && renderer.properties.get(target).__webglFramebuffer)return;
@@ -316,6 +336,12 @@ export function createCloudVolume(renderer,sky,compact,alpine){
     u.uDay.value=day;
     u.uGold.value=gold;
     u.uMist.value=mist;
+    if(observed){
+      raw.setSize(w,h);
+      renderer.setRenderTarget(raw);
+      renderer.render(pass,lens);
+      mesh.material=resolve;
+    }
     renderer.setRenderTarget(target);
     renderer.render(pass,lens);
     renderer.setRenderTarget(previous);
@@ -326,6 +352,9 @@ export function createCloudVolume(renderer,sky,compact,alpine){
     target.dispose();
     quad.dispose();
     material.dispose();
+    satellite?.dispose();
+    raw?.dispose();
+    resolve?.dispose();
   }
   return {render,dispose};
 }

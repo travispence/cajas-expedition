@@ -206,3 +206,25 @@ body:has(#weather-panel:not([hidden])) #crosshair {visibility: hidden;}
   #weather-playhead {background: Highlight;}
   #weather-seek {opacity: 1;}
 }
+
+/* The satellite replay reuses the weather desk, its shortcuts and camera. */
+#archive-scene:not([hidden]) {
+  flex:1;min-width:0;height:44px;margin-right:12px;
+  background:transparent;color:var(--ink);border:0;cursor:pointer;
+  font:inherit;font-size:1.18rem;font-weight:600;letter-spacing:-.02em;
+}
+#archive-scene option {background:#12352a;color:var(--ink);font-size:1rem;}
+#archive-status {margin:4px 0 10px;color:var(--accent);}
+#weather-panel.satellite :is(.weather-track,.weather-moments,.weather-caption,#weather-adjust,.weather-reading svg) {display:none;}
+#weather-panel.satellite .weather-reading {margin-bottom:9px;}
+#archive-time {margin:0 0 11px;}
+#archive-time input {width:100%;min-height:38px;margin:0;accent-color:var(--accent);cursor:ew-resize;}
+#archive-stamps {display:flex;justify-content:space-between;margin:-9px -6px 2px;}
+#weather-panel #archive-stamps button {color:var(--accent);padding:0 7px;font-size:.86rem;}
+#archive-caption {display:block;color:#c2d4c9;line-height:1.4;font-size:.8rem;}
+@media (max-height:440px) and (orientation:landscape) {
+  #hud #weather-panel.satellite {padding:4px 13px 8px;}
+  #weather-panel.satellite .weather-reading {margin-bottom:4px;}
+  #weather-panel.satellite #weather-vantage-row {margin-bottom:0;}
+  #archive-time {margin-bottom:6px;}
+}

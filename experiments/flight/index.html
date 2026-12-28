@@ -649,6 +649,7 @@
     <section id="weather-panel" class="panel" aria-label="Mountain weather" hidden>
       <header>
         <h2 id="weather-now">Mountain weather</h2>
+        <select id="archive-scene" aria-label="Sky study" hidden><option value="living">Passing storms</option></select>
         <button type="button" id="weather-fold" aria-label="Minimize weather and resume exploring" title="Minimize weather">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14"/></svg>
         </button>
@@ -662,6 +663,7 @@
         <span id="weather-wind"></span>
         <span>Simulation</span>
       </div>
+      <p role="status" id="archive-status" hidden></p>
       <label id="weather-vantage-row" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 11 5l8 14ZM15 12l2-3 6 10h-4M8 11l3 2 2-3"/></svg>
         <select id="weather-vantage" aria-label="Toreadora viewpoint">
@@ -674,6 +676,11 @@
       <div id="water-reading" hidden>
         <svg viewBox="0 0 80 38" aria-hidden="true"><path/></svg>
         <div><strong></strong><small></small></div>
+      </div>
+      <div id="archive-time" hidden>
+        <input type="range" id="archive-seek" min="0" max="60" step=".1" value="30" aria-label="Satellite replay time in Ecuador">
+        <div id="archive-stamps"></div>
+        <small id="archive-caption"></small>
       </div>
       <div class="weather-track">
         <canvas width="780" height="146" id="weather-profile" aria-hidden="true"></canvas>
@@ -993,6 +1000,7 @@
               <div class="sim-actions" id="sim-sky" hidden>
                 <button type="button" id="game-night">Explore the night sky</button>
                 <a href="?watch=storm">Toreadora storm</a>
+                <a href="?watch=atmosphere">Satellite skies</a>
                 <button type="button" id="game-weather">Weather controls</button>
               </div>
               <div class="sim-actions" id="sim-trail" hidden>

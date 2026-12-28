@@ -171,6 +171,12 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
           float body=uDetail>.5 ? cloudBody(uv) : n2(uv);
           float shape=smoothstep(cloudEdge()-.095,cloudEdge()+.14,body)*smoothstep(.022,.171,reflected.y);
           vec3 cloud=mix(uSky*vec3(.39,.46,.58),uCloud,clamp(.69+(cloudEdge()-body)*1.82,0.,1.));
+          if(uScan.x>=0.){
+            vec2 at=p+reflected.xz*max(110.,uDeck.x+180.-vWorld.y)/max(.06,reflected.y);
+            vec4 obs=scanAt(at);
+            shape=clamp(.85*obs.r+.56*(body-.5),0.,1.);
+            reflectedSky=mountainSky(reflected,uSun,uSky,uTop,vWorld.y);
+          }
           reflectedSky=mix(reflectedSky,cloud,shape);
           if(uCloudPixel.x>0.){
             // Reflect the same lit volume where it is in the camera's field

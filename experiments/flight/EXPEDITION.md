@@ -39,6 +39,12 @@ Choose **Fly** or press **T** on dry ground. The condor unfolds and launches alo
 
 ### Mountain weather
 
+**Simulations → Sky & weather → [Satellite skies](./?watch=atmosphere&scene=sunset&view=shore)** opens at Laguna Toreadora. Choose a clear morning, a possible valley inversion, low cloud over the western ridges, an afternoon storm or a broken sunset. Try [flying above the morning mist](./?watch=atmosphere&scene=inversion&view=clouds) or [watching the cloud bank from the summit](./?watch=atmosphere&scene=ridge&view=ridge).
+
+Each study opens paused in the middle of three GOES-19 observations. Tap a time to jump to a scan, drag between them or press **Replay** for the whole 20-minute interval in one minute. Times use mainland Ecuador time. Minimize the panel to walk or fly, use **Photo** to frame the scene, or choose **Passing storms** to return to the usual weather controls.
+
+The sun follows the recorded date and time. WebGL 2 draws the cloud field, terrain shadows and reflected sky. Canvas gives a simpler preview. The dated observations guide a reconstruction. Local fog, rain, wind and cloud bases are simulated. [How the satellite studies were made](DATA-SOURCES.md#satellite-skies)
+
 Open **Simulations → Sky & weather → [Toreadora storm](./?watch=storm)** for a two-minute storm over the lake. Switch between the ridge, the shore and the cloud tops to see the same front from three heights. The fourth view looks east across the lake. This is an accelerated simulation with its own clock. It gives no information about current conditions in Cajas.
 
 - **Drag the sky** to pause the storm. Tap a lightning mark for the instant of the strike. Use the arrow keys for tenths of a second. Press **Play** and listen for thunder. Distant strikes take longer to reach you.
