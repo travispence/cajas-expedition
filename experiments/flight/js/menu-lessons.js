@@ -17,6 +17,8 @@ export const simulations = [
     text:'Try a low step, jump onto a boulder or leave wet tracks along Ruta 1. Change the pace, view and weather for this practice session.'},
   {id:'walks', name:'Field walks', title:'Follow the water', art:'hike',
     text:'Choose a starting point along a cascade, a mossy bank or a wetland. The botanical and Llaviucu walks open separate field studies.'},
+  {id:'wild', name:'Wilderness', title:'A backpack for the wild', art:'hike',
+    text:'Paddle across Toreadora, read deer tracks or sleep by the lake. Choose a start in Trips or take your gear anywhere on foot. A fictional sandbox for Free Explore.'},
   {id:'explore', name:'Lake discoveries', title:'Along the shore', art:'atlas',
     text:'Fish for trout at Toreadora, skip a stone, follow the wind roses or find butterflies among the rocks. Each trip starts in Free Explore.'},
 ];

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./vegetation.css">
   <link rel="stylesheet" href="./js/close-up/close-up.css">
   <link rel="stylesheet" href="./js/fishing/fishing.css">
+  <link rel="stylesheet" href="./js/wilderness/pack.css">
 </head>
 <body>
   <div id="scene" aria-label="Interactive three-dimensional landscape of the Cajas massif"></div>
@@ -70,6 +71,10 @@
           <button type="button" class="field-tool" id="ford-tool" aria-controls="ford" hidden>After the rain</button>
           <button type="button" id="tools-simulations" class="field-tool" data-game-page="simulations"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg><span>Simulations</span></button>
           <button id="places-toggle" class="field-tool" type="button" aria-controls="places-panel" aria-expanded="false" title="Find a lake or hiking route"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
+          <button id="tools-backpack" type="button" class="field-tool" aria-haspopup="dialog" aria-controls="backpack" aria-keyshortcuts="U" title="Wilderness backpack · U">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 20V9a7 7 0 0 1 14 0v11q0 2-2 2H7q-2 0-2-2ZM9 3V1h6v2M5 10h14m-10-2v4m6-4v4M8 21v-6h8v6"/></svg>
+            <span>Backpack</span><kbd>U</kbd>
+          </button>
           <button id="field-walks-toggle" class="field-tool" type="button" aria-controls="field-walks-panel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m8 21 3-7 3 3 1 4M6 13l2-5 4-1 3 3 3 1M12 7l-1 7"/></svg><span>Field walks</span></button>
           <button id="weather-toggle" class="field-tool" type="button" aria-controls="weather-panel" aria-expanded="false" aria-keyshortcuts="Y" title="Mountain weather · Y">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15a4 4 0 0 1-.3-8 6 6 0 0 1 11.5 1.1A3.5 3.5 0 0 1 18 15M7.5 18l-1 2m11-2-1 2M13 11l-3 5h4l-3 6"/></svg>
@@ -172,6 +177,11 @@
     </section>
     <div id="journey-marker" aria-hidden="true" hidden><i></i><span></span></div>
 
+    <div id="wild-strip" hidden role="group" aria-label="Wilderness activity">
+      <button id="wild-open" type="button" aria-controls="backpack" aria-haspopup="dialog"><span>Backpack</span><kbd>U</kbd></button>
+      <button id="wild-use" type="button"><span></span><kbd>Enter</kbd></button>
+      <button id="wild-alt" type="button" hidden><span></span><kbd>⇧ Enter</kbd></button>
+    </div>
     <div id="explore-actions" hidden>
       <p id="butterfly-note" role="status" hidden></p>
       <div id="stone-meter" hidden>Release in the gold<i></i></div>
@@ -1016,6 +1026,12 @@
                 <a href="./botanical/index.html">Botanical walk</a>
                 <a href="./llaviucu/index.html">Llaviucu walk</a>
               </div>
+              <div class="sim-actions" id="sim-wild" hidden>
+                <a href="?watch=wilderness">Open backpack</a>
+                <a href="?watch=wilderness&amp;site=kayak">Paddle</a>
+                <a href="?watch=wilderness&amp;site=meadow">Track deer</a>
+                <a href="?watch=wilderness&amp;site=camp">Camp</a>
+              </div>
               <div class="sim-actions" id="sim-explore" hidden>
                 <a href="?watch=fishing">Go fishing</a>
                 <a href="?atlas">Open field atlas</a>
@@ -1246,6 +1262,32 @@
     <p id="restart-detail">Your discoveries stay in the field journal.</p>
     <form method="dialog" class="book-actions"><button autofocus value="cancel">Keep current run</button><button value="start" class="book-primary">Start again</button></form>
   </dialog>
+  <dialog id="backpack" aria-labelledby="pack-title">
+    <header><div><h2 id="pack-title">Backpack</h2><p id="pack-place"></p></div>
+      <button type="button" data-close>Close <kbd>U</kbd></button>
+    </header>
+    <nav aria-label="Backpack pages">
+      <button type="button" data-page="gear">Gear</button>
+      <button type="button" data-page="trips">Trips</button>
+      <button type="button" data-page="finds">Finds</button>
+    </nav>
+    <section id="pack-content"></section>
+    <footer><p id="pack-status" role="status"></p><button type="button" id="pack-stow">Stow gear</button></footer>
+  </dialog>
+  <dialog id="kayak" aria-label="Paddling">
+    <header>
+      <button id="boat-exit" type="button">Return to launch <kbd>Esc</kbd></button>
+      <span id="boat-distance"></span>
+      <button id="boat-fish" type="button">Fish <kbd>E</kbd></button>
+      <button id="boat-land" type="button">Land <kbd>Enter</kbd></button>
+    </header>
+    <div class="boat-guide">
+      <p id="boat-message" role="status"></p>
+      <button id="boat-search" type="button"><span></span> <kbd>F</kbd></button>
+      <p>W / S paddle &amp; reverse · A / D steer · ↑ ↓ look</p>
+    </div>
+  </dialog>
+
   <dialog id="fishing" aria-label="Catch and release fishing" aria-describedby="fish-hint">
     <canvas id="fish-view" aria-hidden="true"></canvas>
     <header>

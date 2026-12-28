@@ -4,6 +4,8 @@ Walk from Laguna Toreadora to Laguna Unidas in the Ecuadorian páramo, photograp
 
 **[Play Cajas Expedition](https://travispence.github.io/cajas-expedition/)**
 
+**[Explore the wilderness](experiments/flight/?watch=wilderness)** on desktop. Press **U** on foot in Free Explore, choose **Trips**, then use **Enter** for the action shown. Try cutting reeds for a grass fly, paddling out to fish or carrying wood back to camp. The [wilderness field guide](docs/gameplay/WILDERNESS.md) has twelve starting points, the controls and ideas for continuing the work.
+
 Choose **Free Explore** to roam, **[Simulations](experiments/flight/?simulations)** to try an activity, or **[How to play](experiments/flight/?learn)** for illustrated lessons. **Menu** or **Esc** pauses a walk or flight. **Settings → HUD & map** changes the view bar and compass.
 
 **Click once on the landscape** to turn freely with the mouse, even past the edge of the screen. **Esc** or **Alt** (Option on Mac) releases the mouse. With the cursor free, **Esc** opens the menu. You can also drag to look around. Press **?** for your current controls and choose **Movement settings** to change sensitivity or switch to **Follow cursor** or **Drag only**.

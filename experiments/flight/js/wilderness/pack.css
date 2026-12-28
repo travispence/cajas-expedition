@@ -1,0 +1,94 @@
+/* Wilderness uses the same dark field palette as Tools. The single action
+   rail takes the place of the ordinary encounter row while gear is in use. */
+#backpack,#wild-strip,#kayak {color:var(--ink); font:500 .93rem/1.4 var(--font); font-variant-numeric:tabular-nums}
+#backpack button,#wild-strip button,#kayak button {
+  background:transparent;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  min-height:44px;padding:8px 12px;border:0;border-radius:7px;cursor:pointer;font-weight:600;line-height:1.26;
+}
+:is(#backpack,#wild-strip,#kayak) button:hover {background:#31554c}
+:is(#backpack,#wild-strip,#kayak) button:focus-visible {outline:3px solid var(--accent);outline-offset:-3px}
+:is(#backpack,#wild-strip,#kayak) kbd {font:500 .78rem var(--font);color:inherit;border:1px solid #d3dec568;padding:2px 5px;border-radius:4px}
+#backpack {
+  box-sizing:border-box;position:fixed;left:auto;right:var(--hud-inset,20px);top:18px;bottom:18px;
+  margin:0;width:min(450px,100vw - 40px);max-width:none;max-height:calc(100dvh - 36px);height:fit-content;
+  padding:0;overflow:hidden;background:#112d28fa;border:1px solid #e4ead542;box-shadow:0 12px 40px #071f1c55;
+  border-radius:12px;
+}
+#backpack[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+#backpack::backdrop {background:#09201c30}
+body:has(#backpack[open]) :is(#hud,#toast,#lake-label-layer) {visibility:hidden}
+#backpack header,#backpack footer,#backpack .pack-row {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#backpack header {padding:19px 20px 12px 24px}
+#backpack h2 {font:400 2.15rem/1.12 Georgia,serif;margin:0;letter-spacing:-.025em}
+#backpack p {margin:0;line-height:1.4;color:var(--muted);font-size:.88rem}
+#backpack #pack-place {color:var(--accent);margin-top:4px}
+#backpack nav {display:flex;gap:6px;padding:0 16px;border-bottom:1px solid var(--line)}
+#backpack nav button {flex:1;border-radius:0;border-bottom:3px solid transparent}
+#backpack nav button[aria-pressed=true] {border-bottom-color:var(--accent);color:var(--accent)}
+#pack-content {padding:12px 15px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#829d8a transparent}
+#backpack .pack-row {padding:3px 8px 10px;flex-wrap:wrap}
+#backpack .pack-row button {background:#1e4038}
+#backpack .pack-row button:hover {background:#365d50}
+#backpack .pack-row button[aria-pressed=true],#wild-strip #wild-use {background:var(--accent);color:var(--accent-ink)}
+#backpack .pack-row.group {gap:5px;justify-content:start}
+#backpack .group button {padding:6px 9px;font-size:.875rem}
+#backpack .pack-list {display:grid;gap:2px}
+#backpack .pack-entry {width:100%;text-align:left;justify-content:start;gap:15px;padding:8px 11px;font-size:1rem}
+#backpack .pack-entry span {flex:1}
+#backpack .pack-entry svg {flex:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none;width:25px;height:25px}
+#backpack .pack-entry small {display:block;color:var(--muted);font-size:.84rem;line-height:1.37;font-weight:450;margin-top:2px}
+#backpack .pack-entry[aria-pressed=true] {background:#25493e;color:var(--accent)}
+#backpack .pack-entry[aria-pressed=true]::after {content:'✓'}
+#backpack footer {padding:12px 19px 15px 24px;border-top:1px solid var(--line)}
+#backpack footer p {font-size:.82rem}
+#backpack footer button {flex:none;border:1px solid var(--line)}
+#backpack h3 {font-size:1rem;color:var(--accent);margin:12px 9px 4px}
+#backpack .pack-note {padding:7px 9px}
+#backpack .pack-note + .pack-note {border-top:1px solid var(--line)}
+#backpack .pack-note strong {font-size:.94rem;display:block;color:var(--ink)}
+#backpack .pack-intro {padding:4px 9px 11px}
+#backpack .pack-segment {display:flex;gap:3px}
+#backpack .pack-segment button {font-size:.87rem;padding-inline:9px}
+#wild-strip {
+  position:absolute;display:flex;left:50%;transform:translateX(-50%);bottom:calc(var(--hud-bottom) + 66px);
+  gap:3px;align-items:center;width:max-content;max-width:calc(100vw - 40px);background:#112d28f7;
+  border-radius:10px;border:1px solid #e4ead538;padding:4px;z-index:5;pointer-events:auto;
+  box-shadow:0 3px 15px #10221324;
+}
+#wild-strip #wild-use:enabled:hover {background:#f6e2af}
+#wild-strip button:disabled {opacity:.62;cursor:wait}
+#wild-strip #wild-use kbd {border-color:#23312a66}
+#hud:has(#wild-strip:not([hidden])) #explore-actions {display:none}
+body:has(#wild-strip:not([hidden])) #toast {top:calc(var(--hud-top) + 58px);bottom:auto;max-width:min(48vw,620px)}
+#kayak {position:fixed;inset:0;width:100vw;height:100dvh;max-height:none;max-width:none;border:0;background:none;padding:0;margin:0;overflow:hidden}
+#kayak::backdrop {background:none}
+body:has(#kayak[open]) :is(#hud,#toast,#lake-label-layer),body:has(#fishing[open]) #kayak {visibility:hidden}
+#kayak header {display:flex;gap:8px;align-items:center;position:absolute;top:20px;left:20px;right:20px}
+#kayak header button,#boat-distance,#kayak .boat-guide {background:#112d28ef;border-radius:8px;border:1px solid #e4ead549}
+#boat-distance {margin-right:auto;display:inline-flex;align-items:center;padding:8px 16px;min-height:44px}
+#kayak .boat-guide {position:absolute;bottom:19px;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:94vw;padding:6px 18px 12px}
+#kayak p {margin:2px 0;font-size:.85rem;color:var(--muted)}
+#kayak #boat-message:not(:empty){margin-top:6px;color:var(--ink);font-size:1rem}
+#kayak button:hover {background:#33554c}
+#kayak #boat-land.ready {color:var(--accent-ink);background:var(--accent)}
+#kayak .boat-guide:focus {outline:none}
+#kayak #boat-search {color:var(--accent)}
+@media(min-width:801px) and (max-height:930px) {
+  #backpack header {padding-block:11px 6px}
+  #backpack footer {padding-block:7px}
+  #backpack .pack-entry {padding-block:4px}
+  #backpack .pack-entry small {margin-top:1px}
+  #pack-content {padding-block:7px}
+}
+@media(max-width:800px),(pointer:coarse){
+  #wild-strip{max-width:96vw;bottom:calc(var(--hud-bottom) + 172px);flex-wrap:wrap;justify-content:center}
+  #wild-strip kbd,#kayak kbd {display:none}
+  #backpack{right:8px;width:calc(100vw - 16px)}
+  #kayak header{flex-wrap:wrap;gap:4px;inset:8px 8px auto}
+  #kayak header button,#boat-distance {font-size:.84rem;padding:6px}
+}
+@media(max-height:525px){
+  #backpack header {padding-block:5px}
+  #backpack h2 {font-size:1.35rem}
+  #backpack footer {padding-block:5px}
+}

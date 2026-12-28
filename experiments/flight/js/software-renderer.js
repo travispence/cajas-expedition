@@ -1590,6 +1590,7 @@ export class SoftwareRenderer {
     drawWildFlora(this,camera,m,scaleX,scaleY,shade,paintActors);
     paintActors(this.world.rockSmash.effects,true);
     paintActors(this.world.digging.effects,true);
+    paintActors(scene.getObjectByName('Wilderness · temporary objects'),true);
     paintActors(this.world.plantCuts.stumps,true);
     paintActors(this.world.llaviucuBoulders?.fringe,true);
     paintActors(this.world.streamBoulders?.fringe,true);

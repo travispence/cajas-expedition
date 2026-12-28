@@ -214,8 +214,8 @@ export function createView(canvas,camera,reduced) {
     point.copy(p).project(camera);
     return {x:(1+point.x)*w/2,y:(1-point.y)*h/2};
   }
-  function position(bank,lane,progress=0,sway=0) {
-    const distance=lane?bank.far:bank.mid;
+  function position(bank,lane,progress=0,sway=0,depthOffset=0) {
+    const distance=clamp((lane?bank.far:bank.mid)+depthOffset*2,bank.near,bank.far);
     const forward=distance+(bank.near-distance)*progress;
     const offset=Math.min(bank.spread,bank.mid*.19*w/h);
     const side=offset*((lane?1:-1)*(1-.94*progress)+sway);
@@ -232,7 +232,7 @@ export function createView(canvas,camera,reduced) {
     if (s.phase==='summary') return;
     if (!reduced) clock+=dt;
     const u=clamp(Math.min(w/780,h/650),.7,1.5);
-    const {phase,time,lane}=s, hooked=phase==='fight', ready=phase==='aim';
+    const {phase,time,lane}=s, hooked=phase==='fight', ready=phase==='aim'||phase==='load';
     const surge=hooked?pull(s):0;
     const progress=hooked?s.progress:0;
     const tension=hooked?s.tension:0;
@@ -240,18 +240,20 @@ export function createView(canvas,camera,reduced) {
     const throwTime=phase==='cast'?time/CAST_TIME:ready?0:1;
     const cast=smooth(Math.max(0,Math.min(1,(throwTime-.21)/.79)));
     const sway=reduced?0:(.17*Math.sin(time*3.2)+.1*Math.cos(time*5.4))*(hooked?1:0);
-    const bob=position(bank,lane,progress,sway);
+    const drift=(s.angler?.drift??0)*(1-progress);
+    const run=hooked && s.angler?.rod!==undefined ? .38*Math.sin(s.pattern*7+s.time*(s.kind==='brown'?1.74:2.37))*(1-progress) : 0;
+    const bob=position(bank,lane,progress,clamp(sway+drift+(reduced?0:run),-.65,.65),s.angler?.offset);
     const back=phase==='cast'&&!reduced?Math.sin(throwTime*tau)*Math.exp(-throwTime*1.35):0;
     const tip={
-      x:w*(.705+back*.32-.13*tension+.02*sway),
-      y:h*(.195-.21*back+.125*tension)+Math.sin(clock*1.7)*2,
+      x:w*(.705+back*.32-.13*tension+.02*sway+(hooked?(s.angler?.rod??0)*.125:0)),
+      y:h*(.195-.21*back+.125*tension-(phase==='load'&&!reduced?.09*s.angler.power:0))+Math.sin(clock*1.7)*2,
     };
     const radius=clamp(.072*w,29,88);
     if(ready){
       for (let i=0;i<2;i++) {
         const pos=position(bank,i);
         const p=rise(time,i);
-        const flash=p<1;
+        const flash=s.angler?lane===i:p<1;
         const active=lane===i;
         c.save();
         c.translate(pos.x,pos.y);

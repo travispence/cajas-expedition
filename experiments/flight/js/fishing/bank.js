@@ -2,10 +2,11 @@ import { skipTarget } from '../stone-skipping.js';
 
 // A cast needs more than one wet point. Keep both feeding lanes and the
 // returning float in a strip of the same lake, clear of shoreline rocks.
-export function fishingBank(world, pilot) {
-  if (pilot.mode !== 'walk' || world.sampleWater(pilot.x,pilot.z)) return null;
+export function fishingBank(world, pilot, afloat=false) {
+  if (!afloat && (pilot.mode !== 'walk' || world.sampleWater(pilot.x,pilot.z))) return null;
+  if (afloat) pilot={...pilot,y:pilot.level+1.22};
   const target = skipTarget(world,pilot);
-  if (!target) return null;
+  if (!target || (afloat && target.level!==pilot.level)) return null;
   const {dx,dz,level,d} = target;
   const point = (forward,side) => ({
     x:pilot.x + dx*forward - dz*side,
@@ -16,7 +17,7 @@ export function fishingBank(world, pilot) {
     const {x,z} = point(forward,side);
     return world.sampleWaterLevel(x,z) === level && world.sampleHeight(x,z) < level+.06;
   }
-  const eye = pilot.y-.12;
+  const eye = afloat?pilot.level+.94:pilot.y-.12;
   const far = d+3;
   const mid = d+1.5;
   const spread = mid*.36;
