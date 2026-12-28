@@ -10,6 +10,7 @@ import {
   skyAt,
   skyTimeLabel,
 } from './night-sky.js';
+import { ANDEAN } from './sky-traditions.js';
 import { lightForSky } from './night-renderer.js';
 
 const $ = id => document.getElementById(id);
@@ -44,8 +45,15 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
   const field = $('sky-date'),
     labels = new Map(),
     labelPositions = [];
+  const traditions = new Map();
+  const trace = $('sky-trace');
+  let neighbors = [];
   for (const item of SKY_FIGURES) {
-    $('sky-figure').add(new Option(item.title, item.id));
+    if (!traditions.has(item.tradition)) {
+      traditions.set(item.tradition, []);
+      $('sky-tradition').add(new Option(item.tradition, item.tradition));
+    }
+    traditions.get(item.tradition).push(item);
     const label = document.createElement('span');
     label.className = 'sky-object';
     label.textContent = item.name;
@@ -110,7 +118,17 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
   }
   openTab(direct && params.has('figure') ? 'guide' : 'time');
   function chooseFigure() {
+    const group = traditions.get(figure.tradition);
+    neighbors = [figure, ...group.filter(item => item !== figure)];
+    for (const label of labels.values()) label.hidden = true;
+    trace.removeAttribute('d');
+    $('sky-tradition').value = figure.tradition;
+    $('sky-figure').replaceChildren(...group.map(item => new Option(item.title, item.id)));
     $('sky-figure').value = figure.id;
+    const matches = SKY_FIGURES.filter(item => figure.target && item !== figure && item.target === figure.target);
+    $('sky-compare-row').hidden = !matches.length;
+    $('sky-compare').replaceChildren(new Option('Compare stories…', ''),
+      ...matches.map(item => new Option(item.name + ' · ' + item.tradition, item.id)));
     $('sky-guides').checked = guides;
     $('sky-story').textContent = figure.story;
     $('sky-source').textContent = figure.credit;
@@ -196,18 +214,30 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     clock.setRate(Number(e.target.value));
     resetTimeUI();
   });
-  $('sky-figure').addEventListener('change', e => {
-    figure = SKY_FIGURES.find(f => f.id === e.target.value);
+  function select(item) {
+    if (!item) return;
+    figure = item;
     chooseFigure();
     visibleChoice();
     persist();
+  }
+  $('sky-tradition').addEventListener('change', e => {
+    const group = traditions.get(e.target.value);
+    select(group.find(item => figure.target && item.target === figure.target) || group[0]);
   });
+  for (const id of ['sky-figure', 'sky-compare']) {
+    $(id).addEventListener('change', e => select(SKY_FIGURES.find(f => f.id === e.target.value)));
+  }
   $('sky-guides').addEventListener('change', e => {
     guides = e.target.checked;
     persist();
   });
   $('sky-find').addEventListener('click', aimSelected);
   $('sky-view-time').addEventListener('click', aimSky);
+  $('sky-browse').addEventListener('click', () => {
+    $('sky-toggle').click();
+    openTab('guide', true);
+  });
   $('sky-watch').addEventListener('click', () => (isLooking() ? look(null) : aimSky()));
   $('sky-leave').addEventListener('click', leave);
   chooseFigure();
@@ -234,10 +264,48 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     }
     return true;
   }
+  // Only the original Andean illustrations are in the star atlas. Project
+  // other finding lines through the same sky rotation and camera as the stars.
+  const direction = new THREE.Vector3();
+  let traceRight;
+  function drawTrace(frame, camera, world) {
+    let path = '';
+    traceRight = 0;
+    if (guides && frame.dark >= 0.18 && figure.strokes) {
+      const point = anchor => {
+        direction.copy(anchor).applyMatrix3(frame.worldFromStars);
+        if (direction.y < 0.035) return null;
+        projected.copy(direction).multiplyScalar(20000).add(camera.position).project(camera);
+        if (Math.abs(projected.z) >= 1 || !aboveTerrain(direction, camera, world)) return null;
+        const x = (projected.x + 1) * innerWidth / 2;
+        traceRight = Math.max(traceRight, x);
+        return x.toFixed(1) + ' ' + ((1 - projected.y) * innerHeight / 2).toFixed(1);
+      };
+      if (!figure.strokes.length) {
+        const center = point(figure.vectors[0]);
+        const r = figure.target === 'pleiades' || figure.target === 'coalsack' ? 21 : 9;
+        traceRight += r;
+        if (center) path = `M${center}m-${r} 0a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 -${2*r} 0`;
+      }
+      for (const line of figure.strokes) {
+        let previous = null;
+        for (const anchor of line) {
+          const p = point(anchor);
+          if (p) {
+            if (previous) path += 'M' + previous + 'L' + p;
+            path += 'M' + p + 'm-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0';
+          }
+          previous = p;
+        }
+      }
+    }
+    if (path !== trace.getAttribute('d')) trace.setAttribute('d', path);
+  }
   function updateLabels(camera, world) {
     const frame = sample();
     labelPositions.length = 0;
-    for (const item of [figure, ...SKY_FIGURES.filter(f => f !== figure)]) {
+    drawTrace(frame, camera, world);
+    for (const item of neighbors) {
       const label = labels.get(item);
       label.hidden = true;
       if (!guides || frame.dark < 0.18) continue;
@@ -246,9 +314,11 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
       projected.copy(dir).multiplyScalar(20000).add(camera.position).project(camera);
       if (projected.z >= 1 || projected.z <= -1 || Math.abs(projected.x) > 0.93 || Math.abs(projected.y) > 0.84)
         continue;
-      const x = (projected.x * 0.5 + 0.5) * innerWidth + 8,
-        y = (-projected.y * 0.5 + 0.5) * innerHeight;
       const width = item.name.length * 8 + 18;
+      const anchorX = (projected.x * 0.5 + 0.5) * innerWidth;
+      const x = item === figure && traceRight + width + 16 < innerWidth
+        ? Math.max(anchorX, traceRight) + 8 : anchorX + 8;
+      const y = (-projected.y * 0.5 + 0.5) * innerHeight - 9;
       if (
         y < 68 ||
         x + width > innerWidth - 8 ||
@@ -308,6 +378,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
       } else {
         clock.leave();
         if (!previousSky) preferences.sky = {...clock.settings(), figure:figure.id, guides};
+        trace.removeAttribute('d');
         for (const label of labels.values()) label.hidden = true;
       }
     },
@@ -318,7 +389,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
     },
     state() {
       const frame = sample();
-      return { frame, atlas, light, guides };
+      return { frame, atlas, light, guides: guides && figure.tradition === ANDEAN };
     },
     diagnostics() {
       return {
@@ -326,6 +397,7 @@ export function createSkyControls({ preferences, reduced, software, observer, sa
         source: clock.source,
         rate: clock.rate,
         figure: figure.id,
+        tradition: figure.tradition,
         guides,
         atlas: !!atlas,
         sunAltitude: sample().sunAltitude,

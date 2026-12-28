@@ -79,7 +79,7 @@ export const lessons = [
     text:'The Andean figure Yacana takes shape in the dark clouds of the Milky Way. Open the sky guide and follow its direction.',
     steps:[
       ['Change the time','Time','Time','Time'],
-      ['Choose a figure','Andean guide','Andean guide','Andean guide'],
+      ['Choose a figure','Sky guide','Sky guide','Sky guide'],
       ['Leave the sky viewer','Return to daylight','Return to daylight','Return to daylight'],
     ],action:'Open night sky',target:'game-night'},
 ];

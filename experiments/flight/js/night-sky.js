@@ -1,5 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 
+import { ANDEAN, worldFigures } from './sky-traditions.js';
+
 const DEG = Math.PI / 180;
 const DAY = 86400000;
 const J2000 = Date.UTC(2000, 0, 1, 12);
@@ -113,7 +115,7 @@ const unit = (ra, dec) =>
     Math.sin(dec * DEG),
   );
 const smithsonian = 'https://americanindian.si.edu/inkaroad/ancestors/creationstories/milky-way.html';
-export const SKY_FIGURES = [
+const andeanFigures = [
   {
     id: 'mayu',
     name: 'Mayu',
@@ -143,6 +145,7 @@ export const SKY_FIGURES = [
   },
   {
     id: 'yutu',
+    target: 'coalsack',
     name: 'Yutu',
     title: 'Yutu · The tinamou',
     story:
@@ -153,6 +156,7 @@ export const SKY_FIGURES = [
   },
   {
     id: 'crux',
+    target: 'cross',
     name: 'Southern Cross',
     title: 'Southern Cross · Chakana',
     story:
@@ -163,6 +167,7 @@ export const SKY_FIGURES = [
   },
   {
     id: 'pleiades',
+    target: 'pleiades',
     name: 'Pleiades',
     title: 'Pleiades · A planting sign',
     story:
@@ -172,7 +177,14 @@ export const SKY_FIGURES = [
     anchors: [[56.8, 24.1]],
   },
 ];
-for (const figure of SKY_FIGURES) figure.vectors = figure.anchors.map(([ra, dec]) => unit(ra, dec));
+export const SKY_FIGURES = [
+  ...andeanFigures.map(item => ({ ...item, tradition: ANDEAN })),
+  ...worldFigures,
+].map(item => ({
+  ...item,
+  vectors: item.anchors.map(([ra, dec]) => unit(ra, dec)),
+  strokes: item.lines?.map(line => line.map(([ra, dec]) => unit(ra, dec))),
+}));
 
 const sin = degrees => Math.sin(degrees * DEG);
 const cos = degrees => Math.cos(degrees * DEG);

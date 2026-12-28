@@ -65,3 +65,28 @@ assert(figureDirection(cluster, night).y < 0);
 const next = skyAt(nextDarkView(cluster, instant, geo), geo.lat, geo.lon);
 assert(next.ms > instant && next.sunAltitude < -14 && figureDirection(cluster, next).y > Math.sin(16 * rad));
 console.log('Sky clock, Ecuador dates, Sun, Moon, star directions and seasonal visibility passed.');
+
+// The original identifiers are saved in player preferences and expedition records.
+assert.deepEqual(SKY_FIGURES.filter(f => f.tradition === 'Andes').map(f => f.id),
+  ['mayu', 'yacana', 'yutu', 'crux', 'pleiades']);
+assert.equal(new Set(SKY_FIGURES.map(f => f.id)).size, SKY_FIGURES.length);
+const targets = new Map();
+for (const f of SKY_FIGURES) {
+  assert(f.name && f.title && f.story && f.tradition && f.credit, f.id);
+  assert.equal(new URL(f.source).protocol, 'https:', f.id);
+  for (const [ra, dec] of [...f.anchors, ...(f.lines?.flat() ?? [])]) {
+    assert(ra >= 0 && ra < 360 && Math.abs(dec) <= 90, f.id);
+  }
+  if (f.target) {
+    if (targets.has(f.target)) assert.deepEqual(f.anchors, targets.get(f.target), f.id);
+    targets.set(f.target, f.anchors);
+  }
+  const time = nextDarkView(f, instant, geo);
+  assert(time && time > instant, f.id);
+  const view = skyAt(time, geo.lat, geo.lon);
+  assert(view.sunAltitude < -14 && figureDirection(f, view).y > Math.sin(16 * rad), f.id);
+  for (const line of f.strokes || []) {
+    assert(line.length >= 2 && line.every(star => Math.abs(star.length() - 1) < 1e-6), f.id);
+  }
+}
+console.log('Verified dark viewing times and comparison anchors for', SKY_FIGURES.length, 'sky entries.');

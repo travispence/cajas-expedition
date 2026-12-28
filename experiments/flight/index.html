@@ -75,7 +75,7 @@
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15a4 4 0 0 1-.3-8 6 6 0 0 1 11.5 1.1A3.5 3.5 0 0 1 18 15M7.5 18l-1 2m11-2-1 2M13 11l-3 5h4l-3 6"/></svg>
             <span>Weather</span><kbd>Y</kbd>
           </button>
-          <button id="sky-toggle" class="field-tool" type="button" aria-label="Andean night sky" aria-controls="sky-panel" aria-expanded="false" title="Andean night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Night sky</span></button>
+          <button id="sky-toggle" class="field-tool" type="button" aria-label="Night sky" aria-controls="sky-panel" aria-expanded="false" title="Night sky"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.8 15.1A7.9 7.9 0 0 1 8.9 5.2a8 8 0 1 0 9.9 9.9Z"/><path d="m17.5 2 .75 2.25L20.5 5l-2.25.75L17.5 8l-.75-2.25L14.5 5l2.25-.75Z"/></svg><span>Night sky</span></button>
           <button id="habitat-toggle" class="field-tool" type="button" aria-controls="habitat-panel" aria-expanded="false" aria-keyshortcuts="O" title="Observe living habitats · O">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="m15.5 15.5 6 6M5.5 15l5.5-5m-3 2c-1-4 2-5 6-6 0 4-1 8-6 6Z"/></svg>
             <span>Field lens</span><kbd>O</kbd>
@@ -159,8 +159,8 @@
       <span id="wildlife-label-text"></span><kbd id="wildlife-label-shortcut" aria-hidden="true">N</kbd>
     </button>
 
-    <div id="sky-labels" aria-hidden="true"></div>
-    <div id="sky-watchbar" class="glass" hidden><time id="sky-clock"></time><button type="button" id="sky-watch">Look up</button></div>
+    <div id="sky-labels" aria-hidden="true"><svg width="100%" height="100%"><path id="sky-trace"/></svg></div>
+    <div id="sky-watchbar" class="glass" hidden><time id="sky-clock"></time><button type="button" id="sky-browse" aria-controls="sky-panel">Sky guide</button><button type="button" id="sky-watch">Look up</button></div>
     <section id="journey-strip" aria-label="Current expedition objective" hidden>
       <div class="journey-objective" role="status">
         <p id="journey-checkpoint" hidden>Toreadora shore recorded.</p>
@@ -718,10 +718,10 @@
       </div>
     </section>
     <section id="sky-panel" class="panel sky-panel" aria-labelledby="sky-title" hidden>
-      <div class="panel-header"><div><div class="eyebrow">Cajas · Ecuador</div><h2 id="sky-title">Andean night sky</h2></div><button class="close-button" data-close="sky-panel" type="button" aria-label="Close sky settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+      <div class="panel-header"><div><div class="eyebrow">Cajas · Ecuador</div><h2 id="sky-title">Night sky</h2></div><button class="close-button" data-close="sky-panel" type="button" aria-label="Close sky settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
       <div class="sky-tabs" role="tablist" aria-label="Sky settings">
         <button id="sky-tab-time" type="button" role="tab" aria-controls="sky-time-pane" aria-selected="true">Time</button>
-        <button id="sky-tab-guide" type="button" role="tab" aria-controls="sky-guide-pane" aria-selected="false" tabindex="-1">Andean guide</button>
+        <button id="sky-tab-guide" type="button" role="tab" aria-controls="sky-guide-pane" aria-selected="false" tabindex="-1">Sky guide</button>
       </div>
       <div id="sky-time-pane" role="tabpanel" aria-labelledby="sky-tab-time">
       <form id="sky-date-form" aria-label="Set sky time">
@@ -734,8 +734,10 @@
       <button id="sky-view-time" class="primary-button" type="button">Watch this sky</button>
       </div>
       <div class="sky-guide" id="sky-guide-pane" role="tabpanel" aria-labelledby="sky-tab-guide" hidden>
-        <label for="sky-figure">Choose a sky figure</label><select id="sky-figure"></select>
-        <p id="sky-story"></p><a id="sky-source" target="_blank" rel="noopener noreferrer"></a>
+        <div class="sky-choices"><label for="sky-tradition">Sky tradition</label><select id="sky-tradition"></select>
+        <label for="sky-figure">Stars and stories</label><select id="sky-figure"></select></div>
+        <p id="sky-story" aria-live="polite"></p><a id="sky-source" target="_blank" rel="noopener noreferrer"></a>
+        <div id="sky-compare-row" hidden><label for="sky-compare">Same sky</label><select id="sky-compare"></select></div>
         <label class="toggle-row" for="sky-guides"><span>Show outlines and names</span><input type="checkbox" id="sky-guides" checked><span class="toggle-track" aria-hidden="true"></span></label>
         <p id="sky-visibility"></p>
         <button type="button" class="primary-button" id="sky-find">Look toward figure</button>
@@ -1116,7 +1118,7 @@
             <p class="setting-help">For an unobstructed view, press H or choose Tools → Clean view while exploring.</p>
           </section>
           <section id="options-weather" aria-label="Weather" class="settings-group" hidden>
-            <div class="setting-row"><label for="time-select">Light &amp; atmosphere</label><select id="time-select"><option value="daylight">Highland daylight</option><option value="golden">Golden hour</option><option value="mist">Mountain mist</option><option value="living">Living sky</option><option value="sky">Andean night sky</option></select></div>
+            <div class="setting-row"><label for="time-select">Light &amp; atmosphere</label><select id="time-select"><option value="daylight">Highland daylight</option><option value="golden">Golden hour</option><option value="mist">Mountain mist</option><option value="living">Living sky</option><option value="sky">Night sky</option></select></div>
             <button type="button" id="settings-weather">Open weather controls</button>
             <div id="living-settings" hidden>
               <div class="setting-row"><label for="weather-front">Weather</label><select id="weather-front">

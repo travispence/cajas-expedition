@@ -98,12 +98,37 @@ body[data-mode="walk"] .touch-flap,body[data-mode="orbit"] .touch-flap{display:n
 .sky-panel{color-scheme:dark}
 .sky-panel label:not(.toggle-row){display:block;margin-bottom:7px;font-weight:600}
 .sky-panel select,.sky-panel input[type="datetime-local"]{width:100%;min-width:0;background:#112820;color:#f5efdc;border:1px solid #738174;border-radius:6px;padding:9px 10px;font:inherit;min-height:42px}
-.sky-panel button:not(.close-button):not(.primary-button),#sky-watch{background:transparent;color:#e6d6ae;border:1px solid #728074;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+.sky-panel button:not(.close-button):not(.primary-button),#sky-watch,#sky-browse{background:transparent;color:#e6d6ae;border:1px solid #728074;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
 .sky-date-entry,.sky-presets{display:flex;gap:8px}.sky-date-entry input{flex:1}
 .sky-presets{margin:9px 0 6px}.sky-presets button{flex:1}
 #sky-zone,#sky-source{font-size:.8125rem;color:#c5cebf}
 .sky-panel .setting-row{margin:16px 0}
 .sky-guide{padding-top:16px;border-top:1px solid #69776b66}
+.sky-choices{display:grid;grid-template-columns:minmax(0,1fr)}
+#sky-tradition{margin-bottom:11px}
+#sky-browse{display:none}
+body[data-stargazing="true"] #sky-browse{display:block;color:#f2d99f;border-color:#a79568}
+@media(max-width:490px){
+  body[data-stargazing="true"] #sky-watchbar{flex-wrap:wrap;justify-content:center;width:max-content;max-width:96vw;gap:6px;padding:7px}
+  body[data-stargazing="true"] #sky-clock{width:100%;text-align:center}
+}
+@media(min-width:850px){
+  #hud .panel.sky-panel{width:min(420px,45vw);max-height:calc(100dvh - 115px)}
+  .sky-choices{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:9px 12px}
+  .sky-choices #sky-tradition,.sky-panel .sky-choices label:not(.toggle-row){margin:0}
+  .sky-choices label{font-size:.875rem}
+}
+@media(min-width:601px) and (max-height:760px){
+  #hud .panel.sky-panel{padding:14px 18px;top:72px;max-height:calc(100dvh - 82px)}
+  .sky-panel .panel-header{margin-bottom:2px}
+  .sky-panel .sky-tabs{margin-bottom:10px}
+  .sky-panel #sky-story{margin-top:8px;line-height:1.36}
+  .sky-panel #sky-compare-row,.sky-panel .toggle-row{margin-top:7px}
+}
+#sky-compare-row:not([hidden]){display:flex;align-items:center;gap:10px;margin-top:12px}
+#sky-compare-row label{flex:none;margin:0;color:#ddc990;font-size:.875rem}
+#sky-compare{color:#f4dfad;border-color:#9d905e;background-color:#23392e}
+#sky-trace{fill:none;stroke:#ffde94;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;opacity:.84}
 #sky-story{margin:12px 0 3px;font-size:.9375rem;line-height:1.48;color:#ebe9da}
 #sky-source{text-underline-offset:3px}.sky-panel .toggle-row{margin:12px 0 6px}
 #sky-visibility{color:#ddc990;margin:8px 0;font-size:.875rem}
