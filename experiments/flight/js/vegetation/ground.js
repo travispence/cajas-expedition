@@ -165,7 +165,8 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
   }
   const lift={value:1},ridgeLift={value:1};
   const center=new T.Vector3(Infinity,0,Infinity),farCenter=center.clone();
-  let version=-1,nearRadius=0,farRadius=0,filledRadius=0,budget=1;
+  let version=-1,nearRadius=0,farRadius=0,filledRadius=0,budget=1,fromAbove=false;
+  const approach={x:0,z:0};
   function adjustReach(){
     budget=quality.budget;
     const layer=draws.stand;
@@ -246,21 +247,37 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
       }
       lead.warm(close,r+3.8,6,5);
     }
+    if(!far && enabled && farRadius && height>55)fromAbove=true;
     if(far){
       const r=farRadius+14.5;
       // Small adaptive adjustments fit within the previously fetched disk.
       const margin=filledRadius-farRadius-.5;
       if(margin<0 || moved(farCenter,eye,margin)){
         farCenter.copy(eye);
-        filledRadius=r;
+        // A fast pass can dip just inside the altitude fade for a few
+        // frames. Re-enter on the nearest cached fans instead of generating
+        // an entire disk in one tick. The continuous turf is already there.
+        // At walking height, after a jump or with a long lens fill all sites.
+        const speed=fromAbove ? lead.reading?.().speed : 0;
+        const entering=fromAbove && height>32 && projection<2.4 && speed>25;
+        if(entering){
+          // At boost speed the first dip may span the whole fade in
+          // three frames. Prioritise the ground ahead inside this disk.
+          lead.project?.(.16,42,approach);
+          mid.warm(eye.x,eye.z,r,speed>120?72:36,approach);
+        }
         const buffer=draws.stand.buffer;
         buffer.count=0;
         const ratio=clamp((d.tussock-1)*.51);
-        mid.visit(eye.x,eye.z,r,p=>{
+        const complete=mid.visit(eye.x,eye.z,r,p=>{
           if(p.rank<ratio)plant(buffer,p,1.46*p.size,p.h*1.1,p.r,p.g,p.b);
-        });
+        },entering);
         commit(buffer);
+        fromAbove=entering && !complete;
+        filledRadius=fromAbove ? 0 : r;
+        if(fromAbove)return;
       }
+      fromAbove=false;
       lead.warm(mid,r+13,7,16);
     }
   }

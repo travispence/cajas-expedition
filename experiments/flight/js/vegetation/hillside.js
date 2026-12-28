@@ -4,29 +4,35 @@
 export function packSward(rgba,side){
   let seed=89576;
   const roll=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  // The staggered clumps have a dark foot, a pale crown and uneven outer
-  // blades. Wrap indices for every stroke, including the cast shadow.
+  // Strands grow in uneven, wind-combed fans. This channel is a height
+  // impression, not a lit colour. Wrap every mark across texture edges.
   const value=new Float32Array(side*side);
-  for(let i=0;i<value.length;i++)value[i]=.26+.18*roll();
-  const spacing=side/31;
-  for(let j=0;j<31;j++)for(let i=0;i<31;i++){
-    const x=(i+roll())*spacing,y=(j+roll())*spacing;
-    const r=(.32+.48*roll())*spacing;
-    const height=.52+.47*roll(),slant=roll()*.5-.25;
-    const rim=Math.ceil(r*1.7);
-    for(let py=Math.floor(y)-rim;py<=y+rim;py++){
-      const v=(py-y)/r;
-      for(let px=Math.floor(x)-rim;px<=x+rim;px++){
-        const u=(px-x)/r+slant*v;
-        if(u*u+v*v>2.6)continue;
-        const k=((py+side)%side)*side+(px+side)%side;
-        const shade=1-(u-.29)**2*.67-(v+.14)**2*.92;
-        if(shade>0)value[k]*=1-.81*shade;
-        const blade=1-u*u*(.87+.52*roll())-v*v*(.89+.64*roll());
-        if(blade<=0)continue;
-        const stroke=(height-.15*u+.13*v)*(.52+.48*roll());
-        const pigment=Math.min(1,stroke*(.79+.56*blade));
-        value[k]+=Math.min(1,blade*3)*(pigment-value[k]);
+  for(let i=0;i<value.length;i++)value[i]=.14+.25*roll();
+  const spacing=side/37;
+  for(let i=0;i<2350;i++){
+    const x=roll()*side,y=roll()*side;
+    const r=(.36+.86*roll())*spacing;
+    const angle=.38*Math.sin(y/side*2*Math.PI)+.49*Math.cos(x/side*4*Math.PI)+.52*(roll()-.5);
+    const height=.46+.54*roll();
+    for(let blade=0;blade<11;blade++){
+      const a=angle+(roll()-.5)*1.96;
+      const reach=r*(.38+.86*roll());
+      const dx=Math.cos(a),dy=Math.sin(a);
+      const light=height*(.56+.44*roll());
+      const ox=x+(roll()-.5)*r*.66,oy=y+(roll()-.5)*r*.66;
+      for(let j=0;j<reach;j++){
+        const t=j/reach,bend=t*t*r*.25;
+        const u=ox+j*dx-bend*dy,v=oy+j*dy+bend*dx;
+        const px=Math.floor(u),py=Math.floor(v);
+        const tip=light*(.35+.65*t*(2-t));
+        for(let k=0;k<4;k++){
+          const b=px+(k&1),c=py+(k>>1);
+          const at=((c+side)%side)*side+(b+side)%side;
+          const weight=(1-Math.abs(u-b))*(1-Math.abs(v-c));
+          // Overlapping straw can hide a lower blade. Retain some of
+          // that height, particularly where several fans run together.
+          value[at]+=weight*(tip-value[at])*(tip>value[at]?1:.52);
+        }
       }
     }
   }
@@ -39,28 +45,30 @@ export function packSward(rgba,side){
 // The existing terrain pass supplies ridge shade, clouds, rain and haze.
 export const hillsideField=`
   float grassFootprint=min(footprint,4.*min(length(dFdx(p)),length(dFdy(p))));
-  if(uSward>0. && groundDistance>10. && groundDistance<3300.){
-    float grazable=(1.-smoothstep(.17,.72,cover.r))*(1.-.86*cover.g)
+  if(uSward>0. && groundDistance>6. && groundDistance<3300.){
+    float grazable=(1.-smoothstep(.17,.72,exposure))*(1.-.86*cover.g)
       *smoothstep(.65,.93,abs(faceNormal.y))*(1.-.82*cover.a);
     vec2 bend=vec2(drift-.5,broad-.5);
-    vec2 baseUv=p*(1./37.)+bend*vec2(.085,.106);
-    vec2 bankUv=mat2(.8,-.6,.6,.8)*p*(1./81.)+bend*.15;
+    vec2 baseUv=p*(1./42.)+bend*vec2(.092,.116);
+    vec2 bankUv=mat2(.8,-.6,.6,.8)*p*(1./103.)+bend*.165;
     float field=texture2D(uTurf,baseUv).a;
     float patchLight=texture2D(uTurf,bankUv).a;
-    float fieldSize=smoothstep(110.,610.,groundDistance);
-    float tussock=mix(field,patchLight,.23+.39*fieldSize);
+    float fieldSize=smoothstep(.11,1.49,grassFootprint);
+    float tussock=mix(field,patchLight,.25+.46*fieldSize);
     float roots=smoothstep(.27,.73,.49*drift+.29*hummock+.22*broad+.11*cover.b);
-    float dry=smoothstep(.14,.79,.48*broad+.35*drift+.28*patchLight-.36*cover.b);
-    float tuftLight=clamp((tussock-.21)*2.14,.0,1.);
-    vec3 footing=mix(ground*.55,vec3(.042,.037,.019),.55);
-    vec3 tops=mix(vec3(.235,.254,.091),vec3(.524,.395,.176),dry)*(.74+.32*roots);
+    float dry=smoothstep(.12,.78,.47*broad+.42*drift+.21*patchLight-.36*cover.b+.15*crest-.27*shelter);
+    vec3 footing=mix(ground*.68,vec3(.067,.074,.032),.41);
+    vec3 tops=mix(vec3(.233,.26,.102),vec3(.456,.365,.148),dry)*(.86+.24*roots);
+    float tuftLight=smoothstep(.15,.624,tussock);
     vec3 fieldColor=mix(footing,tops,tuftLight);
-    // On a low pass the broad field shows through the tuft geometry
-    // below the camera. Ease it in earlier where the view looks down.
-    float angle=abs(vGroundWorld.y-cameraPosition.y)/max(groundDistance,1.);
-    float shoulder=mix(57.+43.*broad,31.+17.*broad,smoothstep(.06,.38,angle));
-    float projected=smoothstep(10.,shoulder,groundDistance)
-      *(1.-smoothstep(640.,3300.,groundDistance))*(1.-smoothstep(2.1,7.2,grassFootprint));
-    ground=mix(ground,fieldColor,uSward*grazable*projected*(.61+.33*roots));
+    // Carry the same average colour under upright plants. The short
+    // shadow follows the sun and disappears as the strand blurs away.
+    if(uDetail>.5 && fieldSize<1.){
+      float neighbour=texture2D(uTurf,baseUv+uWeatherSun.xz*.014).a;
+      fieldColor*=1.+(field-neighbour)*.48*(1.-fieldSize)*uWeatherLight;
+    }
+    float projected=smoothstep(6.,28.+17.*broad,groundDistance)
+      *(1.-smoothstep(950.,3300.,groundDistance))*(1.-smoothstep(2.1,7.2,grassFootprint));
+    ground=mix(ground,fieldColor,uSward*grazable*projected*(.67+.26*roots));
   }
 `;

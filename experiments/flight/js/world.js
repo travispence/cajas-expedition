@@ -15,11 +15,12 @@ import { sceneryQuality } from './auto-quality.js';
 import { createDigging } from './digging.js';
 import { expeditionTerrain, makeGround } from './terrain/ground.js';
 import { prepareTerrain } from './terrain/detail.js';
+import { skyExposure, includeHighGround, terrainLightAtlas, landLightGLSL, sampleLandGLSL, rockBedsGLSL } from './terrain/daylight.js';
 import { mountainLight, alpineGLSL, landscapeLight, shareGeometry, freezeStatic, finishOpaqueFrame } from './alpine-light.js';
 import { cloudFogGLSL, createCloudVolume, volumeGLSL, volumeUniforms } from './weather-volume.js';
 import { canopyRain } from './canopy-rain.js';
 import { cloudGLSL, windGLSL, crownWindGLSL, rainRippleGLSL, wetTreadGLSL } from './landscape-weather.js';
-import { createViewBatches, createRidgeCuller, surfaceVisibility } from './landscape-visibility.js';
+import { createViewBatches, createRidgeCuller, surfaceVisibility, crownRange, crownLimits, crownCount, ledgeVisibility } from './landscape-visibility.js';
 import { makeShoreline, meadowCover, eastFace, eastRidge } from './togllacocha.js';
 import { mappedStreamReaches, streamWalkViews } from './mapped-stream-reaches.js';
 import {crustFinish} from './taller-boulders/growth.js';
@@ -48,6 +49,7 @@ import { watercourses } from './hydrology/drainage.js';
 import { createWetlands, hollowAt } from './hydrology/wetlands.js';
 import { mireTrial, appendMats, trialGLSL } from './hydrology/mire-trial.js';
 import { mireTurf } from './hydrology/hummocks.js';
+import { uprightRoot } from './vegetation/buffers.js';
 import { mireNoise, mireGround } from './hydrology/mire-material.js';
 import { fitLakeBanks } from './hydrology/banks.js';
 import { fitShorelines } from './shoreline.js';
@@ -609,18 +611,23 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   // and cannot hover over a path or a fitted shoreline like a flat decal.
   const floorSize = withPlantTextures ? 384 : 256,
     floorSpan = 216,
-    floorData = new Uint8Array(floorSize * floorSize * 2);
-  const floorTexture = new THREE.DataTexture(floorData, floorSize, floorSize, THREE.RGFormat);
+    floorData = new Uint8Array(floorSize * floorSize * 4);
+  const floorTexture = new THREE.DataTexture(floorData, floorSize, floorSize);
   floorTexture.minFilter = floorTexture.magFilter = THREE.LinearFilter;
   floorTexture.needsUpdate = true;
   const floorCenter = { value: new THREE.Vector2() },
     floorVisible = { value: 0 };
+  // RG track coarse roots and fine blade contact. BA are the live crown
+  // and stone footprints. Shade changes need no extra draw or depth pass.
+  const shadeEnabled={value:0};
+  Object.assign(alpine,{uUnderstory:{value:floorTexture},uUnderstoryOrigin:floorCenter,
+    uUnderstoryScale:{value:1/floorSpan},uUnderstoryActive:shadeEnabled});
   // Keep the coarse root shade and the much finer blade contacts in
   // independent channels. Each follows the same buffer as its plants.
   const meadowSpan=52;
   const sward={value:1},bankGrowth={value:1};
   const shadeMeadow=meadowShade(floorData,floorSize,meadowSpan);
-  function markRoot(x,z,radius,strength,depthRadius=radius){
+  function markRoot(x,z,radius,strength,depthRadius=radius,channel=0){
     const step=floorSize/floorSpan,
       cx=(x-floorCenter.value.x)*step+floorSize*.5-.5,
       cz=(z-floorCenter.value.y)*step+floorSize*.5-.5;
@@ -632,8 +639,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       for (let px = x0; px <= x1; px++) {
         const falloff = 1 - (px - cx) ** 2 / r2 - (py - cz) ** 2 / (rz * rz);
         if (falloff <= 0) continue;
-        const i = (py * floorSize + px)*2;
-        floorData[i] = Math.max(floorData[i], Math.round(strength * falloff * (.24 + .76*falloff) * 255));
+        const i = (py * floorSize + px)*4+channel;
+        const weight=channel===2 ? falloff*(2.-falloff) : falloff*(.24+.76*falloff);
+        floorData[i] = Math.max(floorData[i], Math.round(strength * weight * 255));
       }
     }
   }
@@ -656,16 +664,29 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   };
   if(streamSurface && wetlands)Object.assign(streamSurface.material.uniforms,shoreUniforms,{uMireWater:alpine.uMireWater});
   const habitatTexture = new THREE.DataTexture(habitat, nx, ny);
+  const woodCover={value:1};
+  let landTexture;
   habitatTexture.minFilter = habitatTexture.magFilter = THREE.LinearFilter;
   habitatTexture.needsUpdate = true;
   waterMaterial.uniforms.uLakeCover={value:habitatTexture};
   wind.shelter={uPlantHabitat:{value:habitatTexture},uPlantGrid:{value:new THREE.Vector3(1/(cell*nx),-1/(cell*ny),centerX)}};
   const terrainMaterial = previewTerrain ? new THREE.MeshLambertMaterial({ vertexColors: true })
     : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0 });
+  // Canvas caches the diffuse component as it builds the triangles. No
+  // per-frame terrain tracing, atlas or additional geometry on that path.
+  const canvasLight=!withPlantTextures && skyExposure(meta,heights);
   function sampleGroundColor(x, z) {
     const gx = clamp(Math.round((x + origin) / cell), 0, nx - 1),
       gy = clamp(Math.round((depth / 2 - z) / cell), 0, ny - 1);
-    color.fromArray(colors, 3 * (gy * nx + gx)).convertLinearToSRGB();
+    const i=gy*nx+gx;
+    color.fromArray(colors, 3*i);
+    if(canvasLight){
+      const hollow=canvasLight[2*i]/255, crest=canvasLight[2*i+1]/127.5-1;
+      color.r*=1+.17*crest-.36*hollow;
+      color.g*=1+.08*crest-.27*hollow;
+      color.b*=1-.04*crest-.14*hollow;
+    }
+    color.convertLinearToSRGB();
     return [255 * color.r, 255 * color.g, 255 * color.b];
   }
 
@@ -707,14 +728,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     Object.assign(shader.uniforms,shoreUniforms);
     if(mats)shader.defines.MIRE_TRIAL=1;
     if(mats?.region)shader.defines.MIRE_REGION=1;
-    shader.uniforms.uHabitat = {value:habitatTexture};
+    shader.uniforms.uHabitat = {value:landTexture??habitatTexture};
+    shader.uniforms.uWoodCover=woodCover;
+    shader.uniforms.uCrownRange=distanceUniforms.uCrownRange;
     shader.uniforms.uTurf = {value:surfaces.turf}; shader.uniforms.uStone = {value:surfaces.stone};
     shader.uniforms.uSward=sward;
     shader.uniforms.uBankGrowth=bankGrowth;
     shader.uniforms.uMeadowCenter={value:meadowCenter};
     shader.uniforms.uFloor = {value:floorTexture}; shader.uniforms.uFloorCenter=floorCenter;shader.uniforms.uFloorVisible=floorVisible;
     shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec3 uGroundGrid; uniform vec2 uFloorCenter;\nuniform float uSward,uBankGrowth,uFloorVisible,uWeatherTime,uWeatherLight,uWetness; uniform vec3 uWeatherSun,uMeadowCenter; uniform vec4 uWildlife; uniform vec2 uAnimalAxis;\n' + imageryUniforms + noiseGLSL + mireNoise + (mats?trialGLSL:'') + slopeNoiseGLSL + windGLSL + alpineGLSL + (lakeMargin ? lakeEdgeGLSL : '')
-      + (fittedTread ? rainRippleGLSL+wetTreadGLSL : '') + shader.fragmentShader;
+      + (fittedTread ? rainRippleGLSL+wetTreadGLSL : '') + landLightGLSL + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec2 p=vGroundWorld.xz;
@@ -722,7 +745,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       // their edge texels never streak across the distant relief.
       float ridge=${eastRidges ? `smoothstep(0.,85.,p.x-${(centerX+width/2).toFixed(1)})` : '0.'};
       ${imageryCode}
-      vec4 cover=texture2D(uHabitat,(p-vec2(uGroundGrid.z,0.))*uGroundGrid.xy+.5);
+      vec2 landUv=(p-vec2(uGroundGrid.z,0.))*uGroundGrid.xy+.5;
+      vec4 cover=terrainCover(landUv);
+      vec4 land=mix(landLight(landUv),vec4(0.,.5,0.,0.),ridge);
       float groundDistance=distance(vGroundWorld,cameraPosition);
       float closeGround=1.0-smoothstep(35.0,260.0,groundDistance);
       float broad=n2(p*.013);
@@ -757,8 +782,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         float gust=windGust(p,uWeatherTime);
         meadow*=1.+.245*(gust-.45)*grassy*(1.-smoothstep(235.,780.,groundDistance));
       }
-      float mesoMix=.20+.18*smoothstep(210.,730.,groundDistance)*(1.-smoothstep(3900.,8200.,groundDistance));
-      vec3 ground=mix(diffuseColor.rgb,meadow,mesoMix+closeGround*(.89-mesoMix));
+      float mesoMix=.31+.13*smoothstep(170.,680.,groundDistance)*(1.-smoothstep(3900.,8200.,groundDistance));
+      vec3 ground=mix(diffuseColor.rgb,meadow,mesoMix+closeGround*(.80-mesoMix));
+      // Pale, wind-scoured shoulders above cooler peat hollows. Keep the
+      // same long wavelengths underfoot and on the opposite valley wall.
+      float shelter=land.r, crest=land.g*2.-1.;
+      vec3 slopeDye=mix(vec3(.57,.84,.72),vec3(1.21,1.045,.84),
+        smoothstep(-.53,.64,crest-.66*shelter+.51*(drift-.5)-.21*cover.b));
+      ground*=mix(vec3(1.),slopeDye,grassy);
       // Project stone in three planes: the texture retains its scale even
       // on a cliff facing straight up the valley. The coarse grain breaks up
       // the contact with turf on a much larger scale than the face texture.
@@ -770,7 +801,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       // first, so the face normal stays finite in a floating-point lens.
       vec3 faceNormal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix);
       float wall=(1.-smoothstep(.28,.72,abs(faceNormal.y)))*closeGround;
-      float exposure=max(cover.r,wall*.91);
+      float exposure=max(max(cover.r,wall*.91),land.b*.87);
       if(exposure>.19) {
         float stoneDetail=1.-smoothstep(520.,920.,groundDistance);
         vec3 mineral=vec3(.245,.242,.235);
@@ -790,7 +821,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vec2 fold=vec2(dot(p,vec2(.026,.011)),vGroundWorld.y*.081+dot(p,vec2(.019,-.012)));
         float strata=n2(fold+vec2(1.7*broad,1.2*fracture)+.24*coarse);
         float seam=abs(n2(p*.053+.7*fracture)-.49);
-        float fissure=(1.-smoothstep(.013,.085,seam))*smoothstep(.38,.67,coarse);
+        float fissure=(1.-smoothstep(.013,.085,seam))*smoothstep(.38,.67,coarse)
+          *(1.-smoothstep(.46,3.6,footprint));
         float beds=mix(1.,.64+.74*strata-.36*fissure,
           smoothstep(.19,.8,exposure)*(1.-smoothstep(900.,2700.,groundDistance)));
         crag*=beds*mix(vec3(.62,.70,.8),vec3(1.22,1.13,.95),coarse+.33);
@@ -826,15 +858,32 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vec3 woodland=mix(vec3(.044,.061,.039),vec3(.112,.138,.085),n2(p*.11+3.0));
         ground=mix(ground,woodland,canopy*.85);
       }
+      // Keep the mass of a grove between subpixel crowns. Fade in this
+      // contribution on the same lens scale as the individual silhouettes.
+      float stand=land.a*uWoodCover*smoothstep(.9,2.5,groundDistance/uCrownRange);
+      vec3 treeline=mix(vec3(.033,.054,.038),vec3(.107,.139,.067),.62*drift+.38*hummock);
+      ground=mix(ground,treeline,stand*.87);
       ${hillsideField}
       ${mireGround}
-      float rootShade=0.;
+      float rootShade=0.,canopyShade=0.;
       if(uFloorVisible>0.){
         vec2 floorDelta=abs(p-uFloorCenter);
         if(max(floorDelta.x,floorDelta.y)<${(floorSpan*0.495).toFixed(1)}){
           vec2 floorUv=(p-uFloorCenter)/${floorSpan.toFixed(1)}+.5;
-          rootShade=texture2D(uFloor,floorUv).r*uFloorVisible
-            *(1.-smoothstep(32.,71.,groundDistance));
+          vec4 contacts=texture2D(uFloor,floorUv);
+          float proximity=1.-smoothstep(32.,71.,groundDistance);
+          rootShade=contacts.r*uFloorVisible*proximity;
+          if(proximity>0. && uUnderstoryActive>.0){
+            vec2 ray=uWeatherSun.xz/max(.36,uWeatherSun.y)/${floorSpan.toFixed(1)};
+            // Fine PCF handles moving branches close by. Keep a broader,
+            // softer penumbra beneath them as the detailed shadow ends.
+            float leaves=texture2D(uFloor,floorUv+ray*3.8).b;
+            float spots=smoothstep(.18,.77,.50*tuft+.33*hummock+.17*broad);
+            float direct=leaves*(.48+.45*spots)*uWeatherLight;
+            float stone=texture2D(uFloor,floorUv+ray*.85).a;
+            canopyShade=proximity*min(.83,.31*contacts.b+direct*mix(.42,.82,smoothstep(7.,19.,groundDistance)));
+            rootShade+=(1.-rootShade)*stone*.74*proximity*uWeatherLight;
+          }
         }
       }
       if(uFloorVisible>0. && groundDistance<21.){
@@ -907,17 +956,30 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vec3 grainNoise=slopeNoise(grainUV*2.7+drift);
         grain=mix(.5,grainNoise.x,grainMix);
         float broken=(.54*(ridges-.36)+.52*(grain-.50)+.38*(drift-.5));
-        float textureRange=smoothstep(24.,290.,groundDistance)*(1.-smoothstep(8.,26.,footprint));
+        float textureRange=smoothstep(24.,195.,groundDistance)*(1.-smoothstep(8.,26.,footprint));
         float steep=1.-smoothstep(.72,.984,slopeN.y);
         float outcrop=steep*smoothstep(.45,.93,broad*.36+drift*.4+ridges*.38+etched*.44);
         vec3 slate=mix(vec3(.044,.053,.057),vec3(.196,.178,.154),clamp(.26+flake*2.1,0.,1.));
         ground=mix(ground,slate,outcrop*.79*textureRange);
-        ground*=1.+(broken*.84+etched*.95)*textureRange*(.91+.27*steep);
+        ground*=max(.22,1.+(broken*.57+etched*.76)*textureRange*(.87+.39*steep));
+        if(uDetail>.5 && footprint<10.){
+          // Combed straw and dark gullies run across the flanks in long
+          // broken strips. Filter by footprint, including in the field lens.
+          vec2 stripes=flank*vec2(.036,.103)+vec2(.063,.112)*vGroundWorld.y
+            +vec2(.79*foldNoise.x,.53*drift+.94*broad);
+          vec3 run=slopeNoise(stripes);
+          float cut=smoothstep(.36,.82,run.x+.32*(grain-.5));
+          float ochre=smoothstep(.10,.66,.46*cut+.29*broad+.22*crest-.34*shelter+.16*drift);
+          float visible=textureRange*(1.-smoothstep(3.1,10.,footprint));
+          vec3 patina=mix(vec3(.63,.81,.74),vec3(1.23,1.1,.90),ochre);
+          ground*=mix(vec3(1.),patina*(.91+.23*cut),visible*grassy*.78);
+          grad+=(vec3(.79,0.,-.61)*run.y*.032+vec3(.61,1.08,.79)*run.z*.071)*visible;
+        }
         // Project the slopes of the folds and tufts onto the actual terrain
         // tangent plane. Keep the high-frequency colour textures out of it.
         vec2 crease=5.2*clamp((foldNoise.x-.5)*16.,-1.,1.)*foldNoise.yz;
         vec2 tilt=(crease+2.27*grainNoise.yz*grainMix)*vec2(.022,.039);
-        grad=(vec3(.79,0.,-.61)*tilt.x+vec3(.61,.66,.79)*tilt.y)*(.49+.57*steep)*textureRange;
+        grad+=(vec3(.79,0.,-.61)*tilt.x+vec3(.61,.66,.79)*tilt.y)*(.58+.69*steep)*textureRange;
       }
       grad.xz+=tufts.yz*vec2(.067,.044)*tuftMix;
       grad-=slopeN*dot(slopeN,grad);
@@ -926,20 +988,34 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vec4 band=weatherBand(p);
         film=clamp(dot(band.yzw,vec3(1.23,.83,.66)),0.,1.);
       }
-      float damp=film*mix(.61,1.,smoothstep(.18,.85,hummock*.44+drift*.56));
+      float damp=film*mix(.54,1.,smoothstep(.12,.83,hummock*.44+drift*.56-.22*crest+.18*shelter));
       ground*=mix(vec3(1.),vec3(.56,.62,.665),damp);
       float sunlit=smoothstep(.09,.94,dot(normalize(slopeN-grad*.67),uWeatherSun));
       float reliefFade=smoothstep(140.,650.,groundDistance)*(1.-smoothstep(4500.,12000.,groundDistance));
       vec3 reliefTint=mix(vec3(.88,.93,1.02),vec3(1.06,1.03,.97),smoothstep(.64,.97,slopeN.y));
-      vec3 dry=mix(vec3(.80,.95,.94),vec3(1.24,1.12,.84),smoothstep(.25,.74,.58*broad+.42*hummock));
-      vec3 daylight=ground*dry*mix(vec3(1.),reliefTint,reliefFade)*mix(vec3(.63,.83,1.14),vec3(1.32,1.22,1.),sunlit);
+      vec3 dry=mix(vec3(.80,.96,.93),vec3(1.21,1.09,.85),smoothstep(.25,.74,.58*broad+.42*hummock));
+      vec3 daylight=ground*dry*mix(vec3(1.),reliefTint,reliefFade)*mix(vec3(.44,.66,.96),vec3(1.29,1.18,1.),sunlit);
+      float shade=0.;
       if(uWeatherLight>0.){
-        float shadow=ridgeShadow(vGroundWorld,uWeatherSun);
-        daylight*=mix(vec3(1.),vec3(.36,.51,.74),shadow);
+        shade=ridgeShadow(vGroundWorld,uWeatherSun);
+        daylight*=mix(vec3(1.),vec3(.52,.70,.91),shade);
       }
-      float haze=1.-exp(-max(0.,groundDistance-220.)*.000095);
-      daylight=mix(daylight,vec3(.155,.245,.34),haze*.52);
+      // Earth and broken talus catch less skylight underneath a slab. The
+      // offset follows the sun, and reaches only a short way in overcast.
+      float grove=land.a*uWoodCover*smoothstep(34.,158.,groundDistance);
+      float occluded=clamp(.51*shelter+.44*land.b+.55*grove,0.,.83);
+      if(uDetail>.5 && uWeatherSun.y>.018 && groundDistance<6400. && ridge<1.){
+        vec2 slopeLight=uWeatherSun.xz/max(.37,uWeatherSun.y)*uGroundGrid.xy;
+        vec4 upstream=landLight(landUv+slopeLight*16.);
+        float castShadow=min(.89,upstream.b*.72+upstream.a*uWoodCover*.42*smoothstep(42.,165.,groundDistance));
+        occluded+=(1.-occluded)*castShadow*(1.-shade)*uWeatherLight*(1.-smoothstep(3600.,6400.,groundDistance));
+      }
+      float haze=1.-exp(-max(0.,groundDistance-390.)*.000081);
+      daylight=mix(daylight,vec3(.079,.157,.246),haze*.38);
       ground=mix(ground,daylight,uWeatherLight);
+      // Shelter is a lack of diffuse sky. It persists in overcast light
+      // when there is little direct sun to cast a hard shadow.
+      ground*=mix(vec3(1.),vec3(.30,.39,.49),occluded);
       // Contact shade on the actual fitted terrain, including steep banks.
       if(uWildlife.w>0. && groundDistance<14.){
         vec2 offset=(p-uWildlife.xz)/uWildlife.w;
@@ -948,7 +1024,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         float grit=n2(p*34.)*.42+n2(p*83.)*.58;
         ground*=(1.-.62*occlusion)*(1.+(grit-.5)*.6*(1.-smoothstep(3.,10.,groundDistance)));
       }
-      diffuseColor.rgb=ground*mix(vec3(1.0),vec3(.39,.34,.29),rootShade);
+      ground*=mix(vec3(1.),vec3(.30,.46,.49),canopyShade);
+      diffuseColor.rgb=ground*mix(vec3(1.0),vec3(.41,.38,.34),rootShade);
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
@@ -957,9 +1034,19 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.39+.23*grain,damp*mix(.35,1.,exposure));
     `).replace('#include <opaque_fragment>',`
+      // Remove blocked sun glints from wet ground as well as the direct
+      // diffuse component. Sky fill still reaches the shaded side.
+      float sunBlock=shade*smoothstep(.02,.68,uWeatherLight);
+      outgoingLight-=sunBlock*(.78*reflectedLight.directDiffuse+reflectedLight.directSpecular);
+      if(damp>.01 && uDetail>.5 && groundDistance<195.){
+        float grazing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),.0,1.),4.);
+        float sheen=mix(.16,1.,smoothstep(.18,.84,exposure+.19*cover.b));
+        float veil=damp*sheen*(.024+.12*grazing)*(1.-.78*rootShade)*(1.-canopyShade);
+        outgoingLight+=uMireSky*veil*(1.-smoothstep(76.,195.,groundDistance));
+      }
       ${fittedTread ? `
       if(film>.26 && vFit.x>.89 && groundDistance<25. && footprint<.082){
-        outgoingLight=wetTread(outgoingLight,vGroundWorld,vFit.x,film*(1.-smoothstep(15.,25.,groundDistance)),slopeN.y,tuft,footprint,rootShade);
+        outgoingLight=wetTread(outgoingLight,vGroundWorld,vFit.x,film*(1.-smoothstep(15.,25.,groundDistance)),slopeN.y,tuft,footprint,max(rootShade,canopyShade));
       }` : ''}
       if(mireReflection.a>.001) {
         vec3 mirror=mireReflection.rgb*(1.-.79*rootShade);
@@ -1154,6 +1241,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     uVegetationView: {value: viewDistance},
     uForestStart: {value: forestDistance * .70},
     uForestEnd: {value: forestDistance},
+    uCrownRange: {value: forestDistance},
     uGrassEnd: {value: 860},
     uShoreGrassEnd: {value: 280},
     uPlantArtwork: {value: 0},
@@ -1225,7 +1313,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     Object.assign(shader.uniforms,{uCrownTime:wind,uCrownMotion:crownMotion,uWindGain:wind.gain});
     shader.vertexShader=crownWindGLSL+shader.vertexShader;
   }
-  function distanceMaterial(material, layer) {
+  function distanceMaterial(material, layer, rockReach) {
     // Preserve depth writes through the tree transition. On MSAA views
     // fractional coverage replaces the isolated dots of screen-door fading.
     const fieldLayer = layer === 'field-wood' || layer === 'field-crown';
@@ -1238,11 +1326,27 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const cardEnd=layer==='shore-grass'?distanceUniforms.uShoreGrassEnd:
       layer==='grass-skirt'?distanceUniforms.uSwardEnd:
       layer==='grass'?distanceUniforms.uGrassEnd:distanceUniforms.uGrassInfillEnd;
-    const smoothEdges=fieldTransition || grassLayer;
+    const crownCard=['near','far','tree-canopy'].includes(layer);
+    const smoothEdges=fieldTransition || grassLayer || crownCard;
     if (smoothEdges) material.alphaToCoverage=true;
     const originalCompile = material.onBeforeCompile;
     material.onBeforeCompile = shader => {
       originalCompile.call(material, shader);
+      if(rockReach){
+        // The old tile test could remove a whole wall of rock on one
+        // frame. Settle each slab into its own footprint before the last
+        // visible pixel. Contacts and the rock-smash slots stay intact.
+        shader.uniforms.uRockReach=rockReach;
+        shader.vertexShader='uniform float uRockReach;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vec3 anchor=(modelMatrix*instanceMatrix[3]).xyz;
+            float seed=fract(dot(fract(anchor.xz*vec2(.077,.153)),vec2(14.1,32.7)));
+            float sink=smoothstep(.74+.09*seed,.93+.06*seed,distance(cameraPosition,anchor)/uRockReach);
+            transformed=mix(transformed,vec3(0.,${layer==='bedrock'?'-1.2':'-.24'},0.),sink);
+          #endif
+        `);
+      }
       if(grassLayer) addBrushContact(shader,brush);
       Object.assign(shader.uniforms, distanceUniforms);
       const canopy = layer==='tree-canopy';
@@ -1250,6 +1354,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const stoneTransition = views && (layer==='field-rock' || layer==='field-rock-far');
       const rootDistance = fieldTransition || modelTransition || stoneTransition;
       const treeLayer = fieldLayer || canopy || ['near','tree-art','tree-infill'].includes(layer);
+      const foliage=crownCard || nativeModel || layer==='field-crown';
+      if(foliage)shader.uniforms.uCrownSun=sky.uniforms.uSun;
       if (treeLayer){
         Object.assign(shader.uniforms, hikerUniforms);
         bindSway(shader);
@@ -1281,6 +1387,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       if(card){
         shader.uniforms.uCardEnd=cardEnd;
         shader.uniforms.uCardInfill={value:Number(layer==='grass-infill')};
+        if(landTexture){
+          shader.uniforms.uHabitat={value:landTexture};
+          shader.uniforms.uGroundGrid=shoreUniforms.uGroundGrid;
+          shader.vertexShader='uniform sampler2D uHabitat; uniform vec3 uGroundGrid;\n'+sampleLandGLSL+shader.vertexShader;
+        }
       }
       const groundDetail = layer === 'detail-rock';
 
@@ -1309,12 +1420,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         ? 'instDist > uGrassInfillEnd + instRad'
         : 'instDist > uVegetationView + instRad';
       shader.vertexShader = rootVarying + treeVarying + `varying float vVegetationDistance;
+        ${card ? 'varying float vGrassFilter;' : ''}
+        ${foliage ? 'uniform vec3 uCrownSun;' : ''}
+        ${isFar && views ? 'attribute float crownLimit; uniform float uCrownRange;' : ''}
         uniform float uWalkingCameraClearance,uCardEnd,uCardInfill,uRosetteEnd; uniform vec4 uWildlife;
         uniform float uVegetationView, uForestStart, uForestEnd, uGrassEnd, uShoreGrassEnd;
         uniform float uPlantArtwork, uGroundArtRange, uTreeArtRange;
         uniform float uGrassInfillEnd, uTreeInfillEnd, uNativeTrees, uFieldStart, uFieldEnd, uModelStart, uModelEnd, uRockEnd, uSampleCoverage;\n` + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
         bool instCulled = false;
+        ${card ? 'vGrassFilter=0.;' : ''}
         #ifdef USE_INSTANCING
           {
             vec3 instRoot = (modelMatrix * instanceMatrix[3]).xyz;
@@ -1346,11 +1461,29 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
               float band=.5+.28*sin(.069*instRoot.x+.083*instRoot.z)
                 +.22*sin(-.211*instRoot.x+.137*instRoot.z);
               float phase=.64*site+.36*band;
+              // Filter by projected size. The lens and each fan's seeded
+              // height variation determine how quickly its straw merges
+              // into the field. A single distance ramp left a moving band.
+              float span=projectionMatrix[1][1]*mix(20.,33.,phase);
+              vGrassFilter=d*d/(d*d+span*span);
               if(plantKind<2.){
                 // A pocket of sheltered green carries across the individual
                 // fans. Younger tips break up repeated painted silhouettes.
                 vec3 tone=mix(vec3(.64,.79,.69),vec3(1.12,1.,.91),band);
                 vColor.rgb*=tone*(.79+.38*site);
+                // The tops of the distant cards and the textured turf
+                // underneath them must carry comparable light. Avoid
+                // isolated bright dots as a whole fan falls below a pixel.
+                vec3 straw=vec3(.83,.86,.91);
+                ${landTexture ? `
+                vec4 slope=landLight((instRoot.xz-vec2(uGroundGrid.z,0.))*uGroundGrid.xy+.5);
+                // A warm, exposed shoulder and a green hollow should not
+                // resolve into exactly the same painted stalks in flight.
+                float pocket=clamp(.61*slope.r+.43*slope.b+.46*slope.a,0.,.85);
+                straw*=mix(vec3(.63,.84,.79),vec3(1.15,1.06,.95),slope.g);
+                straw*=mix(vec3(1.),vec3(.34,.44,.59),pocket);
+                ` : ''}
+                vColor.rgb*=mix(vec3(1.),straw,vGrassFilter);
                 // Each patch carries a mix of wind-pruned clumps and tall
                 // stems. Vary the silhouette even at atlas distances.
                 float tip=max(0.,transformed.y);
@@ -1370,6 +1503,28 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
               transformed*=1.-smoothstep(.60*uRosetteEnd,uRosetteEnd,distance(cameraPosition,instRoot));
             ` : ''}
             ${treeLayer ? 'if(!instCulled)swayCrown(transformed,instRoot.xz);' : ''}
+            ${foliage ? `
+            // A canopy has a sheltered skirt and a sun-facing shoulder.
+            // Keep the same root colour and light axis across all models.
+            #if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR) || defined(USE_COLOR_ALPHA)
+              if(!instCulled){
+                vec3 arm=mat3(modelMatrix*instanceMatrix)*transformed;
+                float h=max(.1,abs(instanceMatrix[1].y));
+                float habit=fract(dot(fract(instRoot.xz*vec2(.143,.467)),vec2(23.8,9.6)));
+                float sky=smoothstep(.23,1.03,arm.y/h);
+                float sunward=clamp(dot(arm.xz/h,uCrownSun.xz)*1.6,-1.,1.);
+                vec3 foliageTone=mix(vec3(.74,.89,.92),vec3(1.16,1.05,.80),habit);
+                vColor.rgb*=foliageTone*mix(vec3(.41,.54,.56),vec3(1.23,1.16,1.02),
+                  clamp(sky+.37*sunward*smoothstep(.0,.23,uCrownSun.y),.0,1.));
+              }
+            #endif
+            ` : ''}
+            ${isFar && views ? `
+            float crownEnd=crownLimit*uCrownRange;
+            float weight=1.-smoothstep(.79*crownEnd,crownEnd,distance(instRoot,cameraPosition));
+            if(weight<=0.)instCulled=true;
+            transformed*=sqrt(weight);
+            ` : ''}
             ${grassLayer ? `
               if (!instCulled) {
                 transformed=bendForHiker(transformed,instRoot,mat3(modelMatrix*instanceMatrix),${material.isMeshBasicMaterial ? 'plantKind<2.0 ? .95 : .5' : '.88'});
@@ -1408,6 +1563,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         ${treeLayer ? 'vTreeEye = mvPosition.xyz;' : ''}
       `);
       shader.fragmentShader = rootVarying + (treeLayer ? hikerSightlineGLSL : '') + `varying float vVegetationDistance;
+        ${card ? 'varying float vGrassFilter;' : ''}
         uniform float uVegetationView, uForestStart, uForestEnd, uGrassEnd, uShoreGrassEnd;
         uniform float uPlantArtwork, uGroundArtRange, uTreeArtRange;
         uniform float uGrassInfillEnd, uTreeInfillEnd, uNativeTrees, uFieldStart, uFieldEnd, uModelStart, uModelEnd, uRockEnd, uSampleCoverage;\n` + shader.fragmentShader;
@@ -1481,7 +1637,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
             float leafEdge=max(.002,.52*fwidth(diffuseColor.a));
           // Let small ground cards pass through partial coverage even when
           // the atlas has averaged a whole whorl into a few texels.
-          ${card ? 'leafEdge=max(leafEdge,.22*smoothstep(28.,112.,vVegetationDistance));' : ''}
+          ${card ? 'leafEdge=max(leafEdge,.22*vGrassFilter*vGrassFilter);' : ''}
             diffuseColor.a=smoothstep(alphaTest-leafEdge,alphaTest+leafEdge,diffuseColor.a);
             if(diffuseColor.a<=0.)discard;
           }else if(diffuseColor.a<alphaTest)discard;
@@ -1489,11 +1645,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         if(uSampleCoverage<.5)diffuseColor.a=1.;
         // A distant patch reads as mixed straw and leaf, not single
         // near-black stems. Reduce scintillation without thinning roots.
-        ${card ? 'diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.212,.187,.081),.23*smoothstep(22.,89.,vVegetationDistance));' : ''}
+        ${card ? 'diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vColor.rgb*vec3(.203,.184,.083),.52*vGrassFilter);' : ''}
         ${fieldTransition ? 'diffuseColor.a*=treeCoverage;' : ''}
       `);
     };
-    material.customProgramCacheKey = () => `cajas-vegetation-distance-v8-${card?'ground-atlas':layer}-${Boolean(fieldTrees)}`;
+    material.customProgramCacheKey = () => `cajas-vegetation-distance-v9-${card?'ground-atlas':layer}-${Boolean(fieldTrees)}-${!!rockReach}`;
     if (rockLayers.has(layer)) return lightRocks(material);
     // Plant cards and models share the weather tint at every distance.
     // Lambert artwork already takes its colour from the scene lights.
@@ -1524,7 +1680,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   const drawBatch = (mesh,end,options) => views?.add(mesh,{end,fade:!!options?.upright,...options}) ?? mesh;
   // Evaluate visibility for the actual lens, including the separate field
   // camera. Keep interaction data and the walking mesh independent of this.
-  const frameFrustum=new THREE.Frustum(), frameMatrix=new THREE.Matrix4();
+  const frameFrustum=new THREE.Frustum(), frameMatrix=new THREE.Matrix4(), viewport=new THREE.Vector2();
   let hiddenByRidge=0, antialias;
   function inSight(eye,box){
     if(!frameFrustum.intersectsBox(box))return false;
@@ -1537,6 +1693,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     antialias ??= Boolean(renderer.getContext().getContextAttributes()?.antialias);
     const target=renderer.getRenderTarget();
     distanceUniforms.uSampleCoverage.value=Number(target ? target.samples>1 : antialias);
+    // Use the logical viewport while playing. An adaptive buffer resize
+    // must not make the distant forests shift. Photo targets use real pixels.
+    const reach=crownRange(forestDistance,camera.projectionMatrix.elements[5],target?.height??renderer.getSize(viewport).y);
+    distanceUniforms.uCrownRange.value=reach;
     if (ridges) {
       hiddenByRidge=0;
       frameFrustum.setFromProjectionMatrix(frameMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -1550,9 +1710,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         }
       }
       for (const tile of rockTiles) tile.visible=tile.userData.inRange && inSight(camera.position,tile.boundingBox);
-      if (vegetationEnabled) for (const tile of forestTiles) {
-        tile.group.visible=(tile.nearCrowns.visible || tile.farCrowns.visible) && inSight(camera.position,tile.bounds);
-      }
+    }
+    if(views && vegetationEnabled)for(const tile of forestTiles){
+      tile.group.visible=(tile.nearCrowns.visible || tile.farCrowns.visible) && (!ridges || inSight(camera.position,tile.bounds));
+      if(!tile.group.visible || !tile.farCrowns.visible)continue;
+      tile.farCrowns.count=crownCount(tile.limits,tile.activeCount,tile.bounds.distanceToPoint(camera.position),reach);
     }
     views?.update(camera);
     if(fringe && growing.simple)fringe.mesh.visible=false;
@@ -1588,9 +1750,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     ? createShoreReeds(vegetationGroup, shoreHabitat, shoreReedSites, wind, lightPlants, brush,{fringe:wetlandFringe,views,qualityState:growing}) : null;
   const crownMaterial = distanceMaterial(plants.material('woodland'), 'near');
   const farCrownMaterial = distanceMaterial(plants.material('distant'), 'far');
-  function rockMaterial(layer) {
+  function rockMaterial(layer,reach) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true,
-      color: layer === 'bedrock' ? '#b4afac' : '#ffffff', emissive: layer === 'bedrock' ? '#202020' : '#302f2b' });
+      color: layer === 'bedrock' ? '#d5d1c9' : '#ffffff', emissive: layer === 'bedrock' ? '#191a1c' : '#262523' });
     mat.onBeforeCompile = shader => {
       shader.uniforms.uStone = { value: surfaces.stone };
       const varyings = 'varying vec3 vStoneWorld,vStoneNormal;\n';
@@ -1600,7 +1762,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
           '#include <begin_vertex>',
           `
         #include <begin_vertex>
-        vec4 stonePoint = vec4(position,1.);
+        vec4 stonePoint = vec4(transformed,1.);
         vec3 stoneNormal = normal;
         #ifdef USE_INSTANCING
           stonePoint = instanceMatrix * stonePoint;
@@ -1611,7 +1773,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vStoneNormal=normalize(mat3(modelMatrix)*stoneNormal);
       `,
         );
-      shader.fragmentShader = varyings + 'uniform sampler2D uStone;\n' + noiseGLSL + `
+      shader.fragmentShader = varyings + 'uniform sampler2D uStone;\n' + noiseGLSL + rockBedsGLSL + `
         float rockHash(vec3 i) {
           i=fract(mod(i,251.)*vec3(.1031,.1030,.0973));
           i+=dot(i,i.yxz+33.33);
@@ -1631,14 +1793,23 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         vec3 p=vStoneWorld, n=normalize(vStoneNormal), w=n*n;
         vec3 grain=texture2D(uStone,p.zy*.20).rgb*w.x + texture2D(uStone,p.xz*.20).rgb*w.y + texture2D(uStone,p.xy*.20).rgb*w.z;
         vec2 face=vec2(dot(p.xz,vec2(.74,.67)),p.y), uv=p.xz+vec2(.47,-.56)*p.y;
-        float closeStone=1.-smoothstep(20.,115.,distance(p,cameraPosition));
+        float footprint=max(length(dFdx(p)),length(dFdy(p)));
+        float closeStone=(1.-smoothstep(20.,115.,distance(p,cameraPosition)))*(1.-smoothstep(.074,.36,footprint));
         float broad=n2(uv*.064), seam=n2(face*vec2(.15,.42)+broad*.5);
-        vec3 mineral=mix(vec3(.155,.167,.171),vec3(.31,.282,.25),smoothstep(.20,.83,broad));
-        mineral*=.70+grain*2.25;
-        float joint=abs(fract(face.y*.13+face.x*.043+.31*broad+.09*seam)-.5);
-        mineral*=1.-.36*(1.-smoothstep(.008,.055,joint))*smoothstep(.25,.62,seam);
+        vec3 mineral=mix(vec3(.119,.139,.148),vec3(.31,.282,.25),smoothstep(.20,.83,broad));
+        mineral*=.62+grain*2.48;
+        float rill=n2(face*vec2(.61,.078)+.56*broad+.27*seam);
+        float runnel=smoothstep(.51,.83,rill)*(1.-smoothstep(.16,.71,n.y));
+        mineral=rockBeds(mineral,p,runnel,broad,.73*seam+.27*rill,footprint);
+        // Weathered turf collects on horizontal shelves, never painted
+        // over a vertical joint. Keep the mineral visible through it.
+        ${layer==='bedrock' ? `
+        float mat=smoothstep(.51,.92,n.y)*smoothstep(.24,.76,.48*seam+.52*broad);
+        mineral=mix(mineral,vec3(.17,.173,.073)*(.5+1.12*rill),.71*mat);
+        ` : ''}
         if(closeStone>.001) {
-          float speck=rockNoise(p*10.6), colony=rockNoise(p*1.9)*.51+rockNoise(p*4.3)*.31+speck*.18;
+          float speck=mix(rockNoise(p*10.6),.5,smoothstep(.034,.13,footprint));
+          float colony=rockNoise(p*1.9)*.51+rockNoise(p*4.3)*.31+speck*.18;
           float crust=smoothstep(.53,.69,colony)*(.64+.30*max(0.,n.y));
           float rim=smoothstep(.54,.61,colony)*(1.-smoothstep(.61,.70,colony));
           vec3 chalk=mix(vec3(.36,.38,.338),vec3(.56,.58,.535),rim);
@@ -1654,10 +1825,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
           mineral=mix(mineral,vec3(.187,.203,.092)*(.63+.45*speck),moss*.57*closeStone);
         }
         diffuseColor.rgb*=mineral;
+      `).replace('#include <normal_fragment_begin>',`
+        #include <normal_fragment_begin>
+        normal=fracturedNormal(normal,vViewPosition,grain.g+seam*.08,
+          .025+.22*smoothstep(.018,.91,footprint));
       `,
       );
     };
-    return distanceMaterial(mat, layer);
+    return distanceMaterial(mat, layer,reach);
   }
 
   const matrix = new THREE.Matrix4(),
@@ -1667,15 +1842,17 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     euler = new THREE.Euler();
   const up = new THREE.Vector3(0, 1, 0),
     forestTiles = [];
-  const rockMaterialSolid = rockMaterial('plain'), shoreRockMaterial = rockMaterial('pavement'),
-    rockTiles = [];
+  const stoneReach={value:5200}, talusReach={value:2080}, fieldReach={value:2288}, screeReach={value:480};
+  const rockMaterialSolid = rockMaterial('plain',stoneReach), shoreRockMaterial = rockMaterial('pavement',stoneReach);
+  const talusMaterial=rockMaterial('plain',talusReach), rockTiles=[];
   const shapes = Object.fromEntries(
     ['shelf', 'pavement', 'erratic', 'split', 'block'].map(form => [form, createRockGeometry(form)]),
   );
   const fieldProps = await fieldPropsPromise;
   for (const form of fieldRockForms) shapes[form] = fieldProps[form];
   const fieldRockMaterial = distanceMaterial(mineralGrain(new THREE.MeshLambertMaterial({vertexColors:true})), 'field-rock');
-  const distantRockMaterial = views ? distanceMaterial(mineralGrain(new THREE.MeshLambertMaterial({vertexColors:true})), 'field-rock-far') : fieldRockMaterial;
+  const distantStone=range=>views ? distanceMaterial(mineralGrain(new THREE.MeshLambertMaterial({vertexColors:true})), 'field-rock-far',range) : fieldRockMaterial;
+  const distantRockMaterial=distantStone(fieldReach), screeMaterial=distantStone(screeReach);
   const wetOrBuilt = (x, z) => {
     const gx = Math.round((x + origin) / cell),
       gy = Math.round((depth / 2 - z) / cell),
@@ -1722,7 +1899,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   terrainGroup.add(summitGroup);
   // Extra game scenery is separate from reviewed traces and terrain exports.
-  let mountainGroups=0,mountainBlocks=0,ridgeStats=null;
+  let mountainGroups=0,mountainBlocks=0,ridgeStats=null,ledgeSets=[];
   if(views && registeredGrid && coverClasses && !previewTerrain && rockDensity!=='off'){
     const reserved=new Uint8Array(nx*ny);
     const reserve=(x,z,r)=>{
@@ -1747,19 +1924,24 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       onProgress(63,'Shaping ridgelines and cliffs…');
       ridgeStats=await fracturedRidges({meta,heights,summits:crags.summits,hash,
         ground:sampleBase,blocked:protectedGround,surface:rockSurface,group:terrainGroup,
-        lightRocks,fixedTiles,yieldFrame});
+        lightRocks,stone:surfaces.stone,fixedTiles,yieldFrame});
     }
     const rock=mountainRock({meta,heights,habitat,ground:sampleBase,blocked,hash,noise,
       surface:rockSurface,density:rockDensity});
     mountainGroups=rock.groups;
     mountainBlocks=rock.blocks;
+    ledgeSets=rock.sets;
+    const ledgeReach={value:4850}, footReach={value:1650};
+    const ledgeMaterial=rockMaterial('bedrock',ledgeReach), footMaterial=rockMaterial('bedrock',footReach);
+    const travel=6, visibility=ridges && ledgeVisibility(ridges.hidden,travel);
     for(const [index,{geometry,instances}] of rock.sets.entries()){
       if(!instances.length)continue;
-      const source=freezeStatic(new THREE.InstancedMesh(geometry,bedrockMaterial,instances.length/16));
+      const toe=index===4;
+      const source=freezeStatic(new THREE.InstancedMesh(geometry,toe?footMaterial:ledgeMaterial,instances.length/16));
       source.name='Mountain ledges '+index;
       source.receiveShadow=true;
       source.instanceMatrix.array.set(instances);
-      terrainGroup.add(drawBatch(source,{value:index===4?1650:4850},{travel:6}));
+      terrainGroup.add(drawBatch(source,toe?footReach:ledgeReach,{travel,visibleFrom:visibility?.(source)}));
     }
     await yieldFrame();
   }
@@ -1990,7 +2172,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   for (const sites of stoneTiles.values()) {
     const form = sites[0].form;
     const detailed = fieldRockForms.includes(form);
-    const material = detailed ? distantRockMaterial : form==='pavement' ? shoreRockMaterial : rockMaterialSolid;
+    const small=form==='cobble'||form==='scree';
+    const material = detailed ? (small?screeMaterial:distantRockMaterial)
+      : form==='block'?talusMaterial:form==='pavement'?shoreRockMaterial:rockMaterialSolid;
     const nearGeometry = shareGeometry(sites[0].geometry);
     const mesh = freezeStatic(new THREE.InstancedMesh(nearGeometry, material, sites.length));
     mesh.name = 'Boulders: ' + form;
@@ -2003,7 +2187,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       mesh.userData.farGeometry = shareGeometry(fieldProps[form+'-far']);
       if (views) mesh.geometry=mesh.userData.farGeometry;
     }
-    mesh.userData.talus = sites[0].form === 'block';
+    mesh.userData.reach=detailed ? (small?screeReach:fieldReach) : form==='block'?talusReach:stoneReach;
     sites.forEach((stone, j) => {
       const {matrix,seed,wetTint}=stone;
       stone.mesh=mesh;
@@ -2111,6 +2295,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const count = data.trees.length;
     const nearCrowns = freezeStatic(new THREE.InstancedMesh(shareGeometry(plants.woodland),crownMaterial,count));
     const farCrowns = freezeStatic(new THREE.InstancedMesh(shareGeometry(plants.distant),farCrownMaterial,count));
+    const limits=views && crownLimits(count);
+    if(limits)farCrowns.geometry.setAttribute('crownLimit',new THREE.InstancedBufferAttribute(limits,1));
     const tileGroup = freezeStatic(new THREE.Group()); tileGroup.name = `Resident woodland ${data.tx},${data.tz}`;
     nearCrowns.name='Woodland silhouettes';farCrowns.name='Distant woodland silhouettes';
     for (let j=0;j<count;j++) {
@@ -2128,10 +2314,22 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     // The sphere includes terrain relief; this ensures above-ground transitions
     // use actual distance, not an arbitrary camera-height switch.
     const bounds=new THREE.Box3().setFromObject(tileGroup), sphere=bounds.getBoundingSphere(new THREE.Sphere());
-    forestTiles.push({group:tileGroup,nearCrowns,farCrowns,count,sphere,bounds:bounds.expandByScalar(11),activeCount:count,trees:data.trees});
+    forestTiles.push({group:tileGroup,nearCrowns,farCrowns,count,limits,sphere,bounds:bounds.expandByScalar(11),activeCount:count,trees:data.trees});
     if (++forestTileIndex % 30 === 0) await yieldFrame();
   }
   const globalTrees=forestTiles.reduce((total,tile)=>total+tile.count,0);
+  if(views){
+    const scale=compactSky || terrainTextureSize && terrainTextureSize<Math.max(2*nx,3*ny) ? 1 : 2;
+    const relief=crags.geometries.concat(fixedTiles.filter(tile=>tile.nearCount).map(tile=>tile.mesh.geometry));
+    const rises=includeHighGround(meta,heights,BASE,alpine.uMassif.value,relief);
+    if(!terrainTextureSize || terrainTextureSize>=Math.max(nx,ny*2)){
+      const atlas=terrainLightAtlas(meta,heights,habitat,ledgeSets,forestTiles,scale,rises);
+      landTexture=new THREE.DataTexture(atlas.data,atlas.width,atlas.height);
+      landTexture.minFilter=landTexture.magFilter=THREE.LinearFilter;
+      landTexture.needsUpdate=true;
+    }
+    ledgeSets=null;
+  }
   // A sparse layer keeps grass and rocks visible beyond the close detail.
   function groundBatch(capacity, layer) {
     const geometry = plants.ground(layer !== 'grass-infill');
@@ -2415,12 +2613,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   ];
   const artworkByForm = ['paramo-tussock', 'paramo-tussock', 'paramo-cushion', 'puya-rosette', 'gynoxys-shrub'];
   function placeGround(mesh, j, kind, x, y, z, turn, size) {
-    const [width, height] = plantProportions[kind];
-    position.set(x, y - 0.025, z);
-    rotation.setFromAxisAngle(up, turn);
-    scale.set(size * width, size * height, size * width);
-    mesh.setMatrixAt(j, matrix.compose(position, rotation, scale));
-    mesh.geometry.attributes.plantKind.setX(j, kind);
+    const shape=plantProportions[kind];
+    uprightRoot(mesh.instanceMatrix.array,j,x,y-.025,z,turn,size*shape[0],size*shape[1]);
+    mesh.geometry.attributes.plantKind.array[j]=kind;
   }
   const trailPlantTiles = makeTrailPlantTiles(meta,banks,{
     hash, noise, ground:sampleBase,
@@ -2800,17 +2995,21 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   // can then change its shadow without regenerating the plant buffers.
   const rootStamps=[];
   let rootsDirty=true, meadowDirty=true, lastFootprints=-1, lastStoneShade=-1;
-  function recordRoot(x,z,radius,strength){
+  function recordRoot(x,z,radius,strength,crown=false){
     if(Math.max(Math.abs(x-infillX),Math.abs(z-infillZ))<floorSpan/2+radius)
-      rootStamps.push(x,z,radius,strength);
+      rootStamps.push(x,z,radius,strength,Number(crown));
   }
   function paintRoots(){
-    for(let i=0;i<floorData.length;i+=2)floorData[i]=0;
+    for(let i=0;i<floorData.length;i+=4)floorData[i]=floorData[i+2]=floorData[i+3]=0;
     hummocks?.roots(markRoot);
-    for(let i=0;i<rootStamps.length;i+=4){
+    const changed=plantCuts.stats().shortened>0;
+    for(let i=0;i<rootStamps.length;i+=5){
       const x=rootStamps[i], z=rootStamps[i+1];
-      const width=plantCuts.at(x,z)?.width??1;
-      if(width>.05)markRoot(x,z,rootStamps[i+2]*width,rootStamps[i+3]*width);
+      const width=changed ? plantCuts.at(x,z)?.width??1 : 1;
+      if(width<=.05)continue;
+      const radius=rootStamps[i+2]*width;
+      markRoot(x,z,radius,rootStamps[i+3]*width);
+      if(rootStamps[i+4])markRoot(x,z,.92*radius,.90*width,.87*radius,2);
     }
     // Place the occlusion on the real slope. The bounds include the
     // yawed footprint and second piece of split boulders and shelves.
@@ -2818,8 +3017,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       if (!boulder || boulder.broken) continue;
       const {min,max}=box, x=(min.x+max.x)*.5, z=(min.z+max.z)*.5;
       const radius=(max.x-min.x+max.z-min.z)*.37;
-      if (radius>.28 && max.y>sampleBase(x,z)+.06)
+      if (radius>.28 && max.y>sampleBase(x,z)+.06){
         markRoot(x,z,(max.x-min.x)*.84+.29,.97,(max.z-min.z)*.84+.29);
+        markRoot(x,z,(max.x-min.x)*.77,Math.min(.95,max.y-min.y),(max.z-min.z)*.77,3);
+      }
     }
   }
   function updateFloor(){
@@ -2880,7 +3081,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
 
     copses.visit(infillX,infillZ,trees+INFILL_BUFFER,({x,y,z,variation,size,turn})=>{
       if(!pool && growing.share.wood<1 && rootRank(x,z)>=growing.share.wood)return;
-      recordRoot(x,z,size*4.7,.57);
+      recordRoot(x,z,size*4.7,.45,true);
       recordRoot(x,z,size*1.52,.97);
       if (pool) {
         pool.place(treeArtwork(hash(x + 211, z + 389)), x, y, z, turn, size);
@@ -2890,7 +3091,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     });
 
     visitResidentTrees(infillX,infillZ,trees+INFILL_BUFFER,({x,y,z,turn,h,r})=>{
-      recordRoot(x,z,h*.82,.59);
+      recordRoot(x,z,h*.82,.49,true);
       recordRoot(x,z,h*.29,.98);
       if(!pool)placeModel(x,y,z,turn,h,r);
     });
@@ -3235,7 +3436,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     sky.uniforms.uCloudAmount.value=a.amount;sky.uniforms.uSunStrength.value=a.sun;
     waterMaterial.uniforms.uSky.value.set(a.horizon);waterMaterial.uniforms.uDeep.value.set(a.water);waterMaterial.uniforms.uSunStrength.value=a.sun;
-    const sun=name==='golden'?new THREE.Vector3(-9,3,2).normalize():new THREE.Vector3(-6,6,-4).normalize();
+    const sun=name==='golden'?new THREE.Vector3(-9,3,2).normalize():new THREE.Vector3(-6,name==='mist'?9:6,-4).normalize();
     sky.uniforms.uSun.value.copy(sun);waterMaterial.uniforms.uSun.value.copy(sun);
   }
   let lastWood=-1,lastCover=null;
@@ -3251,6 +3452,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
   function setQuality(value,preferences={}) {
     quality=value==='low'?'low':value==='medium'||value==='auto'?'medium':'high';
+    stoneReach.value=quality==='low'?3100:5200;
+    talusReach.value=stoneReach.value*.40;
+    fieldReach.value=stoneReach.value*.44;
     alpine.uDetail.value=quality==='low'?0:1;
     const previous=scenery;
     scenery=sceneryQuality(quality,preferences);
@@ -3396,8 +3600,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(growthDt)world.habitats?.advance(growthDt,livingSky);
     const growthRate=world.habitats?.growthAt;
     if(disposed)return;
-    terrainSurface?.update?.(camera);
+    woodCover.value=vegetationEnabled?growing.share.wood:0;
+    shadeEnabled.value=0;
     lead.update(camera.position,dt);
+    terrainSurface?.update?.(camera,lead.reading());
     // Frame the selected flower through a narrow gap in foreground blades.
     // This applies to the field shutter too, without mutating the plants.
     const flower=camera.fov<=35&&wildFlora?.studiedFlower;
@@ -3498,7 +3704,6 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     const groundDetail=camera.position.y-ground<distanceUniforms.uGrassEnd.value+180;
     localRocks.visible=groundDetail;
-    const rockRange=quality==='low'?3100:5200;
     for(const tile of rockTiles) {
       const distance=camera.position.distanceTo(tile.boundingSphere.center)-tile.boundingSphere.radius;
       const form=tile.userData.fieldForm;
@@ -3515,20 +3720,18 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
           terrainGroup.add(close);
         }
       } else if (form) tile.geometry=distance<110 ? tile.userData.nearGeometry : tile.userData.farGeometry;
-      const small = form==='cobble' || form==='scree';
-      const range=small ? 480 : form ? rockRange*.44 : tile.userData.talus ? rockRange*.40 : rockRange;
-      tile.visible=tile.userData.inRange=distance<range;
+      tile.visible=tile.userData.inRange=distance<tile.userData.reach.value;
     }
     if(groundDetail&&(elapsed-lastDetailAt>.08 || Math.abs(camera.position.x-lastDetailX)>125 || Math.abs(camera.position.z-lastDetailZ)>125)) {
-      camera.getWorldDirection(detailForward);
-      const horiz=Math.hypot(detailForward.x,detailForward.z);
-      const leadX=horiz>.05 ? detailForward.x/horiz*GRASS_LOOKAHEAD : 0;
-      const leadZ=horiz>.05 ? detailForward.z/horiz*GRASS_LOOKAHEAD : 0;
-      const targetX=camera.position.x+leadX, targetZ=camera.position.z+leadZ;
+      // Follow ground travel, including a sideways run or banking turn.
+      // Rotating a stationary camera must never rebuild the grass disk.
+      lead.project(.38,GRASS_LOOKAHEAD,detailForward);
+      const targetX=camera.position.x+detailForward.x,targetZ=camera.position.z+detailForward.z;
       if(Math.abs(targetX-lastDetailX)>72||Math.abs(targetZ-lastDetailZ)>72) {
         rebuildDetail(targetX,targetZ);lastDetailAt=elapsed;
-      }else if(horizon)lead.warm(horizon,GRASS_BUFFER_RADIUS+85,2,95);
+      }
     }
+    if(groundDetail && horizon)lead.warm(horizon,GRASS_BUFFER_RADIUS+85,2,95);
     bankGrowth.value=vegetationEnabled && growing.extra?growing.share.shore:0;
     sward.value=vegetationEnabled && growing.extra?Math.min(1,.24*growing.density.meadow+.37*growing.density.tussock):0;
     if(!vegetationEnabled){plantCuts.update(growthDt,growthRate);return;}
@@ -3561,6 +3764,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const workbenchPlants = distanceUniforms.uPlantArtwork.value > 0;
     const showInfill = groundDetail && landInInfillRange(camera.position, ground);
     floorVisible.value=Number(showInfill);
+    shadeEnabled.value=Number(showInfill && scenery.shadows && quality!=='low');
     infillGroup.visible = showInfill && !workbenchPlants;
     fieldGroup.visible = Boolean(fieldTrees) && infillGroup.visible;
     distanceUniforms.uNativeTrees.value = infillGroup.visible ? 1 : 0;
@@ -3633,7 +3837,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     waterMaterial.uniforms.uWaves.value.dispose();
     waterMaterial.uniforms.uBanks.value.dispose();
     waterMaterial.uniforms.uRidges.value.dispose();
-    shoreTexture.dispose();habitatTexture.dispose();floorTexture.dispose();surfaces.turf?.dispose();surfaces.stone?.dispose();plants.texture?.dispose();
+    shoreTexture.dispose();habitatTexture.dispose();landTexture?.dispose();floorTexture.dispose();surfaces.turf?.dispose();surfaces.stone?.dispose();plants.texture?.dispose();
     for (const depthMat of treeDepthMaterials ?? []) depthMat.dispose();
     const geometries=new Set(),materials=new Set();
     for (const tile of rockTiles) {

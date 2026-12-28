@@ -82,9 +82,12 @@ const streamSoil = `
 `;
 
 const treadAndBanks = `
+  vec2 treadSlope=vec2(0.);
   if(vContact>.001 && (vFit.z>.001 || vFit.x>.001)) {
     vec3 baseGround=ground;
-    float rough=n2(p*8.3)+.47*n2(p*22.6)+.31*n2(p*2.18);
+    float gritRange=1.-smoothstep(.010,.051,footprint);
+    float rough=mix(.5,n2(p*8.3),1.-smoothstep(.045,.135,footprint))
+      +.47*mix(.5,n2(p*22.6),gritRange)+.31*n2(p*2.18);
     vec3 grit=texture2D(uStone,p*.83+.047*tuft).rgb;
     float smoothBed=smoothstep(.54,1.14,vFit.z+.36*(hummock-.5)+.12*(rough-.85));
     vec3 peat=mix(vec3(.094,.069,.046),grit*.67,.32+.42*smoothBed);
@@ -106,11 +109,25 @@ const treadAndBanks = `
     vec2 q=fract(zone)-.24-.51*vec2(hash21(cell-5.),hash21(cell+7.6));
     float skew=hash21(cell+23.)-.5;
     float chip=max(abs(q.x-skew*q.y),abs(q.y)*(1.16+.48*skew)+abs(q.x)*.39);
-    float size=(.043+.19*pow(hash21(cell-6.2),1.45))*(.78+.48*vFit.y);
-    float fleck=(1.-smoothstep(.64*size,size,chip))*step(.76-.42*vFit.y+.16*(tuft-.5),scatter);
-    vec3 flint=mix(vec3(.143,.122,.092),vec3(.48,.425,.333),hash21(cell+5.));
-    flint*=.52+.77*smoothstep(-size,size,q.x+.86*q.y);
-    track=mix(track,flint,fleck*(1.-smoothstep(.013,.068,footprint)));
+    float size=(.072+.225*pow(hash21(cell-6.2),1.45))*(.85+.44*vFit.y);
+    float cluster=step(.66-.40*vFit.y+.28*(tuft-.5),scatter);
+    float fleck=(1.-smoothstep(.64*size,size,chip))*cluster;
+    vec3 flint=mix(vec3(.129,.112,.079),vec3(.445,.374,.266),hash21(cell+5.));
+    vec2 tilt=mat2(.8,-.6,.6,.8)*q/max(.02,size);
+    flint*=.67+.61*smoothstep(-.58,.58,dot(tilt,uWeatherSun.xz));
+    float rim=cluster*(1.-smoothstep(.80*size,1.45*size,chip));
+    float occlusion=rim*(.17-.10*dot(tilt,uWeatherSun.xz));
+    track=mix(track*(1.-occlusion*gritRange),flint,fleck*gritRange*.92);
+    if(uDetail>.5 && gritRange>.0){
+      // Aggregate and stone edges catch raking light. Worn centres are
+      // smoother, and the entire finish dies away with the fitted mesh.
+      vec3 sand=slopeNoise(p*26.+.63*tuft);
+      float abrasion=gritRange*vContact*fringe;
+      treadSlope=abrasion*(sand.yz*(.21-.085*compact)-.36*tilt*fleck);
+      float coarse=(sand.x-.5)*.54+(grit.g-.17)*1.12;
+      float silt=texture2D(uStone,p*1.83+.12*grit.r).g;
+      track*=max(.37,1.+gritRange*(coarse+(silt-.16)*1.89));
+    }
     track*=1.-.145*(1.-smoothstep(.02,.225,abs(vFit.x-1.54)));
     ground=mix(ground,track,fringe*.94);
     ground=mix(baseGround,ground,vContact);
@@ -138,7 +155,8 @@ export function blendGround(world, fit, maps) {
       const normal = '#include <normal_fragment_begin>';
       shader.fragmentShader = fields + insert(shader.fragmentShader, normal, normal + `
         vec3 contactNormal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
-        normal=normalize(mix(normal,contactNormal,.72*vContact*clamp(max(vFit.x*.81,vFit.z),0.,1.)));`);
+        normal=normalize(mix(normal,contactNormal,.72*vContact*clamp(max(vFit.x*.81,vFit.z),0.,1.))
+          -mat3(viewMatrix)*vec3(treadSlope.x,0.,treadSlope.y));`);
     }
     const anchor = 'vec3 slopeN=normalize(vSlopeNormal);';
     shader.fragmentShader = insert(shader.fragmentShader, anchor,

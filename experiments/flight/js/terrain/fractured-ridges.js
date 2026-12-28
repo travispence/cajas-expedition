@@ -2,6 +2,7 @@
 // sharpness reduced from 71% to 50%. Geometry is expressed in game metres.
 import * as T from '../../vendor/three.module.js';
 import {freezeStatic} from '../alpine-light.js';
+import {rockBedsGLSL} from './daylight.js';
 
 // Study coordinates are game metres. Each guide follows a crest in a fixed
 // local frame (along, depth, prominence weight), independent of the camera.
@@ -165,15 +166,23 @@ export function ridgePatches(site,ground,clearance){
   return patches;
 }
 
-function cliffMaterial(){
+function cliffMaterial(texture){
   const stone=new T.MeshLambertMaterial({emissive:0x212326});
   stone.onBeforeCompile=shader=>{
+    shader.uniforms.uRockTile={value:texture};
     const shared='varying vec3 cliffPos,cliffTone,cliffNorm;\n';
-    shader.vertexShader=shared+'attribute vec3 weathering;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader=shared+'attribute vec3 weathering,ridgeTarget,ridgeTone,ridgeNormal;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      float mergeRow=smoothstep(1360.,2075.,distance(position,cameraPosition));
+      vec3 blended=mix(objectNormal,ridgeNormal,mergeRow);
+      objectNormal=dot(blended,blended)>.000001?normalize(blended):vec3(0.,1.,0.);
+    `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      cliffPos=position; cliffNorm=normal; cliffTone=weathering;
+      transformed=mix(position,ridgeTarget,mergeRow);
+      cliffPos=transformed; cliffNorm=objectNormal; cliffTone=mix(weathering,ridgeTone*1.25,mergeRow);
     `);
-    shader.fragmentShader=shared+`
+    shader.fragmentShader=shared+rockBedsGLSL+`
+      uniform sampler2D uRockTile;
       float grit(vec2 p){
         vec3 r=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
         r+=dot(r,r.yzx+33.33);
@@ -187,14 +196,22 @@ function cliffMaterial(){
       vec3 p=cliffPos;
       vec2 face=vec2(dot(p.xz,vec2(.78,.63)),p.y);
       vec2 uv=p.xz+vec2(.41,-.66)*p.y;
-      float broad=wear(uv*.045), chip=wear(uv*.84), dust=wear(uv*2.9);
+      float footprint=max(length(dFdx(p)),length(dFdy(p)));
+      float broad=wear(uv*.045);
+      float chip=mix(wear(uv*.84),wear(uv*.24),smoothstep(.36,1.13,footprint));
+      float dust=mix(wear(uv*2.9),.5,smoothstep(.092,.43,footprint));
       float bedding=wear(face*.072+vec2(4.8,6.7));
-      float strata=abs(fract(p.y*.123+dot(p.xz,vec2(.012,-.026))+.37*broad+.11*chip+.48*bedding)-.5);
-      float joint=abs(fract(dot(p.xz,vec2(-.103,.084))+.013*p.y+.34*wear(face*.14)+.06*dust)-.5);
-      float opening=(1.-smoothstep(.005,.065,joint))+.65*(1.-smoothstep(.01,.10,strata));
-      vec3 rock=mix(vec3(.078,.085,.097),vec3(.29,.261,.223),.48*broad+.52*wear(face*vec2(.35,.10)));
-      rock*=.58+.46*chip+.38*dust-.36*opening*smoothstep(.25,.72,bedding);
-      float closeStone=1.-smoothstep(50.,260.,distance(cameraPosition,p));
+      float cleft=wear(face*vec2(.35,.10));
+      // A second scale of the same stone used underfoot. Mip filtering
+      // follows the actual projected slope, including near-edge-on faces.
+      vec2 shelves=uv*.0031+face*vec2(.0016,.0053)+vec2(broad,cleft)*.029;
+      float flakes=texture2D(uRockTile,shelves).g-.163;
+      float mineral=texture2D(uRockTile,uv*.096+face*.061).g-.163;
+      float fracture=clamp(flakes*3.68+mineral*2.2,-.54,.64);
+      vec3 rock=mix(vec3(.057,.069,.077),vec3(.31,.283,.248),.48*broad+.52*cleft);
+      rock=rockBeds(rock,p,1.-cliffTone.b,broad,.41*bedding+.45*chip+.14*cleft,footprint);
+      rock*=max(.29,.49+.54*chip+.44*dust+.89*fracture);
+      float closeStone=(1.-smoothstep(50.,260.,distance(cameraPosition,p)))*(1.-smoothstep(.033,.15,footprint));
       if(closeStone>.001){
         vec2 grain=uv+vec2(.44,-.22)*face;
         float fleck=wear(grain*7.6)*.61+wear(grain*23.5)*.39;
@@ -204,9 +221,13 @@ function cliffMaterial(){
       }
       vec3 turf=mix(vec3(.075,.084,.046),vec3(.34,.264,.131),.54*broad+.46*chip);
       float steep=1.-smoothstep(.49,.92,normalize(cliffNorm).y);
-      float bare=clamp(.64*cliffTone.r+.66*steep+.47*(broad-.5),0.,1.);
-      diffuseColor.rgb=mix(turf,rock,bare)*cliffTone.g*(.73+.27*cliffTone.b);
-      totalEmissiveRadiance+=diffuseColor.rgb*.16;
+      float bare=clamp(.63*cliffTone.r+.59*steep+.53*(broad-.5)+.34*(chip-.5)+.31*fracture,0.,1.);
+      diffuseColor.rgb=mix(turf*(1.+.74*fracture),rock,bare)*cliffTone.g*(.73+.27*cliffTone.b);
+      totalEmissiveRadiance+=diffuseColor.rgb*.10;
+    `).replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      normal=fracturedNormal(normal,vViewPosition,.59*chip+fracture,
+        .18*bare*smoothstep(.035,.47,footprint)*(1.-smoothstep(2.,7.,footprint)));
     `);
   };
   return stone;
@@ -324,9 +345,29 @@ function clearanceGrid({meta,blocked}){
 
 // Keep the same silhouette columns in the distance but use fewer rows
 // below them. The original vertex buffer remains the contact surface.
-function distantFaces({columns,rows}){
+export function distantFaces(geometry,{columns,rows}){
   const sections=rows===24 ? [0,3,6,9,12,15,16,19,22,24]
     : [0,4,8,13,17,21,25,29,33,35,38,43,48,51];
+  // Collapse surplus rows onto the preceding retained row. At full
+  // collapse every non-degenerate triangle has exactly the coarse mesh's
+  // three endpoints. A draw range switch can no longer kick the skyline.
+  // Only rendering changes. Ridge contact still samples the original mesh.
+  const {position,weathering,normal}=geometry.attributes;
+  const target=new T.BufferAttribute(new Float32Array(position.array.length),3);
+  const shade=new T.BufferAttribute(new Uint8Array(position.array.length),3,true);
+  const axis=new T.BufferAttribute(new Int8Array(position.array.length),3,true);
+  for(let i=0;i<=columns;i++){
+    for(let j=0,s=0;j<=rows;j++){
+      if(j===sections[s+1])s++;
+      const start=i*(rows+1),a=start+j,b=start+sections[s];
+      target.copyAt(a,position,b);
+      shade.setXYZ(a,weathering.getX(b)/1.25,weathering.getY(b)/1.25,weathering.getZ(b)/1.25);
+      axis.setXYZ(a,normal.getX(b),normal.getY(b),normal.getZ(b));
+    }
+  }
+  geometry.setAttribute('ridgeTarget',target);
+  geometry.setAttribute('ridgeTone',shade);
+  geometry.setAttribute('ridgeNormal',axis);
   const faces=new Uint16Array(columns*(sections.length-1)*6);
   let k=0;
   for(let i=0;i<columns;i++)for(let j=1;j<sections.length;j++){
@@ -341,7 +382,7 @@ export async function fracturedRidges(options){
   const {ground,surface,group,lightRocks,fixedTiles,yieldFrame}=options;
   const clearance=clearanceGrid(options);
   const sites=[...Object.values(studyRidges),...regionalGuides(options)];
-  const material=lightRocks(cliffMaterial());
+  const material=lightRocks(cliffMaterial(options.stone));
   let bands=0,triangles=0,maxRise=0;
   for(let i=0;i<sites.length;i++){
     const site=sites[i];
@@ -352,7 +393,7 @@ export async function fracturedRidges(options){
       geometry.setAttribute('weathering',new T.BufferAttribute(tones,3));
       geometry.setIndex(new T.BufferAttribute(indices,1));
       geometry.computeVertexNormals();
-      const far=distantFaces(patch);
+      const far=distantFaces(geometry,patch);
       const combined=new Uint16Array(indices.length+far.length);
       combined.set(indices);combined.set(far,indices.length);
       geometry.setIndex(new T.BufferAttribute(combined,1));

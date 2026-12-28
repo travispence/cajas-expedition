@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { forestEdge, montaneStart } from '../experiments/flight/js/montane/trees.js';
 import { wetlandStart } from '../experiments/flight/js/montane/wetland.js';
 import { waterStops } from '../experiments/flight/js/hydrology/study.js';
+import { ridgeFlight } from '../experiments/flight/js/terrain/fractured-ridges.js';
 
 const { values } = parseArgs({ options: {
   url: {type:'string'}, out:{type:'string'}, views:{type:'string'}, frames:{type:'string',default:'24'},
@@ -45,6 +46,18 @@ const views = {
 // Share the actual field stops for opt-in water comparisons. The
 // original suite keeps the same duration and list of camera poses.
 const defaultViews=Object.keys(views);
+// Fixed stops on the sprint, glide and boost routes. These also work on
+// Canvas, which cannot use the WebGL vegetation profiling harness.
+Object.assign(views,{
+  'bank-run':{walk:[3018,-2642,2.49,-.165]},
+  'low-pass':{flight:[3057,-2591,19,2.49,-.195],relative:true},
+  'forest-pass':{flight:[3356,-2296,71,2.49,-.284],relative:true},
+  'high-pass':{flight:[3356,-2296,340,2.49,-.485],relative:true},
+});
+for(const site of ['togllacocha','west','north','diablo']){
+  const {x,z,y,heading,pitch}=ridgeFlight(site);
+  views['ridge-'+site]={flight:[x,z,y,heading,pitch]};
+}
 for(const {id,pose} of waterStops){
   const [x,z,y,heading,pitch]=pose;
   views['water-'+id]=y ? {flight:pose} : {walk:[x,z,heading,pitch]};
@@ -103,7 +116,8 @@ function installReplay() {
       const [x,z,heading,pitch]=view.walk;
       placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading,pitch});
     }else if(view.flight){
-      const [x,z,y,heading,pitch]=view.flight;
+      const [x,z,height,heading,pitch]=view.flight;
+      const y=view.relative?world.sampleHeight(x,z)+height:height;
       if(y<=world.sampleHeight(x,z))throw Error('Flight pose below terrain');
       placePilot({mode:'flight',x,y,z,heading,pitch});
     }else placePilot(home);

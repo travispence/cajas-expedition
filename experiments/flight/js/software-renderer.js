@@ -130,6 +130,31 @@ function nearWater(target,mask,x,z) {
 }
 
 const treadScale=8, treadSize=512;
+// Reuse the actual, cuttable tree sites. Cache the crown mask beside the
+// tread, so it only changes on an 8 m crossing or a change to the trees.
+export function canopyMask(mask,world){
+  const flora=world.wildFlora;
+  if(!world.vegetationEnabled || !flora?.cell)return null;
+  const revision=world.plantCuts?.footprintRevision, policy=world.vegetation?.current?.version;
+  if(mask.treeX===mask.x && mask.treeZ===mask.z && mask.trees===flora &&
+      mask.revision===revision && mask.policy===policy)return mask.cover;
+  mask.treeX=mask.x;mask.treeZ=mask.z;mask.trees=flora;
+  mask.revision=revision;mask.policy=policy;mask.cover=null;
+  flora.visitPlants(mask.x,mask.z,50,(site,kind)=>{
+    if(kind!=='tree')return;
+    const width=world.plantCuts?.at(site.x,site.z)?.width??1;
+    if(width<=.05)return;
+    const x=128+4*(site.x-mask.x),z=128+4*(site.z-mask.z),radius=site.height*2.9*width;
+    const r2=radius*radius;
+    if(!mask.cover)mask.cover=(mask.leaves??=new Uint8Array(65536)).fill(0);
+    for(let j=Math.max(0,Math.ceil(z-radius));j<=Math.min(255,z+radius);j++)
+      for(let i=Math.max(0,Math.ceil(x-radius));i<=Math.min(255,x+radius);i++){
+        const t=((x-i)**2+(z-j)**2)/r2;
+        if(t<1)mask.cover[j*256+i]=Math.max(mask.cover[j*256+i],Math.round(255*(1-t*t)));
+      }
+  });
+  return mask.cover;
+}
 function trailMask(target,eye){
   const x=Math.round(eye.x/8)*8,z=Math.round(eye.z/8)*8;
   const mask=target.tread;
@@ -192,10 +217,13 @@ export function wetlandWindow(target,eye) {
 
 // Reconstruct the surface from the same reciprocal depth drawn by the DEM.
 // Run once before water, cliffs, plants or characters can cover the ground.
-function drawGroundDetail(target,camera,close,basin,brightness){
+function drawGroundDetail(target,camera,close,basin,brightness,light){
   const {width,height,pixels,depth,clouds,world}=target;
   const view=camera.matrixWorld.elements, lens=camera.projectionMatrix.elements;
   const mask=close ? trailMask(target,camera.position) : null;
+  const canopy=mask && canopyMask(mask,world);
+  const shift=15.2/Math.max(.36,light.y);
+  const direct=clamp(light.y*5,0,1)*(1-(world.livingSky?.cover??0));
   const damp=world.livingSky?.wetness??0;
   const stored=world.wetlands?.charge??damp;
   const step=2/(width*lens[0]);
@@ -204,10 +232,19 @@ function drawGroundDetail(target,camera,close,basin,brightness){
     const xOffset=v*view[4]-view[8], zOffset=v*view[6]-view[10];
     let u=(1/width-1+lens[8])/lens[0];
     for(let i=y*width,end=i+width;i<end;i++,u+=step){
-      if(depth[i]<=(basin?1/171:1/28))continue;
+      if(depth[i]<=1/220)continue;
       const d=1/depth[i];
       const x=view[12]+(u*view[0]+xOffset)*d, z=view[14]+(u*view[2]+zOffset)*d;
-      if(basin && d>18) {
+      if(d>9 && world.vegetationEnabled){
+        // The same warm stalks and cooler hollows survive between the
+        // last stamp and the low flight view. One periodic texture tap.
+        const strands=sampleTile(clouds,6*x+4.8*z,13*z-7*x);
+        const tone=(strands-122)*.0025*clamp((d-9)/14,0,1)*clamp((220-d)/112,0,1);
+        const c=pixels[i], r=Math.min(255,(c&255)*(1+tone)),g=Math.min(255,((c>>8)&255)*(1+.68*tone));
+        const b=Math.min(255,((c>>16)&255)*(1+.39*tone));
+        pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
+      }
+      if(basin && d>18 && d<171) {
         const wet=sampleTile(basin,x/1.5,z/1.5)*(.00392+.00065*stored);
         if(wet>.35){
           const lift=clamp((d-18)/10,0,1)*clamp((171-d)/47,0,1);
@@ -239,7 +276,12 @@ function drawGroundDetail(target,camera,close,basin,brightness){
       const grit=Math.imul(seed^(seed>>>16),0x7feb352d)>>>24;
       const chips=(grit>246 ? .28 : (grit-125)*.00053)+(grains-118)*.0016;
       const grain=tufts*(1.12-.68*track)+chips*(1+.5*track)*clamp((13-d)*.125,0,1);
-      const shade=1+fade*(grain-.24*damp);
+      let shade=1+fade*(grain-.14*damp);
+      if(canopy){
+        const u=128+dx*4+light.x*shift,v=128+dz*4+light.z*shift;
+        const edge=clamp(Math.min(u,v,255-u,255-v)/15,0,1);
+        shade*=1-fade*edge*sampleTile(canopy,u,v)*(.00037+.00088*direct)*(.80+tufts);
+      }
       const c=pixels[i], wear=fade*track;
       let r=Math.min(255,(c&255)*shade*(1+.21*wear));
       let g=Math.min(255,((c>>8)&255)*shade*(1-.04*wear));
@@ -1259,7 +1301,7 @@ export class SoftwareRenderer {
     // Apply the same principal point to terrain, occlusion, actors and cards.
     const halfW = this.centerX = width/2*(1-p[8]), halfH = this.centerY = height/2*(1+p[9]);
     const lightObject = scene.children.find(object => object.isDirectionalLight);
-    const light = lightObject ? lightObject.position.clone().normalize() : new THREE.Vector3(-.5, .7, -.5).normalize();
+    const light = lightObject ? lightObject.position.clone().sub(lightObject.target.position).normalize() : new THREE.Vector3(-.5, .7, -.5).normalize();
     const viewPoint = point => [
       m[0] * point[0] + m[4] * point[1] + m[8] * point[2] + m[12],
       m[1] * point[0] + m[5] * point[1] + m[9] * point[2] + m[13],
@@ -1292,15 +1334,17 @@ export class SoftwareRenderer {
     const redLight = brightness * (1 - .22 * (1 - daylight) + .18*(weather?.gold??0));
     const blueLight = brightness * (1 + .22 * (1 - daylight) + .18*(weather?.cover??0) - .29*(weather?.gold??0));
     const shade = (color, normal, water, distance) => {
-      const sunlight = water ? 1 : .57 + .55 * clamp(normal[0] * light.x + normal[1] * light.y + normal[2] * light.z, 0, 1);
+      const incidence=water?1:clamp(normal[0]*light.x+normal[1]*light.y+normal[2]*light.z,0,1);
+      const shade=water?0:(1-incidence)*daylight;
+      const sunlight = water ? 1 : (.53+.63*incidence)*(1-.11*(weather?.wetness??0));
       let fog = clamp((distance - fogNear) / (fogFar - fogNear), 0, 1);
       fog = fog * fog * (3 - 2 * fog);
       if (water) fog += (1 - fog) * clamp(.14+distance/2200, .14, .61);
-      else if(!night)fog+=(1-fog)*clamp((distance-140)/9300,0,.46);
+      else if(!night)fog+=(1-fog)*clamp((distance-270)/11900,0,.54);
       const strength = sunlight * (1 - fog);
-      const r = clamp(Math.round(color[0] * strength * redLight + fogColor[0] * fog), 0, 255);
+      const r = clamp(Math.round(color[0] * strength * redLight * (1-.088*shade) + fogColor[0] * fog), 0, 255);
       const g = clamp(Math.round(color[1] * strength * brightness + fogColor[1] * fog), 0, 255);
-      const b = clamp(Math.round(color[2] * strength * blueLight + fogColor[2] * fog), 0, 255);
+      const b = clamp(Math.round(color[2] * strength * blueLight * (1+.16*shade) + fogColor[2] * fog), 0, 255);
       return (255 << 24) | (b << 16) | (g << 8) | r;
     };
     this.waterPhase=this.world.windTime;
@@ -1470,9 +1514,10 @@ export class SoftwareRenderer {
       const first=range===this.ranges[0];
       const close=first && this.tread && heightAboveGround<36;
       const basin=first && heightAboveGround<168 && wetlandWindow(this,camera.position);
-      if(close || basin){
+      const detailed=close || basin || first && heightAboveGround<220 && this.world.vegetationEnabled;
+      if(detailed){
         for(const batch of range)if(batch.ground)paintBatch(batch);
-        drawGroundDetail(this,camera,close,basin,brightness);
+        drawGroundDetail(this,camera,close,basin,brightness,light);
         if(close && this.tread.join){
           jet=this.tread.join;
           const {center,width}=jet.site;
@@ -1487,7 +1532,7 @@ export class SoftwareRenderer {
         }
       }
       for (const batch of range) {
-        if((close || basin) && batch.ground)continue;
+        if(detailed && batch.ground)continue;
         if (!hasGeometry || !this.depthTiles.hides(batch.sphere, m, scaleX, scaleY,halfW,halfH)) paintBatch(batch);
       }
       hasGeometry = true;
