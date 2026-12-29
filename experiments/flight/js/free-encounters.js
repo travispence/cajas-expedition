@@ -4,6 +4,8 @@ import {patterns, makeButterflies, makeGlove} from './butterflies.js';
 import {createWindFlock} from './wind-flock.js';
 import {createSkipping} from './stone-skipping.js';
 import {atIllincocha} from './illincocha/site.js';
+import {inValley} from './llaviucu/site.js';
+const birdWatch=(x,z)=>atIllincocha(x,z)||inValley(x,z);
 
 const key='cajas-free-explore-wings-v1';
 const formations=new Set(['llaviucu-bank','inside-bend','low-bank','steep-bank']);
@@ -92,7 +94,7 @@ function createVisitors({world,camera,hiker,reduced,chime,root,flowerBeds=[]}){
     // instead of directly in the lens. Offering a hand still draws one in.
     const d=3.3, flowers=flowerBeds.find(bed=>distance(p,bed)<7);
     // Leave a clear line of sight to the feeding branches and the lake.
-    const side=atIllincocha(p.x,p.z)?4:0;
+    const side=birdWatch(p.x,p.z)?4:0;
     const x=flowers?.x ?? p.x+Math.sin(p.heading)*d+Math.cos(p.heading)*side;
     const z=flowers?.z ?? p.z-Math.cos(p.heading)*d+Math.sin(p.heading)*side;
     const floor=world.sampleHeight(x,z);
@@ -254,7 +256,7 @@ export function createEncounters(options){
       skipping.frame(p,dt,{...input,visible:input.visible && !visitors.busy});
       const sky=options.world.livingSky;
       const sheltered=sky && (sky.cover>.45 || sky.day<.55 ||
-        (sky.hour<8 || sky.hour>17) && atIllincocha(p.x,p.z));
+        (sky.hour<8 || sky.hour>17) && birdWatch(p.x,p.z));
       if(input.wildlife && (!sheltered || visitors.busy))visitors.frame(p,dt,{...input,disturb:skipping.busy || input.cutting});
       else visitors.reset();
     }else if(input.wildlife)flock.frame(p,dt,input);

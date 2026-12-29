@@ -3,6 +3,7 @@ import { ratePhoto, photoGains, starText, tips, STAR_GOAL } from './photo-score.
 import { makePrint } from './photo-print.js';
 import { fillPadHints } from './pad-labels.js';
 import { birdById, regionAt } from './avifauna/guide.js';
+import { areaOf } from './llaviucu/site.js';
 import { species, photoReward } from './nature-guide.js';
 import { paintPlate } from './avifauna/journal.js';
 import { drawBirdPortrait } from './avifauna/portrait.js';
@@ -55,7 +56,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   function titleAt(point,subject,label,studyId,study) {
     const entry=species.get(studyId);
     const region=regionAt(point.x,point.z);
-    const place=region?'Laguna '+region:locate?.(point);
+    const place=areaOf(point.x,point.z) || (region?'Laguna '+region:locate?.(point));
     const height=Math.round(world.baseElevation+point.y);
     const subtitle=[entry?.habitat,Number.isFinite(height)&&height.toLocaleString('en-US')+' m',study?.season,entry&&'Guided watch'];
     $('camera-subject').textContent=entry?(place||study?.place||'Cajas'):(label||subject?.name||place||$('location-label')?.textContent||'Field camera');

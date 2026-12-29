@@ -678,5 +678,36 @@
    "lowpass": 4500,
    "threshold_db": 8
   }
+ ],
+ "mammals": [
+  {
+   "id": "inat-195504935",
+   "species": "culpeo",
+   "latin": "Lycalopex culpaeus",
+   "roles": [
+    "call"
+   ],
+   "url": "https://static.inaturalist.org/sounds/869200.wav?1704145338",
+   "page": "https://www.inaturalist.org/observations/195504935",
+   "license": "CC BY-NC 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
+   "recordist": "Sarah and Fernando",
+   "locality": "Parinacota Province, Arica y Parinacota, Chile",
+   "type": "short bark series",
+   "highpass": 330,
+   "lowpass": 5400,
+   "windows": [
+    [
+     23.17,
+     24.48
+    ]
+   ],
+   "fades": [
+    0.065,
+    0.115
+   ],
+   "gain": 0.37,
+   "sha256": "ae138c88cc7165cb49a596852812d9fe61074fcb67ec826a225916b602332910"
+  }
  ]
 }

@@ -5,7 +5,13 @@ import {Scene,PerspectiveCamera} from '../vendor/three.module.js';
 import {createWorld} from '../js/world.js';
 import {createWildlife} from '../js/wildlife.js';
 import {createLagoonWildlife} from '../js/lagoon-wildlife.js';
-import {createPilot} from '../js/motion.js';
+import {createPilot,advancePilot} from '../js/motion.js';
+import {landing} from '../js/llaviucu/heritage.js';
+import {valleyWalk} from '../js/llaviucu/trails.js';
+import {waterAim} from '../js/llaviucu/birds.js';
+import {valleyFlora} from '../js/llaviucu/flora-list.js';
+import {createValleyForest} from '../js/llaviucu/forest.js';
+import {visits,viewpoint,shoreStudy} from '../js/llaviucu/site.js';
 import {createDescent, valleyPose} from '../js/llaviucu-descent.js';
 import {followHike, trailSegment, distance} from '../js/expedition-route.js';
 import {createAtlasProgress, ATLAS_KEY, GRID} from '../js/atlas-progress.js';
@@ -44,6 +50,106 @@ test('the Llaviucu valley joins the original terrain and uses the same movement 
     const ruta=routes.etapa.find(r=>r.number===7);
     assert.equal(ruta.clipped,false);
     assert.deepEqual(ruta.lines[0].at(-1),[10475.04,4773.37]);
+  });
+  await t.test('all valley visits start on walkable ground and the camera reads the old hacienda',()=>{
+    const camera=new PerspectiveCamera(65,1.6);
+    for(const key of Object.keys(visits)){
+      const pose=viewpoint(world,key);
+      assert.equal(world.sampleWater(pose.x,pose.z),false,key);
+      assert.ok(!world.streams?.contains(pose.x,pose.z),key);
+      assert.equal(pose.y,world.sampleHeight(pose.x,pose.z)+1.85);
+      camera.position.set(pose.x,pose.y-.22,pose.z);
+      camera.rotation.set(pose.pitch,-pose.heading,0,'YXZ');
+      if(key==='brewery' || key==='lake'){
+        assert.equal(shoreStudy(world,camera,camera.position.clone()),key==='brewery'?'hacienda':'below-llaviucu');
+      }
+    }
+    const p=createPilot();
+    Object.assign(p,viewpoint(world,'brewery'));
+    world.heritage.update(p);
+    assert.equal(world.heritage.group.children.filter(m=>/hacienda \d+$/.test(m.name)).length,4);
+    for(let n=0;n<260 && !p.walkingBlocked;n++)advancePilot(p,{forward:1},.05,world);
+    assert.equal(p.walkBarrier,'hacienda');
+    advancePilot(p,{forward:-1},.05,world);
+    assert.ok(!p.walkingBlocked);
+  });
+  await t.test('walk along the fitted pier without moving the lake, stop at the end and return to land',()=>{
+    const {x,z,dx,dz,span}=landing;
+    const p=Object.assign(createPilot(),{mode:'walk',x:x-dx,z:z-dz,heading:Math.atan2(dx,-dz)});
+    for(let n=0;n<180 && !p.walkingBlocked;n++)advancePilot(p,{forward:1},.05,world);
+    assert.equal(p.walkBarrier,'water');
+    assert.ok(Math.hypot(p.x-x,p.z-z)>span-.25);
+    assert.ok(Math.abs(p.y-world.sampleWaterLevel(p.x,p.z)-.68-1.85)<1e-5);
+    assert.ok(createFreeRoamSave(world,{storage:storage()}).record(p));
+    for(let n=0;n<145 && (p.z-z)>-1;n++){
+      advancePilot(p,{forward:-1},.05,world);
+      assert.ok(!p.walkingBlocked,p.walkBarrier);
+    }
+    assert.ok(p.z<z-.5);
+  });
+  await t.test('the south shore trail crosses the rounded shoreline diagonal at ground level',()=>{
+    const x=11546.570197,z=4926.569774;
+    const h=world.sampleBase(x,z);
+    assert.ok(!world.sampleWater(x,z));
+    for(const offset of [-.004,.004])assert.ok(Math.abs(world.sampleBase(x+offset,z)-h)<.003);
+  });
+  await t.test('each botanical lead frames its own plant on the valley terrain in both renderers',()=>{
+    const camera=new PerspectiveCamera(44,1.6,.025,500);
+    const subjects=valleyFlora.filter(f=>f.kind!=='log');
+    assert.equal(subjects.length,30);
+    for(const forest of [world.valleyForest,createValleyForest(world,false)]){
+      const landscape={valleyForest:forest,sampleHeight:(x,z)=>world.sampleHeight(x,z)};
+      for(const {id,llaviucu} of subjects){
+        const subject='plant:'+id;
+        const pose=viewpoint(landscape,llaviucu,waterAim,{subject});
+        camera.position.set(pose.x,pose.y-.22,pose.z);
+        camera.rotation.set(pose.pitch,-pose.heading,0,'YXZ');
+        camera.updateMatrixWorld();
+        forest.update(camera.position,true,world.vegetation.current,camera);
+        assert.ok([...forest.photoTargets(camera)].some(p=>p.species.id===subject),subject);
+      }
+      if(forest!==world.valleyForest)forest.group.removeFromParent();
+    }
+  });
+  for(const key of ['uku','san-antonio'])await t.test(key+' pauses on the mapped tread, resumes and reaches the destination',()=>{
+    const p=createPilot(),guide=createDescent(world,p,routes),hints=[];
+    const walk=valleyWalk(world,routes,key,hint=>hints.push(hint));
+    Object.assign(p,walk.start,{walkPace:12});
+    guide.start('walk',walk);
+    const length=key==='uku'?2063:2700;
+    const expected=key==='uku'?['flock','twigs','nectar','brewery','ducks','litter']:
+      ['litter','ducks','brewery','meadow','pasture','fruit','epiphyte'];
+    assert.equal(Math.round(guide.status().remaining),length);
+    assert.ok(guide.follow());
+    assert.equal(guide.step(.05,{strafe:.3}),false);
+    for(const stop of [...expected,undefined]){
+      assert.ok(guide.follow(),stop);
+      for(let i=0;i<2000 && guide.following;i++){
+        assert.ok(guide.step(.05,{boost:true}));
+        assert.ok(!p.walkingBlocked&&!p.edge,stop+' '+p.walkBarrier+' '+p.x+', '+p.z);
+      }
+      const status=guide.status();
+      assert.ok(status.halt && !status.active);
+      assert.equal(status.stop,stop);
+      assert.equal(status.complete,!stop);
+      assert.ok(status.offset<.05);
+      assert.ok(!world.sampleWater(p.x,p.z));
+      if(stop){
+        const view=viewpoint(world,stop==='pasture'?'coati':stop,waterAim,{from:p});
+        assert.ok(Math.cos(p.heading-view.heading)>.9998 && Math.abs(p.pitch-view.pitch)<.02,stop);
+        if(stop==='brewery' || stop==='ducks'){
+          const camera=new PerspectiveCamera(65,1.6);
+          camera.position.set(p.x,p.y-.22,p.z);
+          camera.rotation.set(p.pitch,-p.heading,0,'YXZ');
+          assert.equal(shoreStudy(world,camera,camera.position.clone()),stop==='brewery'?'hacienda':'below-llaviucu');
+        }
+      }
+    }
+    assert.equal(hints.length,expected.length+1);
+    assert.equal(guide.status().remaining,0);
+    assert.ok(distance(p,walk.path.end)<.05);
+    assert.ok(!guide.atShore && !guide.follow());
+    assert.ok(Math.abs(p.distance-length)<1);
   });
   await t.test('the walk changes habitat and reaches dry land with collision checks enabled',()=>{
     const p=createPilot(), guide=createDescent(world,p,routes);

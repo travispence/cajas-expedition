@@ -59,7 +59,9 @@ Choose **Night sky → Time → Live now** to follow the current sky over Cajas.
 
 Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select a badge for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
 
-Open [Tools → Field journal](experiments/flight/?notebook=journal) and choose a silhouette. A clear photo reveals the name, illustration, field marks and a clue for the next find. Your life list has 145 birds, 10 other animals and 32 plants. The Botanical Walk saves to the same journal. Select **My records** to write a note or choose a favorite photograph. Each photo earns up to three stars: one for a clear view, one for filling the frame, and one for a whole, well-placed subject. A better photo replaces the old one unless you chose it yourself.
+Walk the [Uku circuit](experiments/flight/?watch=llaviucu-valley&site=uku) or follow the trail to [Bosque de San Antonio](experiments/flight/?watch=llaviucu-valley&site=san-antonio). Search for **Llaviucu** in **Tools → Field walks** for shorter visits to the lake, the old hacienda and the montane forest. [Where to look and what to photograph](experiments/flight/EXPEDITION.md#llaviucu-and-bosque-de-san-antonio).
+
+Open [Tools → Field journal](experiments/flight/?notebook=journal) and choose a silhouette. A clear photo reveals the name, illustration, field marks and a clue for the next find. Your life list has 145 birds, 23 other animals and 57 plants. The Botanical Walk saves to the same journal. Select **My records** to write a note or choose a favorite photograph. Each photo earns up to three stars: one for a clear view, one for filling the frame, and one for a whole, well-placed subject. A better photo replaces the old one unless you chose it yourself.
 
 Calls, wingbeats and splashes appear beside the view with an arrow toward the sound. A bird stays **Unidentified** until you photograph it. Turn these off with **Settings → Sound → Show what you hear**.
 

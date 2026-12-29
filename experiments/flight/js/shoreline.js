@@ -95,7 +95,17 @@ export function fitShorelines(data, meta, heights, mask) {
   }
   function heightAt(x, y, gx, gy, side) {
     const patch = patchAt(gx, gy, side);
-    if (patch) return patch.waterHeight ?? interpolate(patch.water, x, y) ?? interpolate(patch.land, x, y);
+    if (!patch) return;
+    const h=patch.waterHeight ?? interpolate(patch.water,x,y) ?? interpolate(patch.land,x,y);
+    if (h!==undefined)return h;
+    // A shared SHL2 vertex is rounded independently in x and y (float32).
+    // Near Llaviucu this puts a sliver of dry trail across the mathematical
+    // cell diagonal. Try the adjoining land triangle before falling through
+    // to the coarse hillside. Neither lake extent nor water level changes.
+    if(Math.abs((x-gx)+(y-gy)-1)<=(Math.abs(x)+Math.abs(y))*2**-24){
+      const other=patchAt(gx,gy,1-side);
+      if(other)return interpolate(other.land,x,y);
+    }
   }
   return { patchAt, waterAt, heightAt, waterTriangles, waterLake, levels: data.levels };
 }

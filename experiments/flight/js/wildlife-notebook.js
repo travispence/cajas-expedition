@@ -2,6 +2,8 @@ import { chooseNotebookPhoto, listNotebookPages, listPhotos, saveNotebookNote } 
 import { species, groups, groupNames, category, fieldClue, nextFind, progress } from './nature-guide.js';
 import { SPECIES } from './birds.js';
 import { birdStops, nextLocalFind, photoNote } from './illincocha/site.js';
+import { nextValleyFind, valleyNote, valleyStop } from './llaviucu/records.js';
+import { localHint, visitLink } from './llaviucu/site.js';
 import { birdGuide, birdById, habitats } from './avifauna/guide.js';
 import { entryLabel, rangeHint, matchingEntries, notebookPoint, directionTo, drawNotebookMap } from './avifauna/index-entries.js';
 import { drawBirdPortrait } from './avifauna/portrait.js';
@@ -148,7 +150,8 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     return button;
   }
   function fillLead(button,after) {
-    const local=world.illincocha && nextLocalFind(currentPoint(),pages,hearings,after);
+    const local=(world.illincocha && nextLocalFind(currentPoint(),pages,hearings,after)) ??
+      (world.valleyForest && nextValleyFind(currentPoint(),pages,hearings,after));
     const item=species.get(local)??nextFind(pages,hearings,nearby,after,{mammals});
     const label=document.createElement('strong'),hint=document.createElement('span');
     button.hidden=false;
@@ -229,7 +232,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
       awaitingPhoto?awaitingPhoto+(awaitingPhoto===1?' bird heard':' birds heard')+' and still to photograph.':
       context.region==='Illincocha' && point.z<-2256?'Izhincocha is another name for this lake. It recalls the fine drizzle and mist.':
       context.region==='Illincocha'?'Watch the undersides of leaves. Two birds share the same feeding spot.':
-      'Photograph a subject to reveal its name and field marks.');
+      (world.valleyForest && localHint(point)) || 'Photograph a subject to reveal its name and field marks.');
     put('notebook-total',counts.total+' / '+species.size+' found');
     for (const [key,list] of Object.entries(groups)) {
       const row=$('notebook-'+key);
@@ -320,7 +323,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
   }
   const allEntries=()=>[...species.values(),...[...pages.values()].filter(e=>!species.has(e.id)).sort((a,b)=>a.name.localeCompare(b.name))];
   function plotFor(entry,shot) {
-    return notebookPoint(world,entry.number||entry.illincocha?entry:null,shot??pages.get(entry.id)?.featured??callFor(entry));
+    return notebookPoint(world,entry.number||entry.illincocha||valleyStop(entry.id)?entry:null,shot??pages.get(entry.id)?.featured??callFor(entry));
   }
   function showAtlasItem() {
     const id=atlasPicker.value,entry=entryFor(id);
@@ -338,7 +341,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     const direction=directionTo(point,view.observer);
     put('notebook-bearing',place+' · '+direction);
     const timing=entry.number && (entry.months?.length || entry.nocturnal) ? ' '+rangeHint(entry) : '';
-    put('notebook-map-hint',entry.number?fieldClue(entry).hint+timing:'This is where the subject appeared in your photograph.');
+    put('notebook-map-hint',entry.number || !point.photographed?fieldClue(entry).hint+timing:'This is where the subject appeared in your photograph.');
     const selected=marker?.id===id && marker.x===point.x && marker.z===point.z;
     pin.hidden=!markMap;
     pin.textContent=selected?'Remove pin':marker?'Replace map pin':'Pin on map';
@@ -439,11 +442,11 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
       wave.hidden=false;
     } catch { /* The play button and credit still work without the trace. */ }
   }
-  async function attachRecording(entry,call) {
+  async function attachRecording(subject,call) {
     const epoch=artEpoch;
     let clips;
-    try {clips=await recordings?.(entry.id);} catch {return;}
-    if (!clips?.length || !dialog.open || bird!==entry || epoch!==artEpoch) return;
+    try {clips=await recordings?.(subject.id);} catch {return;}
+    if (!clips?.length || !dialog.open || entry!==subject || epoch!==artEpoch) return;
     if (call) clips=clips.filter(c=>c.file===call.file);
     if (!clips.length) return;
     // Once identified, keep the exact phrase from the outing selected
@@ -507,15 +510,17 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
   };
   function showPrint(shot) {
     preview=shot;
-    const detail=photoNote(page.id,shot.gamePoint);
+    const valley=valleyNote(page.id,shot.gamePoint);
+    const detail=valley??photoNote(page.id,shot.gamePoint);
     const aside=$('notebook-place-note');
     aside.hidden=!detail;
     aside.replaceChildren();
     if(detail){
       const [text,source,href]=detail;
       const label=document.createElement('strong');
-      label.textContent='Illincocha · ';
+      label.textContent=valley?'Llaviucu · ':'Illincocha · ';
       aside.append(label,text+' ',link(source,href));
+      if(valley?.[3])aside.append(' · ',link(...valley[3]));
     }
     if (printUrl) URL.revokeObjectURL(printUrl);
     printUrl=URL.createObjectURL(shot.blob);
@@ -634,7 +639,9 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     locator.hidden=!plotFor(entry);
     const stop=$('notebook-visit');
     const site=birdStops[id]??entry.illincocha;
+    const valley=world?.valleyForest && valleyStop(id);
     const destination=site && world?.illincocha?['Visit Illincocha','?watch=illincocha&site='+site]:
+      valley && !entry.stop && !entry.shrubWatch && entry.habitat!=='Catch and release'?['Visit Llaviucu',visitLink(valley,id)]:
       entry.stop?['Visit this stop','botanical/index.html?plant='+encodeURIComponent(entry.stop)]:
       id==='red-dragonfly'?['Try Reed patrol','?watch=dragonfly']:
       entry.habitat==='Catch and release'?['Try fishing','?watch=fishing']:
@@ -659,7 +666,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
         bird?bird.book+' · p. '+bird.page+' · Simulated habitat'+(bird.adjusted?', adjusted range':''):'');
     }
     if (bird && !mystery) showModel(false);
-    if (bird && (!mystery || call)) void attachRecording(bird,call);
+    if ((bird || id==='culpeo') && (!mystery || call)) void attachRecording(entry,call);
     $('notebook-suggestion').hidden=!page;
     if (page) {
       showRecord(photoId);

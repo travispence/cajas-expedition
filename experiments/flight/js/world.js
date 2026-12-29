@@ -42,6 +42,11 @@ import { closeTree, createGrassBlades, createLandscapePlants, loadPlantArtwork, 
 import { BED_DIVISIONS, COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, streambedSurface, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, prefetchScenery, woodlandSuitability } from './scenery.js';
 import { makeLakeMargin, lakeEdgeGLSL, lakeSampleGLSL } from './lake-margin.js';
 import { createIllincocha } from './illincocha/habitat.js';
+import { createValleyForest } from './llaviucu/forest.js';
+import { valleySightline } from './llaviucu/forest-plan.js';
+import { createValleyFauna } from './llaviucu/fauna.js';
+import { createHeritage } from './llaviucu/heritage.js';
+import { lakeId as llaviucuId } from './llaviucu/site.js';
 import { understory as illincochaTurf } from './illincocha/site.js';
 import { createLakeSurface } from './lake-surface.js';
 import { makeReedHabitat, makeShoreHabitat, makeTrailPlantTiles, visitBankSites } from './shore-habitat.js';
@@ -412,13 +417,14 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   let sampleBase = (x, z) => sampleGrid((x + origin) / cell, (depth / 2 - z) / cell) - BASE;
   const lakeLevelAt = (x,z) => shore.waterAt((x+origin)/cell,(depth/2-z)/cell);
   const bendLevel=lakeLevelAt(30,-109);
-  let togllacocha=null, ford=null;
-  const sampleHeight = (x,z) => rockSurface.heightAt(x,z,Math.max(sampleBase(x,z),togllacocha?.heightAt(x,z)??-Infinity,ford?.floor(x,z)??-Infinity));
+  let togllacocha=null, ford=null, heritage=null;
+  const sampleHeight = (x,z) => rockSurface.heightAt(x,z,Math.max(sampleBase(x,z),togllacocha?.heightAt(x,z)??-Infinity,
+    ford?.floor(x,z)??-Infinity,heritage?.deckAt(x,z)??-Infinity));
   const sampleWaterLevel = (x,z) => {
     const level=lakeLevelAt(x,z);
     if(level!==undefined && (togllacocha?.heightAt(x,z)??-Infinity)<=level-BASE)return level-BASE;
   };
-  const sampleWater = (x,z) => sampleWaterLevel(x,z)!==undefined;
+  const sampleWater = (x,z) => sampleWaterLevel(x,z)!==undefined && heritage?.deckAt(x,z)===undefined;
   // Simulation rules use the numeric class. Display labels can change.
   const sampleCoverClass = (x, z) => {
     const gx = Math.round((x + origin) / cell), gy = Math.round((depth / 2 - z) / cell);
@@ -2245,7 +2251,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         const shelter=1+.25*smoothstep(1.16,1.85,forests[site]);
         const h=(3.6+seed*4.8)*shelter*(k?.78:1)*heightGain(site,px,pz);
         const turn=hash(ix+k,iz+177)*Math.PI*2;
-        if (overhangsTrail(site,px,pz,h,turn)) continue;
+        if (overhangsTrail(site,px,pz,h,turn) || (withEastValley && withFieldSites && valleySightline(px,pz,Math.min(1.5,h*.14)))) continue;
         const tx=Math.floor((px+origin)/TILE), tz=Math.floor((pz+depth/2)/TILE), key=`${tx},${tz}`;
         if(!tileMap.has(key)) tileMap.set(key,{tx,tz,trees:[]});
         const tree={x:px,z:pz,y:ground,r:seed,local,h,
@@ -2822,7 +2828,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(groves?.occupied(x,z))return null;
     const size = heightGain(i,x,z)*(.50 + hash(x + 709, z + 761) * .45) * (1+.28*smoothstep(1.16,1.85,forests[i]));
     const turn = variation * Math.PI * 2;
-    if (overhangsTrail(i,x,z,5.8*size,turn)) return null;
+    if (overhangsTrail(i,x,z,5.8*size,turn) || (withEastValley && withFieldSites && valleySightline(x,z,size*.8))) return null;
     return {size,turn};
   }
 
@@ -3005,6 +3011,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   function paintRoots(){
     for(let i=0;i<floorData.length;i+=4)floorData[i]=floorData[i+2]=floorData[i+3]=0;
     hummocks?.roots(markRoot);
+    world.valleyForest?.roots(markRoot);
     const changed=plantCuts.stats().shortened>0;
     for(let i=0;i<rootStamps.length;i+=5){
       const x=rootStamps[i], z=rootStamps[i+1];
@@ -3604,6 +3611,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const growthRate=world.habitats?.growthAt;
     if(disposed)return;
     woodCover.value=vegetationEnabled?growing.share.wood:0;
+    world.valleyForest?.update(camera.position,vegetationEnabled,growing,camera);
+    heritage?.update(camera.position);
     if(world.illincocha){
       world.illincocha.update(camera.position,vegetationEnabled,growing);
       waterMaterial.uniforms.uMilfoilRow.value=vegetationEnabled && growing.share.shore>0 ? world.illincocha.row : -1;
@@ -3827,6 +3836,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     terrainSurface?.maps?.dispose();
     for (const texture of fieldTrees?.textures ?? []) texture.dispose();
     llaviucuBoulders?.dispose();
+    world.valleyFauna?.dispose();
     streamBoulders?.dispose();
     fordScene?.dispose();
     streamSurface?.dispose();
@@ -3908,6 +3918,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     stats:{mireCells:mats?.counts,terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,groves:groves?.stats,globalRocks,summitCrags:crags.summits.length,mountainGroups,mountainBlocks,ridgeStats},
   };
   if(withFieldSites && !previewTerrain)world.illincocha=createIllincocha(world,!withPlantTextures,plants.texture);
+  if(withFieldSites && !previewTerrain && world.lakes.some(l=>l.sourceId===llaviucuId)){
+    world.heritage=heritage=createHeritage(world,!withPlantTextures);
+    terrainGroup.add(heritage.group);
+    world.valleyForest=createValleyForest(world,!withPlantTextures,plants.texture,bindSway);
+    world.valleyFauna=createValleyFauna(world);
+    scene.add(world.valleyFauna.group);
+  }
   let terrainSurface;
   if (groundFit && walkingDetail) {
     onProgress(86,'Fitting paths and banks');

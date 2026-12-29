@@ -545,7 +545,7 @@ test('fishing frees mouse look, saves three notebook pictures, awards Two trout 
     await page.locator('#fish-notice').filter({hasText:'Saved to gallery'}).waitFor();
     await page.locator('#fishing .find-stamp[data-painted=true]').waitFor();
     assert.equal(await page.evaluate(()=>document.activeElement.id),'fish-action');
-    assert.ok((await page.locator('#fish-notice').innerText()).includes('New field record · '+(++records)+' / 187 found'));
+    assert.ok((await page.locator('#fish-notice').innerText()).includes('New field record · '+(++records)+' / 225 found'));
     if (records===1) {
       if(process.env.CAJAS_BIRD_SCREENSHOTS)await page.screenshot({path:process.env.CAJAS_BIRD_SCREENSHOTS+'/fishing-discovery.jpg',quality:91});
       await page.locator('#fish-extra').click();
@@ -589,7 +589,7 @@ test('fishing frees mouse look, saves three notebook pictures, awards Two trout 
   await clickLandscape(page,460,155);
   await lockState(page,true);
   await key('j');
-  await page.locator('#book-life-total').filter({hasText:'3 / 187'}).waitFor();
+  await page.locator('#book-life-total').filter({hasText:'3 / 225'}).waitFor();
   await page.locator('#book-notebook').click();
   await page.locator('#notebook-latest').click();
   await page.locator('#notebook-entry').waitFor();

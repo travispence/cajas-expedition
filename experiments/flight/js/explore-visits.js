@@ -10,7 +10,7 @@ export function separateLandscape(params){
 // Dedicated links stay shareable. Only plain clicks are handled in the player.
 const visits=new Set(['atmosphere','storm','water','after-rain','osohuaycu','habitats','vegetation','wilderness',
   'llaviucu-boulders','low-bank','inside-bend','steep-bank','toreadora-stones','teals','fishing','condor-fishing',
-  'illincocha','llaviucu-descent','llaviucu-flight','llaviucu-lake','turquoise-jay','andean-guan',
+  'illincocha','llaviucu-valley','llaviucu-descent','llaviucu-flight','llaviucu-lake','turquoise-jay','andean-guan',
   'red-litter','brown-ground','pale-wood','cut-reeds','cut-bushes','chop-tree','smash-rock','dig',
   'cushions','montane','montane-edge','woodland','ridges','groves','wetlands','outcrop',
   'cascade','wetland','streambed','riverbend','gravelbar','confluence',

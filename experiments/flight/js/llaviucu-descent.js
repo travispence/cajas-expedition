@@ -63,6 +63,7 @@ function glideInput(pilot,near,boost) {
 
 export function createDescent(world, pilot, routes) {
   const trail=valleyTrail(routes);
+  let walk,leg=trail;
   let mode=null, cursor=null, complete=false, manual=false;
   function pause() {
     if (cursor) resetWalkMotion(pilot);
@@ -70,18 +71,24 @@ export function createDescent(world, pilot, routes) {
   }
   function close() {
     pause();
+    walk=null;leg=trail;
     mode=null;
     complete=manual=false;
   }
-  function start(next) {
+  function start(next,outing) {
     close();
     mode=next;
+    walk=outing;
   }
   function follow() {
     if (mode!=='walk' || pilot.jump || complete) return false;
     if (cursor) { pause(); return true; }
-    const near=trail.nearest(pilot);
+    const near=(walk?.path??trail).nearest(pilot);
     if (near.distance>9) return false;
+    if(walk){
+      leg=walk.next(near.s);
+      if(!leg)return false;
+    }
     cursor={index:near.next,direction:1,join:near};
     manual=false;
     return true;
@@ -115,34 +122,36 @@ export function createDescent(world, pilot, routes) {
     // Shorten the final strides even when Run and 12× pace are combined.
     // The input and the route's step budget must use the same fraction.
     const speed=pilot.walkPace*(input.boost?HIKER_PACE.run:HIKER_PACE.walk);
-    const approach=Math.max(.62,2.8*distance(pilot,trail.end));
-    const moving=followHike(pilot,dt,world,trail,cursor,!!input.boost,Math.min(1,approach/speed));
+    const approach=Math.max(.62,2.8*distance(pilot,leg.end));
+    const moving=followHike(pilot,dt,world,leg,cursor,!!input.boost,Math.min(1,approach/speed));
     if (!moving && pilot.walkingBlocked) {
       pause();manual=true;return true;
     }
-    const waypoint=trail.points[cursor.index]??trail.end;
-    const s=clamp(waypoint.s-distance(pilot,waypoint),0,trail.end.s);
+    const waypoint=leg.points[cursor.index]??leg.end;
+    const s=clamp(waypoint.s-distance(pilot,waypoint),0,leg.end.s);
     // Look farther around switchbacks as pace increases. The feet stay
     // on the mapped bends, even at 12× with Run held.
     const lead=clamp(8+speed*.72,10,44);
-    const ahead=trail.at(s+lead);
-    const shore=clamp(1-(trail.end.s-s-speed*.35)/Math.max(21,lead*1.6),0,1);
-    const direction=bearing(trail.at(s-lead*.32),ahead);
-    const desired=direction+wrapAngle(lookAtLake-direction)*shore;
+    const ahead=leg.at(s+lead);
+    const shore=clamp(1-(leg.end.s-s-speed*.35)/Math.max(21,lead*1.6),0,1);
+    const direction=bearing(leg.at(s-lead*.32),ahead);
+    const desired=direction+wrapAngle((leg.view?.heading??lookAtLake)-direction)*shore;
     const turn=wrapAngle(desired-heading)*-Math.expm1(-dt*4);
     pilot.heading=wrapAngle(heading+clamp(turn,-1.42*dt,1.42*dt));
     const slope=(world.sampleHeight(ahead.x,ahead.z)+1.85-pilot.y)/lead;
-    const pitch=(1-shore)*clamp(Math.atan(slope)*.66-.105,-.46,.19)-shore*.09;
+    const pitch=(1-shore)*clamp(Math.atan(slope)*.66-.105,-.46,.19)+shore*(leg.view?.pitch??-.09);
     pilot.pitch+=(pitch-pilot.pitch)*-Math.expm1(-dt*2.5);
     if (!moving) {
-      complete=true;pause();pilot.actualSpeed=0;
+      complete=!walk || walk.arrive(leg);
+      pause();pilot.actualSpeed=0;
     }
     return true;
   }
   function status() {
     if (!mode) return null;
-    const flying=mode==='flight', path=flying?flightPath:trail;
+    const flying=mode==='flight', path=flying?flightPath:walk?.path??trail;
     const p=path.nearest(pilot);
+    if(walk)return {mode,complete,manual,active:!!cursor,offset:p.distance,...walk.status(p,complete)};
     const remaining=Math.max(0,path.end.s-p.s);
     const stage = pilot.x<7200?'Mamamag':pilot.x<7860?'Páramo':pilot.x<8270?'Forest edge':
       pilot.x<(flying?9900:9690)?'Montane forest':pilot.x<11260?'Wet meadow':'Laguna Llaviucu';
@@ -151,5 +160,5 @@ export function createDescent(world, pilot, routes) {
   return {trail, start, close, pause, follow, step, status,
     get mode(){return mode;}, get following(){return !!cursor;},
     get guidingFlight(){return mode==='flight' && !complete;},
-    get atShore(){return mode==='walk' && complete && distance(pilot,trail.end)<.05;}};
+    get atShore(){return !walk && mode==='walk' && complete && distance(pilot,trail.end)<.05;}};
 }

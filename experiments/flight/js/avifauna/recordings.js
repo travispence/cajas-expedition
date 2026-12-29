@@ -28,7 +28,7 @@ const roles = {
   rattle:'Wing rattle',captive:'Captive bird',hiss:'Hiss',
 };
 export function notebookRecordings(manifest,id,base) {
-  const bank=manifest?.birds[id];
+  const bank=manifest?.birds[id]??manifest?.mammals?.[id];
   if (!bank) return [];
   const files=new Set(), clips=[];
   for (const [role,label] of Object.entries(roles)) {

@@ -4,6 +4,8 @@ import { birdById, birdGuide, regionAt } from './guide.js';
 import { clues } from './clues.js';
 import { stops, birdStops } from '../illincocha/site.js';
 import { studySites } from './study-sites.js';
+import { valleyStop } from '../llaviucu/records.js';
+import { areaOf, visits } from '../llaviucu/site.js';
 
 const heardKey='cajas.bird-hearings.1';
 export function loadHearings(storage) {
@@ -49,6 +51,15 @@ export function isMystery(state) {return state==='heard' || state==='unknown';}
 export function valleyAt(point,world,place) {
   const {x,z}=point,region=regionAt(x,z);
   const elevation=Math.round(world.baseElevation+(world.sampleWaterLevel(x,z)??world.sampleHeight(x,z)));
+  const name=world.valleyForest && areaOf(x,z);
+  if(name){
+    const bank=name==='Laguna Llaviucu';
+    const scrub=name.includes('pasture') || name.includes('Cervecería') || name.includes('Stream');
+    const habitat=bank?'Lakeshore and marsh':scrub?'Pasture and regrowth':'Upper montane forest';
+    const plates=bank?(z<4650 && x>11600?[48,115,132,122,104]:[4,5,17,63,104]):
+      scrub?[70,94,140,123,48]:[63,62,104,17,115];
+    return {valley:'Llaviucu',region:'Llaviucu',forest:true,elevation,title:name,habitat,plates};
+  }
   const forest=region==='Llaviucu' || (!region && (elevation<3400 || world.vegetation?.habitat(x,z)?.forestBelt==='montane'));
   const ruta7=place?.startsWith('Ruta 7');
   const valley=region || (ruta7 ? 'Ruta 7' : place?.startsWith('Near ') ? place.slice(5):'Cajas');
@@ -61,8 +72,8 @@ export function valleyAt(point,world,place) {
 // heard species near the front when returning from a walk in that valley.
 export function valleyBirds(context,pages,heard,latest) {
   const {valley,forest,region}=context;
-  const preferred=region==='Illincocha'?[121,60,73,120,41]:region==='Llaviucu'?[4,17,104,63,5]:region==='Toreadora'?[2,67,81,57,13]:
-    forest?[24,25,63,104,110]:[2,67,81,57,13];
+  const preferred=context.plates??(region==='Illincocha'?[121,60,73,120,41]:region==='Llaviucu'?[4,17,104,63,5]:region==='Toreadora'?[2,67,81,57,13]:
+    forest?[24,25,63,104,110]:[2,67,81,57,13]);
   const close=row=>{
     if (!row) return false;
     const p=row.gamePoint;
@@ -90,6 +101,8 @@ export function valleyBirds(context,pages,heard,latest) {
 export function localWatchSite(world,bird) {
   const stop=stops[birdStops[bird.id]??bird.illincocha];
   if (world.illincocha && stop) return {x:stop.x,z:stop.z};
+  const valley=visits[valleyStop(bird.id)];
+  if (world.valleyForest && valley) return {x:valley.x,z:valley.z};
   const cell=studySites[bird.number]?.[0];
   if (cell) return {x:(cell[0]+.5)*150,z:(cell[1]+.5)*150};
   if (bird.id==='turquoise-jay') return world.jayTree;

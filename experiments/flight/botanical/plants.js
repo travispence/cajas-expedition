@@ -45,12 +45,13 @@ export const illincochaPlants = [
     title:'White stars on the water',hint:'Look for tiny white flowers between the floating leaves at the edge of Illincocha.',
     mark:'Small oval leaves float on the surface. Look for five white petals around a bright yellow centre, held just above the water.'},
 ];
-export const journalPlants = [...plants,...forestPlants,...wetlandPlants,...birdPlants,...illincochaPlants];
+import {llaviucuPlants} from '../js/llaviucu/flora-list.js';
+export const journalPlants = [...plants,...forestPlants,...wetlandPlants,...birdPlants,...illincochaPlants,...llaviucuPlants];
 const plantPages = new Map(journalPlants.map(plant => ['plant:' + plant.id, plant]));
 // The cushion is modeled in leaf. Real Plantago can flower, but there
 // are no blossoms on this mesh for an animal to visit.
 const withoutBlooms = new Set(['myriophyllum-quitense','polylepis-3d','forest-fern','firmoss','plantago-rigida','miconia-salicifolia','hesperomeles-obtusifolia']);
-export function showsFlowers(id) { return !withoutBlooms.has(id); }
+export function showsFlowers(id) { return plantPages.get('plant:'+id)?.flowers ?? !withoutBlooms.has(id); }
 export function notebookPlant(id) { return plantPages.get(id); }
 export function plantSubject(id) {
   const key = 'plant:' + id;

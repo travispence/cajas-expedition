@@ -30,7 +30,8 @@ test('older records and damaged values keep between one and three stars', () => 
 });
 test('ranks climb with the life list and finish with its last entry', () => {
   const size = species.size;
-  assert.equal(size, 187);
+  assert.equal(size, 225);
+  assert.equal(rankFor(size - 1).next.at, size);
   let previous = -1;
   for (let total = 0; total <= size; total++) {
     const rank = rankFor(total, size);

@@ -1,4 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
+import { shoreStudy } from '../llaviucu/site.js';
 import { makeHike, bearing } from '../expedition-route.js';
 import { createBird, speciesCard } from '../birds.js';
 import { plantSubject } from '../../botanical/plants.js';
@@ -350,6 +351,8 @@ export function fieldEncounters(scene,world,routes,{software=false}={}){
   function inView(camera){
     const point=new THREE.Vector3();
     if(world.illincocha?.shallowsInView(camera,point))return 'shallows';
+    const study=world.valleyForest && shoreStudy(world,camera,point);
+    if(study)return study;
     for(const target of targets) {
       if(camera.position.distanceToSquared(target.center)>12**2)continue;
       point.copy(target.center).project(camera);

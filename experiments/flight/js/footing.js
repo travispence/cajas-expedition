@@ -26,6 +26,7 @@ const wading=Array.from({length:9},(_,i)=>surface('stream','Wading',
 
 export function footingAt(world,x,z,y=world.sampleHeight(x,z)) {
   const g=groundTypes;
+  if(world.heritage?.deckAt(x,z)!=null)return g.trail;
   const base=world.sampleBase?.(x,z) ?? y;
   const bank=world.streamBanks;
   const cell=bank?.channel(x,z) ?? world.shallowsAt?.(x,z);
@@ -84,6 +85,7 @@ export function canStep(world,x,z,y,dirX,dirZ,rise,fromRock=false) {
 export function walkingHintFor(barrier,jumpAction='press Space') {
   switch(barrier) {
     case 'water': return 'Lake edge · Turn along the bank or take flight.';
+    case 'hacienda': return 'Old hacienda · Step back and face the wall with your camera.';
     case 'drop': return 'Sharp drop · Look for a gentler descent.';
     case 'rock': return 'Low rock ahead · '+jumpAction+' to jump.';
     case 'wall': return 'Too high to jump · Walk around the rock or take flight.';

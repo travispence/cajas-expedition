@@ -9,11 +9,15 @@ const roles = { song: 'Song', call: 'Call', alarm: 'Alarm call', flight: 'Flight
 const frogs = { pristimantis: 'Rain frog', gastrotheca: 'Cuenca marsupial frog', hyloxalus: 'Cajas rocket frog' };
 const ambient = { rain: 'Rain', hail: 'Hail', stream: 'Running water', lake: 'Lake water', wind: 'Strong wind' };
 // Sounds of the same animal share a chip. Its voice says more than its wings.
-const weight = { bird: 5, frog: 4, thunder: 4, wings: 2, hum: 3, splash: 2, ambient: 1 };
+const weight = { bird: 5, mammal: 5, frog: 4, thunder: 4, wings: 2, hum: 3, splash: 2, ambient: 1 };
 const rest = { ambient: 90, thunder: 0 };
 
 export function soundName(event, { recorded = () => false, heard = () => false, frogNamed = () => false } = {}) {
   const { kind, id, role } = event;
+  if (kind==='mammal') {
+    const known=recorded(id);
+    return {title:known?species.get(id)?.name:'Unidentified mammal',what:'Bark',state:known?'known':'unknown',icon:'mammal'};
+  }
   if (kind === 'thunder') return { title: 'Thunder', what: '', state: 'ambient', icon: 'storm' };
   if (kind === 'ambient') return { title: ambient[id] ?? 'Unknown sound', what: '', state: 'ambient', icon: id === 'wind' ? 'wind' : 'water' };
   if (kind === 'frog') {
@@ -51,7 +55,7 @@ export function createSoundFeed(options = {}) {
   const rank = chip => weight[chip.kind] + (chip.fresh ? 3 : 0) + (chip.state === 'known' ? -.5 : 0);
   function hear(event, now) {
     const quiet = rest[event.kind];
-    const key = event.kind === 'ambient' || event.kind === 'thunder' || event.kind === 'frog'
+    const key = event.kind === 'ambient' || event.kind === 'thunder' || event.kind === 'frog' || event.kind==='mammal'
       ? event.kind + ':' + (event.id ?? '') : 'bird:' + event.id;
     if (quiet && now - (last.get(key) ?? -Infinity) < quiet) return null;
     const duration = Math.max(.3, Math.min(12, event.duration || 1.5));
@@ -96,6 +100,7 @@ export function createSoundFeed(options = {}) {
 }
 
 const drawings = {
+  mammal: 'M6 13 5 4l6 5q3-1 5 0l6-5-1 9 2 3-6 1-4 5-4-5-5-1Z M9 13l2 1m5 0 2-1',
   bird: 'M4 17q4-1 6-5 3-6 9-5l4 2-4 1q0 7-7 9l-3 3m1-3-4 2M10 12q3 3 6 1',
   frog: 'M6 20q-3-6 3-9 0-4 3-3t4 0q3-1 3 3 6 3 3 9m-13-5q5 3 10 0M7 21h4m6 0h4',
   storm: 'M8 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.6 3.6 0 0 1 1 7m-5-4-4 6h4l-3 6',

@@ -22,8 +22,9 @@ export function* fieldSubjects(options) {
   }
 }
 
-function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, camera, studyTarget, nearby = [] }) {
+function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, valleyForest, valleyFauna, camera, studyTarget, nearby = [] }) {
   yield* nearby;
+  if (valleyFauna) yield* valleyFauna.photoTargets(camera);
   for (const duck of lagoon.photoTargets()) {
     yield { ...duck, species: speciesCard('teal'), activity: duck.activity ?? tealActions[duck.state] ?? 'On the lake', origin: 'Field' };
   }
@@ -74,6 +75,7 @@ function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, camera, st
   }
   if (flora) yield* flora.photoTargets(camera);
   if (illincocha) yield* illincocha.photoTargets(camera);
+  if (valleyForest) yield* valleyForest.photoTargets(camera);
 }
 
 export function photoRegion(subject, camera, frame) {
@@ -163,7 +165,8 @@ function hideSubject(subject) {
 }
 
 // Preserve what the player actually caught across repeated photographs.
-export function observedBehaviors({animal,activity=''}) {
+export function observedBehaviors({animal,activity='',behaviors}) {
+  if(Array.isArray(behaviors))return behaviors;
   const mode=animal?.mode,seen=[];
   if (mode==='perch' || /perch|on a branch|from a|clinging|balancing|on the branch/i.test(activity)) seen.push('Perched');
   if (mode==='ground' || /walking|hopping on the ground/i.test(activity)) seen.push('On the ground');

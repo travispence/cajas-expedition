@@ -11,6 +11,8 @@ import {groups, species, progress, photoReward, nextFind, fieldClue, category} f
 import {FAUNA} from '../js/fauna/species.js';
 import {fish} from '../js/fishing/round.js';
 import {journalPlants, plantSubject} from '../botanical/plants.js';
+import {valleyAnimals} from '../js/llaviucu/fauna-list.js';
+import {lakeAnimals,lakePlants} from '../js/llaviucu/lake-guide.js';
 
 const toucan=birdById.get('mountain-toucan');
 const played={id:toucan.id,at:7312,place:'Laguna Llaviucu',file:'avifauna/call.mp3',
@@ -131,11 +133,12 @@ test('behavior marks reflect the movement and activity in the actual exposure',(
   assert.deepEqual(observedBehaviors({animal:{mode:'water'},activity:'Dabbling in the shallows'}),['Swimming','Feeding']);
 });
 
-test('life list matches the camera identities and all 187 original illustrations fit their sheets',()=>{
-  assert.equal(species.size,187);
+test('life list matches the camera identities and all illustrations fit their sheets',()=>{
+  assert.equal(species.size,225);
   const files=JSON.parse(readFileSync(new URL('../../../files.json',import.meta.url)));
   const all=[...birdGuide.map(b=>b.id),...Object.keys(FAUNA),'red-dragonfly','hyalella-cajasi',
-    ...Object.values(fish).map(f=>f.id),...journalPlants.map(p=>plantSubject(p.id).id)];
+    ...Object.values(fish).map(f=>f.id),...journalPlants.map(p=>plantSubject(p.id).id),
+    ...[...valleyAnimals,...lakeAnimals,...lakePlants].map(e=>e.id)];
   assert.deepEqual(new Set(species.keys()),new Set(all));
   const cells=new Set();
   for(const [id,item] of species) {
@@ -155,7 +158,7 @@ test('life list matches the camera identities and all 187 original illustrations
   for (const item of shrubs) {
     assert.ok(['flowers','scrub'].includes(birdById.get(item.shrubWatch)?.zone),item.id);
   }
-  assert.deepEqual(progress(species),{birds:145,animals:10,plants:32,total:187});
+  assert.deepEqual(progress(species),{birds:145,animals:23,plants:57,total:225});
 });
 
 test('prior photos count once across groups, preview models and calls do not, and clues run to completion',()=>{
@@ -201,13 +204,13 @@ test('first exposures can complete individual sections or the full list, once',(
     assert.equal(photoReward([],known).message,'');
     assert.equal(award.total,known.size-1);
   }
-  assert.equal(photoReward([],known).tally,'187 / 187 found');
-  assert.equal(photoReward(['rabbit','deer'],new Set(['rabbit','deer'])).message,'2 new field records · 2 / 187 found');
+  assert.equal(photoReward([],known).tally,species.size+' / '+species.size+' found');
+  assert.equal(photoReward(['rabbit','deer'],new Set(['rabbit','deer'])).message,'2 new field records · 2 / '+species.size+' found');
 });
 
 test('suggestions skip unrendered mammals in Canvas without counting them as found',()=>{
   const known=new Set([...species.values()].filter(e=>!e.mammal).map(e=>e.id));
-  assert.equal(progress(known).total,182);
+  assert.equal(progress(known).total,species.size-Object.keys(FAUNA).length);
   assert.equal(nextFind(known,new Map(),[],null,{mammals:false}),undefined);
   assert.equal(nextFind(known,new Map(),[]).id,'rabbit');
   known.delete('red-dragonfly');

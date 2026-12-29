@@ -58,6 +58,7 @@ function walkSlopeFactor(p, world, dirX, dirZ) {
 function boundary(p,world,x,z,next) {
   if(Math.abs(x - (world.centerX ?? 0))>=world.width/2-60 || Math.abs(z)>=world.depth/2-60 || !Number.isFinite(next)) return 'edge';
   if(world.sampleWater(x,z)) return 'water';
+  if(world.heritage?.blocks(p.x,p.z,x,z)) return 'hacienda';
   if(world.ford?.blocks(p.x,p.z,x,z)) return 'ford';
   if(world.streams?.climate?.challenge && barBlocks(world.streams.climate,p.x,p.z,x,z)) return 'bar';
   return null;

@@ -27,6 +27,10 @@ function checkClip(clip, where, original=false) {
   if (!(clip.duration > .05)) failures.push(`${where}: ${clip.file} has no duration`);
 }
 const boots=manifest.originals?.footsteps;
+const fox=manifest.mammals?.culpeo?.call[0];
+if(!fox || fox.source!==sources.mammals?.find(item=>item.species==='culpeo')?.id)
+  failures.push('Missing culpeo call or mismatched source');
+if(fox)checkClip(fox,'mammals/culpeo');
 if (boots?.file !== footstepBank.file || boots?.duration !== footstepBank.duration ||
     boots?.source !== sources.originals?.footsteps?.source) failures.push('Missing or outdated boot sounds');
 if (boots) checkClip(boots, 'footsteps', true);
@@ -66,7 +70,7 @@ for (const credit of [...manifest.credits,...extra.credits]) {
   if (/\bND\b|-nd\b/i.test(credit.license)) failures.push(`${credit.id}: ${credit.license} forbids trimmed clips`);
   for (const key of ['author', 'license', 'page']) if (!credit[key]) failures.push(`${credit.id}: credit lacks ${key}`);
 }
-const sourceIds = new Set([...sources.birds, ...sources.ambient, ...(sources.frogs ?? [])].map(s => s.id));
+const sourceIds = new Set([...sources.birds, ...sources.ambient, ...(sources.frogs ?? []), ...(sources.mammals ?? [])].map(s => s.id));
 for (const id of sourceIds) if (!credited.has(id)) failures.push(`${id}: listed in audio-sources.json but not built`);
 const walk = (dir, prefix = '') => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(new URL(`${e.name}/`, dir), `${prefix}${e.name}/`) : e.name.endsWith('.mp3') ? [`${prefix}${e.name}`] : []);

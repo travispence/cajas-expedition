@@ -6,6 +6,7 @@ import { encodePhoto, savePhoto } from '../photo-storage.js';
 export const closeUpNames = Object.freeze({
   puya: 'Hummingbird watch', dragonfly: 'Reed patrol', frogs: 'Frog chorus',
   shallows: 'Beneath the watermilfoil',
+  'below-llaviucu': 'Below Llaviucu', hacienda: 'Antigua Cervecería',
 });
 
 const activities = {
@@ -13,6 +14,8 @@ const activities = {
   dragonfly: () => import('./patrol.js'),
   frogs: () => import('./chorus.js'),
   shallows: () => import('../illincocha/underwater.js'),
+  'below-llaviucu': () => import('../llaviucu/lake.js'),
+  hacienda: () => import('../llaviucu/history.js'),
 };
 
 const $ = id => document.getElementById('close-'+id);
@@ -72,9 +75,9 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
     ui.task.textContent = 'Preparing the encounter…';
     const local = ['localhost','127.0.0.1'].includes(location.hostname);
     const base = local ? 'http://'+location.hostname+':8788/' : 'https://travispence.github.io/taller-del-paramo/';
-    $('study').hidden = id==='frogs' || id==='shallows';
+    $('study').hidden = id!=='puya' && id!=='dragonfly';
     $('study').href = base+'lab/'+(id==='puya'?'puya-watch':'reed-patrol')+'/';
-    $('notebook').hidden = $('gallery').hidden = id==='frogs';
+    $('notebook').hidden = $('gallery').hidden = id==='frogs' || id==='hacienda';
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop=0;
     $('return').focus({preventScroll:true});

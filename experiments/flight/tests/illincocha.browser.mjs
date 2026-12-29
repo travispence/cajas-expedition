@@ -110,7 +110,7 @@ test('visit Illincocha at dawn and dusk, photograph woodland and underwater life
   assert.deepEqual(await pose(),origin);
   await page.setViewportSize({width:1280,height:800});
   await journal();
-  assert.match(await el('notebook-total').innerText(),/[1-9]\d* \/ 187/);
+  assert.match(await el('notebook-total').innerText(),/[1-9]\d* \/ 225/);
   await click('notebook-animals');
   await el('notebook-search').fill('Illincocha');
   await page.locator('#notebook-grid button').click();

@@ -40,6 +40,9 @@ import { createGameMenu } from './game-menu.js';
 import { createMouseLook, createMouseLock } from './mouse-look.js';
 import { makeFieldCamera } from './field-camera.js';
 import { lakeId as illincochaId, lakeTitle as illincochaName, viewpoint as illincochaView } from './illincocha/site.js';
+import { areaOf, viewpoint as llaviucuView } from './llaviucu/site.js';
+import { waterAim } from './llaviucu/birds.js';
+import { valleyWalk } from './llaviucu/trails.js';
 import { fieldLessons, setLessonLink } from './field-lessons.js';
 import { createCompass } from './hud-compass.js';
 import { renderFieldWalks } from './field-walks.js';
@@ -1332,14 +1335,15 @@ function updateValleyGuide(visible) {
   }
   const left=remaining<1000?Math.round(remaining)+' m':(remaining/1000).toFixed(1)+' km';
   const height=Math.round(world.baseElevation+pilot.y-(flying?0:1.85)).toLocaleString()+' m';
-  text('valley-stage',complete?'Laguna Llaviucu':flying && active?stage:stage+' · '+height);
-  text('valley-distance',complete?(flying?'Above the lake':'South shore')+' · '+height:
-    manual?'Check the trail ahead':!flying && offset>9?'Return to the path':left+' to Llaviucu');
+  text('valley-stage',state.walk?stage:complete?'Laguna Llaviucu':flying && active?stage:stage+' · '+height);
+  text('valley-distance',complete?(state.walk?'Walk complete':flying?'Above the lake':'South shore')+' · '+height:
+    manual?'Check the trail ahead':!flying && offset>9?'Return to the path':
+    state.walk?(active?Math.round(state.nextStop)+' m to stop':left+' left · '+height):left+' to Llaviucu');
   const action=$('valley-action');
   // In flight the existing thumb control starts and pauses the glide.
   action.hidden=flying || complete;
   action.setAttribute('aria-pressed',String(active));
-  text('valley-action',active?'Pause':'Follow trail');
+  text('valley-action',active?'Pause':state.halt?'Continue':'Follow trail');
 }
 
 // The guide uses the same objective button as the main expedition.
@@ -3034,6 +3038,9 @@ function showWalkLesson(lesson) {
   setLessonLink($('camera-lesson'), lesson);
 }
 function placePilot(pose, lesson) {
+  // A visit can jump to another valley or hour. Only the saved journal
+  // follows the observer. Bearings for calls at the previous site expire.
+  soundCaptions.clear();
   encounters?.reset();
   challenge?.resetFlight();
   thermalPractice=false;
@@ -3062,6 +3069,28 @@ function visitBoulderBank(view, lesson = fieldLessons.boulders) {
   const dx=view.target.x-x, dz=view.target.z-z, ground=world.sampleHeight(x,z);
   placePilot({mode:'walk',x,z,y:ground+1.85,heading:Math.atan2(dx,-dz),
     pitch:Math.atan2(view.target.y-ground-1.63,Math.hypot(dx,dz))}, lesson);
+  return true;
+}
+function visitLlaviucu(site,routeData,subject) {
+  if(site==='uku'||site==='san-antonio'){
+    const walk=valleyWalk(world,routeData,site,hint=>toast(hint,7500));
+    preferences.walkFirstPerson=true;
+    if(sceneAtmosphere==='sky')atmosphere('daylight',false);
+    placePilot(walk.start,site==='uku'?fieldLessons.shore:fieldLessons.woodland);
+    descent.start('walk',walk);
+    updateHud();
+    toast(walk.start.hint,7800);
+    return true;
+  }
+  const pose=llaviucuView(world,site,waterAim,{subject});
+  preferences.walkFirstPerson=true;
+  placePilot(pose,['ducks','lake','marsh','reed'].includes(site)?fieldLessons.shore:fieldLessons.woodland);
+  // Only a named visit sets the hour. Walking into a habitat leaves the
+  // observer's weather alone. Return to hike restores the complete snapshot.
+  weather.returnToWeather();
+  weather.seek(0,{sunHour:pose.hour,recenter:true});
+  atmosphere('living',false);
+  toast(pose.hint,7800);
   return true;
 }
 function visitIllincocha(site) {
@@ -3427,7 +3456,7 @@ function setupExpedition(rawRoutes) {
   });
   on($('camera-encounter'),'click',()=>{
     const id=smallWildlife?.inView(camera);
-    if(id)void closeUps.open(id,id==='shallows'?{x:pilot.x,z:pilot.z}:undefined);
+    if(id)void closeUps.open(id,id==='shallows'||id==='below-llaviucu'?{x:pilot.x,z:pilot.z}:undefined);
   });
   on($('book-notebook'), 'click', () => notebook.open('journal'));
   on($('camera-notebook'), 'click', () => {
@@ -3449,9 +3478,10 @@ function setupExpedition(rawRoutes) {
   // slope. Use the bundled Ruta 7 line only where forest cover agrees.
   const byRuta7=makeTrailFootprint(rawRoutes.etapa.filter(r=>r.number===7),22);
   const photoPlace=p=>byRuta7(p.x,p.z) && world.vegetation.habitat(p.x,p.z).forestBelt
-    ? 'Ruta 7 · Upper montane forest' : regionAt(p.x,p.z) || nearbyLakeLabel(p,true);
+    ? 'Ruta 7 · '+(areaOf(p.x,p.z) ?? 'Upper montane forest') : areaOf(p.x,p.z) || regionAt(p.x,p.z) || nearbyLakeLabel(p,true);
   const subjectsInView=()=>fieldSubjects({lagoon:lagoonWildlife,wildlife:wildlife??trailBirds,studyTarget:birdStudy?.target,
-    fauna,flora:world.wildFlora,illincocha:world.illincocha,camera,nearby:smallWildlife?.targets,focus:lens.active?0:fieldCamera.focusDistance()});
+    fauna,flora:world.wildFlora,illincocha:world.illincocha,valleyForest:world.valleyForest,valleyFauna:world.valleyFauna,
+    camera,nearby:smallWildlife?.targets,focus:lens.active?0:fieldCamera.focusDistance()});
   fieldCamera=makeFieldCamera({camera,renderer,world,subjectsInView,cue:action=>soundscape?.cameraCue(action),locate:photoPlace,redraw:()=>lens.draw('probe'),mouseLook:()=>preferences.mouseMode==='follow',
     offscreenPoint:animal=>animal.kind==='teal' && lagoonWildlife.watch.alive(animal)
       ? {x:animal.x,y:animal.y+.12,z:animal.z} : null,
@@ -4035,6 +4065,8 @@ function animate(time){
     challenge.tick(pilot,dt,skyLook ? skyControls.observedFigure(camera,world) : null,travel.phase==='perched');
   const walkingCameraClearance = pilot.mode === 'walk' ? Math.min(8, camera.position.distanceTo(hiker.group.position)) : 0;
   world.update(dt,elapsed,camera,motionPref,walkingCameraClearance,visibleHikerSightline(),focusedAnimal());
+  world.valleyFauna?.update(camera.position,dt,world.livingSky?.hour ?? (sceneAtmosphere==='golden'?17.8:11),
+    exploring && !expedition.inBook && preferences.wildlife && preferences.encounters && world.vegetationEnabled);
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
   lab?.frame(camera);
   fieldPhotos?.frame(elapsed, !practicing && !document.body.classList.contains('cinematic') && !watch && !mapOn && !travel?.phase && !skyLook && !expedition?.inBook, motionPref);
@@ -4455,7 +4487,10 @@ async function init(){
     const plantTour=surveyStart && !skyControls.direct && !practice;
     const atIllincocha=!skyControls.direct && !practice && shoreWatch==='illincocha' &&
       visitIllincocha(params.get('site'));
-    const watching = atIllincocha || mireStart || groveStart || ridgeStart || mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
+    const valleySite=closeStart==='below-llaviucu'?'lake':closeStart==='hacienda'?'brewery':null;
+    const atLlaviucu=!skyControls.direct && !practice && (shoreWatch==='llaviucu-valley' || valleySite) &&
+      visitLlaviucu(valleySite??params.get('site'),routeData,params.get('view'));
+    const watching = atLlaviucu || atIllincocha || mireStart || groveStart || ridgeStart || mountains || !!outcrop || atValley || plantTour || habitatTour || stormTour || !!closeStart || fieldStart || toolWalk || atFord || atTogllacocha || atBoulders || atStones || atPlants || bearVisit || watchingTeals || atCascade || atWetland || atBed || atBend;
     const openWalks = params.has('walks') && !practice && !watching && !skyControls.direct && !params.has('notebook');
     const openAtlas = params.has('atlas') && !practice && !watching && !skyControls.direct && !openWalks;
     if (openAtlas && sceneAtmosphere==='sky') atmosphere('daylight',false);
@@ -4690,6 +4725,10 @@ async function init(){
             world.streams.climate.challenge=true;
             riverWalk.start(view,options.get('riverMinute'));
             break;
+          case 'llaviucu-valley':
+            visitLlaviucu(options.get('site'),routeData,options.get('view'));
+            if(options.get('site')==='lake')void closeUps.open('below-llaviucu',{x:pilot.x,z:pilot.z,subject:options.get('view')});
+            break;
           case 'illincocha':
             visitIllincocha(options.get('site'));
             if(options.get('site')==='shallows')void closeUps.open('shallows');
@@ -4800,6 +4839,7 @@ async function init(){
         barrier:pilot.walkBarrier,stepHeight:pilot.stepHeight,playing:!!trailPractice?.playing,
         jump:pilot.jump && {time:pilot.jump.time,velocity:pilot.jump.velocity,height:pilot.y-1.85-pilot.jump.floor}}),
       getIllincocha:()=>world.illincocha?.diagnostics()??null,
+      getLlaviucu:()=>world.valleyForest && ({...world.valleyForest.diagnostics(),fauna:world.valleyFauna?.diagnostics()}),
       getGrassCuts:()=>world.plantCuts.stats(),
       getRockSmash:()=>({...world.rockSmash.stats(),finds:fieldFinds.counts('rock')}),
       getDigging:()=>({...world.digging.stats(),finds:fieldFinds.counts('soil')}),
@@ -4888,7 +4928,8 @@ async function init(){
     }
     if(atStones && fishStart)fishing.open(bankKey==='condor-fishing');
     if(atStones && wildStart)void openBackpack(true);
-    if(atIllincocha && params.get('site')==='shallows')void closeUps.open('shallows');
+    if(atLlaviucu && (valleySite??params.get('site'))==='lake')void closeUps.open('below-llaviucu',{x:pilot.x,z:pilot.z,subject:params.get('view')});
+    else if(atIllincocha && params.get('site')==='shallows')void closeUps.open('shallows');
     else if(closeStart)void closeUps.open(closeStart);
     if(fieldStart)inspectStop(site,plantVisit);
     function inspectStop(site,plantVisit){

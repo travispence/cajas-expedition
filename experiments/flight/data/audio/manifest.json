@@ -1253,6 +1253,18 @@
    "use": "frog chorus (Hyloxalus vertebralis)",
    "where": "Azuay, Ecuador",
    "clips": 2
+  },
+  {
+   "id": "inat-195504935",
+   "title": "Culpeo · iNaturalist sound 869200",
+   "author": "Sarah and Fernando",
+   "license": "CC BY-NC 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
+   "page": "https://www.inaturalist.org/observations/195504935",
+   "use": "Culpeo (Lycalopex culpaeus)",
+   "where": "Parinacota Province, Arica y Parinacota, Chile",
+   "clips": 1,
+   "edits": "Trimmed, filtered, faded, levelled and encoded as a mono MP3."
   }
  ],
  "frogs": {
@@ -1392,5 +1404,17 @@
     "source": "inat-35574468"
    }
   ]
+ },
+ "mammals": {
+  "culpeo": {
+   "call": [
+    {
+     "file": "llaviucu/culpeo.mp3",
+     "duration": 1.31,
+     "source": "inat-195504935",
+     "gain": 0.37
+    }
+   ]
+  }
  }
 }

@@ -1665,6 +1665,9 @@ export class SoftwareRenderer {
     paintActors(scene.getObjectByName('Wilderness · temporary objects'),true);
     paintActors(this.world.plantCuts.stumps,true);
     paintActors(this.world.illincocha?.group,true);
+    paintActors(this.world.valleyForest?.group,true);
+    paintActors(this.world.heritage?.group,true);
+    paintActors(this.world.valleyFauna?.group,true);
     paintActors(this.world.llaviucuBoulders?.fringe,true);
     paintActors(this.world.streamBoulders?.fringe,true);
     paintActors(scene.getObjectByName('Free Explore encounters'),true);

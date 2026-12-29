@@ -1,11 +1,12 @@
 import { birdById, birdGuide } from './guide.js';
 import { ranges } from './ranges.js';
 import { birdStops } from '../illincocha/site.js';
+import { valleySearch } from '../llaviucu/records.js';
 import { localWatchSite, clueFor, discovery, isMystery } from './journal.js';
 
 const normalize = value => String(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
   .replace(/[^a-z0-9]/g,'');
-const siteName=entry=>birdStops[entry.id] || entry.illincocha ? 'Illincocha Izhincocha' : '';
+const siteName=entry=>[birdStops[entry.id] || entry.illincocha ? 'Illincocha Izhincocha' : '',valleySearch(entry.id)].join(' ');
 const serial = b=>String(b.number).padStart(3,'0');
 const birdSearch = new Map(birdGuide.map(b=>[b.id,normalize([
   serial(b), b.name, b.local, b.latin, ranges[b.number][0], b.habitat, ...b.sites, siteName(b),

@@ -542,6 +542,44 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
 
   /* --------------------------------------------------------------- update */
+  // One identified recording, heard only near the active animal. Recheck
+  // the caller after decoding so a fast return to the lake stays quiet.
+  let foxDelay=3,foxVoice,foxCalls=0;
+  function quietFox(){
+    if(foxVoice?.source)foxVoice.source.stop();
+    foxVoice=null;
+    foxDelay=3;
+  }
+  function pastureCall(dt,listener){
+    const animal=world?.valleyFauna?.fox;
+    const clip=manifest.mammals?.culpeo?.call[0];
+    if(!animal || !clip || !callsEnabled || !volume || listener.distanceTo(animal)>40){
+      if(foxVoice || foxDelay!==3)quietFox();
+      return;
+    }
+    if(foxVoice?.panner)setPosition(foxVoice.panner,animal);
+    foxDelay-=dt;
+    if(foxDelay>0 || foxVoice)return;
+    foxDelay=rand(35,58);
+    const voice=foxVoice={};
+    buffer(clip.file).then(audio=>{
+      if(voice!==foxVoice)return;
+      if(!audio || animal!==world.valleyFauna.fox || ctx.state!=='running'){
+        foxVoice=null;
+        return;
+      }
+      const source=voice.source=ctx.createBufferSource(), gain=ctx.createGain();
+      const panner=voice.panner=new PannerNode(ctx,{panningModel:'HRTF',refDistance:10,rolloffFactor:1.15});
+      source.buffer=audio;
+      gain.gain.value=clip.gain;
+      setPosition(panner,animal,true);
+      source.connect(gain).connect(panner).connect(birdBus);
+      source.onended=()=>{if(foxVoice===voice)foxVoice=null;};
+      source.start();
+      foxCalls++;
+      onSound?.({kind:'mammal',id:'culpeo',source:animal,distance:listener.distanceTo(animal),duration:audio.duration});
+    });
+  }
   function update(dt, state) {
     if (!ctx || !manifest || !enabled || ctx.state !== 'running') return;
     const listener = state.camera.position, l = ctx.listener, t = ctx.currentTime;
@@ -560,6 +598,8 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     birdLevel = birdsPlaying ? 1-.72*(world.livingSky?.cover??0) : 0;
     birdBus.gain.setTargetAtTime(birdLevel, t, .3);
     if (birdsPlaying) updateBirds(dt, listener, state.timeScale ?? 1);
+    if(birdsPlaying)pastureCall(dt,listener);
+    else if(foxVoice)quietFox();
     updateTrail(dt,listener,state.timeScale ?? 1,state.atmosphere);
     updateAmbient(dt, { listener, speed: state.speed ?? 0, atmosphere: state.atmosphere });
     lastAtmosphere = state.atmosphere;
@@ -573,6 +613,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     if (callsEnabled === !!value) return;
     callsEnabled = !!value;
     if (!callsEnabled) {
+      quietFox();
       trailCalls.reset();
       for (const v of [...voices]) stopVoice(v);
       for (const b of wildlife?.trailResidents ?? []) b.callRequested = false;
@@ -583,7 +624,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     enabled = !!value;
     if (ctx) {
       if (enabled) void resumeContext();
-      else { silenceStorm();thunder.reset();trailCalls.reset();footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+      else { quietFox();silenceStorm();thunder.reset();trailCalls.reset();footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
     }
     onStatus();
   }
@@ -597,7 +638,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
   function diagnostics() {
     return {
-      callsEnabled,trailCount,lastTrailSound,
+      callsEnabled,trailCount,lastTrailSound,foxCalls,
       thunderCount,lastThunder,hail:pellets?.gain.gain.value??0,
       footsteps:footsteps?.count ?? 0,bootsReady:!!footsteps?.ready,
       state: ctx?.state ?? 'locked', enabled, volume, failed, resumeError, ambientState, unsupported, voices: voices.length, loadedClips: buffers.size,

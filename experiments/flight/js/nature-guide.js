@@ -5,6 +5,9 @@ import {clueFor} from './avifauna/journal.js';
 import {journalPlants,illincochaPlants} from '../botanical/plants.js';
 import {FAUNA} from './fauna/species.js';
 import {fish} from './fishing/round.js';
+import {lakeAnimals,lakePlants} from './llaviucu/lake-guide.js';
+import {llaviucuPlants} from './llaviucu/flora-list.js';
+import {valleyAnimals} from './llaviucu/fauna-list.js';
 
 const animalClues = [
   ['rabbit','Ears above the grass','Scan the short grass in the Toreadora meadow for a pair of ears. Keep still when they turn.'],
@@ -51,7 +54,7 @@ animals.push({
   title:'A comma in the current',
   hint:'Look beneath the watermilfoil at Illincocha. Magnify a curved, dark speck until you can see moving legs.',
   notes:'This freshwater crustacean has a dark, curved body and two pairs of antennae. The upper pair is shorter. Males can reach 9 mm.',
-});
+},...valleyAnimals,...lakeAnimals);
 
 // Same order as the botanical walk, followed by the forest, wetland and
 // bird-habitat models. Keep the field marks for the unlocked page.
@@ -72,6 +75,12 @@ const shrubs={
   'hesperomeles-obtusifolia':['brown-backed-chat-tyrant','Look along a high lookout branch for tiny fruits between the thorns.'],
 };
 export const plants=journalPlants.map((plant,i)=>{
+  if (plant.llaviucu) {
+    const n=llaviucuPlants.indexOf(plant);
+    return {...plant,id:'plant:'+plant.id,notes:plant.mark,group:'plants',
+      habitat:plant.kind==='wetland'?'Llaviucu marsh':plant.kind==='epiphyte'?'Forest canopy':'Llaviucu valley',
+      area:cell('llaviucu-plants'+(1+Math.floor(n/12)),n%12,4)};
+  }
   if (plant.illincocha) return {...plant,id:'plant:'+plant.id,notes:plant.mark,group:'plants',
     habitat:'Illincocha',area:cell('illincocha-plants',illincochaPlants.indexOf(plant),1)};
   const stop=Number.isFinite(plant.metres);
@@ -84,6 +93,7 @@ export const plants=journalPlants.map((plant,i)=>{
     area:i<18?cell(i<9?'plants1':'plants2',i%9):cell('plants3',i-18,4)};
 });
 
+plants.push(...lakePlants);
 export const groups={birds:birdGuide,animals,plants};
 export const groupNames={birds:'Birds',animals:'Animals',plants:'Plants'};
 export const species=new Map(Object.values(groups).flat().map(entry=>[entry.id,entry]));

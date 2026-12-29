@@ -14,6 +14,8 @@ import { barkPose } from './avifauna/forest.js';
 import { createStreamRock, disposeStreamRockAssets } from './avifauna/stream-rock.js';
 import { studySites } from './avifauna/study-sites.js';
 import { createResidents, nextBranch, reachUnderLeaf, dabbleChance } from './illincocha/residents.js';
+import { createValleyBirds, valleyBranch, chooseValleyPerch, valleyPose, pendantTarget,
+  huntBank, foragePair, valleyActivity } from './llaviucu/birds.js';
 import { sip } from './habitat-cycle.js';
 
 // Ambient Cajas birds. Three layers, after Reynolds's split between action
@@ -103,6 +105,7 @@ export function createWildlife(scene, world, options = {}) {
   const withCondors = !trailOnly && options.condors !== false;
   const cells = new Map(), birds = new Set(), soarers = [], ripples = [];
   const illincocha=autoPopulate && world.illincocha ? createResidents(world,{birds,addBird,removeBird,makeRoom,settleOn,maxBirds:MAX_BIRDS}) : null;
+  const llaviucu=autoPopulate && world.valleyForest ? createValleyBirds(world,{birds,addBird,removeBird,makeRoom,settleOn,maxBirds:MAX_BIRDS}) : null;
   const jays=createJayEncounter(group,world,software);
   const guan=createGuanEncounter(group,world,software);
   const sites=new Map([[jayCard.id,jays],[guanCard.id,guan]]);
@@ -412,7 +415,7 @@ export function createWildlife(scene, world, options = {}) {
     if (p.end === 'water') { b.mode = 'water'; ripple(b.x, b.wy, b.z, b.sp.length * 2.2); setAct(b, 'settle', .7); }
     else if (p.end === 'perch') {
       b.mode = 'perch'; setAct(b, 'settle', .45);
-      if(b.home.illincocha && Number.isFinite(b.slot?.heading))b.heading=b.slot.heading;
+      if((b.home.illincocha || b.home.valley) && Number.isFinite(b.slot?.heading))b.heading=b.slot.heading;
       if (b.brain !== 'hummer') { b.perchSince = now; b.perchStay = rand(...(PERCH_STAY[b.kind] ?? [10, 30])); }
     }
     else if (p.end === 'hover') { b.mode = 'hover'; setAct(b, 'hover', rand(1.2, 2.6)); }
@@ -487,7 +490,9 @@ export function createWildlife(scene, world, options = {}) {
     if (b.brain === 'hummer') { hummerFlee(b); return; }
     if (b.brain==='raptor' || b.brain==='aerial') { startCircuit(b);return; }
     if (b.brain==='percher') {
-      const refuge=(b.home.illincocha && nextBranch(b,observer,true)) || pickSlot(b,b,42);
+      const refuge=(b.home.illincocha && nextBranch(b,observer,true)) ||
+        (b.home.route && valleyBranch(b,observer,true)) || pickSlot(b,b,42);
+      if(b.home.valley==='flock' && !leader)spread(b);
       if (refuge) { flyToPerch(b,refuge,{flee:true}); return; }
     }
     if (b.kind === 'lapwing' && b.fear < 2.5 && !leader) { startMobbing(b); spread(b); return; }
@@ -669,6 +674,7 @@ export function createWildlife(scene, world, options = {}) {
         break;
       case 'retreat': done = walkToward(b, dt, tp, sp.gait === 'hop' ? 1.6 : 2.2) || b.actT > b.dur; if (sp.gait !== 'hop') tp.headPitch = .15; break;
       case 'walk': done = walkToward(b, dt, tp, sp.gait === 'run' ? 1 : 1) || b.actT > b.dur; break;
+      case 'strike': huntBank(b,tp,world); break;
       case 'peck': {
         // A short series of pecks; caracaras dig with heavier, slower strokes.
         const period = b.kind === 'caracara' ? .55 : b.kind === 'lapwing' ? .5 : .32;
@@ -693,6 +699,11 @@ export function createWildlife(scene, world, options = {}) {
     const sp = b.sp, home = b.home;
     const bank=bankFor(b);
     const away = Math.hypot(b.x - home.x, b.z - home.z);
+    if(home.bank && away<.05 && b.act!=='watch'){
+      if(b.act==='strike')setAct(b,'look',rand(5,10));
+      else setAct(b,'strike',3);
+      return;
+    }
     if (away > home.r * 2.5 && b.calm > 15 && b.fear < 1) {
       const back = pointNear(home.x, home.z, home.r, bank);
       if (back) { flyTo(b, back.x, groundY(back.x, back.z), back.z, 'ground', { act: 'home' }); return; }
@@ -748,6 +759,7 @@ export function createWildlife(scene, world, options = {}) {
       case 'settle': tp.fold = smooth(clamp(b.actT / (b.dur * .8), 0, 1)); tp.tailSpread = .4 * (1 - b.actT / b.dur); break;
       case 'look': look(b, dt, tp); break;
       case 'glean': reachUnderLeaf(tp,b.actT,b.dur); break;
+      case 'pluck': case 'still': case 'inspect': valleyPose(b,tp); break;
       case 'sing': tp.headPitch = .38 + Math.sin(b.actT * 11) * .05; tp.tailPitch = sp.tailFlick ? .35 : .1; break;
       case 'preen': {
         const side = b.aux.side ??= Math.random() < .5 ? -1 : 1;
@@ -760,6 +772,7 @@ export function createWildlife(scene, world, options = {}) {
     if (done) choosePerched(b);
   }
   function choosePerched(b) {
+    if(b.home.route)return chooseValleyPerch(b,observer,now,setAct,flyToPerch);
     if(b.home.illincocha){
       const leaf=b.slot?.leaf,bark=b.slot?.bark;
       const stay=leaf?8:bark?5:b.kind==='mouse-colored-thistletail'?7:b.sp.nocturnal?26:4;
@@ -846,7 +859,7 @@ export function createWildlife(scene, world, options = {}) {
       default: done = true;
     }
     b.y = floatY(b, b.wy) + sink;
-    if (b.home.illincocha && world.disturbances &&
+    if ((b.home.illincocha || b.home.pair) && world.disturbances &&
         (b.x-observer.x)**2+(b.z-observer.z)**2 < 55*55) {
       // Use the lake's shared disturbance budget. A moving bird leaves
       // a short track. Tipping forward puts the impact ahead of its feet.
@@ -892,6 +905,7 @@ export function createWildlife(scene, world, options = {}) {
   function chooseWater(b) {
     const sp = b.sp, home = b.home;
     if (b.act === 'surface') { setAct(b, 'look', rand(1, 2.5)); return; }
+    if(home.pair && b.fear<1 && b.act!=='retreat')return foragePair(b,pointNear,isOpenWater,startDive,setAct);
     const roll = Math.random();
     if (b.kind === 'gull') {
       if (roll < .3 || b.calm > 30) { startPatrol(b); return; }
@@ -966,7 +980,9 @@ export function createWildlife(scene, world, options = {}) {
     const patch=world.habitats?.site('flowers',shrub);
     const sector=f=>shrub.flowers.indexOf(f)%3;
     const fresh=patch && options.filter(f=>patch.nectar[sector(f)]>.38);
-    const flower = pick(fresh?.length ? fresh : options);
+    const choices=fresh?.length ? fresh : options;
+    const flower = shrub.pendant && !exclude ? choices[0] : pick(choices);
+    if(shrub.pendant)return pendantTarget(shrub,flower,sector(flower),sp);
     const outward = Math.atan2(flower.x - shrub.x, -(flower.z - shrub.z)) + rand(-.5, .5);
     // Hover just outside the flower, bill pointing in.
     const reach = sp.probe?.reach ?? .068;
@@ -1014,9 +1030,11 @@ export function createWildlife(scene, world, options = {}) {
         const patch=world.habitats.site('flowers',tgt.shrub);
         sip(patch,tgt.sector,b.pollen??={});
       }
-      const fx = tgt.x + Math.sin(tgt.facing) * probe, fz = tgt.z - Math.cos(tgt.facing) * probe;
+      if(tgt.lift)tp.headPitch=tgt.lift;
+      const advance=tgt.lift ? .26*probe : probe;
+      const fx = tgt.x + Math.sin(tgt.facing) * advance, fz = tgt.z - Math.cos(tgt.facing) * advance;
       b.x = damp(b.x, fx, 10, dt); b.z = damp(b.z, fz, 10, dt);
-      b.y = damp(b.y, tgt.y + Math.sin(b.actT * 7.3) * .004, 10, dt);
+      b.y = damp(b.y, tgt.y + (tgt.lift?probe:Math.sin(b.actT * 7.3) * .004), 10, dt);
       b.heading = dampAngle(b.heading, tgt.facing, 9, dt);
     }
     if (done) chooseHummer(b);
@@ -1026,6 +1044,7 @@ export function createWildlife(scene, world, options = {}) {
     if(!shrubs.length)return hummerFlee(b);
     const roll = Math.random();
     if (b.mode === 'perch' && (b.act === 'settle' || b.act === 'watch')) { setAct(b, 'perch', rand(3, 9)); return; }
+    if(b.home.valley==='nectar' && b.mode==='perch' && !b.target)return hummerToFlower(b,shrubs[0]);
     if(b.home.leaves && world.vegetation?.current?.share.wood!==0 && !b.target?.leaf && roll<.77){
       const slot=b.home.leaves.find(s=>!s.taken && Math.hypot(s.x-observer.x,s.z-observer.z)>b.sp.flush);
       if(slot){
@@ -1067,7 +1086,7 @@ export function createWildlife(scene, world, options = {}) {
   function hummerToPerch(b) {
     if(b.target?.leaf)b.target=null;
     // Back to a lookout: usually its own twig, sometimes a Polylepis crown.
-    const lookout = !b.home.illincocha && Math.random() < .3 ? pickSlot(b, b.home, b.home.r + 20, { awayFromObserver: false, kinds: ['tree'] }) : null;
+    const lookout = !b.home.illincocha && !b.home.valley && Math.random() < .3 ? pickSlot(b, b.home, b.home.r + 20, { awayFromObserver: false, kinds: ['tree'] }) : null;
     if (lookout) { b.perch = lookout; flyToPerch(b, lookout, { cruise: .8 }); return; }
     const shrubs = flowering(b.home), shrub = shrubs.find(s => s.perch === b.perch) ?? pick(shrubs);
     if(!shrub)return hummerFlee(b);
@@ -1439,6 +1458,7 @@ export function createWildlife(scene, world, options = {}) {
 
   function manageCells() {
     illincocha?.update(focus,pinned,period.dusk,period.dark);
+    llaviucu?.update(focus,pinned,period);
     // Survey the nearest unvisited cells first; a few per tick right after a
     // jump, then one at a time so frame times stay even.
     const cx = Math.floor(focus.x / CELL), cz = Math.floor(focus.z / CELL), reach = Math.ceil(SPAWN_RADIUS / CELL);
@@ -1668,6 +1688,10 @@ export function createWildlife(scene, world, options = {}) {
     if(b.kind===jayCard.id)return {look:'watching from an Arrayán',notice:'looking toward the trail',push:'crouching to hop',hop:'hopping along the branch',settle:'balancing on the branch'}[b.act];
     if(b.act==='shelter')return b.mode==='perch'?'sheltering on a perch':'crouching in the rain';
     if(b.act==='glean')return 'probing beneath a Gynoxys leaf';
+    if(b.home?.valley){
+      const label=valleyActivity(b);
+      if(label)return label;
+    }
     if(b.slot?.feature==='lookout' && b.mode==='perch' && b.act==='look')return 'scanning the slope from a high branch';
     if(b.slot?.treeName==='Scrub' && b.mode==='perch')return b.act==='sing'?'singing in low scrub':'perched in low scrub';
     if(b.mode==='hover' && b.target?.leaf)return 'hovering and probing beneath a Gynoxys leaf';
@@ -1687,6 +1711,7 @@ export function createWildlife(scene, world, options = {}) {
   }
   function clear() {
     illincocha?.clear();
+    llaviucu?.clear();
     clearStaged();
     for(const site of sites.values())site.clear();
     slots.clear(); perchCache.clear();
@@ -1702,6 +1727,7 @@ export function createWildlife(scene, world, options = {}) {
       enabled, clock: Math.round(now * 10) / 10, observer: { speed: Math.round(observer.speed * 100) / 100, flying: observer.flying }, birds: all.length, visible: all.filter(b => b.visible).length, cells: cells.size,
       condors: soarers.map(s => ({ mode: s.mode, distance: Math.round(Math.hypot(s.x - observer.x, s.z - observer.z)), height: Math.round(s.y - groundY(s.x, s.z)) })),
       illincocha:illincocha?.diagnostics()??[],
+      llaviucu:llaviucu?.diagnostics()??[],
       bySpecies, seen: [...sightings.keys()],
       perched: [...birds].filter(b => b.mode === 'perch' && b.slot).map(b => `${b.kind} on ${b.slot.kind}`),
       guan:guan.residents.map(({x,y,z,act,detail,index,task})=>({x,y,z,act,detail,index,task,berries:guan.remaining()})),

@@ -1,6 +1,8 @@
 // Stable observation IDs keep previously saved photographs valid across
 // taxonomic revisions. Site associations refer to valleys, never to perches.
 import { atIllincocha } from '../illincocha/site.js';
+import { valleyWeight } from '../llaviucu/birds-evidence.js';
+import { inValley } from '../llaviucu/site.js';
 import { GUIDE_IDS, SPECIES } from '../birds.js';
 import { jayCard } from '../montane/jay-encounter.js';
 import { guanCard } from '../montane/guan-encounter.js';
@@ -45,6 +47,9 @@ export const birdGuide = Object.values(GUIDE_IDS).map((id,index)=>{
 export const birdById = new Map(birdGuide.map(b=>[b.id,b]));
 export const birdZones = Object.fromEntries(Object.keys(habitats).map(zone=>[zone,birdGuide.filter(
   b=>b.zone===zone && SPECIES[b.id])]));
+// These two woodland generalists were also observed at Llaviucu. Their
+// primary atlas sites remain in Polylepis, including the Toreadora record.
+const valleyForest=[...birdZones.forest,birdById.get('pearled-treerunner'),birdById.get('white-throated-tyrannulet')];
 
 export function regionAt(x,z){
   if (atIllincocha(x,z)) return 'Illincocha';
@@ -71,11 +76,15 @@ export function fitsRange(b,point,period){
 export function selectResident(zone,point,period,rng,avoid) {
   const weighted=[];
   let total=0;
-  for(const b of birdZones[zone]){
+  // Extend encounters up the San Antonio trail without changing the
+  // canonical atlas grid used to generate the park-wide study sites.
+  const valley=point.region==='Llaviucu' || inValley(point.x,point.z);
+  for(const b of valley && zone==='forest'?valleyForest:birdZones[zone]){
     if (!fitsRange(b,point,period)) continue;
     // Relative game weights, never probabilities inferred from sighting counts.
     let weight=[.35,.8,1.5,2.25][b.abundance];
-    if (point.region && b.sites.some(s=>s.includes(point.region))) weight*= [26,28,5].includes(b.number) ? .6 : 3;
+    if(valley)weight*=valleyWeight(b.id);
+    else if (point.region && b.sites.some(s=>s.includes(point.region))) weight*=3;
     if (b.nocturnal) weight*=5;
     if (avoid?.has(b.id)) weight*=.22;
     weighted.push([b.id,total+=weight]);

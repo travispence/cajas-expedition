@@ -1,5 +1,6 @@
 import { fieldLessons, setLessonLink } from './field-lessons.js';
 import { PRACTICE_SITES } from './practice-sites.js';
+import { walkChoices } from './llaviucu/site.js';
 
 const groups = [
   {
@@ -96,6 +97,24 @@ const groups = [
     id: 'walks-banks', shortName: 'Woods & rocks', title: 'Forests, rock banks and fungi',
     lesson: fieldLessons.boulders,
     walks: [
+      {
+        name: 'Llaviucu · From the lake to the marsh',
+        note: 'Circle Zorrocucho on the 2.1 km Uku walk. Pause for a mixed flock, a hanging flower and ripples on the lake. Or go straight to a watch below.',
+        lesson: fieldLessons.shore,
+        starts: walkChoices('uku','ducks','litter','lake','flock','twigs','nectar','reed','marsh'),
+      },
+      {
+        name: 'Llaviucu · The old hacienda',
+        note: 'Look through the camera at the brewery ruins. Walk west into the recovering pastures and compare the visitors to one flowering bush by day and at dusk.',
+        lesson: fieldLessons.woodland,
+        starts: walkChoices('brewery','lookout','meadow','bat','coati','pasture','web','stream'),
+      },
+      {
+        name: 'Llaviucu · Bosque de San Antonio',
+        note: 'Walk 2.7 km west from the parking area along the south shore and Ruta 7. Continue into the woods for a fallen log and its visitors. The observation sites are simulated.',
+        lesson: fieldLessons.woodland,
+        starts: walkChoices('san-antonio','fruit','epiphyte','shade','log','paca'),
+      },
       {
         name: 'Laguna Illincocha · Izhincocha',
         note: 'Follow the south bank from floating flowers to a sheltered grove. Watch the undersides of leaves or magnify the tiny animals among the watermilfoil. The observation points are simulated.',

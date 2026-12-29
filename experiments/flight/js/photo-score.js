@@ -40,11 +40,11 @@ export const pageStars = page => page ? clampStars(page.stars ?? 1) : 0;
 
 const ranks = [
   [0, 'Newcomer'], [5, 'Trail walker'], [15, 'Keen eye'], [30, 'Lake watcher'], [50, 'Field naturalist'],
-  [80, 'Páramo guide'], [115, 'Forest listener'], [150, 'Keeper of the lakes'], [187, 'Voice of Cajas'],
+  [80, 'Páramo guide'], [115, 'Forest listener'], [150, 'Keeper of the lakes'],
 ];
 // The last rank is always the whole list, even if more species are added.
-export function rankFor(total, size = 187) {
-  const steps = ranks.map(([at, name], i) => [i === ranks.length - 1 ? size : at, name]);
+export function rankFor(total, size = 225) {
+  const steps = [...ranks, [size, 'Voice of Cajas']];
   let index = 0;
   while (index + 1 < steps.length && total >= steps[index + 1][0]) index++;
   const next = steps[index + 1];

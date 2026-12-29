@@ -31,7 +31,7 @@ def raw_path(item):
 def download(trail_only=False):
     RAW.mkdir(parents=True, exist_ok=True)
     failed = []
-    items = trail_sources() if trail_only else SOURCES['birds'] + SOURCES['ambient'] + SOURCES.get('frogs', [])
+    items = trail_sources() if trail_only else SOURCES['birds'] + SOURCES['ambient'] + SOURCES.get('frogs', []) + SOURCES.get('mammals', [])
     for item in items:
         target = raw_path(item)
         if target.exists() and target.stat().st_size:
@@ -288,6 +288,22 @@ def build():
             'license': item['license'], 'page': item['page'], 'use': f"frog chorus ({item['latin']})", 'where': item['locality'], 'clips': len(calls)})
         spans = ', '.join(f"{c['start']:.1f}-{c['end']:.1f}s" for c in calls)
         print(f"{item['id']:15} {species:12} {len(calls)} clips  {spans}")
+    for item in SOURCES.get('mammals', []):
+        path = raw_path(item)
+        if hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
+            raise ValueError(f"{item['id']}: check licence and source before cutting")
+        hp, lp = item['highpass'], item['lowpass']
+        mono = decode(path, BIRD_RATE, 1, f'highpass=f={hp},highpass=f={hp},lowpass=f={lp},lowpass=f={lp}')
+        (start, end), = item['windows']
+        clip = cut(mono, BIRD_RATE, start, end, 0, 0, item['fades'])
+        name = f"llaviucu/{item['species']}.mp3"
+        encode(clip, BIRD_RATE, OUT / name, '64k')
+        manifest.setdefault('mammals', {})[item['species']] = {'call': [{'file': name,
+            'duration': round(len(clip) / BIRD_RATE, 2), 'source': item['id'], 'gain': item['gain']}]}
+        manifest['credits'].append({'id': item['id'], 'title': 'Culpeo · iNaturalist sound 869200',
+            'author': item['recordist'], 'license': item['license'], 'licenseUrl': item['licenseUrl'],
+            'page': item['page'], 'use': f"Culpeo ({item['latin']})", 'where': item['locality'], 'clips': 1,
+            'edits': 'Trimmed, filtered, faded, levelled and encoded as a mono MP3.'})
     (OUT / 'manifest.json').write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + '\n')
     total = sum(f.stat().st_size for f in OUT.rglob('*.mp3'))
     print(f"\n{sum(1 for _ in OUT.rglob('*.mp3'))} clips, {total / 1e6:.2f} MB in {OUT.relative_to(ROOT)}")

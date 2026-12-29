@@ -79,6 +79,7 @@ function extendPaths(trails,{grid,original,ways}) {
   trails.osm.push({
     id:'llaviucu-loop', name:'Llaviucu · Lakeside paths', kind:'way', surface:'dirt', width:1.55,
     osmWayIds:[390506342,390517064,50443340,944107533,944107532], lines:[south,north],
+    approach:ways[47650315],
     sourceUrl:'https://www.openstreetmap.org/way/50443340',
     note:'Mapped paths from the end of Ruta 7 around Laguna Llaviucu. Follow the south bank for a close view of the water.',
   });
