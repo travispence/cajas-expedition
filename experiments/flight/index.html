@@ -1163,6 +1163,7 @@
               <input id="walk-pace-slider" type="range" min="1" max="12" step="1" value="2">
               <p class="setting-help" id="walk-pace-speeds">3.3 m/s walking · 8.3 m/s running</p>
             </div>
+            <label class="toggle-row" for="rumble-toggle"><span>Controller vibration<small>A pulse for focus, the shutter and new finds</small></span><input id="rumble-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
             <label class="toggle-row" for="walk-first-person">
               <span>First-person walking<small>Turn off to follow the hiker from behind.</small></span>
               <input type="checkbox" id="walk-first-person" aria-controls="camera-distance-row" checked>
@@ -1249,6 +1250,7 @@
             <audio id="basic-audio-player" preload="none" loop playsinline hidden></audio>
             <div class="setting-row range-setting sound-volume-row"><label for="sound-volume">Volume</label><output id="sound-volume-setting" for="sound-volume">80%</output><input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.8"></div>
             <label class="toggle-row" for="wildlife-calls-toggle"><span>Wildlife calls</span><input id="wildlife-calls-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="sound-captions-toggle"><span>Show what you hear<small>Points toward calls and names the species you have photographed</small></span><input id="sound-captions-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
             <label class="toggle-row" for="stream-sounds"><span>Directional stream sounds</span><input id="stream-sounds" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></label>
           </section>
         </section>
@@ -1286,9 +1288,9 @@
             <dl class="key-list">
               <div><dt>Left stick</dt><dd>Walk or steer the condor</dd></div>
               <div><dt>Right stick</dt><dd>Look around or aim the field camera. Click to centre.</dd></div>
-              <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective.</dd></div>
+              <div><dt>Triggers</dt><dd>Right to run or boost. Left to follow the trail or use the current objective. In the camera, right takes the photo and left marks a subject.</dd></div>
               <div><dt>Face buttons</dt><dd>Bottom selects, cuts plants on foot, takes a photo or flaps. Hold it facing a tree to chop or a rock to smash. Right opens or closes the camera and goes back in menus. Top switches between hiker and condor, cancels a transition or returns from Orbit. Left changes perspective.</dd></div>
-              <div><dt>Shoulders</dt><dd>On foot, left digs on land or fishes at the water. Press right to jump. Stand still facing a lake and hold right to skip a stone. In flight, right climbs and left descends. In camera and orbit views they zoom.</dd></div>
+              <div><dt>Shoulders</dt><dd>On foot, left digs on land or fishes at the water. Press right to jump. Stand still facing a lake and hold right to skip a stone. In flight, right climbs and left descends. In camera and orbit views they zoom. In the field journal they turn the page.</dd></div>
               <div><dt>D-pad</dt><dd>Move between controls. On a slider or list, left and right change the value. While exploring, up or down changes hiking pace and left or right cycles modes in Free Explore. Near a field print, left retrieves it.</dd></div>
               <div><dt>Start / +</dt><dd>Start or pause flight. On foot, open the game menu. In flight, click the left stick for the journal, then press Start for the menu.</dd></div>
               <div><dt>Select / −</dt><dd>Show the map. Click the left stick for the journal and choose Field tools for wildlife, places, or settings.</dd></div>
@@ -1443,9 +1445,11 @@
 
   <section id="field-camera" aria-label="Field camera" hidden>
     <div class="camera-frame" id="photo-frame">
-      <span class="camera-reticle"></span>
+      <span class="camera-thirds" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="camera-reticle" aria-hidden="true"><svg viewBox="-40 -40 80 80"><circle r="15"/><path class="cross" d="M0-31V-20M0 20v11M-31 0h11M20 0h11"/><circle class="dot" r="1.6"/></svg></span>
       <span id="focus-edge" hidden aria-hidden="true"><svg viewBox="0 0 28 28"><circle cx="10" cy="14" r="2"/><path d="m14 7 7 7-7 7"/></svg></span>
-      <span id="photo-curtain" aria-hidden="true"></span>
+      <span id="photo-curtain" aria-hidden="true"><i></i><i></i></span>
+      <span id="photo-flash" aria-hidden="true"></span>
       <span id="focus-brackets" hidden></span>
       <span id="focus-caption" role="status" aria-live="polite" hidden></span>
     </div>
@@ -1473,6 +1477,8 @@
         <strong id="discovery-title"></strong>
         <span id="discovery-description"></span>
         <span id="discovery-stage"></span>
+        <span id="discovery-stars" aria-hidden="true" hidden></span>
+        <span id="discovery-gain" hidden></span>
       </span>
       <span class="discovery-base"><span id="discovery-total"></span><span class="discovery-open"><kbd>J</kbd> View entry</span></span>
     </button>
@@ -1504,6 +1510,8 @@
       <button type="button" id="photo-shutter" aria-label="Take photo" aria-describedby="photo-status" aria-keyshortcuts="C Space" title="Take photo · C or Space"><span aria-hidden="true"></span><b><kbd>Space</kbd> Take photo</b></button>
       <p id="photo-status" role="status"></p>
     </div>
+    <ul id="camera-pad" aria-hidden="true" hidden></ul>
+    <span id="photo-print" aria-hidden="true" hidden><canvas id="photo-print-image" width="16" height="9"></canvas><span id="photo-print-stars"><i>★</i><i>★</i><i>★</i></span></span>
   </section>
 
   <svg class="journal-symbols" width="0" height="0" aria-hidden="true" focusable="false">
@@ -1545,6 +1553,7 @@
         <p id="notebook-conditions"></p>
         <div class="journal-view" aria-hidden="true"></div>
         <button id="notebook-lead" type="button" class="journal-lead"></button>
+        <div id="notebook-shots" role="group" aria-label="More photos to try"></div>
         <button type="button" class="journal-solid" id="notebook-return">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="3.6" r="2.4" fill="currentColor" stroke="none"/><path d="m10 13 1-6 4 4 4 1m-9 1 4 3 1 6m-5-9-4 9M8 6l-2 6M19 9l1 13" stroke-width="2.4"/></svg>
           <span>Resume walk</span>
@@ -1552,6 +1561,7 @@
       </div>
       <div class="journal-life">
         <div class="journal-home-heading"><h2>Life list</h2><span id="notebook-total"></span></div>
+        <div id="notebook-rank"><strong id="notebook-rank-name"></strong><span id="notebook-rank-next"></span><span id="notebook-star-total"></span></div>
         <p id="notebook-tip"></p>
         <div id="notebook-groups">
           <button id="notebook-birds" type="button"></button>
@@ -1578,6 +1588,7 @@
         <select id="notebook-habitat" aria-label="Habitat"></select>
         <label id="notebook-unseen"><input type="checkbox" id="notebook-missing"> Still to find</label>
         <button id="notebook-only-heard" type="button" aria-pressed="false">Heard only</button>
+        <button id="notebook-only-improve" type="button" aria-pressed="false" hidden>Under three stars</button>
       </div>
       <p id="notebook-summary" role="status"></p>
       <div id="notebook-grid"></div>
@@ -1653,6 +1664,7 @@
           <h2 id="notebook-name" tabindex="-1"></h2>
           <p class="notebook-names"><span id="notebook-local" lang="es"></span><i id="notebook-latin"></i></p>
           <p id="notebook-number"></p>
+          <p id="notebook-stars" hidden></p>
         </header>
         <div id="notebook-mystery-slot"></div>
         <div id="notebook-field-mark" hidden><h3>Field marks</h3><p id="notebook-mark"></p>
@@ -1679,6 +1691,7 @@
     </article>
     <span id="notebook-tally" class="journal-sr"></span>
     <p id="notebook-status" role="status"></p>
+    <ul id="notebook-pad" class="pad-hints" aria-hidden="true" hidden></ul>
   </dialog>
   <dialog id="photo-gallery" aria-labelledby="gallery-title">
     <header class="gallery-header">
@@ -1694,12 +1707,15 @@
       </div>
       <div class="gallery-actions"><button id="gallery-all" type="button">All photos</button><button id="gallery-delete" type="button">Delete photo</button></div>
     </section>
+    <ul id="gallery-pad" class="pad-hints" aria-hidden="true" hidden></ul>
   </dialog>
   <dialog id="gallery-confirm" aria-labelledby="gallery-confirm-title">
     <h1 id="gallery-confirm-title">Delete this photo?</h1>
     <p>This removes the image from this browser. Your journal entry stays.</p>
     <form method="dialog" class="gallery-actions"><button autofocus value="cancel">Keep photo</button><button value="delete">Delete photo</button></form>
   </dialog>
+  <ul id="sound-captions" aria-hidden="true" hidden></ul>
+  <span id="sound-captions-live" class="sound-live" role="status" aria-live="polite"></span>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript><div class="noscript">This world needs JavaScript enabled to render its terrain and controls.</div></noscript>
   <script type="module" src="./js/app.js"></script>

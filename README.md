@@ -59,7 +59,9 @@ Choose **Night sky → Time → Live now** to follow the current sky over Cajas.
 
 Open the journal with **J** and choose **[Naturalist Challenge](experiments/flight/?challenge)**. Select a badge for a hint. Each completed challenge unlocks a field note. Badges stay in this browser across expeditions. The seven-lake run starts over when you land or jump to another location.
 
-Open [Tools → Field journal](experiments/flight/?notebook=journal) and choose a silhouette. A clear photo reveals the name, illustration, field marks and a clue for the next find. Your life list has 145 birds, 10 other animals and 32 plants. The Botanical Walk saves to the same journal. Select **My records** to write a note or choose a favorite photograph.
+Open [Tools → Field journal](experiments/flight/?notebook=journal) and choose a silhouette. A clear photo reveals the name, illustration, field marks and a clue for the next find. Your life list has 145 birds, 10 other animals and 32 plants. The Botanical Walk saves to the same journal. Select **My records** to write a note or choose a favorite photograph. Each photo earns up to three stars: one for a clear view, one for filling the frame, and one for a whole, well-placed subject. A better photo replaces the old one unless you chose it yourself.
+
+Calls, wingbeats and splashes appear beside the view with an arrow toward the sound. A bird stays **Unidentified** until you photograph it. Turn these off with **Settings → Sound → Show what you hear**.
 
 Open **[Tools → Wildlife](experiments/flight/?watch=wildlife)** with **B**. Choose a nearby animal, visit the [Toreadora meadow](experiments/flight/?watch=meadow) or watch an Andean teal at the lagoon. The camera follows the animal while your hiker or condor stays in place. **Next** or **N** moves through the group. Open **Controls** for actions, slow motion and other individuals. Press **P** for a photograph or **Esc** to return.
 
@@ -77,7 +79,7 @@ Look for short fringes of reeds around sheltered lake inlets. From the air, comp
 
 On **Android TV**, hold the remote D-pad up or down to walk or pitch, and left or right to steer. Press **OK** while walking to jump. Stop and press **OK** for quick actions such as your next objective, the camera or the journal. In Condor Slalom use left and right to steer, hold up to boost and press OK to pause. Back closes a menu.
 
-Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective or changes between walking, flight and perching in Free Explore. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
+Use a game controller with either movement mode. The left stick moves or steers, the right stick looks around, and the left trigger activates the current expedition objective or changes between walking, flight and perching in Free Explore. In the field camera, the left stick makes fine adjustments, the shoulder buttons zoom, and the bottom button or right trigger takes the photo. In the field journal, the shoulder buttons turn pages and the back button goes back one level. Turn off rumble with **Settings → Movement → Controller vibration**. Open **Controls → Controller** for the bindings or the [controller check](experiments/flight/controller/index.html).
 
 If the game is quiet, open **Settings → Sound** and tap **Enable sound** when shown. If the full soundscape is still silent, choose **Use basic audio** to play a wind loop through the browser’s media player. Basic audio uses your device volume and omits wildlife and water effects. **Use full soundscape** restores the normal mix.
 

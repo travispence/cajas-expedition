@@ -377,7 +377,7 @@ function makeCalls(camera) {
       if (player?.isPlaying) player.stop();
       player?.removeFromParent();
     },
-    play(emitter) {
+    play(emitter, started) {
       if (!enabled || unavailable || pending || player?.isPlaying || listener?.context.state !== 'running') return false;
       const request = { emitter };
       pending = request;
@@ -390,6 +390,7 @@ function makeCalls(camera) {
         pending = undefined;
         emitter.add(player);
         player.setBuffer(buffer).play();
+        started?.(buffer.duration);
       }).catch(error => {
         unavailable = true;
         pending = undefined;
@@ -517,7 +518,7 @@ function incomingPose(site, arrival, time, duration) {
   };
 }
 
-export function createLagoonWildlife(scene, camera, world, { software = false, density = 8 } = {}) {
+export function createLagoonWildlife(scene, camera, world, { software = false, density = 8, onSound } = {}) {
   const sites = habitats(world);
   const calls = makeCalls(camera);
   const forageRoutes = sites.map(site => ({ lake: site.name, tracks: site.forageTracks.map(track => ({
@@ -740,7 +741,7 @@ export function createLagoonWildlife(scene, camera, world, { software = false, d
         soundAnchor.position.set(pose.x, pose.y, pose.z);
       }
     }
-    if (timeScale && caller >= 0 && time >= nextCall && calls.play(soundAnchor)) {
+    if (timeScale && caller >= 0 && time >= nextCall && calls.play(soundAnchor, duration => onSound?.({ kind: 'bird', id: 'teal', role: 'call', source: soundAnchor.position, duration }))) {
       speaker = caller;
       const pose = poses[caller];
       soundAnchor.position.set(pose.x, pose.y, pose.z);

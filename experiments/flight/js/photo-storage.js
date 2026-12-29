@@ -1,3 +1,5 @@
+import { clampStars, pageStars } from './photo-score.js';
+
 export const PHOTO_LIMIT = 500;
 const database = 'cajas-expedition-photos';
 const photos = 'photos';
@@ -48,6 +50,21 @@ export function deletePhoto(id) {
   return transaction(photos, 'readwrite', tx => tx.objectStore(photos).delete(id));
 }
 
+// Ratings for the viewfinder, without reading a blob into the page.
+export async function notebookStars() {
+  const stars = new Map();
+  await transaction(pages, 'readonly', tx => {
+    const cursor = tx.objectStore(pages).openCursor();
+    cursor.onsuccess = () => {
+      if (!cursor.result) return;
+      stars.set(cursor.result.key, pageStars(cursor.result.value));
+      cursor.result.continue();
+    };
+    return cursor;
+  });
+  return stars;
+}
+
 // The viewfinder only needs identities. Never load photo blobs on camera open.
 export function notebookIds() {
   return transaction(pages, 'readonly', tx => tx.objectStore(pages).getAllKeys()).then(keys => new Set(keys));
@@ -66,7 +83,7 @@ export async function savePhoto(photo) {
   // Derive rewards inside the gallery write. Another tab may have added the
   // same species since the viewfinder last checked. Nothing is announced
   // until both the photo and every journal entry have committed.
-  const added = [], known = new Set();
+  const added = [], known = new Set(), improved = [], fresh = [];
   let photoId;
   const subjects = new Map();
   for (const item of photo.subjects ?? []) {
@@ -87,17 +104,30 @@ export async function savePhoto(photo) {
           found.onsuccess = () => {
             const record = { photoId, takenAt: photo.takenAt, place: subject.place, origin: subject.origin,
               ...(subject.gamePoint && {gamePoint:subject.gamePoint}) };
-            const observed=[...new Set([...(found.result?.observed??[]),...(subject.behaviors??[])])];
+            const seen = found.result?.observed ?? [];
+            const observed=[...new Set([...seen,...(subject.behaviors??[])])];
+            const stars = clampStars(subject.stars);
             if (found.result) {
-              const entry = found.result;
-              notebook.put({ ...entry, last: record, observed, observations: (entry.observations ?? 1) + 1 });
+              const entry = found.result, best = pageStars(entry);
+              const next = { ...entry, last: record, observed, observations: (entry.observations ?? 1) + 1,
+                stars: Math.max(best, stars) };
+              const behaviors = observed.filter(name => !seen.includes(name));
+              if (behaviors.length) fresh.push({ id: subject.speciesId, behaviors });
+              if (stars <= best) { notebook.put(next); return; }
+              improved.push({ id: subject.speciesId, from: best, stars });
+              // A better photo takes over the page unless the player picked
+              // the current one, or it is the only copy left.
+              if (entry.chosen !== false || !entry.featured) { notebook.put(next); return; }
+              const old = gallery.count(entry.featured.id);
+              old.onsuccess = () => notebook.put(old.result
+                ? { ...next, featured: featured({ ...photo, id: photoId }, subject) } : next);
               return;
             }
             added.push(subject.speciesId);
             known.add(subject.speciesId);
             notebook.add({
               id: subject.speciesId, name: subject.name, latin: subject.latin, note: '',
-              first: record, last: record, observations: 1, observed,
+              first: record, last: record, observations: 1, observed, stars, chosen: false,
               featured: featured({ ...photo, id: photoId }, subject),
             });
           };
@@ -107,7 +137,7 @@ export async function savePhoto(photo) {
     return count;
   });
   if (before >= PHOTO_LIMIT) throw new DOMException('Photo gallery is full.', 'GalleryFullError');
-  return {count:before+1, photoId, added, known};
+  return {count:before+1, photoId, added, known, improved, fresh};
 }
 
 export async function saveNotebookNote(id, note) {
@@ -130,7 +160,7 @@ export async function chooseNotebookPhoto(id, photoId) {
       const page = store.get(id);
       page.onsuccess = () => {
         if (!page.result) { tx.abort(); return; }
-        store.put({ ...page.result, featured: featured(photo.result, subject) });
+        store.put({ ...page.result, chosen: true, featured: featured(photo.result, subject) });
       };
     };
     return photo;

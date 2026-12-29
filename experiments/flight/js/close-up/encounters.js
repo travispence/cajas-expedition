@@ -112,7 +112,7 @@ export function createCloseUps({ gallery, notebook, clearInputs, reduced, challe
       const takenAt = Date.now();
       const images = await encodePhoto(copy);
       const {added,known,photoId}=await savePhoto({ ...images, takenAt, place, zoom, subjects:subjects.map(({id,name,latin,activity,behaviors}) =>
-        ({ speciesId:id, name, latin, activity, place, ...(behaviors && {behaviors}), ...(gamePoint && {gamePoint}), origin:'Close encounters' })) });
+        ({ speciesId:id, name, latin, stars:3, activity, place, ...(behaviors && {behaviors}), ...(gamePoint && {gamePoint}), origin:'Close encounters' })) });
       if (!signal.aborted) {
         const {finds,message}=photoReward(added,known);
         lastEntry={id:finds[0]??subjects[0].id,photoId};

@@ -87,6 +87,11 @@ export function navigatePanel(panel, pressed, activate = pressed.flap) {
   const active = panel.ownerDocument.activeElement;
   const current = controls.includes(active) ? active : controls.find(control => control.autofocus) ?? controls[0];
   if (!current) return;
+  // A heading can hold focus after a page turn. Continue from there.
+  if (direction && active !== current && active !== panel && panel.contains(active) && active.getClientRects().length) {
+    const nearest = directionalControl(controlRect(active), controls.map(controlRect), direction)?.control;
+    if (nearest) { focusControl(nearest); return; }
+  }
   if (!direction) {
     focusControl(current);
     current.click();
@@ -102,4 +107,47 @@ export function navigatePanel(panel, pressed, activate = pressed.flap) {
     : current;
   if (next) focusControl(next);
   else if (!step) panel.scrollBy(0, panel.clientHeight * (direction === 'down' ? .5 : -.5));
+}
+
+// Menus read the D-pad or the left stick, and repeat while either is held.
+// Other buttons pass through untouched, so confirming never repeats.
+export function createMenuPad({ delay = .36, interval = .095 } = {}) {
+  const names = Object.keys(directions);
+  let held = null, wait = 0;
+  function wanted({ actions, move = { x: 0, y: 0 } }) {
+    const key = names.find(name => actions[name]);
+    if (key) return key;
+    const { x, y } = move, reach = Math.max(Math.abs(x), Math.abs(y));
+    if (reach < (held ? .38 : .58)) return null;
+    // Near a diagonal keep going the same way instead of flickering.
+    const across = Math.abs(x) > Math.abs(y) * (held === 'left' || held === 'right' ? .75 : 1.3);
+    return across ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down');
+  }
+  return {
+    read(pad, dt) {
+      const direction = wanted(pad);
+      const pressed = { ...pad.pressed };
+      if (direction !== held) {
+        held = direction;
+        wait = delay;
+        if (direction) for (const name of names) pressed[name] = name === direction;
+      } else if (direction) {
+        wait -= dt;
+        if (wait <= 0) { wait = interval; pressed[direction] = true; }
+      }
+      return pressed;
+    },
+    reset() { held = null; wait = 0; },
+  };
+}
+
+// Scroll whichever part of the panel actually overflows.
+export function scrollPanel(panel, amount) {
+  if (!amount) return;
+  const overflows = el => el.scrollHeight > el.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(el).overflowY);
+  let target = panel.ownerDocument.activeElement;
+  while (target && target !== panel && !(panel.contains(target) && overflows(target))) target = target.parentElement;
+  target ??= panel;
+  if (target.tagName === 'TEXTAREA' || !overflows(target)) target = overflows(panel) ? panel : [...panel.querySelectorAll('*')].find(overflows);
+  target?.scrollBy({ top: amount, behavior: 'instant' });
 }

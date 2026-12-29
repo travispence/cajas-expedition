@@ -12,7 +12,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   atmosphere: 'daylight', lightning: true, groundStyle: 'aerial', viewDistance: 28000, forestDistance: 2000,
   sky: Object.freeze({source:'tonight',instant:null,rate:null,guides:true,figure:'mayu'}),
   walkFirstPerson: true, walkDistance: 7, walkPace: HIKER_PACE.initial, speed: 24, vegetation: true, wildlife: true, sound: true, soundVolume: .8, basicAudio: false, workbenchPlants: false, labels: true, chase: true,
-  etapaRoutes: true, osmRoutes: true, trailGuides: false, streamSounds: false, wildlifeCalls: true, tealCount: 8,
+  etapaRoutes: true, osmRoutes: true, trailGuides: false, streamSounds: false, wildlifeCalls: true, soundCaptions: true, rumble: true, tealCount: 8,
 });
 // Older visits stored a drag opt-out and, briefly, a separate lock switch.
 function savedMouseMode(value) {
@@ -62,6 +62,8 @@ export function sanitizePreferences(input = {}) {
     trailGuides: value.trailGuides === true,
     streamSounds: value.streamSounds === true,
     wildlifeCalls: value.wildlifeCalls !== false,
+    soundCaptions: value.soundCaptions !== false,
+    rumble: value.rumble !== false,
     tealCount: TEAL_COUNTS.includes(value.tealCount) ? value.tealCount : DEFAULT_PREFERENCES.tealCount,
   };
 }

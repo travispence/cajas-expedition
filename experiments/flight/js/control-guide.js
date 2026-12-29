@@ -64,12 +64,12 @@ const modes = {
   camera: {
     title: 'Field camera',
     rows: [
-      ['Aim', aim, 'Drag the view', 'Right stick'],
+      ['Aim', aim, 'Drag the view', 'Right stick · Left stick for fine aim'],
       ['Mark or release', 'F', 'Tap brackets or empty space', 'ZL · Left trigger'],
       ['Center once', 'Click the view', 'Tap the view'],
       ['Orbit a tracked subject', 'Q / E', 'Angle arrows'],
       ['Zoom', 'Hold + / −, scroll or 1–5', 'Pinch or hold + / −', 'Hold R / L'],
-      ['Take photo', 'C, Space or right-click', 'Take photo', 'Bottom button on shutter'],
+      ['Take photo', 'C, Space or right-click', 'Take photo', 'Bottom button · Right trigger'],
       ['Reset framing', 'R', 'Reset', 'Click right stick'],
       ['Field journal', 'J', 'Journal', 'X · Top button'],
       ['Review photos', 'Gallery', 'Gallery', 'Click left stick'],
@@ -143,7 +143,7 @@ const padMap = {
   ],
   camera: [
     ['RS','Aim'], ['L R','Hold to zoom'], ['ZL','Mark subject'], ['LS','Click for gallery'],
-    ['B','Shutter'], ['X','Field journal'], ['A','Put away'], ['RS','Click to reset'],
+    ['B ZR','Shutter'], ['X','Field journal'], ['A','Put away'], ['RS','Click to reset'],
   ],
 };
 const keyMap = {

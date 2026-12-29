@@ -6,6 +6,7 @@ import { CASTS, GREEN, advance, fish, inFrame, lures, newRound, press, records, 
 import { showFindStamp } from '../avifauna/journal.js';
 import { species, photoReward } from '../nature-guide.js';
 import { encodePhoto, savePhoto } from '../photo-storage.js';
+import { currentPad } from '../pad-labels.js';
 
 const recordKey = 'cajas-fishing-v1';
 const tapKey = 'cajas-fishing-tap-v1';
@@ -168,9 +169,9 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
     if(action.ariaDisabled!==waiting)action.ariaDisabled=waiting;
     if(dialog.dataset.device!==device){
       dialog.dataset.device=device;
-      const hints=device==='pad'?['Bottom face','Right face','Left face']:device==='remote'?['OK','Back','↑']:['Space','Esc','C'];
+      const hints=device==='pad'?[currentPad().flap,currentPad().back,currentPad().cycleCamera]:device==='remote'?['OK','Back','↑']:['Space','Esc','C'];
       [action,$('exit'),extra].forEach((button,i)=>label(button.lastElementChild,hints[i]));
-      label($('mode').lastElementChild,device==='pad'?'Top face':'F');
+      label($('mode').lastElementChild,device==='pad'?currentPad().toggleMode:'F');
     }
     if(device==='remote')label($('mode').lastElementChild,phase==='aim'?'↑':'→');
     const rod=phase==='fight' && s.angler ? (s.angler.rod===-runSide(s)?'Rod steady':runSide(s)>0?'Lean left ← to ease the pull':'Lean right → to ease the pull'):'';
@@ -220,7 +221,7 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
     if(photo || !['landed','portrait'].includes(s.phase))return;
     const round=s, phase=s.phase, cast=s.casts, takenAt=Date.now(), location=place();
     const cat=phase==='portrait', spec=fish[cat?'catfish':s.kind];
-    const subject={speciesId:spec.id,name:spec.name,latin:spec.latin,place:location,origin:'Fishing illustration',
+    const subject={stars:3,speciesId:spec.id,name:spec.name,latin:spec.latin,place:location,origin:'Fishing illustration',
       activity:cat?'Among the rocks':'Catch and release · '+s.length+' cm'};
     // Move focus before disabling Save. Otherwise the next key can go to
     // the document body instead of the game.
@@ -289,7 +290,7 @@ export function createFishing({world, camera, pilot, condor, hiker, reduced, pla
     fly.hidden=!flying || !courseBelow(world,pilot);
     call.hidden=flying || !fishingBank(world,pilot);
     if(!fly.hidden)label(fly.querySelector('kbd'),pad?'D-pad ↓':'K');
-    if(!call.hidden)label(call.querySelector('kbd'),pad?'LB':'E');
+    if(!call.hidden)label(call.querySelector('kbd'),pad?currentPad().descend:'E');
   }
   function showMode() {
     dialog.dataset.mode=airborne?'condor':'bank';

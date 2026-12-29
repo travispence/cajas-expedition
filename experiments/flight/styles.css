@@ -261,11 +261,26 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
   inset:50% auto auto 50%; transform:translate(-50%,-50%); aspect-ratio:var(--frame-aspect, .8);
   width:min(100%,calc(100dvh * var(--frame-aspect, .8))); box-shadow:0 0 0 100vmax #081411bb; outline:1px solid #fff8;
 }
+/* The crosshair never leaves the frame. It opens while searching, turns amber
+   over a subject and closes in once the picture can be named. */
 .camera-reticle {
-  position:absolute; left:50%; top:50%; transform:translate(-50%, -50%);
-  width:13px; height:13px; border:1px solid #fffa; border-radius:50%; box-shadow:0 0 2px #081411;
+  position:absolute; left:50%; top:50%; width:clamp(66px,9.5dvh,92px); aspect-ratio:1; transform:translate(-50%,-50%); color:#fffbea;
 }
-[data-focus] .camera-reticle {display:none;}
+#field-camera .camera-reticle svg {width:100%; height:100%; overflow:visible; stroke-width:1.5; filter:drop-shadow(0 0 1.5px #04120dcc);}
+.camera-reticle circle {opacity:.62;}
+.camera-reticle .dot {fill:currentColor; stroke:none; opacity:.95;}
+[data-focus] .camera-reticle circle:not(.dot) {opacity:0;}
+[data-focus=far] .camera-reticle .cross {stroke-dasharray:3 2.4;}
+[data-focus]:not([data-focus=far]) .camera-reticle .cross {transform:scale(.8);}
+[data-focus]:not([data-focus=far])[data-aim=on] .camera-reticle {color:var(--amber);}
+[data-focus]:not([data-focus=far])[data-aim=on] .camera-reticle .cross {transform:scale(.62); stroke-width:2.6;}
+.camera-thirds i {position:absolute; width:11px; height:11px; margin:-5.5px; opacity:0;
+  background:linear-gradient(#fffbea,#fffbea) center/11px 1px no-repeat,linear-gradient(#fffbea,#fffbea) center/1px 11px no-repeat;}
+.camera-thirds i:nth-child(1) {left:33.33%; top:33.33%;}
+.camera-thirds i:nth-child(2) {left:66.67%; top:33.33%;}
+.camera-thirds i:nth-child(3) {left:33.33%; top:66.67%;}
+.camera-thirds i:nth-child(4) {left:66.67%; top:66.67%;}
+[data-focus]:not([data-focus=far]) .camera-thirds i {opacity:.6;}
 .camera-header {
   position:absolute; top:max(env(safe-area-inset-top),2.6dvh); left:calc(var(--edge) - 12px); right:var(--edge);
   display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:5px 9px;
@@ -355,9 +370,36 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
 }
 #field-camera #focus-edge svg {width:30px;height:30px;stroke-width:2.2;}
 #focus-edge circle {fill:currentColor;}
-#photo-curtain {
-  position:absolute; inset:0; transform:scaleY(0); background:#031510e6; z-index:2;
+#photo-curtain,#photo-flash {position:absolute; inset:0; z-index:2; overflow:hidden;}
+#photo-curtain i {position:absolute; left:0; right:0; height:50.5%; background:#03110d; transform:translateY(-101%);}
+#photo-curtain i:first-child {top:0; box-shadow:0 2px 0 #26362e;}
+#photo-curtain i:last-child {bottom:0; transform:translateY(101%); box-shadow:0 -2px 0 #26362e;}
+#photo-flash {background:#fff9e6; opacity:0;}
+/* A bordered print of the exact exposure. It slides out, collects its stars
+   and files itself in the gallery without ever taking input. */
+#photo-print {
+  position:absolute; z-index:3; left:50%; top:43%; transform:translate(-50%,-50%);
+  width:min(42vw,560px,58dvh); padding:9px 9px 0; background:#fffaf0; border-radius:2px;
+  box-shadow:0 2px 0 #d9cfb6,0 14px 34px #04120d94; text-shadow:none; will-change:transform;
 }
+#photo-print canvas {display:block; width:100%; height:auto;}
+#photo-print-stars {display:flex; justify-content:center; gap:.36em; padding:5px 0 7px; color:#c37f14; font:normal clamp(1.35rem,3.3dvh,2.1rem)/1 Georgia,serif;}
+#photo-print:has(#photo-print-stars[hidden]) {padding-bottom:22px;}
+#photo-print-stars i {font-style:normal;}
+#photo-print-stars .waiting {opacity:0;}
+#photo-print[data-stars="1"] i:nth-child(n+2),#photo-print[data-stars="2"] i:nth-child(3) {color:#b9ae95;}
+/* Printed button names for the controller in the player's hands. */
+#camera-pad {
+  position:absolute; right:calc(50% + var(--shutter)/2 + 24px); bottom:calc(var(--bottom) + var(--shutter)/2); transform:translateY(50%);
+  display:flex; gap:7px 17px; margin:0; padding:0; list-style:none; font:500 .95rem/1.2 var(--font); white-space:nowrap;
+}
+#camera-pad li {display:flex; align-items:center; gap:6px;}
+#field-camera[data-shot=wildlife] #camera-pad {visibility:hidden;}
+@media (max-width:1040px),(max-height:540px) {#camera-pad {display:none;}}
+#focus-caption[data-stars]::after {
+  content:attr(data-stars); margin-left:.6em; letter-spacing:.06em; white-space:nowrap; color:var(--amber);
+}
+#focus-caption[data-better]::after {content:attr(data-stars) " best yet";}
 [data-marked] #focus-caption::before {
   content:""; display:inline-block; width:.62em; height:.62em; margin-right:.55em;
   border-radius:50%; border:1px solid currentColor;
@@ -367,7 +409,11 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
   #focus-brackets:not([hidden]) {animation:find-focus .16s ease-out;}
   .camera-zoom-track button {transition:background-color .12s;}
   #photo-shutter span {transition:inset .1s ease-out;}
+  .camera-reticle svg * {transition:opacity .13s,transform .17s cubic-bezier(.2,1.5,.5,1);}
+  .camera-thirds i {transition:opacity .25s;}
+  #photo-print-stars .landed {animation:star-land .27s cubic-bezier(.2,1.5,.45,1);}
 }
+@keyframes star-land {from {opacity:0;transform:scale(2.5) rotate(-24deg);}}
 @keyframes find-focus {from {transform:scale(1.12);opacity:.45;} to {transform:scale(1);opacity:1;}}
 #focus-brackets {
   --corner:clamp(12px,1.65vw,28px);
@@ -416,6 +462,9 @@ button.book-primary { color: var(--accent-ink); background: var(--accent); }
 #discovery-title {display:block;font:600 clamp(1.3rem,1.9vw,1.83rem)/1.06 Georgia,serif;letter-spacing:-.028em;text-wrap:balance;}
 #discovery-description {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:.18em 0 .42em;font:italic 1.04rem/1.19 Georgia,serif;}
 #discovery-stage {display:block;color:#913915;font:650 .87rem/1.23 var(--font);}
+#discovery-stars {display:inline-block;margin-top:.24em;color:#a8660a;font:normal 1.14rem/1 Georgia,serif;letter-spacing:.08em;}
+#discovery-gain {display:block;margin-top:.24em;color:#365744;font:500 .87rem/1.25 var(--font);}
+#discovery-gain.earned {color:#913915;font-weight:650;}
 .discovery-base {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;align-items:center;position:relative;
   padding-top:10px;font:500 .9rem/1.22 var(--font);font-variant-numeric:tabular-nums;}
 .discovery-base::before,.discovery-base::after {content:"";position:absolute;inset:0 0 auto;height:3px;background:#203e302b;}
@@ -1526,6 +1575,89 @@ body[data-mode="walk"]:has(#explore-actions:not([hidden]) :is(p,div):not([hidden
    to the paper only, so the player can still pan a large collection. */
 body:has(#wildlife-notebook[open]) :is(#field-camera,#hud,#journey-book[open],#field-tools,#toast,#watch-bar) {visibility:hidden;}
 body:has(#wildlife-notebook[open]) #journey-book::backdrop {background:transparent;}
+/* What the player can hear. It floats above both the walk and the camera. */
+#sound-captions {
+  position:fixed; z-index:16; left:var(--hud-x); bottom:39dvh; margin:0; padding:0; list-style:none; pointer-events:none;
+  display:flex; flex-direction:column-reverse; align-items:flex-start; gap:7px; color:#fffbea; font:500 .86rem/1.3 var(--font,system-ui);
+}
+#sound-captions[hidden],body:is(:has(dialog[open]),.cinematic,.slalom-active) #sound-captions {display:none;}
+#sound-captions li {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; max-width:min(330px,72vw); min-height:48px;
+  padding:4px 15px 4px 5px; border-radius:26px; background:#0f2923e8; border:1px solid #eef5cf38;
+}
+.sound-dial {position:relative; width:40px; height:40px; border-radius:50%; background:#ffffff12; color:#bfe7d6;}
+.sound-dial svg {position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;}
+.sound-dial .sound-icon {inset:9px; width:22px; height:22px;}
+.sound-dial .sound-arrow {fill:#ffd15c; stroke:none;}
+.sound-copy {display:grid;}
+.sound-copy strong {font-weight:650; font-size:.94rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.sound-copy small {font-size:.79rem; color:#d7e3d0; font-variant-numeric:tabular-nums;}
+#sound-captions [data-state=known] .sound-dial {color:#9fe3a9;}
+#sound-captions [data-state=unknown] .sound-dial,#sound-captions [data-state=heard] .sound-dial {color:#ffd98a;}
+#sound-captions [data-state=ambient] {min-height:42px; background:#0f2923b8;}
+#sound-captions [data-fresh] {border-color:#ffd15c; box-shadow:0 0 0 1px #ffd15c66;}
+#sound-captions [data-fresh] small {color:#ffe2a3;}
+.sound-wave {display:flex; align-items:center; gap:2.5px; height:18px; opacity:.3;}
+.sound-wave i {width:2.5px; height:100%; border-radius:2px; background:currentColor; transform:scaleY(.24);}
+[data-sounding] .sound-wave {opacity:1; color:#ffd98a;}
+[data-sounding] .sound-wave i {transform:scaleY(.6);}
+[data-sounding] .sound-wave i:nth-child(2) {transform:scaleY(1);}
+.sound-live {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes sound-in {from {opacity:0; transform:translateX(-14px);}}
+  @keyframes sound-bar {50% {transform:scaleY(1);}}
+  #sound-captions li {animation:sound-in .2s ease-out;}
+  [data-sounding] .sound-wave i {transform:scaleY(.28); animation:sound-bar .52s ease-in-out infinite;}
+  [data-sounding] .sound-wave i:nth-child(2) {animation-duration:.38s; animation-delay:-.2s;}
+  [data-sounding] .sound-wave i:nth-child(3) {animation-duration:.61s; animation-delay:-.35s;}
+  [data-sounding] .sound-wave i:nth-child(4) {animation-duration:.44s; animation-delay:-.1s;}
+}
+@media(max-width:700px),(max-height:540px) {
+  #sound-captions {bottom:38dvh; font-size:.8rem; gap:5px;}
+  #sound-captions li {min-height:40px; gap:8px; max-width:min(270px,66vw); padding-right:11px;}
+  #sound-captions li:nth-child(n+3) {display:none;}
+  .sound-dial {width:34px; height:34px;}
+  .sound-dial .sound-icon {inset:7.5px; width:19px; height:19px;}
+  .sound-copy strong {font-size:.85rem;}
+  .sound-copy small {font-size:.74rem;}
+}
+@media(max-width:700px) {
+  /* In the viewfinder they move out of the way of the subject and print. */
+  body:has(#field-camera:not([hidden])) #sound-captions {bottom:auto; top:calc(64px + env(safe-area-inset-top)); flex-direction:column;}
+}
+/* Printed button names along the foot of a book. */
+.pad-hints {
+  position:sticky; bottom:0; z-index:2; display:flex; flex-wrap:wrap; justify-content:center; gap:5px 24px; margin:0; padding:8px 18px;
+  list-style:none; font:550 .88rem/1.3 var(--font,system-ui); background:#14392e; color:#fff9e9;
+}
+.pad-hints[hidden] {display:none;}
+.pad-hints li,#camera-pad li {display:flex; align-items:center; gap:6px;}
+.pad-hints kbd {display:inline-block; min-width:24px; padding:2px 7px; text-align:center; font:600 .82rem/1.25 var(--font,system-ui); border:1px solid #fff9e9a6; border-radius:5px;}
+#wildlife-notebook:has(#notebook-pad:not([hidden])) {scroll-padding-bottom:58px;}
+#wildlife-notebook:has(#notebook-pad:not([hidden])) #notebook-status {bottom:40px;}
+.gallery-stars {color:#e0a53a; letter-spacing:.05em;}
+.journal-stars {color:#b06a08; letter-spacing:.09em; font:normal 1.02rem/1.2 Georgia,serif;}
+#wildlife-notebook .journal-stars[data-stars="3"] {color:#a4561c;}
+.journal-new {
+  position:absolute; top:10px; right:6px; padding:3px 9px; font:700 .74rem/1.25 var(--font); color:#fff9ea; background:var(--clay);
+  border-radius:2px; transform:rotate(5deg); box-shadow:0 1px 3px #43351b4d;
+}
+#notebook-local-birds .journal-new {top:-2px; right:-2px; padding:2px 6px; font-size:.68rem;}
+#notebook-rank {
+  position:relative; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; margin:.5em 0 .1em; padding-bottom:8px;
+  font:500 .92rem/1.35 var(--font); color:var(--faint);
+}
+#notebook-rank::before,#notebook-rank::after {content:""; position:absolute; left:0; bottom:0; height:4px; width:100%; border-radius:3px; background:#28423324;}
+#notebook-rank::after {background:#c08a2c; transform-origin:left; transform:scaleX(var(--rank,0));}
+#notebook-rank-name {font:650 1.14rem/1.2 var(--serif); color:var(--ink);}
+#notebook-star-total {margin-left:auto; color:#96590a; font-weight:650; font-variant-numeric:tabular-nums;}
+#notebook-shots {display:grid; grid-template-columns:1fr 1fr; gap:14px; border-bottom:1px solid var(--rule);}
+#wildlife-notebook #notebook-shots button {display:grid; grid-template-columns:50px minmax(0,1fr); align-items:center; gap:10px; padding:6px 4px 6px 0; text-align:left;}
+#notebook-shots span {display:grid; gap:2px;}
+#notebook-shots small {color:var(--faint); font:500 .8rem/1.25 var(--font);}
+#notebook-shots strong {font:600 1.02rem/1.15 var(--serif);}
+#wildlife-notebook #notebook-stars {display:flex; flex-wrap:wrap; align-items:center; gap:3px 12px; margin-top:.45em; color:var(--faint); font:500 .88rem/1.35 var(--font);}
+#notebook-stars .journal-stars {font-size:1.32rem;}
 #wildlife-notebook {
   --page:clamp(23px,3.1vw,55px); --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
   --ink:#143a2c; --rule:#34554145; --clay:#913e18; --sheet:#fbf6e8; --faint:#455e50;
@@ -1623,7 +1755,7 @@ body:has(#wildlife-notebook[open]) #journey-book::backdrop {background:transpare
 #notebook-latest img {width:65px;height:44px;object-fit:cover;border:3px solid #fffef9;box-shadow:0 1px 4px #3b210833;transform:rotate(-2deg);}
 #notebook-collection {padding:clamp(18px,3.6dvh,40px) var(--page) var(--page);min-height:min(70dvh,640px);}
 .journal-toggles,.book-filters,.notebook-actions {display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
-#wildlife-notebook :is(.journal-toggles,#notebook-only-heard) [aria-pressed=true],#wildlife-notebook #notebook-only-heard[aria-pressed=true] {background:var(--cover);color:#fff9ea;}
+#wildlife-notebook :is(.journal-toggles,#notebook-only-heard) [aria-pressed=true],#wildlife-notebook :is(#notebook-only-heard,#notebook-only-improve)[aria-pressed=true] {background:var(--cover);color:#fff9ea;}
 .book-filters {gap:10px;margin-top:1.12em;}
 #notebook-search {flex:1 1 186px;}
 #notebook-habitat {flex:1 1 150px;}

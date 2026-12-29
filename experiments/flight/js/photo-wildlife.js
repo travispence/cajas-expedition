@@ -2,11 +2,15 @@ import { Vector3 } from '../vendor/three.module.js';
 import { notebookPlant, plantSubject, showsFlowers } from '../botanical/plants.js';
 import { speciesCard } from './birds.js';
 import { tealActions } from './lagoon-wildlife.js';
+import { ratePhoto } from './photo-score.js';
 
 // Match the inverse-depth interval of the portrait lens. A patch of
 // blurred colour behind a bird is too little evidence for a second record.
 export const fieldFocusBand=.4;
 // Plants are identified by the visible mesh. Animals have a moving model.
+const ratings=new WeakMap();
+// The full rating behind a record's stars, for the hint after a shot.
+export const ratingOf=record=>ratings.get(record);
 export const subjectIdentity=subject=>subject?.animal??subject?.objects?.[0];
 export function* fieldSubjects(options) {
   const {camera,focus}=options;
@@ -127,6 +131,7 @@ function clearHead(before,after,w,h,head) {
   return count>=(2*r+1)**2*.65;
 }
 
+// The bounds of the pixels that actually change, or null when too little shows.
 function visibleSubject(before, after, w, h, area, preview) {
   const left = Math.max(0, Math.floor((area.x - area.rx) * w)), right = Math.min(w, Math.ceil((area.x + area.rx) * w));
   const top = Math.max(0, Math.floor((area.y - area.ry) * h)), bottom = Math.min(h, Math.ceil((area.y + area.ry) * h));
@@ -140,12 +145,13 @@ function visibleSubject(before, after, w, h, area, preview) {
     }
   }
   const extent = Math.max(xMax-xMin+1, yMax-yMin+1);
+  const bounds = { x: xMin/w, y: yMin/h, width: (xMax-xMin+1)/w, height: (yMax-yMin+1)/h };
   if (preview && pixels >= 5 && extent >= 3) {
     if (preview.head!==undefined) preview.clearHead=clearHead(before,after,w,h,preview.head);
     preview.coverage=pixels/(w*h);
-    preview.bounds = { x: xMin/w, y: yMin/h, width: (xMax-xMin+1)/w, height: (yMax-yMin+1)/h };
+    preview.bounds = bounds;
   }
-  return pixels >= 18 && extent >= Math.max(w,h) * .05;
+  return pixels >= 18 && extent >= Math.max(w,h) * .05 ? bounds : null;
 }
 
 function hideSubject(subject) {
@@ -203,9 +209,11 @@ export function identifySubjects({ subjects, camera, frame, source, copy, redraw
       } finally {
         restore();
       }
-      if (visibleSubject(before, after, w, h, area, preview)) {
+      const bounds=visibleSubject(before, after, w, h, area, preview);
+      if (bounds) {
         const { id, name, latin } = subject.species;
-        const record={speciesId:id,name,latin,activity:subject.activity,behaviors:observedBehaviors(subject),
+        const rating=ratePhoto(bounds,{plant:!!subject.backgroundPlant || !!id?.startsWith('plant:')});
+        const record={speciesId:id,name,latin,stars:rating.stars,activity:subject.activity,behaviors:observedBehaviors(subject),
           place:subject.place??locate(subject.center),origin:subject.origin};
         if (subject.species.notes || subject.species.local) {
           record.notes=subject.species.notes;
@@ -217,6 +225,7 @@ export function identifySubjects({ subjects, camera, frame, source, copy, redraw
           const {x,y,z}=subject.center;
           record.gamePoint={x:Math.round(x),z:Math.round(z),elevation:Math.round(y+baseElevation)};
         }
+        ratings.set(record,rating);
         result.set(id,record);
       }
     }

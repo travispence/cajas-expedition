@@ -5,6 +5,9 @@ import { birdStops, nextLocalFind, photoNote } from './illincocha/site.js';
 import { birdGuide, birdById, habitats } from './avifauna/guide.js';
 import { entryLabel, rangeHint, matchingEntries, notebookPoint, directionTo, drawNotebookMap } from './avifauna/index-entries.js';
 import { drawBirdPortrait } from './avifauna/portrait.js';
+import { focusPanelControl } from './panel-navigation.js';
+import { fillPadHints } from './pad-labels.js';
+import { STAR_GOAL, pageStars, rankFor, starLabel, starText } from './photo-score.js';
 import { loadHearings, rememberHearing, discovery, isMystery, indexName,
   valleyAt, valleyBirds, behaviorList, paintPlate } from './avifauna/journal.js';
 
@@ -21,7 +24,7 @@ function link(textContent,href) {
   return href ? Object.assign(document.createElement('a'),{textContent,href,target:'_blank',rel:'noopener'}) : textContent;
 }
 
-export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit,canVisit,follow,canFollow,mammals=true,world,locate,currentPoint,mapView,markMap}={}) {
+export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit,canVisit,follow,canFollow,mammals=true,world,locate,currentPoint,mapView,markMap,cue,rumble,pad=()=>null}={}) {
   const dialog=$('wildlife-notebook'),picker=$('notebook-species'),choices=$('notebook-choices');
   const note=$('notebook-note'),status=$('notebook-status'),keep=$('notebook-keep');
   const grid=$('notebook-grid'),search=$('notebook-search'),zone=$('notebook-habitat'),missing=$('notebook-missing');
@@ -40,6 +43,16 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
   let tab='home',collection='birds',latest,fromHome=false,atlasTarget,artEpoch=0;
   let nearby=[],counts,entry;
   const entryFor=id=>species.get(id)??pages.get(id);
+  // Finds since the journal was last closed carry a ribbon until then. A
+  // journal from before ribbons only marks the last day's work.
+  const visitKey='cajas.journal-visit.1', stamped=new Set();
+  let since=0,improve=false,trail=[];
+  function readVisit() {
+    let stored=NaN;
+    try {stored=Number(localStorage.getItem(visitKey)??NaN);} catch { /* Session only. */ }
+    since=Number.isFinite(stored)?stored:Date.now()-86400000;
+  }
+  const isNew=item=>(pages.get(item.id)?.first.takenAt??0)>since;
 
   function heard({id,file,x,y,z}) {
     if (!birdById.has(id) || hearings.has(id) || ![x,y,z].every(Number.isFinite)) return;
@@ -87,6 +100,10 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     hear.onclick=clipPicker.onchange=null;
   }
   function activate(name,screen) {
+    if (trail.length && trail.at(-1)!==screen) cue?.('page');
+    // Back retraces the pages opened from here, then puts the journal away.
+    const visited=trail.indexOf(screen);
+    if (visited>=0) trail.length=visited+1; else trail.push(screen);
     tab=name;
     for (const [key,button] of Object.entries(tabs)) button.setAttribute('aria-pressed',String(key===name));
     for (const part of ['home','atlas','collection','entry']) $('notebook-'+part).hidden=screen!==part;
@@ -94,6 +111,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     dialog.dataset.section=screen;
     if (screen!=='collection' || !grid.contains(document.activeElement)) dialog.scrollTop=0;
     status.textContent=storageError;
+    syncPad();
   }
   function tile(item,local=false) {
     const record=pages.get(item.id),state=stateFor(item);
@@ -110,7 +128,18 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     } else button.append(plate(item,state));
     name.textContent=(state==='heard'?'Heard · ':'')+maskName(item);
     button.append(name);
+    if (record && isNew(item)) {
+      const ribbon=document.createElement('em');
+      ribbon.className='journal-new';ribbon.textContent='New';
+      button.append(ribbon);
+    }
     if (!local) {
+      if (record && species.has(item.id)) {
+        const stars=document.createElement('span'),n=pageStars(record);
+        stars.className='journal-stars';stars.dataset.stars=n;stars.textContent=starText(n);
+        stars.setAttribute('role','img');stars.setAttribute('aria-label',starLabel(n));
+        button.append(stars);
+      }
       const hint=document.createElement('small');
       hint.textContent=collection==='mine'?location(record.first):[entryLabel(item.number&&item),item.habitat].filter(Boolean).join(' · ');
       button.append(hint);
@@ -130,7 +159,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
         'The remaining animals appear in the full WebGL landscape. Open Animals to see their clues.';
       button.replaceChildren(label,hint);
       button.onclick=()=>chooseIndex(complete?'mine':'animals',true);
-      return;
+      return null;
     }
     const clue=fieldClue(item);
     label.textContent=(hearings.has(item.id)?'From a call':counts.total?'Next find':'First find')+' · '+clue.title;
@@ -141,9 +170,42 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
       if (!fromHome && collection!==category(item.id)) resetFilters(category(item.id));
       showPage(item.id,true);
     };
+    return item.id;
+  }
+  // Two more invitations from the other collections, so a page of birds
+  // doesn't hide the rabbit in the grass or the flower beside the trail.
+  function fillShots(leadId) {
+    const host=$('notebook-shots'),shots=[];
+    for (const key of ['animals','plants','birds']) {
+      if (shots.length===2 || category(leadId)===key) continue;
+      const item=groups[key].find(e=>!pages.has(e.id) && (mammals || !e.mammal) && e.id!==leadId);
+      if (item) shots.push({item,label:groupNames[key],title:fieldClue(item).title});
+    }
+    const weak=[...pages.values()].filter(p=>species.has(p.id) && pageStars(p)<STAR_GOAL)
+      .sort((a,b)=>pageStars(b)-pageStars(a)||(b.last??b.first).takenAt-(a.last??a.first).takenAt)[0];
+    if (weak) shots.splice(1,1,{item:species.get(weak.id),label:starText(pageStars(weak)),title:species.get(weak.id).name,retake:true});
+    host.hidden=!shots.length;
+    host.replaceChildren(...shots.slice(0,2).map(({item,label,title,retake})=>{
+      const button=document.createElement('button'),copy=document.createElement('span'),kind=document.createElement('small'),name=document.createElement('strong');
+      button.type='button';
+      kind.textContent=retake?'Better photo · '+label:label;name.textContent=title;
+      copy.append(kind,name);
+      button.append(plate(item,stateFor(item)),copy);
+      button.onclick=()=>{fromHome=true;showPage(item.id,true);};
+      return button;
+    }));
+  }
+  function showRank() {
+    const rank=rankFor(counts.total,species.size);
+    const stars=[...pages.values()].reduce((sum,p)=>sum+(species.has(p.id)?pageStars(p):0),0);
+    put('notebook-rank-name',rank.name);
+    put('notebook-rank-next',rank.next?rank.next.left+(rank.next.left===1?' find to ':' finds to ')+rank.next.name:'Every page is yours');
+    put('notebook-star-total','★ '+stars+' / '+species.size*STAR_GOAL);
+    $('notebook-star-total').setAttribute('aria-label',stars+' of '+species.size*STAR_GOAL+' photo stars');
+    $('notebook-rank').style.setProperty('--rank',rank.next?(counts.total-rank.from)/(rank.next.at-rank.from):1);
   }
   function resetFilters(group) {
-    collection=group;heardOnly=false;missing.checked=false;
+    collection=group;heardOnly=improve=false;missing.checked=false;
     search.value='';scroll=0;
     const areas=group==='birds'?Object.entries(habitats):
       [...new Set(groups[group]?.map(e=>e.habitat))].map(area=>[area,area]);
@@ -180,7 +242,8 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
       row.replaceChildren(plate(representative,stateFor(representative)),label,tally,line);
       row.onclick=()=>chooseIndex(key,true);
     }
-    fillLead($('notebook-lead'));
+    fillShots(fillLead($('notebook-lead')));
+    showRank();
     const recent=$('notebook-latest');
     recent.hidden=!latest;
     if (latest) {
@@ -204,12 +267,18 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     zone.hidden=mine;$('notebook-unseen').hidden=mine||heardOnly;
     search.placeholder=mine?'Search records or notes':birds?'Clue, place, number or known bird':'Clue, habitat or known name';
     search.setAttribute('aria-label',search.placeholder);
-    const entries=matchingEntries({pages,mine,zone:zone.value,query:search.value,
+    const found=matchingEntries({pages,mine,zone:zone.value,query:search.value,
       missing:missing.checked,personal:true,hearings,heardOnly,group:groups[collection]});
+    const below=e=>species.has(e.id) && pages.has(e.id) && pageStars(pages.get(e.id))<STAR_GOAL;
+    const entries=mine && improve ? found.filter(below) : found;
+    const retake=$('notebook-only-improve');
+    retake.hidden=!mine || !improve && !found.some(below);
+    retake.setAttribute('aria-pressed',String(improve));
     const n=entries.length;
-    put('notebook-summary',n ? (mine?n+' recorded · Most recent first':
+    put('notebook-summary',n ? (mine?(improve?n+' to photograph again · Fill the frame and fit it all in':n+' recorded · Most recent first'):
       counts[collection]+' / '+groups[collection].length+' found · '+(heardOnly?n+' heard only':
         missing.checked?n+' still to find':search.value||zone.value?n+(n===1?' match':' matches'):'Choose a silhouette for a clue')) :
+      mine && improve ? 'Every record here has three stars.' :
       mine && !pages.size ? 'Photograph wildlife or a plant to start your collection.' :
       heardOnly && !search.value && !zone.value?'Calls heard on your walk appear here until you photograph the bird.':
       missing.checked && counts[collection]===groups[collection].length?'Every entry in this collection is yours.':
@@ -229,6 +298,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
   tabs.collection.onclick=()=>chooseIndex(collection);
   for (const button of groupButtons) button.onclick=()=>chooseIndex(button.dataset.collection);
   $('notebook-only-heard').onclick=()=>{heardOnly=!heardOnly;missing.checked=false;showGrid();};
+  $('notebook-only-improve').onclick=()=>{improve=!improve;showGrid();};
   $('notebook-back').onclick=()=>fromHome?home(true):showGrid(picker.value);
   search.oninput=zone.onchange=missing.onchange=()=>showGrid();
 
@@ -385,6 +455,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     clipPicker.selectedIndex=Math.max(0,heardIndex);
     clipPicker.hidden=clips.length===1;
     sounds.hidden=false;wave.hidden=true;
+    syncPad();
     let audio,clip;
     function playbackLabel(active) {
       hear.textContent=active?'Stop':call?'Replay':'Play call';
@@ -528,6 +599,19 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     put('notebook-latin',call?date.format(call.at):mystery?'':entry.latin??page?.latin);
     put('notebook-number',[stage,bird?entryLabel(bird):groupNames[group],
       !mystery&&bird&&'About '+(Math.round(bird.length*1000)/10)+' cm'].filter(Boolean).join('  ·  '));
+    const stars=$('notebook-stars');
+    stars.hidden=!page || !species.has(id);
+    if (!stars.hidden) {
+      const best=pageStars(page),row=document.createElement('span');
+      row.className='journal-stars';row.dataset.stars=best;row.textContent=starText(best);
+      row.setAttribute('role','img');row.setAttribute('aria-label','Best photo, '+starLabel(best));
+      stars.replaceChildren(row,best===STAR_GOAL?'Best photo':'Fill the frame and fit it all in for three stars');
+      if (isNew(entry) && !stamped.has(id)) {
+        // The first look at a new page gets the sound of its stamp.
+        stamped.add(id);
+        cue?.('stamp');rumble?.('mark');
+      }
+    }
     const mark=entry.notes??page?.featured.notes;
     $('notebook-field-mark').hidden=mystery||!mark;
     $('notebook-place-note').hidden=true;
@@ -601,6 +685,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
       storageError='Photo storage is unavailable. You can still browse clues.';
     }
     if (!dialog.open || request!==version) return;
+    readVisit();trail=[];
     photos=gallery;fromHome=false;dialog.querySelector('nav').inert=false;
     for(const item of entries)pages.set(item.id,item);
     for(const [id,row] of loadHearings())hearings.set(id,row);
@@ -628,6 +713,69 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
       if (entryFor(id)) showPage(id,false,photoId);
       else home();
     }
+    if (pad()) focusPad();
+  }
+  // Start a controller on the thing worth pressing, never on Close.
+  function focusPad() {
+    const screen=dialog.dataset.section,seen=el=>el && !el.hidden && el.getClientRects().length>0;
+    const view=dialog.getBoundingClientRect();
+    const candidates=screen==='home'?[$('notebook-lead')]:screen==='collection'?[grid.firstElementChild,search]:
+      screen==='atlas'?[atlasPicker]:[watch,$('notebook-visit'),sounds.hidden?null:hear,$('notebook-suggestion'),$('notebook-next')];
+    // Opening an entry should show the top of the page, so skip any button
+    // hidden below the fold or behind the controller hints.
+    const floor=view.bottom-$('notebook-pad').offsetHeight-8;
+    const reachable=screen==='entry'?el=>seen(el) && el.getBoundingClientRect().bottom<=floor:seen;
+    focusPanelControl(dialog,candidates.find(reachable)??$('notebook-next'));
+  }
+  function syncPad() {
+    const keys=dialog.open && pad(),screen=dialog.dataset.section;
+    if (!keys) {fillPadHints($('notebook-pad'),null);return;}
+    const shoulders=[keys.descend,keys.ascend],last=[[keys.back],trail.length>1?'Back':'Close'];
+    fillPadHints($('notebook-pad'),screen==='entry'?[[shoulders,'Turn page'],...(sounds.hidden?[]:[[[keys.toggleMode],'Play call']]),[['R stick'],'Scroll'],last]:
+      [[shoulders,'Section'],...(screen==='collection'?[[[keys.objective,keys.boost],'Collection'],[['R stick'],'Scroll']]:[]),[[keys.flap],'Open'],last]);
+  }
+  function retreat() {
+    const from=entry?.id;
+    trail.pop();
+    const screen=trail.at(-1);
+    if (screen==='home') home();
+    else if (screen==='atlas') {tab='';showAtlas();}
+    else showGrid(picker.value);
+    if (screen==='collection' && dialog.contains(document.activeElement) && tiles.has(document.activeElement))
+      focusPanelControl(dialog,document.activeElement);
+    else {
+      const back=from && [...dialog.querySelectorAll('#notebook-local-birds button')].find(el=>tiles.get(el)===from);
+      if (back) focusPanelControl(dialog,back); else focusPad();
+    }
+  }
+  // Returns true when the press was used. Anything else moves the focus.
+  function control(pressed,frame,dt) {
+    const screen=dialog.dataset.section;
+    if (!dialog.open || dialog.querySelector('nav').inert) return !pressed.back && !pressed.journal;
+    if (pressed.back && trail.length>1) {retreat();return true;}
+    const turned=Number(!!pressed.ascend)-Number(!!pressed.descend);
+    if (screen==='entry') {
+      if (!$('notebook-model').hidden && frame.look.x) turn(frame.look.x*dt*3.2);
+      if (pressed.toggleMode && !sounds.hidden && hear.onclick) {hear.click();return true;}
+      if (turned) {cue?.('page');step(turned);focusPad();return true;}
+      return false;
+    }
+    if (turned) {
+      const order=['home','collection','atlas'];
+      tabs[order[(order.indexOf(screen)+turned+order.length)%order.length]].click();
+      focusPad();
+      return true;
+    }
+    const swept=Number(!!pressed.boost)-Number(!!pressed.objective);
+    if (swept && screen==='collection') {
+      const kinds=[...groupButtons],at=kinds.findIndex(button=>button.dataset.collection===collection);
+      cue?.('page');
+      kinds[(at+swept+kinds.length)%kinds.length].click();
+      focusPad();
+      return true;
+    }
+    if (pressed.up || pressed.down || pressed.left || pressed.right) cue?.('tick');
+    return false;
   }
   note.addEventListener('input', () => {
     const entry = page, value = note.value;
@@ -656,9 +804,10 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
     } finally { keep.disabled = false; }
   });
   dialog.addEventListener('close', () => {
-    version++; clearImages(); pages.clear(); photos=[]; entry=page=bird=preview=null;
+    try {if (pages.size) localStorage.setItem(visitKey,String(Date.now()));} catch { /* Ribbons last one session. */ }
+    version++; clearImages(); trail=[]; pages.clear(); photos=[]; entry=page=bird=preview=null;
   });
-  return {heard,open(preferred,photoId) {
+  return {heard,hasHeard:id=>hearings.has(id),control,syncPad,open(preferred,photoId) {
     if(dialog.open)return;
     resetFilters('birds');storageError='';tab='home';atlasTarget=null;
     for (const part of ['home','atlas','collection','entry','index']) $('notebook-'+part).hidden=true;

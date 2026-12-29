@@ -18,13 +18,16 @@ import { naturalist, lakeInFrame } from './naturalist.js';
 import { createSlalom } from './condor-slalom.js';
 import { makePhotoGallery } from './photo-gallery.js';
 import { makeWildlifeNotebook } from './wildlife-notebook.js';
+import { makeSoundCaptions } from './sound-captions.js';
+import { makeHaptics } from './haptics.js';
+import { usePad, currentPad } from './pad-labels.js';
 import { birdById, regionAt } from './avifauna/guide.js';
 import { animalAt, fieldSubjects, identifySubjects } from './photo-wildlife.js';
 import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta, remoteCode } from './cajas-gamepad.js';
 import { applyControllerSettings, loadControllerSettings } from './controller-settings.js';
-import { focusPanelControl, navigatePanel } from './panel-navigation.js';
+import { focusPanelControl, navigatePanel, createMenuPad, scrollPanel } from './panel-navigation.js';
 import { createSkyControls } from './sky-controls.js';
 import { createExpedition } from './expedition.js';
 import { createFreeRoamSave } from './free-roam-save.js';
@@ -130,6 +133,8 @@ const mouse = createMouseLook();
 let mouseLock;
 const padLook = {yaw:0, pitch:0};
 let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
+let fieldNotebook, photoGallery;
+const menuPad = createMenuPad();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, .5, 70000);
 const hemi = new THREE.HemisphereLight(0xc8dcdf, 0x655638, 2.0);
@@ -402,7 +407,7 @@ function showBirdCue(species) {
   const mystery=params.get('watch')!==species.id && !fieldCamera?.hasRecord(species.id);
   const lead=birdById.has(species.id)?'Watch unidentified bird':'Watch unidentified animal';
   text('wildlife-label-text', mystery ? lead : `Watch ${species.name}`);
-  text('wildlife-label-shortcut', lastPad?.status === 'ready' ? 'Bottom button' : 'N');
+  text('wildlife-label-shortcut', lastPad?.status === 'ready' ? currentPad().button('flap') : 'N');
   $('wildlife-label').hidden = false;
 }
 function updateBirdCue(blocked = birdCueBlocked()) {
@@ -695,7 +700,7 @@ function toggleCruise() {
   }
   const padFlying = lastPad?.status === 'ready';
   toast(pilot.cruising
-    ? (padFlying ? 'Left stick to steer · Bottom button to flap · Start to pause' :
+    ? (padFlying ? `Left stick to steer · ${currentPad().button('flap')} to flap · ${currentPad().pause} to pause` :
       matchMedia('(pointer: coarse)').matches ? 'Steer with the arrows · Hold Flap to climb' : 'W/S pitch · A/D turn · Hold F to flap · Space pause')
     : 'Flight paused.');
 }
@@ -776,7 +781,7 @@ function setMode(mode, {placing=false, walkOnLanding=false} = {}) {
     return;
   }
   if (mode === 'walk') {
-    toast(lastPad?.status === 'ready' ? 'Left stick to walk · Right trigger to run · Bottom button to cut, chop or smash' : matchMedia('(pointer: coarse)').matches
+    toast(lastPad?.status === 'ready' ? `Left stick to walk · ${currentPad().boost} to run · ${currentPad().button('flap')} to cut, chop or smash` : matchMedia('(pointer: coarse)').matches
       ? 'Hold an arrow to walk. Hold Run with it to go faster. Adjust pace in Settings.'
       : 'WASD to walk · Shift to run · C to cut, chop or smash · − / + to change pace');
   } else {
@@ -1202,6 +1207,8 @@ function syncPreferencesUI() {
   if($('labels-toggle'))$('labels-toggle').checked=preferences.labels;
   $('stream-sounds').checked = preferences.streamSounds;
   $('wildlife-calls-toggle').checked = preferences.wildlifeCalls;
+  $('sound-captions-toggle').checked = preferences.soundCaptions;
+  $('rumble-toggle').checked = preferences.rumble;
   $('encounters-toggle').checked = preferences.encounters;
   $('teal-count').value = preferences.tealCount;
   syncSound();
@@ -1719,9 +1726,13 @@ function inputState(){
     lift:(pressed('KeyE','up')?1:0)-(pressed('KeyQ','down')?1:0),flap:pressed('KeyF','flap'),boost:pressed('ShiftLeft','ShiftRight','boost')};
 }
 // Dialogs use their existing buttons, so confirming a new run goes through the same save protection.
-function controlJournal(dialog, pressed) {
-  if(dialog.id==='close-up'){closeUps.control(pressed);return;}
+function controlJournal(dialog, pad, dt) {
+  if(dialog.id==='close-up'){closeUps.control(pad.pressed);return;}
+  const pressed=menuPad.read(pad,dt);
   if(dialog.id==='journey-book'){gameMenu.control(pressed);return;}
+  scrollPanel(dialog,pad.look.y*dt*1250);
+  if (dialog.id==='wildlife-notebook' && fieldNotebook.control(pressed,pad,dt)) return;
+  if (dialog.id==='photo-gallery' && photoGallery.control(pressed)) return;
   if (pressed.back || pressed.journal) {
     dialog.close();
     if (pressed.back && toolOpened(dialog)) openFieldTools(fieldToolInvoker);
@@ -1748,7 +1759,7 @@ function controlJournal(dialog, pressed) {
 }
 
 function controlOverlay(overlay, pad, dt) {
-  const { pressed } = pad;
+  let { pressed } = pad;
   if(overlay===$('fishing')) { fishing.control(pad); return; }
   if(overlay===$('kayak')) { wilderness.boat.control(pad); return; }
   if(overlay===$('ford') || overlay===$('river-walk') || overlay.id==='trail-practice'){
@@ -1756,7 +1767,7 @@ function controlOverlay(overlay, pad, dt) {
     else navigatePanel(overlay,pressed);
     return;
   }
-  if (overlay.tagName === 'DIALOG') { controlJournal(overlay, pressed); return; }
+  if (overlay.tagName === 'DIALOG') { controlJournal(overlay, pad, dt); return; }
   if (overlay === $('field-camera')) {
     if (pressed.back || pressed.pause) {
       const invoker = toolOpened(overlay) ? fieldToolInvoker : null;
@@ -1772,8 +1783,15 @@ function controlOverlay(overlay, pad, dt) {
       return;
     }
     if (pressed.resetCamera) fieldCamera.resetFraming();
-    const delta = gamepadLookDelta(pad, dt);
-    if (delta.yaw || delta.pitch) fieldCamera.turn(delta.yaw, delta.pitch);
+    // The right stick sweeps and slows down over a subject. The left stick
+    // makes the last small correction. Either hands Select back to the shutter.
+    const delta = gamepadLookDelta(pad, dt, fieldCamera.steady ? .55 : 1);
+    const yaw = delta.yaw + pad.move.x*dt*.42, pitch = delta.pitch - pad.move.y*dt*.32;
+    if (yaw || pitch) {
+      fieldCamera.turn(yaw, pitch);
+      if (document.activeElement !== $('photo-shutter')) $('photo-shutter').focus({preventScroll:true});
+    }
+    if (pressed.boost) { void fieldCamera.shutter(); return; }
     if (pressed.objective) fieldCamera.toggleMark();
     fieldCamera.holdZoom(Number(pad.actions.ascend)-Number(pad.actions.descend),'pad');
     if (pressed.flap && !overlay.contains(document.activeElement)) focusPanelControl(overlay, $('photo-shutter'));
@@ -1808,6 +1826,8 @@ function controlOverlay(overlay, pad, dt) {
     lens.turn(-yaw,pitch);
     if(pressed.ascend || pressed.descend)lens.zoomBy(pressed.ascend?1.2:1/1.2);
   }
+  pressed = menuPad.read(pad, dt);
+  if (overlay !== $('plant-panel') && overlay !== $('habitat-panel')) scrollPanel(overlay, pad.look.y*dt*1250);
   if (pressed.pause || pressed.back) {
     const fromTool = toolOpened(overlay);
     closeTools(); closePanels(); clearInputs();
@@ -1860,8 +1880,19 @@ function controllerLost(message = 'Controller disconnected. Movement paused.') {
   stopFlight(message);
 }
 
+function unlockFromPad() {
+  if (preferences.basicAudio) {
+    if (navigator.userActivation?.isActive !== false) unlockSound();
+    return;
+  }
+  if (soundscape?.diagnostics().state !== 'running') unlockSound();
+  lagoonWildlife?.unlockCalls();
+  if (preferences.streamSounds) brook.unlock();
+}
+
 function pollController(dt, overlay) {
   if (overlay !== previousPadOverlay) {
+    menuPad.reset();
     if(overlay)remoteKeys.clear();
     gamepad.rearm();
     previousPadOverlay = overlay;
@@ -1892,16 +1923,19 @@ function pollController(dt, overlay) {
     text('controller-status', hint[pad.status] || 'Controller input paused.');
     $('book-pad-hint').hidden = !androidTv && pad.status !== 'ready';
     const padReady = pad.status === 'ready';
-    const nintendo = padReady && /Nintendo|Switch|Pro Controller|Joy-Con/i.test(device.id);
+    const keysOnPad = padReady ? usePad(device.id) : null;
     $('hud').classList.toggle('pad-prompts', padReady);
-    $('swap-form').querySelector('kbd').textContent = padReady ? (nintendo ? 'X' : 'Top') : 'T';
-    $('photo-open').querySelector('kbd').textContent = padReady ? (nintendo ? 'A' : 'Right') : 'P';
-    const journalKey=padReady ? (nintendo?'X':'Top') : 'J';
+    $('swap-form').querySelector('kbd').textContent = keysOnPad?.toggleMode ?? 'T';
+    $('photo-open').querySelector('kbd').textContent = keysOnPad?.back ?? 'P';
+    const journalKey=keysOnPad?.toggleMode ?? 'J';
     $('camera-notebook').querySelector('kbd').textContent=journalKey;
     $('photo-discovery').querySelector('kbd').textContent=journalKey;
-    $('photo-shutter').querySelector('kbd').textContent=padReady?(nintendo?'B':'Bottom'):'Space';
+    $('photo-shutter').querySelector('kbd').textContent=keysOnPad?.flap ?? 'Space';
     $('field-photo-open').querySelector('kbd').textContent = padReady ? 'D-pad left' : 'V';
     if(!guideDevice)gameMenu?.inputChanged();
+    fieldCamera?.syncPad();
+    fieldNotebook?.syncPad();
+    photoGallery?.syncPad();
   }
   if (slalom?.active && (interrupted || lost)) { slalom.pause(); return null; }
   if (interrupted) controllerLost('Controller signal unstable. Movement paused. See Controls → Controller.');
@@ -1912,6 +1946,9 @@ function pollController(dt, overlay) {
     return null;
   }
   const { pressed } = pad;
+  // A controller button counts as the gesture browsers wait for. Without
+  // this, a player who never touches the keyboard would walk in silence.
+  if (Object.values(pressed).some(Boolean)) unlockFromPad();
   if (slalom?.active) { slalom.control(pressed); return pad; }
   if (overlay) { controlOverlay(overlay, pad, dt); return null; }
   if(wilderness?.interactive && (pressed.resetCamera || pressed.up || pressed.down)){
@@ -1981,6 +2018,19 @@ function pollController(dt, overlay) {
     if (!pad.actions.ascend) encounters.skipping.release('pad');
   }
   return pad;
+}
+
+// Names stay hidden here for as long as they do in the field journal.
+const haptics = makeHaptics({index:()=>lastPad?.status==='ready' ? lastPad.device.index : null, enabled:()=>preferences.rumble});
+const soundCaptions = makeSoundCaptions({root:$('sound-captions'),live:$('sound-captions-live'),
+  recorded:id=>!!fieldCamera?.hasRecord(id),heard:id=>!!fieldNotebook?.hasHeard(id),
+  // Finishing a round of Frog chorus teaches the three calls by ear.
+  frogNamed:()=>{
+    try {return JSON.parse(localStorage.getItem('cajas-close-up-v1-frogs'))?.best!==undefined;} catch {return false;}
+  }});
+function hearSound(event) {
+  if (!ready || document.hidden || !preferences.soundCaptions || document.querySelector('dialog[open]')) return;
+  soundCaptions.hear(event);
 }
 
 const followCamera = createFollowCamera();
@@ -2472,6 +2522,16 @@ function setupControls(){
     preferences.wildlifeCalls = event.target.checked;
     syncSound();
     if (preferences.wildlifeCalls) lagoonWildlife.unlockCalls();
+    savePreferences(preferences);
+  });
+  on($('sound-captions-toggle'), 'change', event => {
+    preferences.soundCaptions = event.target.checked;
+    if (!preferences.soundCaptions) soundCaptions.clear();
+    savePreferences(preferences);
+  });
+  on($('rumble-toggle'), 'change', event => {
+    preferences.rumble = event.target.checked;
+    haptics.play('find');
     savePreferences(preferences);
   });
   on($('stream-sounds'), 'change', event => {
@@ -3273,8 +3333,10 @@ function setupExpedition(rawRoutes) {
       herdButton.textContent = 'Toreadora meadow';
     }
   });
-  const gallery = makePhotoGallery((id,photoId)=>notebook.open(id,photoId));
-  const notebook = makeWildlifeNotebook({
+  const padInUse=()=>lastPad?.status==='ready' ? currentPad() : null;
+  const gallery = photoGallery = makePhotoGallery((id,photoId)=>notebook.open(id,photoId),{pad:padInUse});
+  const notebook = fieldNotebook = makeWildlifeNotebook({
+    cue:action=>soundscape?.cameraCue(action),pad:padInUse,rumble:name=>haptics.play(name),
     recordings:id=>soundscape?.fieldRecordings(id), volume:()=>preferences.soundVolume,
     watchBird:entry=>prepareBirdCamera(entry,photoPlace), canWatch:canStudyBirds,
     canVisit:()=>!!launchVisit && !fieldCamera.capturing && !expedition.active && !travel.phase && !pilot.jump &&
@@ -3393,7 +3455,8 @@ function setupExpedition(rawRoutes) {
   fieldCamera=makeFieldCamera({camera,renderer,world,subjectsInView,cue:action=>soundscape?.cameraCue(action),locate:photoPlace,redraw:()=>lens.draw('probe'),mouseLook:()=>preferences.mouseMode==='follow',
     offscreenPoint:animal=>animal.kind==='teal' && lagoonWildlife.watch.alive(animal)
       ? {x:animal.x,y:animal.y+.12,z:animal.z} : null,
-    controllerReady:()=>lastPad?.status==='ready',
+    controllerReady:()=>lastPad?.status==='ready',padLabels:currentPad,
+    rumble:name=>haptics.play(name),heard:id=>!fieldCamera.hasRecord(id) && !!fieldNotebook?.hasHeard(id),
     pause:()=>{const cruising=pilot.cruising;stopFlight();return cruising;},
     resume:cruising=>{
       closeBirdCamera();
@@ -3419,6 +3482,8 @@ function setupExpedition(rawRoutes) {
     captured:(name,subject,proof)=>{
       expedition.photographed(name,subject);
       challenge.record({...proof,field:true});
+      // A name learned from a photograph belongs on the next call too.
+      soundCaptions.rename();
       lab?.refreshPhotos();
     }});
   expedition=createExpedition({world,rawRoutes,pilot,camera,pause:stopFlight,notice:toast,walkingHint,
@@ -3725,6 +3790,7 @@ function animate(time){
   }
   // Keep the bird in place while the observer reads or makes a field note.
   if(overlay===$('wildlife-notebook')){
+    soundCaptions.frame(camera,false);
     pollController(dt,overlay);
     return;
   }
@@ -3788,6 +3854,7 @@ function animate(time){
     const speed=fishing.airborne?fishing.speed:slalom.speed;
     soaring.frame(null,dt,false,speed>34 ? 1 : 0);
     fieldPhotos?.frame(elapsed,false,motionPref);
+    soundCaptions.frame(camera,false);
     world.update(dt,elapsed,camera,motionPref);
     soundscape?.update(dt,{camera,speed,atmosphere:sceneAtmosphere,observer:camera.position});
     drawFrame(rawDt);
@@ -3950,7 +4017,7 @@ function animate(time){
   if(smashButton.hidden===showHammer)smashButton.hidden=!showHammer;
   if(showHammer){
     $('explore-actions').hidden=false;
-    text('smash-key',lastPad?.status==='ready' ? 'Bottom' : 'C');
+    text('smash-key',lastPad?.status==='ready' ? currentPad().flap : 'C');
   }
   const digButton=$('dig-call'), touchDig=$('dig-touch');
   const showDig=!practicing && canSweep && hudVisible && !covered && !touchPointer.matches && !androidTv &&
@@ -3958,7 +4025,7 @@ function animate(time){
   if(digButton.hidden===showDig)digButton.hidden=!showDig;
   if(showDig){
     $('explore-actions').hidden=false;
-    text('dig-key',lastPad?.status==='ready' ? 'LB' : 'Q');
+    text('dig-key',lastPad?.status==='ready' ? currentPad().descend : 'Q');
   }
   if(touchDig.hidden!==!!travel.phase)touchDig.hidden=!!travel.phase;
   if(touchDig.disabled!==encounters.busy)touchDig.disabled=encounters.busy;
@@ -3977,6 +4044,8 @@ function animate(time){
   drawCompass(angleHeading(),fieldAtlas.targetBearing,
     preferences.compassStrip && hudVisible && !covered && !expedition.active &&
     !skyLook && !watch && pilot.mode!=='orbit' && !travel.phase);
+  soundCaptions.frame(camera,preferences.soundCaptions && preferences.sound && !preferences.basicAudio && hudVisible &&
+    (!overlay || fieldCamera.active || overlay===$('watch-bar')) && !mapOn && !expedition.inBook && !fishing.active && !skyLook);
   if(elapsed-lastHud>.15){lastHud=elapsed;updateHud();}
 }
 function drawFrame(rawDt){
@@ -4072,7 +4141,8 @@ async function init(){
     ]);
     world = loadedWorld;
     world.habitats=createHabitats({cuts:world.plantCuts,storage:practiceId ? null : undefined});
-    lagoonWildlife = createLagoonWildlife(scene, camera, world, { software: Boolean(renderer.isSoftwareRenderer), density: preferences.tealCount });
+    lagoonWildlife = createLagoonWildlife(scene, camera, world, { software: Boolean(renderer.isSoftwareRenderer), density: preferences.tealCount,
+      onSound:event=>hearSound(event) });
     lagoonWildlife.setCalls(preferences.wildlifeCalls && !preferences.basicAudio);
     skyControls=createSkyControls({preferences,reduced:motionPref,software:!!renderer.isSoftwareRenderer,
       observer:()=>{const pos=skyLook?.position||(pilot.mode==='orbit'?camera.position:pilot);return world.worldToGeo(pos.x,pos.z);},
@@ -4089,13 +4159,16 @@ async function init(){
     $('lab-toggle').hidden=!wildlife;
     $('watch-teals').hidden=!!wildlife;
     let introducedBirdCalls=false;
-    soundscape=createSoundscape({world,wildlife:wildlife??trailBirds,onStatus:syncSoundStatus,
+    soundscape=createSoundscape({world,wildlife:wildlife??trailBirds,onStatus:syncSoundStatus,onSound:hearSound,
       onBirdHeard(event) {
         // Only a call heard on an outing belongs in the personal journal.
         if (!ready || document.hidden || birdStudy || watch || skyLook || mapOn || toolsOpen() ||
             expedition.inBook || fishing.active || slalom.active || travel.phase ||
             closeUps.active || document.querySelector('dialog[open]')) return;
-        if (notebook.heard(event) && !introducedBirdCalls && !fieldCamera?.hasRecord(event.id) &&
+        if (!notebook.heard(event)) return;
+        if (preferences.soundCaptions) {
+          if (!fieldCamera?.hasRecord(event.id)) soundCaptions.discover(event.id,camera);
+        } else if (!introducedBirdCalls && !fieldCamera?.hasRecord(event.id) &&
             $('toast')?.hidden && !fieldCamera?.active) {
           introducedBirdCalls=true;
           toast('New bird sketch in Tools → Field journal. Take a photo to identify it.',4800);
@@ -4754,7 +4827,8 @@ async function init(){
       getChallenge:()=>challenge.snapshot(),
       getSlalom:()=>slalom.diagnostics(),
       getMamamagStudy:()=>mamamagStudy?.()??null,
-      getController:()=>({status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
+      getHeard:()=>soundCaptions.state(),
+      getController:()=>({rumbles:haptics.count,status:lastPad?.status ?? 'idle', device:lastPad?.device ? {...lastPad.device} : null, freeLook:{...padLook}}),
       getExpedition:()=>({...expedition.diagnostics(),photoOpen:fieldCamera.active}),
       getWildlife:()=>({...lagoonWildlife.diagnostics(),watching:watchedAnimal(),
         placed:guide?.placed().length ?? 0,limit:fauna?.cap ?? 0,enabled:!wildlifeUnavailable()}),

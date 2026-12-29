@@ -1,8 +1,11 @@
 import { PHOTO_LIMIT, deletePhoto, listPhotos } from './photo-storage.js';
+import { focusPanelControl } from './panel-navigation.js';
+import { fillPadHints } from './pad-labels.js';
+import { clampStars, starText } from './photo-score.js';
 
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function makePhotoGallery(openEntry) {
+export function makePhotoGallery(openEntry, { pad = () => null } = {}) {
   const $ = id => document.getElementById(id);
   const dialog = $('photo-gallery');
   const confirm = $('gallery-confirm');
@@ -21,6 +24,26 @@ export function makePhotoGallery(openEntry) {
     $('gallery-image').removeAttribute('src');
   }
 
+  function syncPad() {
+    const keys = dialog.open && pad();
+    fillPadHints($('gallery-pad'), !keys ? null : index < 0
+      ? [[[keys.flap], 'Open'], [['R stick'], 'Scroll'], [[keys.back], 'Close']]
+      : [[[keys.descend, keys.ascend], 'Previous / next'], [[keys.flap], 'Select'], [[keys.back], 'All photos']]);
+  }
+  // Shoulders turn through the photographs. Back leaves one level at a time.
+  function control(pressed) {
+    if (index < 0) return false;
+    if (pressed.ascend || pressed.descend) {
+      showPhoto(index + (pressed.ascend ? 1 : -1));
+      return true;
+    }
+    if (!pressed.back) return false;
+    const id = photos[index].id;
+    showGrid(id);
+    focusPanelControl(dialog, grid.querySelector('[data-id="' + id + '"]'));
+    return true;
+  }
+
   function showGrid(focusId) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
@@ -28,6 +51,7 @@ export function makePhotoGallery(openEntry) {
     index = -1;
     detail.hidden = true;
     grid.hidden = false;
+    syncPad();
     $('gallery-count').textContent = photos.length + ' of ' + PHOTO_LIMIT + ' photos · This browser';
     status.textContent = photos.length === 0 ? 'Your gallery is empty. Take a photo with the field camera.' :
       photos.length === PHOTO_LIMIT ? 'Gallery full. Open a photo to delete it and make room.' : '';
@@ -40,6 +64,7 @@ export function makePhotoGallery(openEntry) {
     index = next;
     grid.hidden = true;
     detail.hidden = false;
+    syncPad();
     status.textContent = '';
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = URL.createObjectURL(photo.blob);
@@ -53,6 +78,11 @@ export function makePhotoGallery(openEntry) {
       const button=document.createElement('button');
       button.type='button';
       button.textContent=subject.name;
+      if (subject.stars) {
+        const stars=document.createElement('span');
+        stars.className='gallery-stars';stars.textContent=starText(clampStars(subject.stars));
+        button.append(' ',stars);
+      }
       button.setAttribute('aria-label','View '+subject.name+' in the field journal');
       button.setAttribute('aria-haspopup','dialog');
       button.onclick=()=>openEntry(subject.speciesId,photo.id);
@@ -153,5 +183,5 @@ export function makePhotoGallery(openEntry) {
     index = -1;
     grid.replaceChildren();
   });
-  return { open };
+  return { open, control, syncPad };
 }

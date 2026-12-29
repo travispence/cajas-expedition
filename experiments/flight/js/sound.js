@@ -37,7 +37,7 @@ const MAX_VOICES = 10, BIRD_RANGE = 140, MAX_FROG_VOICES = 8;
 // but would be misleading as a circling raptor's voice.
 const NOTEBOOK_ONLY = new Set(['turkey-vulture','condor']);
 
-export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url), onStatus = () => {}, onBirdHeard } = {}) {
+export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url), onStatus = () => {}, onBirdHeard, onSound } = {}) {
   let ctx = null, footsteps, master, birdBus, ambientBus, manifest = null, enabled = true, volume = .8, failed = null;
   let ambientState = 'loading', resumeError = null, unsupported = false;
   const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = [];
@@ -159,6 +159,13 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       onBirdHeard({ id, file: clip.file, x, y, z });
     }
   }
+  // Captions describe what is audible now, whether or not it earns a sketch.
+  // They ignore the volume slider, so they still work with the sound low.
+  const clearly = (distance, reference, rolloff, gain=1) => gain/(1+rolloff*Math.max(0,distance/reference-1));
+  function caption(kind, bird, {role,distance,duration,level=1}) {
+    if (!onSound || !ear || !enabled || globalThis.document?.hidden || birdLevel*level < .06) return;
+    onSound({kind,id:bird.kind,role,source:bird,distance,duration,placed:bird.source==='lab' || !!bird.placed});
+  }
   function playCall(bird, role, timeScale, distance, trail = false, manual = false) {
     if (NOTEBOOK_ONLY.has(bird.kind)) return false;
     if (!callsEnabled || !ctx || ctx.state !== 'running' || !manifest) return false;
@@ -195,6 +202,11 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
         if(voice.vocal)lastPhrase.set(bird,clip);
         voice.time=ctx.currentTime;voice.offset=0;
         recordTrailSound(bird,role,clip.file);
+      }
+      if (onSound && ear) {
+        const d=Math.hypot(bird.x-ear.x,bird.y-ear.y,bird.z-ear.z);
+        caption(wing?'wings':'bird',bird,{role,distance:d,duration:audio.duration/source.playbackRate.value,
+          level:clearly(d,panner.refDistance,panner.rolloffFactor,clip.gain)});
       }
       if (onBirdHeard && !wing && !manual) reportHeard(bird, clip, panner, trail);
     });
@@ -317,9 +329,13 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
         const size = bird.sp.length;
         if (bird.mode === 'air' && state.mode !== 'air') {
           if (bird.brain !== 'hummer') burst(bird, { duration: .5 + size, frequency: 500 / Math.sqrt(size), q: .8, level: .35 + size * .5, flutter: bird.sp.wingbeat * .8, timeScale });
+          if (bird.brain !== 'hummer' && d < 20) caption('wings', bird, { distance: d, duration: .5 + size });
           if (bird.fleeing || bird.act === 'mob') { playCall(bird, 'alarm', timeScale, d); state.next = now + rand(.6, 1.5) / timeScale; }
         }
-        if (bird.mode === 'water' && state.mode === 'air') burst(bird, { duration: .45, frequency: 900, q: .6, level: .5, timeScale });
+        if (bird.mode === 'water' && state.mode === 'air') {
+          burst(bird, { duration: .45, frequency: 900, q: .6, level: .5, timeScale });
+          if (d < 28) caption('splash', bird, { distance: d, duration: .6 });
+        }
         if (bird.mode === 'under' && state.mode === 'water') burst(bird, { duration: .25, frequency: 1300, q: 1.2, level: .35, timeScale });
         state.mode = bird.mode;
       }
@@ -341,6 +357,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     updateHum(listener, timeScale);
   }
   // A soft wing hum from the nearest hovering metaltail.
+  let nextHum = 0;
   function updateHum(listener, timeScale) {
     let nearest = null, best = 7;
     for (const bird of wildlife.birds) {
@@ -362,6 +379,10 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     if (nearest) {
       hum.osc.frequency.setTargetAtTime(46 * clamp(timeScale, .1, 2) * (1 + Math.sin(performance.now() / 300) * .04), ctx.currentTime, .05);
       setPosition(hum.panner, nearest);
+      if (onSound && ctx.currentTime >= nextHum) {
+        nextHum = ctx.currentTime + .8;
+        caption('hum', nearest, { distance: best, duration: 1 });
+      }
     }
   }
 
@@ -416,6 +437,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     source.start(t,offset);source.stop(t+length);
     thunderCount++;
     lastThunder={strike:wave.id,delay:wave.delay,distance:wave.distance};
+    onSound?.({kind:'thunder',id:wave.id,source:{x:wave.x,y:listener.y,z:wave.z},distance:wave.distance,duration:length});
   }
   function silenceStorm(){
     for(const source of rolls)source.stop();
@@ -479,6 +501,20 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     for (const [name, layer] of Object.entries(layers)) layer.gain.gain.setTargetAtTime(targets[name] ?? 0, t, .38);
     layers.wind?.filter.frequency.setTargetAtTime((420+blow*1030+(height+rush)*1600)*(1-.38*shelter),t,.4);
     updateStorm(sky,s.listener,shelter);
+    if (onSound) noticeWeather({rain:sky?.rainHere??0,hail:sky?.hailHere??0,stream:targets.stream,lake:targets.lake,
+      wind:s.speed<20 ? blow*(1-.54*shelter) : 0});
+  }
+  // Name an ambient sound once as it rises, then leave it in the background.
+  const thresholds={rain:[.16,.05],hail:[.1,.03],stream:[.16,.07],lake:[.5,.2],wind:[.62,.4]}, present=new Set();
+  function noticeWeather(levels) {
+    for (const [id,level] of Object.entries(levels)) {
+      const [on,off]=thresholds[id];
+      if (level<off) present.delete(id);
+      else if (level>on && !present.has(id)) {
+        present.add(id);
+        onSound({kind:'ambient',id,duration:2});
+      }
+    }
   }
 
   /* ---------------------------------------------------------------- frogs */
@@ -497,6 +533,11 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       source.connect(gain).connect(panner).connect(frogBus);
       source.onended = () => { const i = frogVoices.indexOf(voice); if (i >= 0) frogVoices.splice(i, 1); };
       source.start();
+      if (onSound && ear) {
+        const d=Math.hypot(caller.x-ear.x,caller.y-ear.y,caller.z-ear.z);
+        if (clearly(d,FROG_SPECIES[caller.species].reference,1.3,caller.level) >= .07)
+          onSound({kind:'frog',id:caller.species,source:caller,distance:d,duration:audio.duration/caller.pitch});
+      }
     });
   }
 
@@ -631,7 +672,21 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       source.start(t+delay,Math.random()*.5,duration);
     };
   }
-  let nextDetent=0;
+  // A small struck bell: the fundamental, and a quieter, faster partial.
+  function bell(hz,delay=0,level=.07,decay=.5) {
+    const at=ctx.currentTime+delay;
+    for (const [ratio,share,length] of [[1,1,decay],[2.76,.26,decay*.42]]) {
+      const tone=ctx.createOscillator(), envelope=ctx.createGain();
+      tone.frequency.value=hz*ratio;
+      envelope.gain.setValueAtTime(0,at);
+      envelope.gain.linearRampToValueAtTime(level*share,at+.006);
+      envelope.gain.exponentialRampToValueAtTime(.0001,at+length);
+      tone.connect(envelope).connect(master);
+      tone.start(at);tone.stop(at+length+.01);
+    }
+  }
+  const melody=(notes,step,level,decay)=>notes.forEach((hz,i)=>bell(hz,i*step,level,i===notes.length-1?decay*2:decay));
+  let nextDetent=0, nextTick=0;
   function cameraCue(action) {
     if (!enabled || ctx?.state!=='running') return;
     const t=ctx.currentTime, brush=noiseBrush(t);
@@ -650,6 +705,44 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     } else if (action==='focus') {
       brush(0,3100,1550,.032,.13);
       brush(.034,1400,480,.046,.12);
+    } else if (action==='lock') {
+      // The quiet double beep of a lens that has found its subject.
+      for (const delay of [0,.085]) {
+        const tone=ctx.createOscillator(), envelope=ctx.createGain();
+        tone.frequency.value=2090;
+        envelope.gain.setValueAtTime(0,t+delay);
+        envelope.gain.linearRampToValueAtTime(.028,t+delay+.004);
+        envelope.gain.setValueAtTime(.028,t+delay+.034);
+        envelope.gain.linearRampToValueAtTime(0,t+delay+.048);
+        tone.connect(envelope).connect(master);
+        tone.start(t+delay);tone.stop(t+delay+.05);
+      }
+    } else if (action==='wind') {
+      // The film advances one frame while the print slides out.
+      for (let i=0;i<9;i++) brush(i*.031,1500+i*85,620,.021,.085);
+      brush(.02,900,2300,.31,.075);
+    } else if (action==='file') {
+      brush(0,2500,640,.13,.13);
+      brush(.1,420,150,.07,.2);
+    } else if (/^star[1-3]$/.test(action)) {
+      bell([1046.5,1318.5,1568][action[4]-1],0,.055,.42);
+    } else if (action==='find') melody([523.25,659.25,783.99,1046.5,1318.5],.085,.075,.5);
+    else if (action==='complete') melody([523.25,659.25,783.99,1046.5,783.99,1046.5,1318.5,1568],.115,.085,.7);
+    else if (action==='best') melody([783.99,987.77,1174.66],.08,.06,.45);
+    else if (action==='again') melody([659.25,783.99],.09,.035,.32);
+    else if (action==='miss') {
+      brush(0,310,120,.12,.28);
+      brush(.07,220,95,.1,.18);
+    } else if (action==='page') {
+      brush(0,900,3600,.13,.1);
+      brush(.09,2700,800,.16,.12);
+    } else if (action==='stamp') {
+      brush(0,360,88,.13,.5);
+      brush(.004,2100,500,.045,.2);
+    } else if (action==='tick') {
+      if (t<nextTick) return;
+      nextTick=t+.045;
+      brush(0,2300,1100,.018,.05);
     } else {
       brush(0,action==='open'?260:940,action==='open'?1300:220,.175,.15);
       brush(.086,1730,350,.055,.18);
