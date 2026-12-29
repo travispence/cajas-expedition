@@ -145,6 +145,40 @@ function mantle(body,neck,head,level,software){
   body.add(skin);
 }
 
+// A point on the resting head skin, in the frame of the skull pivot.
+function skinAt(t,angle,lift=0){
+  const [z,y,w,h,a]=section(t),c=Math.cos(a),s=Math.sin(a);
+  const x=Math.sin(angle),bend=Math.cos(angle);
+  const out=v(x/w,bend/h*c,bend/h*s).normalize();
+  return mm(w*x,y+h*bend*c,z+h*bend*s).sub(headCenter).addScaledVector(out,lift);
+}
+// One small feather lying along the skin from section t towards the neck.
+// Its edges stay seated and only the tip lifts, so it never reads as a spike.
+function faceFeather(m,level,t,angle,reach,turn,width,root,tip,pale,loft=.00042){
+  const steps=level===detail.close?3:2,base=new T.Color(root),frost=new T.Color(tip);
+  let last;
+  for(let i=0;i<=steps;i++){
+    const f=i/steps,at=t-reach*f,a=angle+turn*f;
+    const mid=skinAt(at,a,.00016+loft*f*f);
+    const colour=base.clone().lerp(frost,pale*smooth(f,.12,.85));
+    const shade=.80+.12*f;
+    if(i===steps){
+      const end=m.point(mid,colour,shade);
+      m.idx.push(last,end,last+1,last+1,end,last+2);
+      return;
+    }
+    const [,,w,h]=section(at);
+    const half=width*(.46+.60*Math.sin(Math.PI*(.12+.84*f)));
+    const da=half*1000/Math.hypot(w*Math.cos(a),h*Math.sin(a));
+    const edge=[-1,1].map(k=>skinAt(at,a+k*da,.00003+loft*.72*f*f));
+    const k=m.point(edge[0],colour,shade*.93);
+    m.point(mid,colour,shade*(1.02+.10*f));
+    m.point(edge[1],colour,shade);
+    if(last!==undefined){m.quad(last,k,k+1,last+1);m.quad(last+1,k+1,k+2,last+2);}
+    last=k;
+  }
+}
+
 // A gently hooked upper bill, independent mandible and small bare throat.
 function face(head,level,material){
   const {bill,eye}=level;
@@ -203,19 +237,21 @@ function face(head,level,material){
       oval('Catchlight',glint,4.1,1.9,-1.5,.48,1.01,1.01,lid);
       oval('Nostril',dark,8.9,-1,-43,.7,1.2,3.8);
     }
-    for(let i=0;i<(level===detail.close?20:5);i++){
-      const t=(i+.35)/20;
-      const p=mm(side*(24+4*t+roll()*2),-10-6*t+roll()*4,-19+29*t);
-      bars.stem(p,p.clone().add(mm(side*.2,-4-roll()*4,6+roll()*5)),.0011,.00017,
-        i%3?0xbbad95:0x302c29,3,.66+roll()*.29);
+    // Frosted feathers of the ear coverts, in staggered rows that sweep
+    // back and down from the gape. Root colour matches the skin beneath.
+    const rows=level===detail.close?5:2,columns=level===detail.close?12:4;
+    for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
+      const s=(i+.5*(j%2)+.42*(roll()-.5))/columns,q=j/(rows-1);
+      const pale=.34+.48*roll()*Math.sin(Math.PI*clamp(s*.86+.09,0,1));
+      faceFeather(bars,level,15.75-3.35*s,side*(1.78+.54*q+.20*s+.05*(roll()-.5)),
+        .52+.24*roll(),side*(.12+.13*roll()),.00078+.00036*roll(),0x5b5047,0xb4aa94,pale);
     }
   }
-  // Short, swept wisps at the nape break up the head silhouette.
-  for(let i=0;i<(level===detail.close?76:12);i++){
-    const x=roll()-.5,z=roll();
-    const p=mm(43*x,25-25*x*x-6*z,-13+25*z);
-    bars.stem(p,p.clone().add(mm(9*x,2+4*roll()-7*z,8+roll()*16)),
-      .0026,.00025,i%4?0x6b6055:0xa29a87,3,.7+roll()*.44);
+  // Short, swept feathers over the nape soften the head silhouette.
+  for(let i=0;i<(level===detail.close?58:8);i++){
+    const angle=(roll()-.5)*2.3,s=roll();
+    faceFeather(bars,level,15.6-4.1*s,angle,.62+.34*roll(),.10*(roll()-.5),
+      .00125+.0005*roll(),0x5f564b,0x978c79,.25+.4*roll(),.00035+.0011*s*Math.cos(angle));
   }
   part(head,'Cheek and crown',bars.finish('Lanceolate feathers'),material);
   return {eyes,wattle,mandible};

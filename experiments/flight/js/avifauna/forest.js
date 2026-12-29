@@ -9,6 +9,12 @@ const ink = 0x1c1d25, coal = 0x292b33, black = 0x11131a, ivory = 0xfff4dc, white
 const yellow = 0xffdc32, gold = 0xfdb332, red = 0xd42929, chestnut = 0xa54427;
 const slate = 0x576776, cobalt = 0x306cc4, olive = 0x757a39, horn = 0x37302f, silver = 0xabb4b4;
 const mix = (a,b,t) => new Color(a).lerp(new Color(b), t);
+const clamp01 = t => Math.max(0,Math.min(1,t));
+// The nearer of two edges, with the corner between them rounded off.
+const within = (a,b,round=.03) => .5*(a+b-Math.sqrt((a-b)**2+round));
+// A stripe of feathers from z0 to z1. Positive inside, pointed at both ends.
+const stripe = (y,z,mid,half,z0,z1) => z<=z0||z>=z1 ? -1 :
+  half*Math.sin(Math.PI*((z-z0)/(z1-z0))**.8)**.62-Math.abs(y-mid);
 const specialBills = new Set(['toucan', 'parrot', 'flower']);
 const shoulder = (u,v,rise,span) => (u/span)**2 + ((v-.22)/rise)**2 < 1;
 const siskinPatch = (u,v) => v>.16 && Math.abs(u-.56+v*.17)<.12 ? yellow : null;
@@ -270,9 +276,10 @@ export default function profiles(base) {
   const mask=(cap,cheek,malar)=>(x,y,z)=>{
     // Tilt the edge of the cheek towards the bill and soften its
     // boundary across the rounded ear coverts.
-    const width=Math.min(.518-.078*z-y,y+.189+.155*z,.432+.13*y-z);
+    // It closes in a curve behind the ear, below the nape.
+    const width=within(within(.518-.078*z-y,y+.189+.155*z),.50-2.5*(y-.10)**2-z,.012);
     const base=y<-.137&&z<.34?(x>.56?malar:ink):cap;
-    return mix(base,cheek,Math.max(0,Math.min(1,.53+width*5.13)));
+    return mix(base,cheek,clamp01(.53+width*5.6));
   };
   const crimson = {
     back:0xa31626, belly:0xefbd37, cap:0xad1d26, throat:ink, wing:0xbb2637, tips:0x472c2a, tail:0x4b281b, iris:0xdaae49, bill:slate,
@@ -284,24 +291,40 @@ export default function profiles(base) {
   add('crimson-woodpecker',64,'Crimson-mantled Woodpecker','Carpintero dorsicarmesí','Colaptes rivolii',25.5,'woodpecker',
     'A crimson back contrasts with pale cheeks and a dark-marked golden belly. Check trunks and branches near the forest edge for a bird probing for larvae.',
     crimson,{ female:{ ...crimson, cap:ink, face:mask(ink,0xe2be6c,ink) } });
+  const barredFace=crown=>(x,y,z)=>{
+    // Dusky ear coverts run back to a point between two pale lines, and
+    // fade into the throat below and the olive side of the neck behind.
+    const edge=within(.53-.30*Math.max(0,-.52-z)-y,.70-1.9*(Math.max(-.34,y)-.02)**2-z,.012);
+    // The crown colour ends on the hind neck, above the olive mantle.
+    const nape=mix(olive,crown,clamp01(.5+(y+.30)*5));
+    const brow=stripe(y,z,.375+.10*z,.078,-.62,.60),jaw=stripe(y,z,-.165+.12*z,.082,-.93,.63);
+    const cheek=mix(0x565039,0x9b9980,clamp01(.5+(-.30+.10*z-y)*7));
+    cheek.lerp(new Color(0xe6dec2),clamp01(.42+Math.max(brow,jaw)*13));
+    return nape.lerp(cheek,clamp01(.5+edge*9));
+  };
   const barred = {
     back:olive, belly:ivory, cap:red, throat:0xb4b1a0, wing:0x866833, tail:0x372c26, bill:slate,
-    face:(x,y,z)=>y>.56||z>.74?null:y<-.29?0x9b9980:y<-.066+.157*z||y>.283+.21*z?
-      (x>.58?0xede5c7:0x988961):z<-.69?0x4a4736:0x534c38,
+    face:barredFace(red),
     pattern:'heavyBars',spots:0x1b1d1e,markEnd:.94,
     body:(x,y,z)=>y<.09&&z<-.53?0xd8d5c3:null,
     panel:(u,v)=>Math.cos(u*20+v*2)>.35?0x55502a:null,
   };
   add('bar-bellied-woodpecker',65,'Bar-bellied Woodpecker','Carpintero ventribarrado','Veniliornis nigriceps',17,'woodpecker',
     'Dark bars cross the pale belly of this small olive woodpecker. It searches branches for insects, sometimes in Polylepis woodland.',
-    barred,{ female:{ ...barred,cap:coal },bill:.101 });
+    barred,{ female:{ ...barred,cap:coal,face:barredFace(coal) },bill:.101 });
+  const powerfulFace=crown=>(x,y,z)=>{
+    // The white line drops behind the cheek to meet the stripe on the
+    // neck. Black closes round it and the crest colour comes to a point.
+    const cap=within(y-.40+.20*z,z+.80,.02);
+    const fall=.55*Math.max(0,z-.06)**1.5;
+    const line=within(-.052-.10*z-fall-y,y+.44+.62*fall);
+    const d=within(line,z+.96,.012);
+    const face=mix(ink,0xf8f1de,clamp01(.56+d*5.2));
+    return face.lerp(new Color(crown),clamp01(.5+cap*9));
+  };
   const powerful = {
     back:0x25252a, belly:0xb96037, throat:ink, cap:red, wing:0x302b2a, tail:ink, iris:0xe5d9ad, bill:silver, crest:red,
-    face:(x,y,z)=>{
-      if(y>=.41-.145*z&&z>=-.74 || z>.698)return null;
-      const d=Math.min(-.059-.096*z-y,y+.446,.566+.19*y-z,z+.947);
-      return mix(ink,0xf8f1de,Math.max(0,Math.min(1,.59+d*4.58)));
-    },
+    face:powerfulFace(red),
     pattern:'heavyBars',spots:0x121317,markEnd:.98,
     body:(x,y,z)=>y<.09&&z<-.405?ink:null,
     tuckedColor:(u,v,row,s)=>new Color(row===0&&s===1&&v<.84?0x5d594e:row<2?0x211f23:0x302b2a),
@@ -309,7 +332,7 @@ export default function profiles(base) {
   };
   add('powerful-woodpecker',66,'Powerful Woodpecker','Carpintero poderoso','Campephilus pollens',34,'woodpecker',
     'A white stripe runs down the neck from a pointed crest, red in the male and black in the female. ETAPA places it on large trees in western forests.',
-    powerful,{female:{ ...powerful,crest:ink,cap:ink },bill:.146,depth:.028,fanWidth:.76});
+    powerful,{female:{ ...powerful,crest:ink,cap:ink,face:powerfulFace(ink) },bill:.146,depth:.028,fanWidth:.76});
 
   // Thrushes · checklist 55
   add('nightingale-thrush',105,'Slaty-backed Nightingale-Thrush','Zorzal sombrío','Catharus fuscater',18,'thrush',

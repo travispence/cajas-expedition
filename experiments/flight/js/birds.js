@@ -49,9 +49,21 @@ export const SPECIES = {
       return mix(back,c('#f2f0ea'),smooth(clamp(-y*4,0,1))*smooth(clamp((z-.026)*6,0,1)));
     },
     headColor(x, y, z) {
-      // Bare orange-red face and wattles under the eye.
-      if (z < -.38 && y < .3 && y > -.75) return c('#de5a2c');
-      return y > .55 && z > -.3 ? c('#101113') : c('#191a1c');
+      const plume = y > .55 && z > -.3 ? c('#101113') : c('#191a1c');
+      // Bare skin from the bill to just behind the eye. The black crown
+      // dips over the forehead, and the cheek narrows to a wattled chin.
+      const over = y > .10;
+      const rear = -.17 - (over ? 4.4 : .92) * (y - .10) ** 2 - z;
+      const top = .33 - 1.1 * Math.max(0, -.70 - z) ** 2 - y;
+      const chin = y + .72 - .55 * Math.max(0, z + .92);
+      const soft = (a, b) => .5 * (a + b - Math.sqrt((a - b) ** 2 + .012));
+      const edge = clamp(.55 + 8 * soft(soft(rear, top), chin), 0, 1);
+      if (!edge) return plume;
+      // Fine folds deepen toward the throat.
+      const fold = Math.sin(34 * y + 7 * z) * Math.sin(19 * z - 13 * x + 5 * y);
+      const skin = mix(c('#e3642f'), c('#cf4a26'), .5 - 1.1 * y)
+        .multiplyScalar(1 + (.05 + .09 * clamp(-y * 1.6, 0, 1)) * fold);
+      return mix(plume, skin, edge);
     },
     wingColor(u,v) {
       return c(u>.95 || v>.913 ? '#e5e4de' : v>.52 ? '#2b2b30' : '#1a1b1d');

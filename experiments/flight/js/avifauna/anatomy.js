@@ -210,7 +210,7 @@ export function mantle(sp) {
   const count=24,stride=count+1,uv=[],tract=[],points=[],colors=[],weights=[],joints=[],indices=[];
   const local=V(),p=V(),spotted=new T.Color(sp.spots??0);
   const paleShaft=sp.guide===74?new T.Color(.63,.38,.19):null;
-  const fullness=[],shade=[],mapping=[];
+  const fullness=[],shade=[],mapping=[],plain=[];
   const pack=q=>Math.max(0,Math.min(255,Math.round(q*98+128)));
   let throat=0,spine=0;
   const bib=sp.guide>=88&&sp.guide<=90;
@@ -230,6 +230,7 @@ export function mantle(sp) {
       const ink=sp.bodyColor(p.x/w,p.y/h,p.z/l).clone();
       const head=sp.headColor(local.x/r,(local.y-up)/r,(local.z+forward)/r);
       ink.lerp(head,mix(j,10,14));
+      plain.push(ink.r,ink.g,ink.b);
       // Ordinary rows converge to a single point on top of the skull.
       // Switch to a second coordinate system over the crown, in rest
       // head space. Feather tips point back towards the nape. Pack it
@@ -312,6 +313,8 @@ export function mantle(sp) {
   normal.normalize();
   for(let i=crown;i<normals.count;i++)normals.setXYZ(i,normal.x,normal.y,normal.z);
   g.userData.toFace=inv;
+  // The pigment alone, before any mark is painted over it.
+  g.userData.pigment=new T.Float32BufferAttribute(plain,3);
   return g;
 }
 
@@ -340,22 +343,19 @@ export function fineMantle(sp,coarse) {
     const {array,itemSize}=a,n=(j0*stride+i0)*itemSize+k,m=n+stride*itemSize;
     return (array[n]*(1-u)+array[n+itemSize]*u)*(1-v)+(array[m]*(1-u)+array[m+itemSize]*u)*v;
   };
-  const pigment=(j,i,fray)=>{
+  const pigment=(j,i)=>{
     p.set(blend(from.position,0,j,i),blend(from.position,1,j,i),blend(from.position,2,j,i));
     q.copy(p).applyMatrix4(inv);
     let x=q.x/r,y=(q.y-up)/r,z=(q.z+forward)/r;
-    if(fray){
-      // Loose barbs cross a colour boundary by about a millimetre.
-      const ruffle=.013*Math.sin(47*z+19*x)+.008*Math.sin(83*z-31*y);
-      z+=.011*Math.sin(39*y+23*x);y+=ruffle;p.y+=ruffle*r;
-    }
+    // Loose barbs cross a colour boundary by about a millimetre.
+    const ruffle=.013*Math.sin(47*z+19*x)+.008*Math.sin(83*z-31*y);
+    z+=.011*Math.sin(39*y+23*x);y+=ruffle;p.y+=ruffle*r;
     return ink.copy(sp.bodyColor(p.x/w,p.y/h,p.z/l)).lerp(sp.headColor(x,y,z),mix(j,10,14));
   };
-  // What the coarse corners would have shown. Only the difference is added,
-  // which preserves any throat marks painted on afterwards.
-  const drawn=new Float32Array(from.position.count*3);
-  for(let j=first;j<=last;j++)for(let i=0;i<=count;i++)pigment(j,i,false).toArray(drawn,3*(j*stride+i));
-  const corner=new T.BufferAttribute(drawn,3);
+  // What the coarse corners show. Only the difference is added, which
+  // preserves any throat marks painted on afterwards. Read the stored value.
+  // A corner on a colour boundary can fall on its other side if recomputed.
+  const corner=coarse.userData.pigment;
   const names=Object.keys(from),out=Object.fromEntries(names.map(k=>[k,[]])),full=[],warm=[],indices=[];
   for(let n=0;n<first*stride;n++){
     for(const k of names)for(let c=0;c<from[k].itemSize;c++)out[k].push(from[k].getComponent(n,c));
@@ -364,7 +364,7 @@ export function fineMantle(sp,coarse) {
   // One look at every corner, then a dense average wherever a neighbour has
   // another colour. Most of a head is plain and needs no second look.
   const wide=columns+1,seen=new Float32Array(rows.length*wide*3);
-  for(const [m,j] of rows.entries())for(let i=0;i<wide;i++)pigment(j,i/across,true).toArray(seen,3*(m*wide+i));
+  for(const [m,j] of rows.entries())for(let i=0;i<wide;i++)pigment(j,i/across).toArray(seen,3*(m*wide+i));
   const edge=(m,i)=>{
     const n=3*(m*wide+i);
     for(const [dm,di] of [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]]){
@@ -380,7 +380,7 @@ export function fineMantle(sp,coarse) {
         sum.setRGB(0,0,0);
         for(let s=0;s<25;s++){
           const dj=(s%5-2+.2*(s/5|0)-.4)*.31,di=((s/5|0)-2-.2*(s%5)+.4)*.31;
-          sum.add(pigment(T.MathUtils.clamp(j+dj*tall,first,last),((u+di/across)%count+count)%count,true));
+          sum.add(pigment(T.MathUtils.clamp(j+dj*tall,first,last),((u+di/across)%count+count)%count));
         }
         sum.multiplyScalar(1/25);
       }else sum.fromArray(seen,3*(m*wide+i));

@@ -211,3 +211,26 @@ test('a close view divides the head skin on its own surface, keeps every joint a
   assert.ok(max<9500);
   t.diagnostic(`${seen} skins, ${max} triangles at most`);
 });
+
+test('no close skin glows brighter than its own pigments where a corner lies on a colour boundary',()=>{
+  let seen=0;
+  for(const [id,sp] of Object.entries(SPECIES))for(let v=0;v<(sp.variants?.length||1);v++){
+    const bird=createBird(id,v),own=bird.profile;
+    let mesh;
+    bird.group.traverse(o=>{if(o.isMesh&&o.geometry.userData?.toFace)mesh??=o;});
+    if(!mesh)continue;
+    const top=[0,0,0],seat=c=>[c.r,c.g,c.b].forEach((q,k)=>{top[k]=Math.max(top[k],q);});
+    const plain=mesh.geometry.attributes.color;
+    for(let i=0;i<plain.count;i++)[plain.getX(i),plain.getY(i),plain.getZ(i)].forEach((q,k)=>{top[k]=Math.max(top[k],q);});
+    for(let a=0;a<48;a++)for(let b=-12;b<=12;b++){
+      const y=b/12,w=Math.sqrt(1-y*y);
+      seat(own.headColor(w*Math.sin(a*Math.PI/24),y,w*Math.cos(a*Math.PI/24)*1.08));
+    }
+    if(!bird.portrait(true))continue;
+    const fine=mesh.geometry.attributes.color;
+    seen++;
+    for(let i=8*25;i<fine.count;i++)[fine.getX(i),fine.getY(i),fine.getZ(i)].forEach((q,k)=>
+      assert.ok(q<=top[k]+.035,`${id} ${v} channel ${k} ${q} above ${top[k]}`));
+  }
+  assert.ok(seen>130);
+});
