@@ -244,33 +244,42 @@ test('air map exposes half-float texture with extension fallback and player shad
   assert.ok(Math.abs(2*32/2048-texel)<.005);
 });
 
-test('the ground reads the sun depth buffer, and a new map is drawn before it is used',()=>{
-  const renderer={shadowMap:{}},scene=new THREE.Scene(),sun=new THREE.DirectionalLight();
+test('the ground always has a drawn sun depth buffer to read',()=>{
+  // Stand in for the GPU side of a render target, which exists once drawn.
+  let gpu=new WeakMap();
+  const properties={get:o=>{if(!gpu.has(o))gpu.set(o,{});return gpu.get(o);}};
+  const renderer={shadowMap:{},properties},scene=new THREE.Scene(),sun=new THREE.DirectionalLight();
+  const draw=()=>{if(sun.shadow.needsUpdate){properties.get(sun.shadow.map).__webglFramebuffer={};sun.shadow.needsUpdate=false;}};
+  const ready=()=>sunDepth.value===sun.shadow.map.depthTexture && Boolean(properties.get(sun.shadow.map).__webglFramebuffer);
   const parent=new THREE.Group(),hiker=new THREE.Group(),bird=new THREE.Group();
   parent.add(hiker,bird);
   bird.visible=false;
-  const world={sampleHeight:()=>0,sampleBase:()=>0,treesNear:()=>true,setTreeShadows(){}};
+  let trees=false;
+  const world={fineShadows:true,sampleHeight:()=>0,sampleBase:()=>0,treesNear:()=>trees,setTreeShadows(){}};
   const update=playerShadows(renderer,scene,sun,world,{group:bird},{group:hiker});
-  const day=new THREE.Vector3(-6,6,-4);
-  update(day,true,null,true);
-  const first=sun.shadow.map;
-  assert.equal(sunDepth.value,first.depthTexture);
-  assert.equal(first.depthTexture.compareFunction,THREE.LessEqualCompare);
-  assert.equal(first.depthTexture.magFilter,THREE.LinearFilter);
-  assert.equal(first.width,sun.shadow.mapSize.x);
-  assert.equal(sun.shadow.needsUpdate,true);
+  const depth=sun.shadow.map.depthTexture;
+  assert.equal(depth.compareFunction,THREE.LessEqualCompare);
+  assert.equal(depth.magFilter,THREE.LinearFilter);
 
-  // A larger window replaces the map. The ground must follow it at once.
-  world.fineShadows=true;
-  let swapped=false;
-  for(let i=0;i<60;i++){
-    const before=sun.shadow.map;
-    update(day,true,null,true);
-    assert.equal(sunDepth.value,sun.shadow.map.depthTexture);
-    if(sun.shadow.map!==before){swapped=true;assert.equal(sun.shadow.needsUpdate,true);}
-  }
-  assert.ok(swapped);
+  // The game draws once while loading, before the first shadow update.
+  draw();
+  assert.ok(ready(),'first frame');
+  const day=new THREE.Vector3(-6,6,-4),night=new THREE.Vector3(0,-1,0);
+  const step=(light,name)=>{update(light,true,null,true);draw();assert.ok(ready(),name);};
+  step(day,'open ground');
+  trees=true;
+  for(let i=0;i<4;i++)step(day,'forest');
   assert.equal(sun.shadow.map.width,2048);
+  // Night brings the small map back with no shadow to put in it.
+  step(night,'night');
+  assert.equal(sun.shadow.map.width,1024);
+  // Two updates can pass before a draw.
+  trees=false;gpu=new WeakMap();
+  update(night,true,null,true);update(night,true,null,true);draw();
+  assert.ok(ready(),'restored graphics context');
+  // Once drawn, an unlit map is left alone.
+  update(night,true,null,true);
+  assert.equal(sun.shadow.needsUpdate,false);
 });
 
 test('the ring and boot print loops stay free of break and continue',()=>{

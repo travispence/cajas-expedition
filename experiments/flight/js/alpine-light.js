@@ -518,12 +518,14 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker,camera) {
   shadow.autoUpdate=false;
   shadow.needsUpdate=true;
   shadow.intensity=0;
-  let span=closeSpan,depth=0,resting=false,blank=false;
+  let span=closeSpan,depth=0,resting=false;
+  // Make the map here, before the first frame. Three would make one without a
+  // depth texture, and the browser refuses to draw the ground without it.
   function setSize(size){
-    if(shadow.mapSize.x===size)return;
     shadow.mapSize.set(size,size);
     shadow.map?.dispose?.();
-    shadow.map=null;
+    shadow.map=shadowTarget(size);
+    sunDepth.value=shadow.map.depthTexture;
   }
   function frame(size,distance){
     span=size;depth=distance;
@@ -532,7 +534,7 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker,camera) {
     // The bias is a fraction of the depth range. Keep it at 19 mm.
     shadow.bias=-.019/(shadow.camera.far-1);
   }
-  shadow.mapSize.set(1024,1024);
+  setSize(1024);
   frame(closeSpan,44);
   const direction=new THREE.Vector3(),cast=new THREE.Vector3(0,1,0);
   const focus=new THREE.Vector3(),centre=new THREE.Vector3();
@@ -556,7 +558,8 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker,camera) {
     const fine=world.fineShadows ?? false;
     // Half the width of the window. Both sizes keep about 3 cm to a texel.
     const wide=fine ? 32 : 18;
-    setSize(woodland && fine ? 2048 : 1024);
+    const size=woodland && fine ? 2048 : 1024;
+    if(shadow.mapSize.x!==size)setSize(size);
     const target=woodland ? wide : closeSpan;
     // Ease between the two only while a shadow is already on screen.
     const next=!shadow.intensity || Math.abs(target-span)<=.02 ? target : span+(target-span)*.18;
@@ -584,9 +587,9 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker,camera) {
     world.setTreeShadows?.(woodland,woods,intensity/.83);
     shadow.radius=woodland ? 1.45 : 1;
     shadow.intensity=intensity;
-    blank=!shadow.map;
-    shadow.map??=shadowTarget(shadow.mapSize.x);
-    sunDepth.value=shadow.map.depthTexture ?? null;
+    // The ground samples this map even with no shadow in it. Draw a new one, or
+    // one lost with the graphics context, whatever the sun is doing.
+    const blank=Boolean(renderer.properties && !renderer.properties.get(shadow.map).__webglFramebuffer);
     // In the first person only the wind stirs this map. Redraw it on every
     // second frame. The old one stays registered with the ground until then.
     resting=walk && woodland && next===wide && !blank && !resting;
