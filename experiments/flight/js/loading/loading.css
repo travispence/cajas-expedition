@@ -1,0 +1,105 @@
+/* Loading screen. Shares the title menu's inset, scrim and lockup, so the
+   map can peel away and leave the menu standing in the same composition. */
+@font-face {
+  font-family:Texturina;src:url(../../fonts/texturina-latin.woff2) format("woff2");
+  font-weight:100 900;font-display:block;
+}
+.loading-overlay {
+  --display:Texturina,Georgia,serif;
+  --inset:max(env(safe-area-inset-left),clamp(38px,7.3vw,164px));
+  --art:min(45vw,67dvh,760px);
+  position:fixed;inset:0;z-index:100;overflow:hidden;
+  background:#2f5247;color:#fff5d9;font-family:var(--display);
+}
+#loading-map {position:absolute;inset:0;width:100%;height:100%;}
+.loading-scrim {
+  position:absolute;inset:0;transition:opacity .45s;
+  background:linear-gradient(90deg,#081f1ff2 0%,#0a2524e6 22%,#0c2726b8 36%,#0b26254d 52%,transparent 68%);
+}
+#loading-animals {
+  position:absolute;left:calc(64% - var(--art)/2);top:calc(48% - var(--art)/2);
+  width:var(--art);height:var(--art);
+}
+#loading-animals img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;will-change:transform,opacity;}
+.loading-animal {filter:drop-shadow(0 16px 16px #0a1f1c70);}
+.loading-shadow {filter:brightness(0) blur(7px) opacity(.42);}
+.loading-shadow + .loading-animal {filter:none;}
+.loading-title {
+  position:absolute;left:var(--inset);top:clamp(26px,7.4dvh,84px);
+  display:grid;justify-items:center;margin:0;
+}
+.loading-title svg {width:77%;height:auto;max-height:53px;margin-bottom:8px;color:#f4d790;}
+#loading-name {
+  font:480 clamp(4rem,min(6.9vw,11dvh),6.4rem)/1 var(--display);
+  letter-spacing:.055em;margin-right:-.055em;text-transform:uppercase;
+}
+.loading-title small {
+  font:550 clamp(.84rem,1.14vw,1.1rem)/1.2 var(--font);letter-spacing:.51em;
+  margin:1.75em -.51em 0 0;text-transform:uppercase;color:#f4d790;
+}
+.loading-foot {
+  position:absolute;left:var(--inset);bottom:max(clamp(26px,6dvh,64px),env(safe-area-inset-bottom));
+  width:min(27.5rem,36vw);
+}
+#loading-notes {display:grid;align-items:end;list-style:none;margin:0;padding:0;}
+#loading-notes li {grid-area:1/1;opacity:0;will-change:opacity;}
+#loading-notes strong {
+  display:block;font-size:clamp(1.85rem,2.9vw,2.9rem);font-weight:560;line-height:1.06;
+  letter-spacing:-.012em;color:#f4d790;text-wrap:balance;
+}
+.loading-local {display:block;margin-top:9px;font-size:1.06rem;line-height:1.35;color:#c8dbcf;font-variant-numeric:lining-nums;}
+.loading-tip {margin:17px 0 0;font-size:clamp(1.14rem,1.42vw,1.36rem);line-height:1.43;text-wrap:pretty;}
+.loading-tip kbd {
+  font:650 .84em/1 var(--font);min-width:1.75em;min-height:1.7em;padding:0 .48em;margin:0 .1em;
+  border:1px solid #f4d790a6;border-radius:5px;color:#fff5d9;background:#f4d79021;vertical-align:.08em;
+}
+#loading-message {margin:26px 0 0;font-size:1rem;line-height:1.4;color:#a9c4b6;}
+#loading-progress {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.is-plain #loading-progress {
+  position:static;display:block;clip-path:none;appearance:none;width:100%;height:4px;margin-top:12px;
+  border:0;border-radius:2px;background:#fff5d940;
+}
+.is-plain #loading-progress::-webkit-progress-bar {background:none;}
+.is-plain #loading-progress::-webkit-progress-value {background:#f4d790;border-radius:2px;}
+.is-plain #loading-progress::-moz-progress-bar {background:#f4d790;}
+/* The menu is already open above the map at this point. */
+.is-leaving {pointer-events:none;background:none;}
+.is-leaving .loading-scrim {opacity:0;}
+.is-leaving :is(.loading-title,.loading-foot,#loading-animals) {visibility:hidden;}
+
+@media(max-width:760px) and (orientation:portrait) {
+  .loading-overlay {--inset:24px;--art:min(72vw,40dvh);}
+  .loading-scrim {
+    background:linear-gradient(0deg,#081f1ffa 0%,#0a2524f0 34%,#0b262566 45%,transparent 53%),
+      linear-gradient(180deg,#0a2524d9,transparent 24%);
+  }
+  .loading-title {top:max(26px,env(safe-area-inset-top));}
+  .loading-title svg {display:none;}
+  #loading-name {font-size:clamp(2.7rem,13.5vw,3.7rem);}
+  .loading-title small {font-size:.74rem;margin-top:1.15em;}
+  #loading-animals {left:calc(42% - var(--art)/2);top:calc(38% - var(--art)/2);}
+  .loading-foot {right:24px;width:auto;}
+  #loading-notes strong {font-size:clamp(1.75rem,8vw,2.2rem);}
+  .loading-tip {margin-top:12px;font-size:1.12rem;}
+  #loading-message {margin-top:20px;}
+}
+/* Small phones: the animal gives up room so its name stays clear. */
+@media(max-width:760px) and (max-height:640px) and (orientation:portrait) {
+  .loading-overlay {--art:min(62vw,32dvh);}
+  #loading-animals {top:calc(36% - var(--art)/2);}
+  #loading-notes strong {font-size:1.55rem;}
+  .loading-local {margin-top:5px;font-size:.98rem;}
+  .loading-tip {margin-top:9px;font-size:1.05rem;}
+  #loading-message {margin-top:13px;font-size:.92rem;}
+}
+@media(max-height:560px) and (orientation:landscape) {
+  .loading-title {top:18px;}
+  .loading-title svg {display:none;}
+  #loading-name {font-size:2.45rem;}
+  .loading-title small {font-size:.66rem;margin-top:.85em;}
+  .loading-foot {bottom:18px;width:min(25rem,42vw);}
+  #loading-notes strong {font-size:1.5rem;}
+  .loading-local {margin-top:4px;font-size:.92rem;}
+  .loading-tip {margin-top:9px;font-size:1rem;}
+  #loading-message {margin-top:12px;font-size:.88rem;}
+}

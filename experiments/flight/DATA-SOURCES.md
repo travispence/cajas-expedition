@@ -2,6 +2,14 @@
 
 This noncommercial expedition covers 23.2 × 19.88 km of the Cajas massif in Ecuador. The main player uses a 581 × 498 grid at 40 m spacing and 325 mapped lake outlines. The original 501 × 498 grid, its 307 lakes and the one-kilometre guided hike remain the base for the player and the smaller studies. The terrain covers part of Cajas National Park.
 
+## Loading screen
+
+The map fills from the same terrain and lake files as the game. Its contours are 25 m apart and heavier every 100 m. The gold line follows loading progress by climbing from the lowest valley to the summits. During long steps it moves on an estimate and waits short of the next one until that step finishes. The bracket beside the altitude scale marks the bird guide's elevation range for the bird on screen.
+
+The twelve animals are cut from the journal's AI-generated watercolors, described under [Birds](#birds), by [build-loading-art.py](../../tools/build-loading-art.py).
+
+[Texturina](https://github.com/google/fonts/tree/main/ofl/texturina) by Guillermo Torres and Omnibus-Type sets the title and tips. It is stored locally under the [SIL Open Font License](fonts/OFL.txt).
+
 ## Terrain
 
 The elevation comes from Copernicus GLO-30 via OpenTopography, retrieved January 3, 2026. The Cuenca preparation clips the surface model, smooths it with a 3 × 3 mean and reprojects it to roughly 31 m Terrain-RGB. The expedition samples the resulting tiles on its own grid. Its source archive matches the published Cuenca terrain archive at SHA-256 `c5b29b84dfd5d78ef1a9e049aa43e5730a26d40c0398ede3f87bbf81b60745a8`. [OpenTopography dataset](https://doi.org/10.5069/G9028PQB) · [Copernicus GLO-30 licence](https://docs.sentinel-hub.com/api/latest/static/files/data/dem/resources/license/License-COPDEM-30.pdf)

@@ -78,6 +78,7 @@ import { openFieldStudy } from './field-study.js';
 import { plants } from '../botanical/plants.js';
 import { practicePose, PRACTICE_SITES } from './practice-sites.js';
 import { loadPreferences, savePreferences as persistPreferences } from './preferences.js';
+import { loadingScreen } from './loading/screen.js';
 import { createRoutes, drawRouteLines } from './routes.js';
 import { makeTrailFootprint } from './trail-surface.js';
 
@@ -189,8 +190,7 @@ function text(id, value) {
   if(element && element.textContent!==String(value))element.textContent=value;
 }
 function loading(percent, message) {
-  if ($('loading-progress')) $('loading-progress').value = percent;
-  text('loading-message', message);
+  loadingScreen.update(percent, message);
 }
 function toast(message, duration = 3200, kind = '') {
   const el = $('toast');
@@ -4191,6 +4191,7 @@ function drawFrame(rawDt){
 async function init(){
   try{
     loading(6,'Preparing your Cajas expedition…');
+    await loadingScreen.settled();
     if (androidTv && params.get('renderer') === 'canvas') renderer = new SoftwareRenderer();
     else try {
       renderer=new THREE.WebGLRenderer({antialias:!webglPreview,powerPreference:'high-performance',alpha:false,failIfMajorPerformanceCaveat:true});
@@ -4909,7 +4910,7 @@ async function init(){
     }
     renderer.render(scene,camera);updateHud();
     loading(100,'Ready for takeoff');
-    $('loading-overlay').hidden=true;
+    loadingScreen.finish({reveal:entryBook});
     document.body.classList.add('world-ready');
     if (renderer.isSoftwareRenderer) {
       if($('quality-select')) { $('quality-select').value='low'; $('quality-select').disabled=true; }
@@ -5029,7 +5030,7 @@ async function init(){
     if(openAtlas)requestAnimationFrame(()=>fieldAtlas.open());
   }catch(error){
     console.error('Cajas explorer failed to start:',error);
-    if($('loading-overlay'))$('loading-overlay').hidden=true;
+    loadingScreen.close();
     const el=$('fatal-error');if(el){el.hidden=false;el.replaceChildren();
       const title=document.createElement('h2');title.textContent='The world could not start';
       const message=document.createElement('p');message.textContent=`Check that hardware acceleration and WebGL 2 are enabled, then reload. ${error.message}`;

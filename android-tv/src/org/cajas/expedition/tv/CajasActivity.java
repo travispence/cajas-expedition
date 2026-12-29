@@ -153,6 +153,7 @@ public final class CajasActivity extends Activity implements InputManager.InputD
             case "png" -> "image/png";
             case "jpg", "jpeg" -> "image/jpeg";
             case "svg" -> "image/svg+xml";
+            case "woff2" -> "font/woff2";
             case "md", "txt" -> "text/plain";
             default -> "application/octet-stream";
         };

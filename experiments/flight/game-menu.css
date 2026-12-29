@@ -113,12 +113,12 @@
 #journey-book[data-page="home"] .game-identity {width:fit-content;text-align:center;display:grid;justify-items:center;}
 #journey-book[data-page="home"] .game-ridge {display:block;color:var(--gold);width:77%;max-height:53px;margin-bottom:8px;}
 #journey-book[data-page="home"] #game-heading {
-  font:400 clamp(4rem,min(6.9vw,11dvh),6.4rem)/1 Georgia,serif;
-  letter-spacing:.087em;margin-right:-.087em;text-transform:uppercase;text-shadow:0 3px 12px #091e1f33;
+  font:480 clamp(4rem,min(6.9vw,11dvh),6.4rem)/1 Texturina,Georgia,serif;
+  letter-spacing:.055em;margin-right:-.055em;text-transform:uppercase;text-shadow:0 3px 12px #091e1f33;
 }
 #journey-book[data-page="home"] #game-subtitle {
   display:block;font-size:clamp(.84rem,1.14vw,1.1rem);font-weight:550;letter-spacing:.51em;
-  margin:10px -.51em 0 0;text-transform:uppercase;color:var(--gold);
+  margin:1.75em -.51em 0 0;text-transform:uppercase;color:var(--gold);
 }
 #journey-book[data-opening="false"][data-page="home"] .game-ridge {display:none;}
 #journey-book[data-opening="false"][data-page="home"] #game-heading {
@@ -157,7 +157,7 @@
   display:grid;gap:6px;text-align:right;position:absolute;right:5%;bottom:max(5.8%,env(safe-area-inset-bottom));
   color:var(--paper);text-shadow:0 1px 7px #061616;pointer-events:none;
 }
-.game-location span:first-child {font:400 clamp(1.5rem,2.1vw,2.25rem) Georgia,serif;}
+.game-location span:first-child {font:480 clamp(1.5rem,2.1vw,2.25rem) Texturina,Georgia,serif;}
 .game-location span+span {font-size:.84rem;color:#e1e6d6;letter-spacing:.025em;}
 
 /* Activity choices stay in sight while the illustration, bindings and
@@ -518,7 +518,7 @@ body:has(#book-pad-hint:not([hidden])) #hud :where(.input-hint,#pause-toggle kbd
   }
   #journey-book[data-page="home"] .game-identity {margin:auto;}
   #journey-book[data-page="home"] #game-heading {font-size:clamp(3.1rem,min(16vw,8.3dvh),5rem);}
-  #journey-book[data-page="home"] #game-subtitle {font-size:.8rem;margin-top:6px;}
+  #journey-book[data-page="home"] #game-subtitle {font-size:.8rem;margin-top:1.15em;}
   #journey-book[data-page="home"] .game-ridge {display:none;}
   #journey-book[data-page="home"][data-opening] .game-location {display:none;}
   #journey-book[data-page="home"][data-opening="false"] .game-identity {justify-items:center;}

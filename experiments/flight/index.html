@@ -18,16 +18,28 @@
   <link rel="stylesheet" href="./js/close-up/close-up.css">
   <link rel="stylesheet" href="./js/fishing/fishing.css">
   <link rel="stylesheet" href="./js/wilderness/pack.css">
+  <link rel="stylesheet" href="./js/loading/loading.css">
+  <link rel="preload" href="./fonts/texturina-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./data/loading/condor.webp" as="image">
+  <link rel="modulepreload" href="./js/loading/screen.js">
 </head>
 <body>
   <div id="scene" aria-label="Interactive three-dimensional landscape of the Cajas massif"></div>
 
-  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
-    <svg class="loading-mark" width="84" height="62" viewBox="0 0 84 62" fill="none" aria-hidden="true"><path d="M5 52 29 12l17 28 12-20 22 32M19 29l10 7 7-12" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M18 58h48" stroke="currentColor" stroke-opacity=".35"/></svg>
-    <div class="loading-title">CAJAS</div>
-    <p id="loading-message">Preparing your world…</p>
-    <progress id="loading-progress" max="100" value="0" aria-label="Loading landscape">0%</progress>
-    <p class="loading-caption">Real terrain. A little room to wander.</p>
+  <div id="loading-overlay" class="loading-overlay">
+    <canvas id="loading-map" aria-hidden="true"></canvas>
+    <div class="loading-scrim"></div>
+    <div id="loading-animals" aria-hidden="true"></div>
+    <p class="loading-title">
+      <svg viewBox="0 0 214 48" aria-hidden="true"><path d="M1 42h61L80 26l9 5 17-26 19 24 8-7 24 20h56M61 42l20-8 8 4 17-33m0 0-1 21-5 11 18-10 12 11 3-16 11 17M39 46h134" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/></svg>
+      <span id="loading-name">Cajas</span>
+      <small>Expedition</small>
+    </p>
+    <div class="loading-foot">
+      <ul id="loading-notes" aria-label="Animals and tips"></ul>
+      <p id="loading-message" role="status">Preparing your Cajas expedition…</p>
+      <progress id="loading-progress" max="100" value="0" aria-label="Loading landscape">0%</progress>
+    </div>
   </div>
   <section id="fatal-error" class="fatal-error" role="alert" hidden></section>
 
@@ -1754,6 +1766,7 @@
   <span id="sound-captions-live" class="sound-live" role="status" aria-live="polite"></span>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript><div class="noscript">This world needs JavaScript enabled to render its terrain and controls.</div></noscript>
+  <script type="module" src="./js/loading/screen.js"></script>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>
