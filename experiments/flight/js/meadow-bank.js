@@ -39,19 +39,20 @@ export const bankGLSL=bankSampleGLSL+`
   }
   // A heel, sole and offset cleats. The footprint is projected onto the
   // actual terrain and trail, so it cannot float above a sloping bank.
+  // Keep this loop free of break and continue, like the rings on the water.
   float prints(vec2 p){
     float ink=0.;
-    for(int i=0;i<12;i++){
-      if(i>=uStepCount)break;
+    for(int i=0;i<uStepCount;i++){
       vec4 mark=uSteps[i];
       vec2 d=p-mark.xy;
-      if(mark.w>=0. || dot(d,d)>.046)continue;
-      float c=cos(mark.z),s=sin(mark.z);
-      vec2 q=vec2(dot(d,vec2(c,-s)),dot(d,vec2(s,c)));
-      float toe=length((q-vec2(0.,.055))/vec2(.061,.096));
-      float heel=length((q+vec2(0.,.094))/vec2(.047,.057));
-      float tread=.55+.45*smoothstep(-.64,-.12,sin(217.*(q.y+.36*abs(q.x))));
-      ink=max(ink,tread*(1.-smoothstep(.82,1.1,min(toe,heel)))*min(1.,-mark.w));
+      if(mark.w<0. && dot(d,d)<=.046){
+        float c=cos(mark.z),s=sin(mark.z);
+        vec2 q=vec2(dot(d,vec2(c,-s)),dot(d,vec2(s,c)));
+        float toe=length((q-vec2(0.,.055))/vec2(.061,.096));
+        float heel=length((q+vec2(0.,.094))/vec2(.047,.057));
+        float tread=.55+.45*smoothstep(-.64,-.12,sin(217.*(q.y+.36*abs(q.x))));
+        ink=max(ink,tread*(1.-smoothstep(.82,1.1,min(toe,heel)))*min(1.,-mark.w));
+      }
     }
     return ink;
   }

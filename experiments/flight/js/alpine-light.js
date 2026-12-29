@@ -17,6 +17,34 @@ THREE.ShaderChunk.shadowmap_pars_fragment=shadowChunk
   float getShadow(`)
   .replace(lookup,'return mix( 1.0, shadow, shadowIntensity*shadowReach(shadowCoord.xy) );');
 
+// The ground reads the sun's depth buffer directly. The GPU compares and blends
+// four texels in one lookup, so five of these match the softness of the seventeen
+// single lookups in getShadow. The spacing gives both the same spread.
+export const sunDepth={value:null};
+export const groundShadeGLSL=`
+  uniform highp sampler2DShadow uSunDepth;
+  float groundShade(vec2 size,float strength,float bias,float radius,vec4 coord){
+    vec3 at=coord.xyz/coord.w;
+    at.z+=bias;
+    float weight=strength*shadowReach(at.xy);
+    if(weight<=0. || at.z>1.)return 1.;
+    vec2 far=.9*radius/size, near=.5*far;
+    float lit=texture(uSunDepth,at)
+      +texture(uSunDepth,at+vec3(near.x,far.y,0.))+texture(uSunDepth,at+vec3(far.x,-near.y,0.))
+      +texture(uSunDepth,at-vec3(near.x,far.y,0.))+texture(uSunDepth,at-vec3(far.x,-near.y,0.));
+    return mix(1.,.2*lit,weight);
+  }
+  #define getShadow(map,size,strength,bias,radius,coord) groundShade(size,strength,bias,radius,coord)
+`;
+function shadowTarget(size){
+  const depth=new THREE.DepthTexture(size,size,THREE.UnsignedIntType);
+  depth.compareFunction=THREE.LessEqualCompare;
+  depth.minFilter=depth.magFilter=THREE.LinearFilter;
+  const map=new THREE.WebGLRenderTarget(size,size,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthTexture:depth});
+  map.texture.name='Sun shadow map';
+  return map;
+}
+
 export function shareGeometry(source) {
   const geometry=new THREE.BufferGeometry();
   for(const [name,attr] of Object.entries(source.attributes))geometry.setAttribute(name,attr);
@@ -490,7 +518,7 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker,camera) {
   shadow.autoUpdate=false;
   shadow.needsUpdate=true;
   shadow.intensity=0;
-  let span=closeSpan,depth=0,resting=false;
+  let span=closeSpan,depth=0,resting=false,blank=false;
   function setSize(size){
     if(shadow.mapSize.x===size)return;
     shadow.mapSize.set(size,size);
@@ -556,10 +584,13 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker,camera) {
     world.setTreeShadows?.(woodland,woods,intensity/.83);
     shadow.radius=woodland ? 1.45 : 1;
     shadow.intensity=intensity;
+    blank=!shadow.map;
+    shadow.map??=shadowTarget(shadow.mapSize.x);
+    sunDepth.value=shadow.map.depthTexture ?? null;
     // In the first person only the wind stirs this map. Redraw it on every
     // second frame. The old one stays registered with the ground until then.
-    resting=walk && woodland && next===wide && shadow.map && !resting;
-    shadow.needsUpdate=intensity>0 && !resting || !shadow.map;
+    resting=walk && woodland && next===wide && !blank && !resting;
+    shadow.needsUpdate=intensity>0 && !resting || blank;
     sun.target.position.copy(centre);
     sun.position.copy(centre).addScaledVector(cast,depth);
   };

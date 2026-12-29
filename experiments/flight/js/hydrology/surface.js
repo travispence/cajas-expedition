@@ -69,22 +69,25 @@ export function lakeDisturbances() {
   return {uniforms:{uRingCount:count,uRings:{value:rings}},add,trail,update};
 }
 
+// Step only through the live rings, and test distance with a plain if. A fixed
+// loop with break and continue costs the ground shader a sixth of its speed on
+// Apple GPUs, even when no ring is ever drawn.
 export const ringGLSL = `
   uniform int uRingCount;
   uniform vec4 uRings[${capacity}];
   vec2 surfaceRings(vec2 p) {
     vec2 delta=vec2(0.);
-    for(int i=0;i<${capacity};i++){
-      if(i>=uRingCount)break;
+    for(int i=0;i<uRingCount;i++){
       vec4 ring=uRings[i];
       vec2 r=p-ring.xy;
       float sq=dot(r,r);
-      if(sq>4.)continue;
-      float age=ring.z, d=sqrt(sq);
-      float front=d-.09-sqrt(age)*mix(.69,1.02,ring.w);
-      float power=(1.-smoothstep(.04,2.4,age))*ring.w;
-      float packet=exp(-34.*(front+.096)*(front+.096))*sin(front*36.-age*4.);
-      delta+=r/max(.003,d)*packet*power*.22;
+      if(sq<=4.){
+        float age=ring.z, d=sqrt(sq);
+        float front=d-.09-sqrt(age)*mix(.69,1.02,ring.w);
+        float power=(1.-smoothstep(.04,2.4,age))*ring.w;
+        float packet=exp(-34.*(front+.096)*(front+.096))*sin(front*36.-age*4.);
+        delta+=r/max(.003,d)*packet*power*.22;
+      }
     }
     return delta;
   }

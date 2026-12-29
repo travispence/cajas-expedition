@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
-import {mountainLight,alpineGLSL,landscapeLight,ridgeSunlight,playerShadows,shareGeometry,freezeStatic,finishOpaqueFrame} from '../js/alpine-light.js';
+import {mountainLight,alpineGLSL,landscapeLight,ridgeSunlight,playerShadows,shareGeometry,freezeStatic,finishOpaqueFrame,sunDepth} from '../js/alpine-light.js';
+import {ringGLSL} from '../js/hydrology/surface.js';
+import {bankGLSL} from '../js/meadow-bank.js';
 import {makeTrailSurface} from '../js/trail-surface.js';
 
 const noise='float n2(vec2 p){ return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5); }';
@@ -240,6 +242,44 @@ test('air map exposes half-float texture with extension fallback and player shad
   assert.equal(sun.shadow.camera.right,32);
   assert.equal(sun.shadow.mapSize.x,2048);
   assert.ok(Math.abs(2*32/2048-texel)<.005);
+});
+
+test('the ground reads the sun depth buffer, and a new map is drawn before it is used',()=>{
+  const renderer={shadowMap:{}},scene=new THREE.Scene(),sun=new THREE.DirectionalLight();
+  const parent=new THREE.Group(),hiker=new THREE.Group(),bird=new THREE.Group();
+  parent.add(hiker,bird);
+  bird.visible=false;
+  const world={sampleHeight:()=>0,sampleBase:()=>0,treesNear:()=>true,setTreeShadows(){}};
+  const update=playerShadows(renderer,scene,sun,world,{group:bird},{group:hiker});
+  const day=new THREE.Vector3(-6,6,-4);
+  update(day,true,null,true);
+  const first=sun.shadow.map;
+  assert.equal(sunDepth.value,first.depthTexture);
+  assert.equal(first.depthTexture.compareFunction,THREE.LessEqualCompare);
+  assert.equal(first.depthTexture.magFilter,THREE.LinearFilter);
+  assert.equal(first.width,sun.shadow.mapSize.x);
+  assert.equal(sun.shadow.needsUpdate,true);
+
+  // A larger window replaces the map. The ground must follow it at once.
+  world.fineShadows=true;
+  let swapped=false;
+  for(let i=0;i<60;i++){
+    const before=sun.shadow.map;
+    update(day,true,null,true);
+    assert.equal(sunDepth.value,sun.shadow.map.depthTexture);
+    if(sun.shadow.map!==before){swapped=true;assert.equal(sun.shadow.needsUpdate,true);}
+  }
+  assert.ok(swapped);
+  assert.equal(sun.shadow.map.width,2048);
+});
+
+test('the ring and boot print loops stay free of break and continue',()=>{
+  // Either one slows the whole ground shader on Apple GPUs, even with no rings.
+  for(const [glsl,name] of [[ringGLSL,'surfaceRings'],[bankGLSL,'prints']]){
+    const start=glsl.search(new RegExp(`\\b${name}\\(vec2 p\\)`));
+    assert.ok(start>=0,name);
+    assert.doesNotMatch(glsl.slice(start,glsl.indexOf('return',start)),/\b(break|continue)\b/,name);
+  }
 });
 
 test('the shade of a tree is settled long before the hiker reaches it',()=>{

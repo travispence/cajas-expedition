@@ -16,7 +16,7 @@ import { createDigging } from './digging.js';
 import { expeditionTerrain, makeGround } from './terrain/ground.js';
 import { prepareTerrain } from './terrain/detail.js';
 import { skyExposure, includeHighGround, terrainLightAtlas, landLightGLSL, sampleLandGLSL, rockBedsGLSL } from './terrain/daylight.js';
-import { mountainLight, alpineGLSL, landscapeLight, shareGeometry, freezeStatic, finishOpaqueFrame, DRAW_ORDER } from './alpine-light.js';
+import { mountainLight, alpineGLSL, landscapeLight, shareGeometry, freezeStatic, finishOpaqueFrame, sunDepth, groundShadeGLSL, DRAW_ORDER } from './alpine-light.js';
 import { cloudFogGLSL, createCloudVolume, volumeGLSL, volumeUniforms } from './weather-volume.js';
 import { canopyRain } from './canopy-rain.js';
 import { cloudGLSL, windGLSL, crownWindGLSL, rainRippleGLSL, wetTreadGLSL } from './landscape-weather.js';
@@ -751,7 +751,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     shader.uniforms.uFloor = {value:floorTexture}; shader.uniforms.uFloorCenter=floorCenter;shader.uniforms.uFloorVisible=floorVisible;
     shader.fragmentShader = 'varying float vStreamBank; varying vec3 vGroundWorld,vSlopeNormal;\nuniform sampler2D uHabitat,uTurf,uStone,uFloor,uShoreHabitat;\nuniform vec3 uGroundGrid; uniform vec2 uFloorCenter;\nuniform float uSward,uBankGrowth,uFloorVisible,uWeatherTime,uWeatherLight,uWetness; uniform vec3 uWeatherSun,uMeadowCenter; uniform vec4 uWildlife,uMacroFlower; uniform vec2 uAnimalAxis;\n' + imageryUniforms + noiseGLSL + mireNoise + (mats?trialGLSL:'') + slopeNoiseGLSL + windGLSL + alpineGLSL + (lakeMargin ? lakeEdgeGLSL : '')
       + (fittedTread ? rainRippleGLSL+wetTreadGLSL : '') + landLightGLSL + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.uniforms.uSunDepth=sunDepth;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',`
+      #include <shadowmap_pars_fragment>
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        ${groundShadeGLSL}
+      #endif
+    `).replace('#include <color_fragment>', `
       #include <color_fragment>
       vec2 p=vGroundWorld.xz;
       // Past the last playable column, fade out the bounded maps so
