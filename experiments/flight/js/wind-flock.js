@@ -130,8 +130,8 @@ export function planCrossing(world,p,side,joined,input={}){
   // back new swallows until the heaviest rain and hail have passed.
   const sky=world.livingSky;
   if(sky && (sky.rainHere>.56 || sky.hailHere>.18 || sky.day<.25))return null;
-  const ghost={...p,flight:{...p.flight}},duration=3.8;
-  const controls={thermalLift:p.flight.thermalLift,boost:input.boost,flap:input.flap};
+  const ghost={...p,flight:{...p.flight,roll:p.flight.roll?{...p.flight.roll}:null}},duration=3.8;
+  const controls={thermalLift:p.flight.thermalLift,column:input.thermal,boost:input.boost,flap:input.flap};
   for(let i=0;i<38;i++){
     if(input.thermal)controls.thermalLift=thermalLift(input.thermal,ghost);
     advanceFlight(ghost,controls,.1,world);
@@ -172,7 +172,7 @@ export function createWindFlock({root,world,camera,reduced,chime}){
   const previous=new T.Vector3(),relative=new T.Vector3(),centre=new T.Vector3();
   const bird=new T.Vector3(),heading=new T.Vector3();
   const incoming=Array.from({length:VISITORS},()=>new T.Vector3());
-  let time,pass,untilNext,joined,side,responded,joinedAt,flap,roll,record=0;
+  let time,pass,untilNext,joined,side,responded,joinedAt,flap,roll,barrel,record=0;
   try{
     const saved=Number(localStorage.getItem(recordKey));
     if(Number.isSafeInteger(saved) && saved>0)record=saved;
@@ -182,7 +182,7 @@ export function createWindFlock({root,world,camera,reduced,chime}){
   }
   showRecord();
   function reset(){
-    pass=null;time=0;untilNext=1.2;joined=0;side=1;flap=false;roll=-10;joinedAt=-10;
+    pass=barrel=null;time=0;untilNext=1.2;joined=0;side=1;flap=false;roll=-10;joinedAt=-10;
     guide.hidden=true;
     wakes?.reset();
     batch.finish();
@@ -199,7 +199,7 @@ export function createWindFlock({root,world,camera,reduced,chime}){
     chime(joined,true);
   }
   function moveFlock(p,dt,input){
-    if(!pass && time>=untilNext){
+    if(!pass && !p.flight?.roll && time>=untilNext){
       pass=planCrossing(world,p,side,joined,input);
       untilNext=time+2;
       if(pass){
@@ -241,11 +241,16 @@ export function createWindFlock({root,world,camera,reduced,chime}){
   }
   function formation(p){
     const count=Math.min(joined,PAIRS);
-    const dx=Math.sin(p.heading),dz=-Math.cos(p.heading);
+    // Keep the formation on the flight axis. Following the tangent of
+    // the corkscrew would whip the entire flock across the camera.
+    const yawAxis=barrel?.heading??p.heading;
+    const dx=Math.sin(yawAxis),dz=-Math.cos(yawAxis);
+    const baseX=p.x+dz*(barrel?.across??0),baseZ=p.z-dx*(barrel?.across??0);
+    const baseY=p.y-(barrel?.up??0);
     // Spread successive pairs across the view even when the player flies in first person.
     const span=Math.min(1,camera.aspect*Math.tan(camera.fov*Math.PI/360));
     const behind=clamp((p.x-camera.position.x)*dx+(p.z-camera.position.z)*dz,0,9);
-    const pitch=clamp(p.pitch,-.59,.58);
+    const pitch=clamp(barrel?.trim??p.pitch,-.59,.58);
     for(let i=0;i<count*2;i++){
       const pair=Math.floor(i/2), s=i%2?1:-1;
       const a=time*1.2+i*2.7;
@@ -253,8 +258,8 @@ export function createWindFlock({root,world,camera,reduced,chime}){
       const wave=reduced?0:Math.sin(turn*Math.PI)**2;
       const lead=3.9+Math.max(0,4.6-behind)+pair*2.85+.64*Math.sin(a*.8)+wave*.85;
       const lateral=s*span*((lead+behind)*(.295+.122*pair)+.2*Math.cos(a)+wave*1.25);
-      const x=p.x+lead*dx-lateral*dz,z=p.z+lead*dz+lateral*dx;
-      const y=p.y+.45+pair*.32+Math.sin(pitch)*lead+.55*Math.sin(a*.86)+p.bank*lateral*.45+wave*3.2;
+      const x=baseX+lead*dx-lateral*dz,z=baseZ+lead*dz+lateral*dx;
+      const y=baseY+.45+pair*.32+Math.sin(pitch)*lead+.55*Math.sin(a*.86)+p.bank*lateral*.45+wave*3.2;
       bird.set(x,y,z);
       const entering=pair===joined-1 ? 1-ease((time-joinedAt)/1.15) : 0;
       if(entering){
@@ -263,7 +268,7 @@ export function createWindFlock({root,world,camera,reduced,chime}){
       }
       bird.y=Math.max(bird.y,flightSurfaceAt(world,bird.x,bird.z)+1.3);
       const wingbeat=time*(reduced?7:14.2)+i*3.7;
-      const yaw=p.heading-entering*(pass?.side??1)*1.57+.069*Math.cos(a);
+      const yaw=yawAxis-entering*(pass?.side??1)*1.57+.069*Math.cos(a);
       const bank=p.bank*.78+.18*Math.sin(a)+s*(reduced?0:TAU*ease(turn));
       batch.draw(bird,yaw,pitch*.58+.073*Math.sin(a)+.23*Math.sin(turn*TAU),bank,wingbeat,1.05);
       const shine=Math.max(wave,Math.sin(entering*Math.PI));
@@ -289,7 +294,10 @@ export function createWindFlock({root,world,camera,reduced,chime}){
     if(p.cruising){
       time+=dt;
       moveFlock(p,dt,input);
-      if(joined && !flap && input.flap && time-roll>2.3){
+      const rolling=p.flight?.roll;
+      const joinRoll=!reduced && rolling && rolling!==barrel;
+      barrel=rolling;
+      if(joined && (joinRoll || !flap && input.flap) && time-roll>2.3){
         roll=time;chime(3+joined,false);
       }
     }
@@ -299,7 +307,7 @@ export function createWindFlock({root,world,camera,reduced,chime}){
     if(pass)crossing();
     if(joined)formation(p);
     batch.finish();
-    const cue=p.cruising && input.visible ? message(p,input) : '';
+    const cue=p.cruising && input.visible && !barrel ? message(p,input) : '';
     guide.hidden=!cue;
     if(readout.textContent!==cue)readout.textContent=cue;
   }

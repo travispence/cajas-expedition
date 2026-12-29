@@ -370,12 +370,29 @@ body.mouse-locked #hud #pause-toggle kbd {display:inline-flex;}
   #tools-popover #field-readings:not([open]) summary {padding-block:12px;text-transform:capitalize;}
   #tools-popover #field-readings:not([open]) summary span {display:none;}
 }
+/* Keep the last row reachable after a landscape flight rotates to a short
+   portrait screen. The dividers retain the groups and every row stays 44px. */
+@media(max-width:579px) and (max-height:650px) and (orientation:portrait) {
+  #tools-popover {
+    max-height:calc(100dvh - var(--hud-top) - 52px - max(8px,env(safe-area-inset-bottom)));
+    padding:4px;
+  }
+  #tools-popover .tools-section .tools-heading {
+    position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;padding:0;border:0;
+  }
+  #tools-popover .tools-section + .tools-section {border-top:1px solid var(--line);}
+  #tools-popover .field-tools-grid {row-gap:0;}
+  #tools-popover #vision-toggle:nth-child(odd of .field-tool:not([hidden])),
+  #tools-popover #field-readings {grid-column:1/-1;}
+}
 #map-container .map-footer {padding:2px 8px;}
 #map-container .map-attribution,#map-container #map-toggle {
   display:inline-flex;align-items:center;min-height:44px;padding:0 5px;
 }
 #map-container #map-toggle {color:var(--accent);font-size:.86rem;}
 #map-container #map-atlas {min-height:44px;}
+#map-label {min-width:0;overflow-wrap:anywhere;text-wrap:balance;}
+#map-container .map-north {flex:none;margin-inline-start:6px;}
 #map-container .route-switch:has(input:focus-visible) input {outline:none;}
 @media(max-height:690px),(max-width:700px) {
   #hud:has(#tools-toggle[aria-expanded=true],#map-container:not([hidden])) :is(.play-dock,.flight-command,.orbit-command,#journey-strip){
@@ -853,4 +870,105 @@ body #hud.pad-prompts .view-strip :is(#swap-form,#photo-open) kbd {
 #hud .flight-height dd {color:#fff1ce;}
 @media(max-width:520px) {
   #hud .flight-readout {grid-template-columns:auto auto;gap:3px 14px;}
+}
+
+/* One heading-up instrument. Keep the four existing readings in guided
+   flight and reserve the dial and lake course for free soaring. */
+#landing-mark {
+  position:absolute;top:0;left:0;pointer-events:none;color:#ffe3a3;
+  font-size:.82rem;font-weight:650;font-variant-numeric:tabular-nums;
+}
+#landing-mark svg {position:absolute;left:-17px;top:-17px;filter:drop-shadow(0 1px 2px #071d18);}
+#landing-mark span {
+  position:absolute;left:0;bottom:22px;transform:translateX(-50%);
+  background:#0b2c26e8;border-radius:12px;padding:4px 10px;white-space:nowrap;
+}
+#landing-mark[data-below] span {top:22px;bottom:auto;}
+#hud #flight-readout:has(#lift-guide:not([hidden])) {
+  grid-template-columns:50px 89px 74px 124px 107px 54px;
+  align-items:center; gap:0 7px; padding:5px 6px 5px 8px;
+  background:#082721ed;
+}
+#flight-dial {grid-column:1;grid-row:1/3;color:#ffda8c;}
+#flight-dial svg {display:block;}
+#flight-readout:has(#flight-course[aria-pressed=true]) #flight-dial {color:#9ae6e4;}
+#flight-navigation {grid-column:6;grid-row:1/3;pointer-events:auto;}
+#flight-course {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:2px; min-width:44px; min-height:46px; width:100%; padding:2px;
+  background:#21483d; color:#f1f6e9; border:0; border-radius:10px;
+  font-size:.73rem; font-weight:650; font-variant-numeric:tabular-nums;
+}
+#flight-course svg {color:#a9e4d6;}
+#flight-course:hover {background:#346052;}
+#flight-course:active {background:#496c5c;}
+#flight-course[aria-pressed=true] {background:#a9e4d6;color:#092721;}
+#flight-course[aria-pressed=true] svg {color:inherit;}
+#flight-course:focus-visible {outline:2px solid #ffda8c;outline-offset:2px;}
+#hud #flight-readout:has(#flight-dial:not([hidden])) .flight-height {justify-content:flex-end;}
+#flight-readout .flight-height abbr {display:none;text-decoration:none;}
+#hud #lift-guide {grid-column:2/6; min-width:0; margin:0; padding:4px 0 0;white-space:normal;}
+#lift-guide dd {display:flex;gap:8px;align-items:baseline;min-width:0;}
+#flight-speed {color:#f8f5dc;min-width:75px;text-align:left;flex:none;}
+#flight-advice {color:#ffde98;text-overflow:ellipsis;overflow:hidden;min-width:0;}
+#flight-readout:has(#flight-course[aria-pressed=true]) #flight-advice {
+  white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+}
+#flight-range {margin-left:auto;color:#f1f5e8;flex:none;}
+#flight-range:empty {display:none;}
+#flight-readout:has(#flight-course[aria-pressed=true]) #flight-advice,
+#flight-readout[data-phase="skim"] #flight-advice {color:#a9e4df;}
+#flight-readout:is([data-phase="dive"],[data-phase="lee-sink"]) .flight-vertical {color:#ffca98;}
+#hud #barrel-roll {gap:6px;}
+#barrel-roll:hover {background:#305348;}
+#barrel-roll svg {color:#ffdf99;}
+#barrel-roll kbd {font-size:.72rem;}
+@media(pointer:fine) and (min-width:560px) and (max-width:1040px) and (max-height:535px) {
+  body[data-mode="flight"] #hud .play-dock {left:auto;right:var(--hud-right);transform:none;}
+  #hud .flight-command {left:var(--hud-x);transform:none;bottom:var(--hud-bottom);}
+  #hud .flight-command button {padding-inline:7px;}
+  #hud .perspective-button::before {display:none;}
+  #hud .flight-command kbd,body[data-mode="flight"] #hud .view-strip kbd {display:none;}
+}
+@media(max-width:760px),(pointer:coarse) {
+  #hud #barrel-roll kbd {display:none;}
+}
+@media(max-width:620px) {
+  #hud #flight-readout:has(#lift-guide:not([hidden])) {
+    grid-template-columns:46px minmax(0,1fr) minmax(0,1fr) 46px;
+    width: min(363px,calc(100% - var(--hud-x) - var(--hud-right)));
+    column-gap:5px;row-gap:2px;font-size:.76rem;
+  }
+  #flight-dial {grid-row:1/4;}
+  #flight-dial svg {width:46px;}
+  #flight-navigation {grid-column:4;grid-row:1/4;}
+  #hud #lift-guide {grid-column:2/4;min-width:0;}
+  #lift-guide dd {gap:5px;}
+  #flight-speed {min-width:0;}
+  #flight-readout .flight-height {gap:3px;}
+  #hud #flight-readout .flight-vertical + .flight-height {border:0;padding:0;}
+  #hud #barrel-roll {flex-direction:column;gap:1px;}
+}
+@media(max-width:365px) {
+  #hud #flight-readout:has(#lift-guide:not([hidden])) {font-size:.7rem;column-gap:3px;padding-inline:4px;}
+  #hud .flight-command:has(#barrel-roll:not([hidden])) button {padding-inline:4px;}
+  #hud .flight-command:has(#fish-flight:not([hidden])) #barrel-roll span {display:none;}
+}
+@media(max-height:460px) and (orientation:landscape) {
+  #hud #flight-readout:has(#lift-guide:not([hidden])) {
+    grid-template-columns:44px 82px 68px 105px 96px 46px; font-size:.72rem;
+    column-gap:5px;row-gap:0;width:auto;padding-block:2px;
+  }
+  #hud #flight-dial {grid-row:1/3;}
+  #flight-dial svg {width:42px;height:44px;}
+  #flight-navigation {grid-column:6;grid-row:1/3;}
+  #hud #lift-guide {grid-column:2/6;padding-top:2px;}
+  #hud #flight-readout .flight-vertical + .flight-height {padding-inline-start:3px;}
+}
+@media(max-width:384px),(max-height:460px) and (orientation:landscape) and (max-width:644px) {
+  #flight-readout .flight-height dt span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+  #flight-readout .flight-height abbr {display:inline;}
+}
+@media(max-height:460px) and (orientation:landscape) and (max-width:644px) {
+  #hud #flight-readout:has(#lift-guide:not([hidden])) {grid-template-columns:44px 78px 67px 79px 77px 46px;}
 }

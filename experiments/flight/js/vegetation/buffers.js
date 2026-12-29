@@ -3,9 +3,9 @@ import * as T from '../../vendor/three.module.js';
 // Write the same Y-axis rotation and horizontal scale as Matrix4.compose
 // directly into a grass slot. Set every element so even a previously
 // trampled or leaning plant returns upright when a page is reused.
-export function uprightRoot(data,slot,x,y,z,turn,width,height){
+export function uprightRoot(data,slot,x,y,z,turn,width,height,orientation){
   const k=slot*16;
-  const s=Math.sin(.5*turn),c=Math.cos(.5*turn);
+  const s=orientation?.sinHalf??Math.sin(.5*turn),c=orientation?.cosHalf??Math.cos(.5*turn);
   const side=(1-2*s*s)*width,forward=2*c*s*width;
   data[k]=side;data[k+1]=0;data[k+2]=-forward;data[k+3]=0;
   data[k+4]=0;data[k+5]=height;data[k+6]=0;data[k+7]=0;

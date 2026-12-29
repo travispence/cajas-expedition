@@ -37,6 +37,18 @@ Press **T** or the top face button (**X** on Switch) to swap between hiker and c
 
 To stay on the rock or bank as a condor, choose **Perch** or press **2**. From a perch, **Walk** steps down and **Take off** launches again. **3** opens Orbit. Use the swap button to return to the same spot and form.
 
+### Soaring above Luspa
+
+Try [Ride a thermal](./?soar) from **How to play → Flying**. Fly straight until the gold dot enters the dial and the climb rate turns positive. Hold **A** or **D** to circle. On touch, hold a turn arrow. A nearby condor may show you the way in. Release the turn to fly out. The turquoise notch shows where the wind comes from.
+
+Hold **S** to dive, then **W** to trade speed for height. Tap **C**, **Roll** or **D-pad up** to barrel roll in open air. Steer as you start to choose a side. With level wings the bird rolls right. The chase view keeps the horizon level. **G** switches to first person, where the horizon turns with the bird unless reduced motion is on.
+
+Choose **Lakes**, press **N** or use **D-pad down** away from fishing to switch the dial to your Field atlas pin or an unvisited lake. Keep the turquoise dot ahead. An upward arrow estimates the extra height for a direct glide across the ridges. **M** opens the map. Gold traces your flight and the dotted line points to your destination. Cross a lake near its centre to count it toward **Seven lakes**. Switch the course off to look for lift again.
+
+In free flight, descend below 285 m of clearance and point toward an open bank or meadow. Press **T** to land and walk, or **2** to perch. The ring marks the planned touchdown when the site comes into view. **Space** pauses the descent. Press **T** again during the approach to cancel.
+
+### Camera and views
+
 Press **P**, middle-click the landscape or press the right face button (**A** on Switch) to raise or lower the camera. To retrieve a nearby field print instead, press **V** or D-pad left.
 
 **Orbit** opens an overview from your position. Choose the view you came from to return there. Selecting a different location on **Map** is an explicit trip. **Resume Free Explore** on the main menu restores your last safe position in this browser. Airborne resumes begin paused. The guided outing keeps its own progress.

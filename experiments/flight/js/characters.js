@@ -323,10 +323,11 @@ export function createCondor() {
     if(cruising)flightTime+=dt;
     previousCruising=cruising;
     const activeFlight=cruising||!!state.flap||Math.abs(climb)>.1||phase==='soar'||phase==='glide'||phase==='dive'||phase==='flap'||phase==='guide'||phase==='bank';
-    const deliberate=!!state.flap||!!state.boost||climb>.1||pitch>.11;
+    const air=state.air;
+    const deliberate=!!state.flap||!!state.boost||!air&&(climb>.1||pitch>.11);
     const periodic=!phase&&cruising&&flightTime%17<2.1;
     const freeFlight=!grounded&&!launching&&!landing&&!recovering&&phase!=='dive';
-    const wantsFlap=freeFlight&&(phase==='flap'||(activeFlight&&(deliberate||(!reduced&&periodic))));
+    const wantsFlap=freeFlight&&!air?.roll&&(phase==='flap'||(activeFlight&&(deliberate||(!reduced&&periodic))));
     flapBlend=freeFlight?damp(flapBlend,wantsFlap?1:0,wantsFlap?6:3.6,dt):0;
     const frequency=state.boost?1.8:climb>.1||state.flap?1.55:1.32;
     wingbeat=(wingbeat+dt*TAU*frequency)%TAU;
@@ -372,21 +373,40 @@ export function createCondor() {
       default: mixPose(GLIDE);
     }
 
+    // Continuous wrist and tail trim. A climb under load is visibly
+    // different from a powered flap or a tucked, accelerating descent.
+    const loading=air?.wingLoad||0, pull=air?.pull||0;
+    const pressure=(air?.pressure||0)*(reduced ? .26 : 1);
+    if(air && (cruising || air.roll)){
+      const rolling=air.roll?.tuck??0;
+      mixPose(GLIDE,SOAR,Math.max(0,loading));
+      mixPose(pose,DIVE,Math.max(rolling,air.tuck||0));
+      pose.sweep+=.17*rolling;
+      pose.elbowSweep+=.35*rolling;
+      pose.elevation+=.16*pull-.09*rolling;
+      pose.elbowElevation+=.07*loading;
+      pose.chord+=.09*pull;
+      pose.bodyPitch+=.11*pull;
+      pose.tailPitch+=.24*pull+.04*loading;
+      pose.fan=clamp(pose.fan+.58*pull+.48*Math.abs(bank)-.24*rolling,-1,1);
+    }
     const amplitude=reduced?.23:.59;
     const flap=Math.sin(wingbeat), upstroke=Math.max(0,Math.sin(wingbeat+.35));
     const steer=grounded?0:bank;
     const wingFlex=reduced||!freeFlight?0:Math.sin(elapsed*.86)*.012;
     const tuck=ease(pose.fold,.42,1);
     for(const {side,shoulder,elbow,fingers,foldedFingers} of wings){
-      shoulder.rotation.z=side*(pose.elevation+wingFlex+flapBlend*amplitude*flap)+steer*.15;
+      shoulder.rotation.z=side*(pose.elevation+wingFlex+flapBlend*amplitude*flap)+steer*.15+.085*pressure;
       shoulder.rotation.y=-side*(pose.sweep+flapBlend*.05*upstroke);
       shoulder.rotation.x=pose.chord+flapBlend*.045*Math.cos(wingbeat);
-      elbow.rotation.z=side*(pose.elbowElevation+flapBlend*.17*Math.sin(wingbeat-.45))-steer*.064;
+      elbow.rotation.z=side*(pose.elbowElevation+flapBlend*.17*Math.sin(wingbeat-.45))-steer*.064+.115*pressure;
       elbow.rotation.y=-side*(pose.elbowSweep+flapBlend*.19*upstroke)+steer*.085;
       elbow.rotation.x=pose.elbowChord+flapBlend*.075*Math.cos(wingbeat-.3);
       for(let i=0;i<fingers.length;i++){
-        const ripple=reduced?0:.010*Math.sin(elapsed*1.7+i*.32);
-        const flex=(freeFlight?ripple:0)+flapBlend*.07*Math.sin(wingbeat-.7-i*.10);
+        const ripple=reduced?0:.010*Math.sin(elapsed*1.7+i*.32)+
+          (air?.turbulence||0)*.046*Math.sin(elapsed*8.1-i*.67+side);
+        const flex=(freeFlight?ripple:0)+flapBlend*.07*Math.sin(wingbeat-.7-i*.10)
+          -(.095*loading+.048*pressure*side)*(1-.076*i);
         const spread=side*(3-i)*.045*pose.fan;
         const finger=fingers[i], folded=foldedFingers[i];
         finger.position.copy(folded.openPosition).lerp(folded.position,tuck);
@@ -399,7 +419,7 @@ export function createCondor() {
     rig.rotation.x=pose.bodyPitch;
     rig.position.y=pose.bodyY+(reduced?0:flapBlend*.022*Math.cos(wingbeat));
     headRig.position.y=.04+pose.headY;
-    headRig.rotation.z=-steer*.12;
+    headRig.rotation.z=-steer*(air?.55:.12);
     headRig.rotation.x=pose.headPitch-(grounded?0:pitch*.08);
     const gaze=phase==='perched'&&!reduced?.14*Math.sin(elapsed*.83):-steer*.11;
     headYaw=damp(headYaw,gaze,7,dt);
@@ -425,6 +445,7 @@ export function createCondor() {
     }
     let motionState=!activeFlight?'Paused':flapBlend>.35?'Flapping':'Soaring';
     if(phase==='dive')motionState='Diving';
+    if(air?.roll)motionState='Barrel roll';
     if(phase==='swoop')motionState=progress>.1?'Swooping':'Soaring';
     if(phase==='approach')motionState='Approaching';
     if(phase==='flare')motionState='Flaring';

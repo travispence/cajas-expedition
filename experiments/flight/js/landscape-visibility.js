@@ -122,6 +122,8 @@ export function createViewBatches(quality) {
   const frustum = new T.Frustum(), matrix = new T.Matrix4();
   const eye = new T.Vector3(Infinity, Infinity, Infinity), orientation = new T.Quaternion();
   const projection=new T.Matrix4();
+  const angularMargin=Math.PI/90;
+  const rotationLimit=Math.cos(angularMargin/2);
 
   function add(source, { end, start, focus, layer, mixed=false, upright=false, fade=false, attribute, travel=.65, visibleFrom, shape=source.geometry, material=source.material, name=source.name } = {}) {
     const kinds = source.geometry.attributes.plantKind;
@@ -243,8 +245,10 @@ export function createViewBatches(quality) {
     // Include travel before the next refresh and two degrees of rotation.
     const slack=travel+.05;
     function intersects(x,y,z,radius,limit){
-      const d=Math.sqrt((x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2);
-      if(d>limit+slack || d<near-radius-slack)return false;
+      const d2=(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2;
+      if(d2>(limit+slack)**2)return false;
+      const d=Math.sqrt(d2);
+      if(d<near-radius-slack)return false;
       const padding=radius+slack+d*.036;
       for(let j=0;j<6;j++){
         const p=planes[j],a=p.normal;
@@ -313,7 +317,15 @@ export function createViewBatches(quality) {
   }
 
   function update(camera) {
+    // The chase lens breathes with airspeed. Spend the same two degrees
+    // of frustum padding on lens movement AND rotation since each batch
+    // was filled. Always invalidate on offsets, clip changes or a new lens.
+    const m=camera.projectionMatrix.elements;
+    if(camera.isPerspectiveCamera && m[8]===0 && m[9]===0){
+      projection.elements[0]=m[0];projection.elements[5]=m[5];
+    }
     const projectionChanged=!projection.equals(camera.projectionMatrix);
+    const angleX=Math.atan2(1,m[0]),angleY=Math.atan2(1,m[5]);
     eye.copy(camera.position);
     orientation.copy(camera.quaternion);
     projection.copy(camera.projectionMatrix);
@@ -324,13 +336,15 @@ export function createViewBatches(quality) {
       const visible = included && source.visible && mesh.parent?.visible!==false && mesh.parent?.parent?.visible!==false;
       const near=batch.start?.value??0, far=batch.end?.value??Infinity;
       if (!visible || far<=0) { mesh.visible=false; batch.dirty=true; continue; }
-      const moved=projectionChanged || batch.eye.distanceToSquared(eye)>batch.travel**2 ||
-        Math.abs(batch.orientation.dot(orientation))<Math.cos(Math.PI/180);
+      const lens=Math.max(Math.abs(batch.angleX-angleX),Math.abs(batch.angleY-angleY));
+      const moved=projectionChanged || batch.eye.distanceToSquared(eye)>batch.travel**2 || lens>=angularMargin ||
+        Math.abs(batch.orientation.dot(orientation))<(lens ? Math.cos((angularMargin-lens)/2) : rotationLimit);
       if (moved || batch.dirty || batch.policy!==quality?.version || batch.version!==source.instanceMatrix.version ||
           batch.colors!==source.instanceColor?.version || batch.kinds!==source.geometry.attributes.plantKind?.version ||
           batch.count!==source.count || batch.near!==near || batch.far!==far || batch.extraVersion!==batch.extra?.version ||
           batch.cast!==mesh.castShadow || (focus && mesh.castShadow && batch.lastFocus.distanceToSquared(focus.value)>.6**2)) {
         fill(batch,near,far);
+        batch.angleX=angleX;batch.angleY=angleY;
         batch.dirty=false;
         batch.policy=quality?.version;
         batch.version=source.instanceMatrix.version;

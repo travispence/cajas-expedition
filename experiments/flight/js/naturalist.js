@@ -233,9 +233,13 @@ export function naturalist({world,grove,toast}){
     if(figure && !s.figures.has(figure) && (held+=dt)>=2)record({kind:'sky',id:figure});
     if(p.mode!=='flight'||!p.cruising || perched)return;
     if(!s.earned.has('lift'))record({kind:'soar',altitude,gain:p.flight.thermalGain,lift:p.flight.thermalLift,climbing:p.flight.verticalSpeed>0});
-    if(!s.earned.has('lakes'))for(const lake of lakes){
-      if(!s.flight.has(lake.name) && Math.hypot(p.x-lake.worldX,p.z-lake.worldZ)<lake.range)record({kind:'lake',name:lake.name});
+    for(const lake of lakes){
+      if(s.flight.has(lake.name) || (p.x-lake.worldX)**2+(p.z-lake.worldZ)**2>=lake.range**2)continue;
+      // A later outing can still use the lake course after earning the
+      // stamp. Keep that temporary set out of storage and the toast queue.
+      if(s.earned.has('lakes'))s.flight.add(lake.name);
+      else record({kind:'lake',name:lake.name});
     }
   }
-  return {tick,record,resetFlight:()=>observe(s,{kind:'land'}),snapshot:()=>({...snapshot(s),flight:[...s.flight]})};
+  return {tick,record,flightLakes:s.flight,resetFlight:()=>observe(s,{kind:'land'}),snapshot:()=>({...snapshot(s),flight:[...s.flight]})};
 }

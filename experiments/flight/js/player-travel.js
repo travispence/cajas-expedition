@@ -1,4 +1,4 @@
-import { createCondorHandoff } from './condor-handoff.js';
+import { createCondorHandoff, GLIDE_APPROACH_HEIGHT } from './condor-handoff.js';
 import { CONDOR_PERCH_OFFSET } from './characters.js';
 import { FLIGHT_CLEARANCE, resetFlightDynamics } from './flight-dynamics.js';
 
@@ -38,14 +38,15 @@ export function createPlayerTravel({ pilot, world, notice, releaseInputs, change
     walkAfterLanding = false;
     onFoot = onAir = null;
   }
-  function request(kind, { target, landed, launched, walkOnLanding = false } = {}) {
+  function request(kind, { target, landed, launched, walkOnLanding = false, allowGlide=false } = {}) {
     let result;
     if (kind === 'launch') result = handoff.startLaunch(pilot, world);
     else if (kind === 'walk') result = handoff.startWalk(pilot, world);
     else if (target) result = handoff.startGuidedLanding(pilot, world, { site: target });
-    else result = handoff.startLanding(pilot, world);
+    else result = handoff.startLanding(pilot, world, {allowGlide});
     if (!result.ok) {
-      if (result.reason !== 'busy') notice(advice[result.reason] ?? 'Choose open, dry ground and try again.');
+      if(result.reason==='descend' && allowGlide)notice('Descend below '+GLIDE_APPROACH_HEIGHT+' m of clearance and face a dry bank.');
+      else if (result.reason !== 'busy') notice(advice[result.reason] ?? 'Choose open, dry ground and try again.');
       return false;
     }
     paused = false;

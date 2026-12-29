@@ -54,7 +54,12 @@ export const hillsideField=`
     float field=texture2D(uTurf,baseUv).a;
     float patchLight=texture2D(uTurf,bankUv).a;
     float fieldSize=smoothstep(.11,1.49,grassFootprint);
-    float tussock=mix(field,patchLight,.25+.46*fieldSize);
+    // Hand the short fans to the coarser bank-aligned fans as their
+    // footprints shrink. Preserve separation between light tips and roots
+    // through the crossover without a texture fetch or a second draw.
+    float spread=smoothstep(38.+18.*broad,97.+41.*drift,groundDistance);
+    float tussock=mix(field,patchLight,.25+.37*fieldSize+.13*spread);
+    tussock+=(patchLight-.44)*.47*spread*(1.-smoothstep(.56,2.25,grassFootprint));
     float roots=smoothstep(.27,.73,.49*drift+.29*hummock+.22*broad+.11*cover.b);
     float dry=smoothstep(.12,.78,.47*broad+.42*drift+.21*patchLight-.36*cover.b+.15*crest-.27*shelter);
     vec3 footing=mix(ground*.68,vec3(.067,.074,.032),.41);
@@ -65,7 +70,7 @@ export const hillsideField=`
     // shadow follows the sun and disappears as the strand blurs away.
     if(uDetail>.5 && fieldSize<1.){
       float neighbour=texture2D(uTurf,baseUv+uWeatherSun.xz*.014).a;
-      fieldColor*=1.+(field-neighbour)*.48*(1.-fieldSize)*uWeatherLight;
+      fieldColor*=1.+(field-neighbour)*(.48+.235*spread)*(1.-fieldSize)*uWeatherLight;
     }
     float projected=smoothstep(6.,28.+17.*broad,groundDistance)
       *(1.-smoothstep(950.,3300.,groundDistance))*(1.-smoothstep(2.1,7.2,grassFootprint));

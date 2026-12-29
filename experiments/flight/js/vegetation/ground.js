@@ -210,7 +210,7 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
     version=quality.version;budget=quality.budget;
   }
 
-  function update(eye,height,enabled,projection=1.51){
+  function update(eye,height,enabled,projection=1.51,forecast=height){
     if(quality.version!==version)configure();
     else if(quality.budget!==budget)adjustReach();
     // Match the blade shader's zero-coverage threshold. A brief dip
@@ -247,7 +247,15 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
       }
       lead.warm(close,r+3.8,6,5);
     }
-    if(!far && enabled && farRadius && height>55)fromAbove=true;
+    if(!far && enabled && farRadius && height>55){
+      fromAbove=true;
+      // Crosswinds over a rolling ridge can graze the outer fade. Save
+      // speculative work for a pass that reaches the denser inner fans.
+      if(forecast<46 && lead.project){
+        lead.project(.34,96,approach);
+        mid.warm(eye.x+approach.x,eye.z+approach.z,farRadius+14.5,18);
+      }
+    }
     if(far){
       const r=farRadius+14.5;
       // Small adaptive adjustments fit within the previously fetched disk.

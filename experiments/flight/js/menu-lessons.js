@@ -34,10 +34,12 @@ export const lessons = [
       ['Open the map','M','Map','Select / −'],
     ],action:'Free Explore',target:'book-free'},
   {id:'flight',name:'Flying',title:'Ride a thermal',art:'condor',
-    text:'Fly into a column of rising wisps. Hold a steady turn inside it and watch your vertical speed climb. Glide out toward the next ridge.',
+    text:'Watch the other condor bank into rising air. Keep the gold dot inside the dial by holding a turn. Dive for speed, then pitch up to climb.',
     steps:[
       ['Fly or walk','T','Fly or Walk','X · Top button'],
       ['Steer','A / D','Left / right','Left stick'],
+      ['Dive, then pitch up','S then W','Down then up','Left stick down then up'],
+      ['Barrel roll','C','Roll','D-pad up'],
       ['Climb or descend','E / Q','Climb / Descend','Shoulders'],
       ['Start or pause flight','Space','Flight button','Start / +'],
     ],action:'Practise at Luspa',target:'book-soar'},

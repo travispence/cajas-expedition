@@ -5,6 +5,7 @@ const FLIGHT_MARGIN = 75;
 const WING_RADIUS = 1.7;
 const APPROACH_RANGE = 80;
 const APPROACH_HEIGHT = 65;
+export const GLIDE_APPROACH_HEIGHT = 285;
 const LOOKOUT_RANGE = 265;
 const TURNBACK_RANGE = 126;
 const TURNBACK_LENGTH = 225;
@@ -127,14 +128,16 @@ function launchPath(p, world, terrain, flightClearance, perchOffset) {
   for (const offset of [0, -.3, .3, -.6, .6, -.9, .9, -1.2, 1.2, -Math.PI / 2, Math.PI / 2]) {
     const heading = wrapAngle(p.heading + offset);
     const { fx, fz } = frame(heading);
+    const wind=world.livingSky?.wind;
+    const headwind=wind ? -(fx*wind.x+fz*wind.z)*wind.speed : 0;
     for (const length of [32, 25, 18]) {
       const endX = x + fx * length, endZ = z + fz * length;
       if (!inside(world, endX, endZ)) continue;
-      const height = Math.max(y + 12, surfaceAt(world, endX, endZ) + flightClearance + 1.3);
+      const height = Math.max(y + 12+clamp(.21*headwind,-2,4), surfaceAt(world, endX, endZ) + flightClearance + 1.3);
       if (!Number.isFinite(height) || height - y > 29) continue;
-      const duration = Math.max(2, length * 2 / 22);
+      const duration = Math.max(2, length * 2 / (22-clamp(.25*headwind,-3,5)));
       const plan = {
-        duration, travel: length * 2, vegetation, airspeed: length * 2 / duration,
+        duration, travel: length * 2, vegetation, airspeed: length * 2 / duration+clamp(.25*headwind,-3,5),
         pose: t => ({
           x: mix(x, endX, t * t),
           y: mix(y, height, smooth(t)),
@@ -198,7 +201,10 @@ function findLanding(p, world, designated, perchOffset) {
   const { rocks, vegetation } = nearbyFeatures(world, p, APPROACH_RANGE);
   const candidates = [];
   let reason = 'no-site';
-  const desired = clamp(Math.max((p.speed || 24) * .95, (p.y - surfaceAt(world, p.x, p.z)) * 1.48), 14, 72);
+  const wind=world.livingSky?.wind;
+  const downwind=wind ? (wind.x*fx+wind.z*fz)*wind.speed : 0;
+  const speed=p.cruising && p.actualSpeed ? p.actualSpeed : p.speed || 24;
+  const desired = clamp(Math.max(speed*.95+.48*downwind, (p.y - surfaceAt(world, p.x, p.z)) * 1.48), 14, 72);
   function consider(point, kind) {
     const dx = point.x - p.x, dz = point.z - p.z;
     const forward = dx * fx + dz * fz, lateral = dx * sx + dz * sz;
@@ -338,13 +344,15 @@ function nearbyGround(world, center, radii, kind, heading = 0) {
   return sites;
 }
 
-function stagedLanding(p, world, sites, vegetation, perchOffset, flightClearance, turningBack = false) {
+function stagedLanding(p, world, sites, vegetation, perchOffset, flightClearance, turningBack = false, budget=Infinity) {
   const lengths = turningBack ? [25, 36, 18] : [34, 47, 24];
-  let guideBudget = turningBack ? TURNBACK_GUIDE_CHECKS : Infinity;
+  let guideBudget = turningBack ? TURNBACK_GUIDE_CHECKS : budget;
   for (const { site } of sites) {
     const bearing = Math.atan2(site.x - p.x, p.z - site.z);
-    for (const angle of [0, .55, -.55, 1.1, -1.1, 1.65, -1.65, 2.2, -2.2, Math.PI]) {
-      const heading = wrapAngle(bearing + angle);
+    const wind=world.livingSky?.wind;
+    const headings=[0, .55, -.55, 1.1, -1.1, 1.65, -1.65, 2.2, -2.2, Math.PI].map(a=>wrapAngle(bearing+a));
+    if(wind && wind.speed>7 && Number.isFinite(budget))headings.unshift(Math.atan2(-wind.x,wind.z));
+    for (const heading of headings) {
       const axes = frame(heading);
       for (const distance of lengths) {
         const x = site.x - axes.fx * distance, z = site.z - axes.fz * distance;
@@ -365,6 +373,36 @@ function stagedLanding(p, world, sites, vegetation, perchOffset, flightClearance
     }
   }
   return { reason: sites.length ? 'path-blocked' : 'no-site' };
+}
+
+// A free-flight request above the short final can now use a longer glide.
+// Search only a fan ahead of the pilot. A ridge, lake, or wall is never
+// permission to relocate the bird to a more convenient point on the map.
+function glideLanding(p,world,perchOffset,flightClearance) {
+  const height=p.y-surfaceAt(world,p.x,p.z);
+  if(height>GLIDE_APPROACH_HEIGHT)return {reason:'descend'};
+  const reach=clamp(height*1.42+36,130,326);
+  const sites=[];
+  for(const scale of [1,.79,1.17,.54]){
+    const distance=Math.min(362,reach*scale);
+    for(const angle of [0,.22,-.22,.49,-.49,.82,-.82]){
+      const bearing=p.heading+angle;
+      const x=p.x+Math.sin(bearing)*distance,z=p.z-Math.cos(bearing)*distance;
+      const terrain=groundFooting(world,x,z);
+      if(terrain.reason)continue;
+      const drop=p.y-terrain.y;
+      if(drop<4 || drop>distance*.95)continue;
+      const site={x,y:terrain.y,z,kind:'ground'};
+      const wet=world.wetlands;
+      const peat=wet?.saturation?.(x,z,wet.charge)??0;
+      const score=50*Math.abs(angle)+terrain.roughness*18+Math.abs(reach-distance)*.31+peat*48;
+      sites.push({site,score});
+    }
+  }
+  if(!sites.length)return {reason:'no-site'};
+  sites.sort((a,b)=>a.score-b.score);
+  const {vegetation}=nearbyFeatures(world,p,440);
+  return stagedLanding(p,world,sites.slice(0,8),vegetation,perchOffset,flightClearance,false,28);
 }
 
 function findGuidedLanding(p, world, target, perchOffset, flightClearance) {
@@ -452,11 +490,14 @@ export function createCondorHandoff({
     begin('unfold', { duration, launch, start, end, priorPhase });
     return accepted;
   }
-  function startLanding(p, world, { site: designated } = {}) {
+  function startLanding(p, world, { site: designated, allowGlide=false } = {}) {
     if (phase) return reject('busy');
     if (p.mode !== 'flight') return reject('wrong-mode');
     let result = findLanding(p, world, designated, perchOffset);
-    if (!designated && ['no-site', 'path-blocked'].includes(result.reason)) {
+    if(allowGlide && !designated && result.reason==='descend'){
+      result=glideLanding(p,world,perchOffset,flightClearance);
+    }
+    else if (!designated && ['no-site', 'path-blocked'].includes(result.reason)) {
       const alternative = turnbackLanding(p, world, perchOffset, flightClearance, takeoff);
       if (alternative.plan || result.reason === 'no-site') result = alternative;
     }

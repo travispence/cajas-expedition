@@ -99,35 +99,55 @@ export function habitatCells({spacing, sample, side=12, limit, name}) {
 // Measure camera travel, including sideways runs and glides in a crosswind.
 // Never move the visible disk. Only the next, still invisible cells get a lead.
 export function createPlantLead(){
-  let x=NaN,z=NaN,vx=0,vz=0,speed=0,advance=0;
+  let x=NaN,y=NaN,z=NaN,vx=0,vy=0,vz=0,speed=0,advance=0,turn=0;
+  const offset={x:0,z:0};
   function update(eye,dt){
-    const dx=eye.x-x,dz=eye.z-z;
-    x=eye.x;z=eye.z;
+    const dx=eye.x-x,dy=(eye.y??0)-y,dz=eye.z-z;
+    x=eye.x;y=eye.y??0;z=eye.z;
     const distance=Math.sqrt(dx*dx+dz*dz);
-    if(!(dt>0 && distance<=2+dt*530)){
-      vx=vz=speed=advance=0;
+    if(!(dt>0 && distance<=2+dt*530 && Math.abs(dy)<=6+dt*175)){
+      vx=vy=vz=speed=advance=turn=0;
       return;
     }
-    const a=1-Math.exp(-dt*13);
+    const a=1-Math.exp(-dt*(speed>65 ? 24 : 13));
+    // Filtered velocity lags a banking camera by a few frames. Turn the
+    // prediction through half the expected arc, never the visible disk.
+    const angle=distance>dt*12 && speed>12 ? Math.atan2(vx*dz-vz*dx,vx*dx+vz*dz) : 0;
+    turn+=(Math.max(-1.25,Math.min(1.25,angle*a/dt))-turn)*a;
     vx+=(dx/dt-vx)*a;
     vz+=(dz/dt-vz)*a;
+    vy+=(dy/dt-vy)*a;
     speed=Math.sqrt(vx*vx+vz*vz);
     advance=Math.min(dt,.06)*speed;
   }
   function warm(grid,radius,pages,margin){
-    const gain=Math.min(.24,margin/Math.max(1,speed));
+    project(.24,margin,offset);
     // The incoming strip has area ≈ diameter × travel per frame. At
     // altitude one update can cross several rows on a slower display.
     // Protect the frame budget on a dive, and never prefetch on a teleport.
     const cells=grid.width ? Math.ceil(2*radius*advance/(grid.width*grid.width)) : 0;
-    grid.warm(x+vx*gain,z+vz*gain,radius,Math.max(pages,Math.min(cells,2*pages)));
+    grid.warm(x+offset.x,z+offset.z,radius,Math.max(pages,Math.min(cells,2*pages)));
   }
   function project(seconds,limit,output){
     const gain=Math.min(seconds,limit/Math.max(1,speed));
-    output.x=vx*gain;output.z=vz*gain;
+    const angle=.5*turn*gain,cos=Math.cos(angle),sin=Math.sin(angle);
+    output.x=(vx*cos-vz*sin)*gain;output.z=(vz*cos+vx*sin)*gain;
     return output;
   }
-  return {update,warm,project,reading:()=>({vx,vz,speed})};
+  // Predict the exact next snapped source disk. Warming a larger circle
+  // centred on the eye wastes pages on the receding bank at boost speed.
+  function nextWindow(cx,cz,size,out){
+    if(speed<18 || !Number.isFinite(cx+cz))return false;
+    const tx=vx ? (cx+Math.sign(vx)*size-x)/vx : Infinity;
+    const tz=vz ? (cz+Math.sign(vz)*size-z)/vz : Infinity;
+    const seconds=Math.min(tx,tz);
+    if(seconds<0 || seconds>1.15)return false;
+    project(seconds+.012,size*2,out);
+    out.x=Math.round((x+out.x)/size)*size;
+    out.z=Math.round((z+out.z)/size)*size;
+    return out.x!==cx || out.z!==cz;
+  }
+  return {update,warm,project,nextWindow,reading:()=>({vx,vy,vz,speed,turn})};
 }
 
 // Grasses compete with colonies for the same patch of ground. Use the

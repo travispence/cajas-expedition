@@ -48,6 +48,8 @@ const modes = {
       ['Cancel takeoff or landing', 'T or Esc', 'Cancel', 'X · Top button'],
       ['Circle in rising air', 'Hold A or D', 'Hold left or right', 'Hold left stick sideways'],
       ['Dive and pull out', 'S then W', 'Down then up', 'Left stick down then up'],
+      ['Barrel roll in open air', 'C · Steer to pick a side', 'Roll while steering', 'D-pad up · Steer to pick a side'],
+      ['Lake course or atlas pin', 'N', 'Lakes', 'D-pad down away from fishing'],
       ['Fish low over Toreadora or Luspa', 'K · Space to swoop', 'Condor fishing, then Swoop', 'D-pad down · Bottom button to swoop'],
       ['Call a passing flock', 'Tap F in the flock', 'Tap Flap in the flock', 'Tap bottom button in flock'],
     ],

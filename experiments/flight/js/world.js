@@ -1499,13 +1499,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
                 transformed.y+=tip*(phase-.5)*.53;
               }
               float end=uCardEnd*(.67+.33*phase);
-              float weight=1.-smoothstep((.37+.19*site)*uCardEnd,end,d);
+              // Ease each fan down into its own patch of coloured turf.
+              float weight=1.-smoothstep((.30+.19*site+.07*band)*uCardEnd,end,d);
               if(uCardInfill>.5 && plantKind==3.)
                 weight*=smoothstep(.50*uRosetteEnd,.89*uRosetteEnd,d);
               if(uCardInfill<.5 && uPlantArtwork>.0)
                 weight*=1.-uPlantArtwork*(1.-smoothstep(.65*uGroundArtRange,uGroundArtRange,d));
               if(weight<.003)instCulled=true;
-              transformed*=sqrt(weight);
+              transformed.xz*=sqrt(weight);
+              transformed.y*=weight*(1.32-.32*weight);
             }
             ` : layer==='rosette-infill' ? `
               transformed*=1.-smoothstep(.60*uRosetteEnd,uRosetteEnd,distance(cameraPosition,instRoot));
@@ -2453,7 +2455,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   let lastColonyVersion=-1, lastRockRevision=-1;
   const lastRockEye = new THREE.Vector3(Infinity,Infinity,Infinity);
   const rockCentre = new THREE.Vector3();
-  const detailForward = new THREE.Vector3();
+  const detailForward = new THREE.Vector3(),nextInfill={x:0,z:0};
   const fieldCandidates = [];
   const lastFieldEye = new THREE.Vector3(Infinity, Infinity, Infinity);
   const infillGroup = freezeStatic(new THREE.Group());
@@ -2621,9 +2623,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     [1.03, 1.16],
   ];
   const artworkByForm = ['paramo-tussock', 'paramo-tussock', 'paramo-cushion', 'puya-rosette', 'gynoxys-shrub'];
-  function placeGround(mesh, j, kind, x, y, z, turn, size) {
+  function placeGround(mesh, j, kind, x, y, z, turn, size, orientation) {
     const shape=plantProportions[kind];
-    uprightRoot(mesh.instanceMatrix.array,j,x,y-.025,z,turn,size*shape[0],size*shape[1]);
+    uprightRoot(mesh.instanceMatrix.array,j,x,y-.025,z,turn,size*shape[0],size*shape[1],orientation);
     mesh.geometry.attributes.plantKind.array[j]=kind;
   }
   const trailPlantTiles = makeTrailPlantTiles(meta,banks,{
@@ -2849,7 +2851,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }});
   }
   const opening=flowerOpenings({plotX,plotZ,plotRoll},floraSpacing);
-  const bunches=plots('Tussocks',TUSSOCK_SPACING,640,infillPlant);
+  // Sliding the source disk by 32 m reuses most of these roots. Cache
+  // the immutable orientation once per resident site, never growth or cuts.
+  const bunches=plots('Tussocks',TUSSOCK_SPACING,640,(x,z,i,roll)=>{
+    const site=infillPlant(x,z,i,roll);
+    if(site && withPlantTextures){
+      site.sinHalf=Math.sin(.5*site.turn);
+      site.cosHalf=Math.cos(.5*site.turn);
+    }
+    return site;
+  });
   // On Canvas reuse the same rooted plants between the existing trail tiles.
   // Supply a single moving tile to the stamp painter, survey and cutting tools.
   const canvasSward=!withPlantTextures && {x:Infinity,z:Infinity,sites:[],meadow:true};
@@ -3009,6 +3020,10 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       rootStamps.push(x,z,radius,strength,Number(crown));
   }
   function paintRoots(){
+    // Move the shadow map together with its pixels, even when a fast
+    // pass has already switched to the next disk of plant geometry.
+    const texel=floorSpan/floorSize;
+    floorCenter.value.set(Math.round(infillX/texel)*texel,Math.round(infillZ/texel)*texel);
     for(let i=0;i<floorData.length;i+=4)floorData[i]=floorData[i+2]=floorData[i+3]=0;
     hummocks?.roots(markRoot);
     world.valleyForest?.roots(markRoot);
@@ -3033,14 +3048,16 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       }
     }
   }
-  function updateFloor(){
+  function updateFloor(deferRoots){
     const resized=lastFootprints!==plantCuts.footprintRevision;
-    rootsDirty ||= resized || lastStoneShade!==rockSmash.revision;
+    const changed=resized || lastStoneShade!==rockSmash.revision;
+    rootsDirty ||= changed;
     meadowDirty ||= resized;
-    if(!rootsDirty && !meadowDirty)return;
-    if(rootsDirty)paintRoots();
+    const repaint=rootsDirty && (!deferRoots || changed);
+    if(!repaint && !meadowDirty)return;
+    if(repaint){paintRoots();rootsDirty=false;}
     if(meadowDirty)shadeMeadow(meadow,meadowCenter,growing.share.meadow);
-    rootsDirty=meadowDirty=false;
+    meadowDirty=false;
     lastFootprints=plantCuts.footprintRevision;
     lastStoneShade=rockSmash.revision;
     floorTexture.needsUpdate=true;
@@ -3051,9 +3068,6 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     // Every candidate is seeded by its world cell, even when quality changes.
     infillX = Math.round(cx / INFILL_STEP) * INFILL_STEP;
     infillZ = Math.round(cz / INFILL_STEP) * INFILL_STEP;
-    // Texel alignment keeps shadows fixed through a cache shift.
-    const texel=floorSpan/floorSize;
-    floorCenter.value.set(Math.round(infillX/texel)*texel,Math.round(infillZ/texel)*texel);
     rootStamps.length=0;
     rootsDirty=true;
     nativeTussocks=0;
@@ -3086,7 +3100,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         // At the same root the atlas takes over from the folded rosette.
         if(!views)return;
       }
-      placeGround(infillTussocks,infillTussocks.count++,kind,x,y,z,turn,size);
+      placeGround(infillTussocks,infillTussocks.count++,kind,x,y,z,turn,size,plant);
     });
 
     copses.visit(infillX,infillZ,trees+INFILL_BUFFER,({x,y,z,variation,size,turn})=>{
@@ -3297,10 +3311,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
   }
 
-  function landInInfillRange(eye, ground) {
+  function landInInfillRange(eye, ground,extent=INFILL_RANGES[scenery.vegetation].trees+8) {
     // Use the highest possible ground inside the draw radius so a nearby
     // hillside stays eligible even if the camera is high above a valley floor.
-    const extent = INFILL_RANGES[scenery.vegetation].trees + 8;
     if (eye.y - ground <= extent) return true;
     const minHeight = eye.y + BASE - extent;
     const x = eye.x + origin, y = depth / 2 - eye.z;
@@ -3510,6 +3523,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       visibleNearTiles:activeNearTiles,visibleFarTiles:activeFarTiles,
       selectedForestTrees:forestTiles.reduce((sum,tile)=>sum+tile.activeCount,0),
       grassInstances:grassMesh.count,grassFadeStart:distanceUniforms.uGrassEnd.value*.55,
+      terrainStreaming:terrainSurface?.update?.stats?.(),
       grassFadeEnd:distanceUniforms.uGrassEnd.value,grassBufferRadius:GRASS_BUFFER_RADIUS,
       groundStyle, groundImageryAvailable, landCoverAvailable: Boolean(landCover),
       workbenchPlants:distanceUniforms.uPlantArtwork.value > 0,
@@ -3605,7 +3619,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     lastDetailAt=-10;
     if(!vegetationEnabled)floorVisible.value=0;
   }
-  function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0,hikerSightline=null,subject=null,surveyClock) {
+  function update(dt,elapsed,camera,reducedMotion=false,walkingCameraClearance=0,hikerSightline=null,subject=null,surveyClock,travelDt=dt) {
     const growthDt=surveyClock===undefined?dt:0;
     if(growthDt)world.habitats?.advance(growthDt,livingSky);
     const growthRate=world.habitats?.growthAt;
@@ -3618,8 +3632,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       waterMaterial.uniforms.uMilfoilRow.value=vegetationEnabled && growing.share.shore>0 ? world.illincocha.row : -1;
     }
     shadeEnabled.value=0;
-    lead.update(camera.position,dt);
-    terrainSurface?.update?.(camera,lead.reading());
+    lead.update(camera.position,travelDt);
+    const travel=lead.reading();
+    terrainSurface?.update?.(camera,travel);
     // Frame the selected flower through a narrow gap in foreground blades.
     // This applies to the field shutter too, without mutating the plants.
     const flower=camera.fov<=35&&wildFlora?.studiedFlower;
@@ -3691,6 +3706,15 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       tile.mesh.visible=vegetationEnabled && camera.position.distanceTo(tile.mesh.boundingSphere.center)<grassRange+tile.mesh.boundingSphere.radius;
     }
     const ground=sampleHeight(camera.position.x,camera.position.z);
+    const heightAbove=camera.position.y-ground;
+    // Keep the upcoming land sample on the curved travel track. A
+    // downward dive and a ridge rising toward us both need preparation.
+    let approach=heightAbove;
+    if(travel.speed>18 && heightAbove<115){
+      lead.project(.38,115,detailForward);
+      const t=Math.min(.38,115/travel.speed);
+      approach=camera.position.y+travel.vy*t-sampleBase(camera.position.x+detailForward.x,camera.position.z+detailForward.z);
+    }
     if(views){
       const range=INFILL_RANGES[scenery.vegetation].grass;
       const reach=growing.extra?Math.min(176,Math.round(range*1.29*growing.reach*growing.budget)):range;
@@ -3764,7 +3788,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       fringe.range.value.y=fringeLimit.value=growing.simple?0:fringe.end*lod;
     }
     if(hummocks?.update(camera.position,camera.position.y-ground))rootsDirty=true;
-    groundLayers?.update(camera.position,camera.position.y-ground,true,camera.projectionMatrix.elements[5]);
+    groundLayers?.update(camera.position,heightAbove,true,camera.projectionMatrix.elements[5],approach);
     activeNearTiles=0;activeFarTiles=0;
     for(const tile of forestTiles) {
       const centerDistance=camera.position.distanceTo(tile.sphere.center),radius=tile.sphere.radius;
@@ -3779,8 +3803,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     detailGroup.visible=groundDetail;
     const workbenchPlants = distanceUniforms.uPlantArtwork.value > 0;
     const showInfill = groundDetail && landInInfillRange(camera.position, ground);
-    floorVisible.value=Number(showInfill);
-    shadeEnabled.value=Number(showInfill && scenery.shadows && quality!=='low');
+    // The last contact-shadow sample is 71 m away. Higher passes still
+    // need woodland, but not a 384² repaint unless a nearby slope can
+    // actually enter the shadow volume. Preserve dirty flags for descent.
+    const contacts=showInfill && landInInfillRange(camera.position,ground,84);
+    floorVisible.value=Number(contacts);
+    shadeEnabled.value=Number(contacts && scenery.shadows && quality!=='low');
     infillGroup.visible = showInfill && !workbenchPlants;
     fieldGroup.visible = Boolean(fieldTrees) && infillGroup.visible;
     distanceUniforms.uNativeTrees.value = infillGroup.visible ? 1 : 0;
@@ -3788,14 +3816,31 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       artwork.group.visible = groundDetail && workbenchPlants;
       artwork.infill.group.visible = showInfill && workbenchPlants;
     }
-    if (showInfill && (Math.abs(camera.position.x - infillX) > INFILL_STEP || Math.abs(camera.position.z - infillZ) > INFILL_STEP)) {
+    const shifted=showInfill && (Math.abs(camera.position.x - infillX) > INFILL_STEP || Math.abs(camera.position.z - infillZ) > INFILL_STEP);
+    // The old 216 m map can still cover the full 71 m contact radius
+    // for one frame. Separate its repaint from the costly buffer change.
+    // Never defer a cut, a rock edit, a teleport, or two frames in a row.
+    const deferRoots=shifted && !rootsDirty && travel.speed>45 && heightAbove>10 &&
+      Math.max(Math.abs(camera.position.x-floorCenter.value.x),Math.abs(camera.position.z-floorCenter.value.y))<floorSpan*.495-71;
+    if (shifted) {
       rebuildInfill(camera.position.x, camera.position.z, workbenchPlants);
     }
     if(showInfill){
       const ranges=INFILL_RANGES[scenery.vegetation];
-      lead.warm(bunches,distanceUniforms.uGrassInfillEnd.value+INFILL_BUFFER+24,4,28);
-      lead.warm(copses,ranges.trees+INFILL_BUFFER+30,1,31);
+      const advance=travel.speed*Math.min(travelDt,.06);
+      if((!shifted || advance>10) && lead.nextWindow(infillX,infillZ,INFILL_STEP,nextInfill)){
+        const pages=clamp(Math.ceil(advance*1.15),4,16);
+        bunches.warm(nextInfill.x,nextInfill.z,distanceUniforms.uGrassInfillEnd.value+INFILL_BUFFER,pages);
+        copses.warm(nextInfill.x,nextInfill.z,ranges.trees+INFILL_BUFFER,2);
+      }else if(travel.speed<18){
+        lead.warm(bunches,distanceUniforms.uGrassInfillEnd.value+INFILL_BUFFER+24,4,28);
+        lead.warm(copses,ranges.trees+INFILL_BUFFER+30,1,31);
+      }
       if(meadow.visible)lead.warm(pasture,34,5,8);
+      else if(approach<23 && travel.speed>18 && heightAbove<44){
+        lead.project(.12,19,detailForward);
+        pasture.warm(camera.position.x+detailForward.x,camera.position.z+detailForward.z,28,9);
+      }
     }
     for (const batch of barkFungi) batch.visible=fieldGroup.visible && growing.share.understory>0;
     const dripping=fieldGroup.visible && !reducedMotion && quality!=='low' && livingSky?.wetness>.15;
@@ -3810,7 +3855,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     if (fieldGroup.visible) updateFieldTrees(camera.position);
     plantCuts.update(growthDt,growthRate);
-    if(showInfill)updateFloor();
+    if(contacts)updateFloor(deferRoots);
     for (const batch of rockFungi) batch.visible=groundDetail && growing.share.understory>0;
     if (groundDetail && (camera.position.distanceToSquared(lastRockEye)>4 || lastColonyVersion!==streamBoulders?.colonyVersion || lastRockRevision!==rockSmash.revision)) {
       lastRockRevision=rockSmash.revision;

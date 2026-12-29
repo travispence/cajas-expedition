@@ -39,14 +39,18 @@ export function createFollowCamera() {
   let mode, heading = 0, pitch = 0, speed = 0, bank = 0, grade = 0;
   let boomFraction = 1, boomLift = 0;
 
-  return (pilot, world, dt, { snap = false, walkDistance = 7, walkSpeed = 0, walkGround, aspect = 1.6, digLean = 0 } = {}) => {
+  return (pilot, world, dt, { snap = false, walkDistance = 7, walkSpeed = 0, walkGround, aspect = 1.6, digLean = 0, steady = false, padSpace = 0 } = {}) => {
     const walking = pilot.mode === 'walk';
+    const air=!walking && pilot.flight;
+    const roll=air?.roll;
     snap ||= mode !== pilot.mode;
     mode = pilot.mode;
-    const yawError = wrapAngle(pilot.heading - heading);
+    const viewHeading=roll?.heading??pilot.heading;
+    const viewPitch=roll ? roll.pitch+(roll.trim-roll.pitch)*Math.min(1,roll.seconds*3) : pilot.pitch;
+    const yawError = wrapAngle(viewHeading - heading);
     const moving = walking ? walkSpeed : pilot.actualSpeed;
-    heading = snap ? pilot.heading : wrapAngle(heading + damp(0, yawError, walking ? 15 : 13, dt));
-    pitch = snap ? pilot.pitch : damp(pitch, pilot.pitch, 12, dt);
+    heading = snap ? viewHeading : wrapAngle(heading + damp(0, yawError, walking ? 15 : 13, dt));
+    pitch = snap ? viewPitch : damp(pitch, viewPitch, 12, dt);
     speed = snap ? moving : damp(speed, moving, 8, dt);
     bank = snap ? pilot.bank : damp(bank, pilot.bank, 10, dt);
 
@@ -88,14 +92,26 @@ export function createFollowCamera() {
       const pace = clamp((speed - 12) / 100, 0, 1);
       const aboveSurface = pilot.y - Math.max(ground, world.sampleWaterLevel?.(pilot.x, pilot.z) ?? -Infinity);
       const nearGround = clamp((29 - aboveSurface) / 26, 0, 1);
-      const distance = 4.65 + pace * 2.15 + Math.abs(bank) * .8 + nearGround * .45 + 3.1 * clamp(1.08 - aspect, 0, 1);
+      // Follow the axis of a roll with a short moving boom. The bird
+      // traces the corkscrew within the frame, the horizon stays level.
+      const drawBack=steady ? 0 : (roll?.tuck??0)*1.52+(air?.tuck??0)*.8;
+      const distance = 4.5 + pace * 2.15 + Math.abs(bank) * .64 + nearGround * .45 +
+        3.1 * clamp(1.08 - aspect, 0, 1)+drawBack+.52*padSpace;
       behind = Math.cos(pitch * .27) * distance;
       rise = Math.max(.85 + nearGround * .25, 1.94 + pace * .46 + nearGround * .24 - Math.sin(pitch * .30) * distance);
-      shoulder = .26 - bank * 1.35 + nearGround * .25;
+      shoulder = .13 - bank * .6 + nearGround * .22;
       ahead = 3.65 + pace * 2.3;
       focusHeight = .60 + Math.tan(pitch * .33) * ahead - nearGround * .58;
-      focusSide = -.84 * bank;
-      pose.fov = 62 + pace * 4 + narrow;
+      // Short portrait phones put the two thumb pads directly under the
+      // wings. Reserve space below the bird without changing its path.
+      focusHeight-=padSpace*(ahead+behind)*.232;
+      focusSide = steady ? 0 : clamp((air?.turnRate??0)*.72-bank*.35,-1.1,1.1);
+      if(roll && !steady){
+        shoulder-=roll.across*.24;
+        rise-=Math.min(.98,roll.up*.17);
+        focusHeight-=Math.min(.63,roll.up*.105);
+      }
+      pose.fov = 62 + (steady ? 0 : pace * 4 + drawBack*1.25) + narrow;
       clearance = .95;
       maxLift = 2.1;
       minBoom = 2.05;

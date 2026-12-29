@@ -115,14 +115,16 @@ export function terrainWindow(world,field,prepare,open) {
   const {nx,ny,cell}=world.meta, west=world.width/2-(world.centerX??0);
   const visible=new Map(), ready=new Map();
   let lastX,lastY,layers,planX,planY,queue=[],cursor=0;
+  let prepared=0,used=0,misses=0;
   function windowAt(x,y,visit){
     for(let j=Math.max(0,y-3); j<=Math.min(ny-2,y+3); j++){
       for(let i=Math.max(0,x-3); i<=Math.min(nx-2,x+3); i++)visit(j*nx+i,i,j);
     }
   }
-  return (camera,travel) => {
+  function update(camera,travel) {
     const {x,y,z}=camera.position;
-    const high=y-world.sampleBase(x,z)>180;
+    const height=y-world.sampleBase(x,z);
+    const high=height>180;
     const gx=high?null:Math.floor((x+west)/cell), gy=high?null:Math.floor((world.depth/2-z)/cell);
     if(layers!==field.layers){
       for(const close of visible.values())close?.();
@@ -135,39 +137,79 @@ export function terrainWindow(world,field,prepare,open) {
         if(!high && Math.abs(id%nx-gx)<=3 && Math.abs(Math.floor(id/nx)-gy)<=3)continue;
         close?.();visible.delete(id);
       }
-      if(high){ready.clear();queue.length=0;return;}
+      if(high){ready.clear();queue.length=cursor=0;}
       // Never wait for the forecast after a turn, fast descent or map trip.
-      windowAt(gx,gy,id=>{
+      else windowAt(gx,gy,id=>{
         if(visible.has(id))return;
+        if(ready.has(id))used++;else misses++;
         const patch=ready.has(id)?ready.get(id):prepare(id);
         visible.set(id,patch && open(id,patch));
         ready.delete(id);
       });
     }
-    if(high || !travel || travel.speed<1)return;
+    if(!travel || travel.speed<1 && !(high && travel.vy<-1))return;
     // A short look ahead, capped at two cells even at full boost. Rank the
     // entering corners by distance along the actual track, including strafes.
-    const dt=Math.min(.55,2*cell/travel.speed);
-    const px=Math.floor((x+west+dt*travel.vx)/cell);
-    const py=Math.floor((world.depth/2-z-dt*travel.vz)/cell);
+    let dt=Math.min(.55,2*cell/Math.max(1,travel.speed));
+    if(high){
+      // Anticipate the first low pass while the distant terrain is still
+      // on screen. Fit CPU patches only, including a ridge rising into a
+      // level glide. No shadow casters or lake registrations until entry.
+      if(height>410)return;
+      const t=Math.min(.85,4*cell/Math.max(1,travel.speed));
+      const aheadX=Math.max(-west,Math.min(world.width-west,x+t*travel.vx));
+      const aheadZ=Math.max(-world.depth/2,Math.min(world.depth/2,z+t*travel.vz));
+      const h=y+(travel.vy||0)*t-world.sampleBase(aheadX,aheadZ);
+      if(h>=184 || h>=height)return;
+      dt=t*Math.min(1,(height-180)/(height-h));
+    }
+    const bend=(travel.turn||0)*dt*.5;
+    const c=Math.cos(bend),s=Math.sin(bend);
+    const x0=(x+west)/cell, y0=(world.depth/2-z)/cell;
+    const shiftX=dt*(travel.vx*c-travel.vz*s)/cell;
+    const shiftY=-dt*(travel.vz*c+travel.vx*s)/cell;
+    const px=Math.floor(x0+shiftX),py=Math.floor(y0+shiftY);
     if(px!==planX || py!==planY){
       planX=px;planY=py;
       queue.length=cursor=0;
-      for(const id of ready.keys()){
-        if(Math.abs(id%nx-px)>3 || Math.abs(Math.floor(id/nx)-py)>3)ready.delete(id);
-      }
-      windowAt(px,py,(id,i,j)=>{
-        if(visible.has(id) || ready.has(id))return;
+      // A diagonal pass touches the outside corners of the intermediate
+      // windows. Jumping straight to the last square misses those cells and
+      // prepares its far edge before the bank directly under the bird.
+      const wanted=new Set();
+      let order=0;
+      function enqueue(id,i,j){
+        if(visible.has(id) || wanted.has(id))return;
+        wanted.add(id);
+        if(ready.has(id))return;
         const dx=(i+.5)*cell-west-x,dz=world.depth/2-(j+.5)*cell-z;
-        queue.push({id,d2:dx*dx+dz*dz});
-      });
-      queue.sort((a,b)=>a.d2-b.d2);
+        queue.push({id,order,d2:dx*dx+dz*dz});
+      }
+      if(high)windowAt(px,py,enqueue);
+      else {
+        // Walk the cell boundaries in time order along the projected arc's
+        // chord. This forecast reaches at most two cell widths ahead.
+        let i=gx,j=gy;
+        for(;order<4 && (i!==px || j!==py);order++){
+          const tx=i===px ? Infinity : (i+(shiftX>0?1:0)-x0)/shiftX;
+          const ty=j===py ? Infinity : (j+(shiftY>0?1:0)-y0)/shiftY;
+          if(tx<=ty)i+=Math.sign(shiftX);
+          if(ty<=tx)j+=Math.sign(shiftY);
+          windowAt(i,j,enqueue);
+        }
+      }
+      for(const id of ready.keys())if(!wanted.has(id))ready.delete(id);
+      queue.sort((a,b)=>a.order-b.order || a.d2-b.d2);
     }
-    // Up to four empty cells, at most one expensive subdivision per tick.
-    for(let i=0;i<4 && cursor<queue.length;i++){
+    // Allow a second subdivision before descent and at full boost.
+    let budget=high || travel.speed>280 ? 2 : 1;
+    const checks=budget*4;
+    for(let i=0;i<checks && cursor<queue.length;i++){
       const id=queue[cursor++].id, patch=prepare(id);
+      prepared++;
       ready.set(id,patch);
-      if(patch)break;
+      if(patch && !--budget)break;
     }
-  };
+  }
+  update.stats=()=>({prepared,used,misses,ready:ready.size,active:visible.size});
+  return update;
 }

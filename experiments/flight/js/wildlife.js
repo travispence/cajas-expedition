@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createBird, createFloweringShrub, neutralPose, SPECIES, speciesCard } from './birds.js';
 import { createCondor } from './characters.js';
+import { nextThermal, scoutStep, thermalLift, thermalSection } from './mountain-air.js';
 import { COVER } from './scenery.js';
 import { floweringCover, usableCover } from './fauna/placement.js';
 import { createGuanEncounter, guanCard } from './montane/guan-encounter.js';
@@ -1494,7 +1495,7 @@ export function createWildlife(scene, world, options = {}) {
     });
     if(nearby.length){
       const c=nearby[Math.floor(Math.random()*nearby.length)];
-      return {x:c.x,z:c.z,h:c.y};
+      return {x:c.x,z:c.z,h:c.y,source:c};
     }
     // Rising air over sunlit ridges: pick the highest of a few candidates.
     let best = null;
@@ -1516,38 +1517,50 @@ export function createWildlife(scene, world, options = {}) {
   }
   function placeSoarer(s, min, max) {
     const th = thermalNear(observer.x, observer.z, min, max);
+    s.source=th.source;
     s.cx = th.x; s.cz = th.z; s.radius = rand(70, 140); s.dir = Math.random() < .5 ? -1 : 1; s.angle = Math.random() * TAU;
     s.y = th.h + rand(130, 260); s.ceiling = th.h + rand(380, 620); s.t = 0; s.mode = 'soar'; s.dur = rand(45, 110);
     s.x = s.cx + Math.cos(s.angle) * s.radius; s.z = s.cz + Math.sin(s.angle) * s.radius;
   }
   function stepSoarer(s, dt, elapsed, formation) {
-    // One bird draws alongside during free glides. Its line opens up in
-    // banks, and it breaks away rather than diving through the hillside.
-    if(formation && observer.y-groundY(observer.x,observer.z)>42){
-      const p=formation;
-      const offset=7+Math.sin(elapsed*.49)*1.5;
-      const lead=12+Math.sin(elapsed*.34)*3;
-      const x=p.x+Math.sin(p.heading)*lead+Math.cos(p.heading)*offset;
-      const z=p.z-Math.cos(p.heading)*lead+Math.sin(p.heading)*offset;
-      if(inBounds(x,z,12) && groundY(x,z)<p.y-8){
-        s.escorting=true;
-        s.mode='glide';
-        s.heading=p.heading;
-        s.bank=damp(s.bank,p.bank*.9,4,dt);
-        s.pitch=damp(s.pitch,p.pitch*.55,3,dt);
-        s.x=x; s.z=z; s.y=p.y+Math.sin(elapsed*.67)*1.6+lead*Math.sin(s.pitch);
-        const g=s.model.group;
-        g.position.set(s.x,s.y,s.z);
-        g.rotation.set(s.pitch,-s.heading,s.bank,'YXZ');
-        s.model.update(dt,elapsed,{phase:'soar',cruising:true,bank:s.bank,reducedMotion:reduced});
-        return;
+    // Join from the side once, then fly independently. The bird is free
+    // to leave the view, and never snaps onto a banking or rolling player.
+    const p=formation;
+    const distance=Math.hypot(s.x-observer.x,s.z-observer.z);
+    const air=world.livingSky;
+    const canJoin=p && !p.flight?.roll && p.y-groundY(p.x,p.z)>36 &&
+      p.actualSpeed<49 && (air?.convection??1)>.3 && !pinned;
+    if(canJoin && !s.escorting && !s.joined && thermals.length){
+      const target=nextThermal(thermals,p,air);
+      const x=p.x+Math.sin(p.heading)*12+Math.cos(p.heading)*6;
+      const z=p.z-Math.cos(p.heading)*12+Math.sin(p.heading)*6;
+      if(target && inBounds(x,z,14) && groundY(x,z)<p.y-16){
+        if(distance>210){
+          Object.assign(s,{x,z,y:p.y+1,heading:p.heading,bank:0,pitch:0});
+        }
+        s.dir=1;
+        s.t=0;
+        s.source=target.source;
+        s.escorting=s.joined=true;
       }
+    }
+    if(s.escorting && observer.flying && (air?.convection??1)>.27 && s.t<75 &&
+       distance<1100 && s.y<s.source.top-24){
+      const load=scoutStep(s,s.source,air,dt,groundY);
+      const g=s.model.group;
+      g.position.set(s.x,s.y,s.z);
+      g.rotation.set(s.pitch,-s.heading,s.bank,'YXZ');
+      s.model.update(dt,elapsed,{phase:s.mode,cruising:true,bank:s.bank,pitch:s.pitch,
+        air:load,reducedMotion:reduced});
+      return;
     }
     if(s.escorting){
       s.escorting=false;
+      s.mode='glide';
       const next=thermalNear(s.x,s.z,500,2200);
-      s.tx=next.x; s.tz=next.z; s.nextH=next.h; s.t=0;
+      s.tx=next.x; s.tz=next.z; s.nextH=next.h; s.source=next.source; s.t=0;
     }
+    if(!observer.flying || distance>1700)s.joined=false;
     s.t += dt;
     const far = Math.hypot(s.x - observer.x, s.z - observer.z);
     if (far > 4200) placeSoarer(s, 1600, 3000);
@@ -1556,16 +1569,18 @@ export function createWildlife(scene, world, options = {}) {
       // Circle in the thermal, climbing slowly, with a lazy wobble in radius.
       const speed = 12, r = s.radius * (1 + .12 * Math.sin(s.t * .21));
       s.angle += s.dir * speed / r * dt;
-      const nx = s.cx + Math.cos(s.angle) * r, nz = s.cz + Math.sin(s.angle) * r;
+      const section=thermalSection(s.source,s.y,air);
+      const nx = (section?.x??s.cx) + Math.cos(s.angle) * r, nz = (section?.z??s.cz) + Math.sin(s.angle) * r;
       const h = headingTo(nx - s.x, nz - s.z);
       turn = wrap(h - s.heading) / Math.max(dt, 1e-3);
       s.heading = h; s.x = nx; s.z = nz;
-      const rising=world.livingSky?.convection??1;
-      s.y = Math.min(s.ceiling, s.y + dt * rand(.5, 1.2)*rising);
+      const rising=air?.convection??1;
+      const lift=section ? thermalLift(section,s)*rising-1.3 : .85*rising;
+      s.y = Math.max(groundY(s.x,s.z)+20,Math.min(s.ceiling, s.y + dt*lift));
       s.pitch = damp(s.pitch, .04, 2, dt);
-      if (s.t > s.dur) {
-        const next = thermalNear(s.x, s.z, 500, 1100);
-        s.mode = 'glide'; s.tx = next.x; s.tz = next.z; s.nextH = next.h; s.t = 0;
+      if (s.t > s.dur || s.y>=s.ceiling || (section && lift<0 && s.t>9)) {
+        const next = thermalNear(s.x, s.z, 500, 2250);
+        s.mode = 'glide'; s.tx = next.x; s.tz = next.z; s.nextH = next.h; s.source=next.source; s.t = 0;
       }
     } else {
       // Long, straight glide between thermals, trading height for distance.
@@ -1586,7 +1601,7 @@ export function createWildlife(scene, world, options = {}) {
     const g = s.model.group;
     g.position.set(s.x, s.y, s.z);
     g.rotation.set(s.pitch, -s.heading, s.bank, 'YXZ');
-    s.model.update(dt, elapsed, { cruising: false, flap: s.flap > 0, bank: s.bank, pitch: s.pitch, reducedMotion: reduced });
+    s.model.update(dt, elapsed, { phase:s.mode, cruising: false, flap: s.flap > 0, bank: s.bank, pitch: s.pitch, reducedMotion: reduced });
   }
 
   /* ------------------------------------------------------------------ public */
@@ -1725,7 +1740,7 @@ export function createWildlife(scene, world, options = {}) {
     for (const b of all) bySpecies[b.kind] = (bySpecies[b.kind] ?? 0) + 1;
     return {
       enabled, clock: Math.round(now * 10) / 10, observer: { speed: Math.round(observer.speed * 100) / 100, flying: observer.flying }, birds: all.length, visible: all.filter(b => b.visible).length, cells: cells.size,
-      condors: soarers.map(s => ({ mode: s.mode, distance: Math.round(Math.hypot(s.x - observer.x, s.z - observer.z)), height: Math.round(s.y - groundY(s.x, s.z)) })),
+      condors: soarers.map(s => ({ mode:s.mode, scouting:!!s.escorting, bank:s.bank, distance: Math.round(Math.hypot(s.x - observer.x, s.z - observer.z)), height: Math.round(s.y - groundY(s.x, s.z)) })),
       illincocha:illincocha?.diagnostics()??[],
       llaviucu:llaviucu?.diagnostics()??[],
       bySpecies, seen: [...sightings.keys()],
@@ -1924,6 +1939,8 @@ export function createWildlife(scene, world, options = {}) {
     if(t.kind===guanCard.id)return guan.trigger(t,id);
     if(t.kind===jayCard.id)return jays.hop(t);
     if (t.isSoarer) {
+      if(id==='soar'){t.escorting=false;t.source=null;}
+      if(id==='glide' && t.escorting){t.t=75;return true;}
       if (id === 'glide' && t.mode === 'soar') t.t = t.dur;
       else if (id === 'soar') { t.mode = 'soar'; t.cx = t.x + Math.sin(t.heading + 1.57) * 90; t.cz = t.z - Math.cos(t.heading + 1.57) * 90; t.radius = 90; t.angle = Math.atan2(t.z - t.cz, t.x - t.cx); t.dir = 1; t.t = 0; t.dur = rand(45, 110); t.ceiling = groundY(t.cx, t.cz) + rand(380, 620); }
       else if (id === 'flap') t.flap = 2.5;
