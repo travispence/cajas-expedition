@@ -50,12 +50,12 @@ function shrubFocus(mesh,camera){
 // A bird can fill the frame with its face while its breast lies entirely
 // below the recorded crop. Keep the normal centre for wider views. The
 // pose only nominates a mesh for the ordinary exposed-pixel test.
-function faceInCrop(camera,center,model){
-  if(!camera?.isPerspectiveCamera||camera.fov>22||!model?.profile?.head)return;
+function faceInCrop(camera,center,model,profile=model?.profile){
+  if(!camera?.isPerspectiveCamera||camera.fov>22||!profile?.head)return;
   const local=center.clone().applyMatrix4(camera.matrixWorldInverse);
   const z=-local.z;
   if(z<=camera.near||z>camera.far)return;
-  const {r,up,forward}=model.profile.head;
+  const {r,up,forward}=profile.head;
   if(r*camera.projectionMatrix.elements[5]<.026*z)return;
   const torso=local.applyMatrix4(camera.projectionMatrix);
   const gap=Math.max(Math.abs(torso.x),Math.abs(torso.y));
@@ -79,7 +79,7 @@ function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, valleyFore
       const { species, activity } = wildlife.describe(bird);
       const radius = bird.isSoarer ? 1.8 : Math.max(bird.sp.halfSpan, bird.sp.length);
       const center=new Vector3(bird.x,bird.y+(bird.model.restBodyY||0),bird.z);
-      faceInCrop(camera,center,bird.model);
+      faceInCrop(camera,center,bird.model,bird.model.profile??bird.sp);
       yield { animal:bird, species, activity, origin: bird.source === 'lab' ? 'Wildlife Lab' :
         bird.source==='study' || bird===studyTarget ? 'Guided watch' : 'Field', objects: [bird.model.group], radius,
         center };

@@ -137,7 +137,8 @@ function plumage(kind, p) {
       return new Color(color).multiplyScalar(.94 + .06*Math.cos(20*z + Math.abs(x)*8));
     },
     headColor(x,y,z) {
-      const base = y < -.24 && z<.35 ? throat : cap;
+      // Round the corner where the throat meets the side of the neck.
+      const base = y < -.24-1.1*Math.max(0,z+.02)**2 && z<.35 ? throat : cap;
       return new Color(p.face?.(Math.abs(x),y,z) ?? base);
     },
     wingColor(u,v) {
@@ -216,7 +217,7 @@ export default function profiles(base) {
   add('band-tailed-pigeon',24,'Band-tailed Pigeon','Paloma collareja','Patagioenas fasciata',36,'pigeon',
     'Look high in a fruiting tree for the white crescent across the nape. A pale band crosses the end of the tail.',
     { back:0x6d6577, belly:0x998398, throat:0x8e6f91, wing:0x696578, tail:0x433e50, bill:gold, legs:gold, iris:0xe6a02b,
-      face:(x,y,z)=>z>.2 && y<-.02 ? y<-.38 ? 0x296f5c : white : null, fan:u=>u>.64?silver:null }, {social:flock});
+      face:(x,y,z)=>z>.2 && y<.12-.16/(z+.6) ? y<-.38+.06*z ? 0x296f5c : white : null, fan:u=>u>.64?silver:null }, {social:flock});
   add('white-tipped-dove',25,'White-tipped Dove','Paloma apical','Leptotila verreauxi',27,'pigeon',
     'Pink legs and a pale forehead stand out against a brown back. Watch for the white tips on the outer tail feathers as it leaves the forest floor.',
     { back:0x886e56, belly:0xe7e0ce, throat:0xc6ac93, cap:0xac9b8a, tail:0x59453b, legs:0xc15d55, iris:0xe78b39,ring:0x99a1b2,
@@ -224,7 +225,8 @@ export default function profiles(base) {
   add('golden-plumed-parakeet',26,'Golden-plumed Parakeet','Perico cachetidorado','Leptosittaca branickii',36.5,'parrot',
     'Follow the long pointed tail, then look for a fine gold plume behind the eye. Groups visit fruiting trees in mature forest.',
     { back:0x197947, belly:0x91be41, cap:0x309644, throat:0x64b545, wing:0x147a4e, tips:0x19446a, tail:0x27733a, bill:0xcdbd9f, ring:ivory, iris:0x934237,
-      face:(x,y,z)=>y>.04&&y<.37&&z>-.35&&x>.38?gold:null,
+      // A tuft that starts under the eye and tapers across the ear coverts.
+      face:(x,y,z)=>z>-.42&&z<.74&&x>.3&&Math.abs(y-.155-.09*z)<.185*(1-((z+.42)/1.16)**1.7)*Math.min(1,(z+.42)/.2)**.5?gold:null,
       body:(x,y,z)=>y<-.52&&z>-.3&&z<.45?0xe77725:null, fan:(u,v)=>v<.4?0x85201c:null },
     {tail:.441,head:.094,girth:.133,bill:.065,depth:.041,fanWidth:.29,curve:.24,tailPitch:.13,social:flock});
   add('barred-parakeet',27,'Barred Parakeet','Perico barreteado','Bolborhynchus lineola',17.5,'parrot',
@@ -426,7 +428,8 @@ export default function profiles(base) {
   add('plushcap',134,'Plushcap','Gorradiadema','Catamblyrhynchus diadema',14,'tanager',
     'A golden forehead framed in black and a rich chestnut breast stand out against gray wings. Check forest edges with dense Andean bamboo.',
     {back:0x666f7b,belly:chestnut,cap:black,throat:chestnut,wing:0x687687,tail:0x46515d,
-      face:(x,y,z)=>y>.37&&z<.04?yellow:y<.38&&z<.3?chestnut:null}, {bill:.047,depth:.039});
+      // The stiff golden forecrown rounds off behind the eye.
+      face:(x,y,z)=>y>.35+.05*z&&z<.16-.34*x*x?yellow:y<.42&&z<.36-.38*Math.max(0,y+.1)?chestnut:null}, {bill:.047,depth:.039});
   add('golden-grosbeak',135,'Golden Grosbeak','Picogrueso dorado','Pheucticus chrysogaster',21,'finch',
     'A deep triangular bill breaks open seeds. Males have a yellow body and black wings with white spots. Females show more brown and streaking.',
     {back:yellow,belly:yellow,cap:yellow,wing:ink,tail:ink, bill:ink,

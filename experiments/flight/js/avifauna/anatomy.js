@@ -315,6 +315,120 @@ export function mantle(sp) {
   return g;
 }
 
+// A portrait of the same skin. Colour is sampled at the corners of each
+// quad, so a brow or cap crossing the coarse rows breaks into steps. Divide
+// the neck and head finely and average the pigment around every new corner.
+// The surface, joints and texture are interpolated and stay exactly in place,
+// so patches, eyelids and the bill keep their seats.
+export function fineMantle(sp,coarse) {
+  const count=24,stride=count+1,first=8,across=3,columns=count*across;
+  const from=coarse.attributes,shade=coarse.morphAttributes.color[0],inv=coarse.userData.toFace;
+  const [w,h,l]=sp.body,{up,forward,r}=sp.head,last=from.position.count/stride-1;
+  const p=V(),q=V(),ink=new T.Color(),sum=new T.Color(),base=new T.Color();
+  // Fractional rows, closer together where the head is tall.
+  const rows=[];
+  for(let j=first;j<last;j++){
+    let span=0;
+    for(const i of [6,12,18])span=Math.max(span,p.fromBufferAttribute(from.position,j*stride+i)
+      .distanceTo(q.fromBufferAttribute(from.position,(j+1)*stride+i)));
+    const n=T.MathUtils.clamp(Math.ceil(span/(.074*r)),1,4);
+    for(let k=0;k<n;k++)rows.push(j+k/n);
+  }
+  rows.push(last);
+  const blend=(a,k,j,i)=>{
+    const j0=Math.min(last-1,Math.floor(j)),i0=Math.min(count-1,Math.floor(i)),v=j-j0,u=i-i0;
+    const {array,itemSize}=a,n=(j0*stride+i0)*itemSize+k,m=n+stride*itemSize;
+    return (array[n]*(1-u)+array[n+itemSize]*u)*(1-v)+(array[m]*(1-u)+array[m+itemSize]*u)*v;
+  };
+  const pigment=(j,i,fray)=>{
+    p.set(blend(from.position,0,j,i),blend(from.position,1,j,i),blend(from.position,2,j,i));
+    q.copy(p).applyMatrix4(inv);
+    let x=q.x/r,y=(q.y-up)/r,z=(q.z+forward)/r;
+    if(fray){
+      // Loose barbs cross a colour boundary by about a millimetre.
+      const ruffle=.013*Math.sin(47*z+19*x)+.008*Math.sin(83*z-31*y);
+      z+=.011*Math.sin(39*y+23*x);y+=ruffle;p.y+=ruffle*r;
+    }
+    return ink.copy(sp.bodyColor(p.x/w,p.y/h,p.z/l)).lerp(sp.headColor(x,y,z),mix(j,10,14));
+  };
+  // What the coarse corners would have shown. Only the difference is added,
+  // which preserves any throat marks painted on afterwards.
+  const drawn=new Float32Array(from.position.count*3);
+  for(let j=first;j<=last;j++)for(let i=0;i<=count;i++)pigment(j,i,false).toArray(drawn,3*(j*stride+i));
+  const corner=new T.BufferAttribute(drawn,3);
+  const names=Object.keys(from),out=Object.fromEntries(names.map(k=>[k,[]])),full=[],warm=[],indices=[];
+  for(let n=0;n<first*stride;n++){
+    for(const k of names)for(let c=0;c<from[k].itemSize;c++)out[k].push(from[k].getComponent(n,c));
+    for(let c=0;c<3;c++){full.push(coarse.morphAttributes.position[0].getComponent(n,c));warm.push(shade.getComponent(n,c));}
+  }
+  // One look at every corner, then a dense average wherever a neighbour has
+  // another colour. Most of a head is plain and needs no second look.
+  const wide=columns+1,seen=new Float32Array(rows.length*wide*3);
+  for(const [m,j] of rows.entries())for(let i=0;i<wide;i++)pigment(j,i/across,true).toArray(seen,3*(m*wide+i));
+  const edge=(m,i)=>{
+    const n=3*(m*wide+i);
+    for(const [dm,di] of [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]]){
+      const y=m+dm,k=3*(y*wide+(i+di+columns)%columns);
+      if(y>=0&&y<rows.length&&Math.max(Math.abs(seen[n]-seen[k]),Math.abs(seen[n+1]-seen[k+1]),Math.abs(seen[n+2]-seen[k+2]))>.055)return true;
+    }
+  };
+  for(const [m,j] of rows.entries()){
+    const tall=Math.max(j-(rows[m-1]??j),(rows[m+1]??j)-j);
+    for(let i=0;i<=columns;i++){
+      const u=i/across;
+      if(edge(m,i)){
+        sum.setRGB(0,0,0);
+        for(let s=0;s<25;s++){
+          const dj=(s%5-2+.2*(s/5|0)-.4)*.31,di=((s/5|0)-2-.2*(s%5)+.4)*.31;
+          sum.add(pigment(T.MathUtils.clamp(j+dj*tall,first,last),((u+di/across)%count+count)%count,true));
+        }
+        sum.multiplyScalar(1/25);
+      }else sum.fromArray(seen,3*(m*wide+i));
+      base.setRGB(...[0,1,2].map(c=>blend(corner,c,j,u)));
+      const a=.5-.5*Math.cos(2*Math.PI*u/count-Math.PI),patch=.50+.48*Math.sin(a*9+j*.56);
+      for(const k of names){
+        const attribute=from[k],start=out[k].length;
+        for(let c=0;c<attribute.itemSize;c++)out[k].push(blend(attribute,c,j,u));
+        if(k==='normal')p.fromArray(out[k],start).normalize().toArray(out[k],start);
+        if(k==='color')for(const [c,channel] of ['r','g','b'].entries())
+          out[k][start+c]=Math.max(0,out[k][start+c]+sum[channel]-base[channel]);
+        // Iridescence follows the darkness of the pigment beneath it.
+        if(k==='tract'&&sp.blurWings&&out[k][start+3]<=0)out[k][start+3]=mix(sum.r+sum.g+sum.b,.71,1.54)-1;
+      }
+      for(let c=0;c<3;c++)full.push(blend(coarse.morphAttributes.position[0],c,j,u));
+      warm.push(sum.r*(.26*patch+.098),sum.g*(.10*patch+.058),sum.b*(-.21*patch+.037));
+    }
+  }
+  const row=m=>first*stride+m*(columns+1);
+  for(let j=1;j<first;j++)for(let i=0;i<count;i++){
+    const a=(j-1)*stride+i,b=a+stride;
+    if(j>1)indices.push(a,b,a+1);
+    indices.push(a+1,b,b+1);
+  }
+  // Fan each last coarse edge out to its three new corners. No vertex lies
+  // on the open side of another triangle, so the join cannot leak light.
+  for(let i=0;i<count;i++){
+    const a=(first-1)*stride+i,b=row(0)+i*across;
+    for(let k=0;k<across;k++)indices.push(a,b+k,b+k+1);
+    indices.push(a,b+across,a+1);
+  }
+  for(let m=1;m<rows.length;m++)for(let i=0;i<columns;i++){
+    const a=row(m-1)+i,b=row(m)+i;
+    indices.push(a,b,a+1);
+    if(m<rows.length-1)indices.push(a+1,b,b+1);
+  }
+  const g=new T.BufferGeometry();
+  for(const k of names)g.setAttribute(k,k==='skinIndex'?new T.Uint16BufferAttribute(out[k].map(Math.round),from[k].itemSize)
+    :new T.Float32BufferAttribute(out[k],from[k].itemSize));
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=[new T.Float32BufferAttribute(full,3)];
+  g.morphAttributes.color=[new T.Float32BufferAttribute(warm,3)];
+  g.setIndex(indices);
+  g.boundingSphere=coarse.boundingSphere.clone();
+  g.userData.toFace=inv;
+  return g;
+}
+
 export function bindMantle(group,body,head,geometry,material,neck) {
   const bones=[body,head],inverses=[new T.Matrix4(),geometry.userData.toFace];
   if(neck){

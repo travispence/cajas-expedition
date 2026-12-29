@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { orbital, hornBill, mantle, bindMantle, foot, bindClaws, plantFoot, trailFoot, fruitFoot } from './avifauna/anatomy.js';
+import { orbital, hornBill, mantle, bindMantle, fineMantle, foot, bindClaws, plantFoot, trailFoot, fruitFoot } from './avifauna/anatomy.js';
 import { featherMaterial as makeCoat, flightMaterial, mantleMaterial, tuckedWing, fan, remiges, forearm } from './avifauna/feathers.js';
 import forest from './avifauna/forest.js';
 import { holdBark, brace, propFeathers } from './avifauna/climbing.js';
@@ -101,7 +101,10 @@ export const SPECIES = {
     eye: '#1a120c', legColor: '#3a312c',
     bodyColor(x, y, z) { return y > 0 ? mix(c('#5e4835'), c('#6d5641'), speckle(x, y, z, 6)) : mix(c('#cdbfa7'), c('#6d5641'), smooth(clamp((y + .1) * 4, 0, 1))); },
     headColor(x, y, z) {
-      if (band(y, .18, .42, .1) > .5 && Math.abs(x) > .45 && z > -.6) return c('#ece3cf');
+      // The brow rises from the lores, is fullest over the eye and thins
+      // to a point above the nape.
+      const t = (z + .8) / 1.55;
+      if (t > 0 && t < 1 && Math.abs(y - .345 + .10 * t) < .15 * Math.sin(Math.PI * t ** .68) && Math.abs(x) > .3) return c('#ece3cf');
       return y < -.2 && z < 0 ? c('#ddd3bf') : c('#5b4532');
     },
     wingColor(u, v) { return band(v, .3, .62, .1) > .5 && u > .15 ? c('#b4682f') : c('#55402e'); },
@@ -506,7 +509,7 @@ export function disposeBirdAssets() {
   for (const g of geometryCache.values()) {
     for (const grip of g.fruitFeet??[])grip.dispose();
     for (const grip of g.barkFeet??[])grip.dispose();
-    for (const value of [g.body, g.head, g.portrait, g.tail, g.leg, g.left.inner, g.left.outer, g.right.inner, g.right.outer,g.left.folded,g.right.folded,g.folded,g.pulp,g.paddle]) value?.dispose();
+    for (const value of [g.body, g.skin, g.head, g.portrait, g.tail, g.leg, g.left.inner, g.left.outer, g.right.inner, g.right.outer,g.left.folded,g.right.folded,g.folded,g.pulp,g.paddle]) value?.dispose();
   }
   geometryCache.clear();
   shrubCache?.geometry.dispose(); shrubCache = null;
@@ -552,9 +555,10 @@ export function createBird(id, variant = 0, profile=SPECIES[id], seed=0) {
   const head = new THREE.Group(); head.name = 'Head'; head.rotation.order = 'YXZ';
   head.position.set(0, bh * .62, -bl * .78);
   const neck=sp.swimmer&&geo.body.attributes.skinWeight ? new THREE.Group() : null;
+  let torso;
   if(geo.body.attributes.skinWeight){
     const plumage=profile===SPECIES[id]?(tracts??=mantleMaterial(coat)):mats.plumage;
-    const torso=bindMantle(group,body,head,geo.body,plumage,neck);
+    torso=bindMantle(group,body,head,geo.body,plumage,neck);
     torso.morphTargetInfluences[0]=individual;
   }
   else add(body, geo.body, 'Body',coat);
@@ -565,7 +569,11 @@ export function createBird(id, variant = 0, profile=SPECIES[id], seed=0) {
     if(active&&profile===SPECIES[id]&&(geo.contour||sp.mask)){
       geo.portrait??=headGeometry(id,{...sp},geo.contour,{portrait:true});
       face.geometry=geo.portrait;
-    }else face.geometry=geo.head;
+      if(torso)torso.geometry=geo.skin??=fineMantle(sp,geo.body);
+    }else{
+      face.geometry=geo.head;
+      if(torso)torso.geometry=geo.body;
+    }
     return face.geometry!==geo.head;
   }
   let pulp,tongue;

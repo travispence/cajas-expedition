@@ -8,7 +8,7 @@ import {plantMesh,randomStream,v} from './mesh.js';
 const tint=(hex,gain=1)=>new T.Color(hex).multiplyScalar(gain);
 export const jayProfile={
   name:'Turquoise Jay',local:'Urraca turquesa',latin:'Cyanolyca turcosa',
-  visible:38,openRemiges:true,length:.32,halfSpan:.198,body:[.043,.046,.078],legHeight:.04,legWidth:.0036,
+  visible:38,openRemiges:true,closeUp:[1.8,6],length:.32,halfSpan:.198,body:[.043,.046,.078],legHeight:.04,legWidth:.0036,
   head:{r:.034,up:.023,forward:.018,neck:.027},
   beak:{length:.032,r:.0103,color:'#171c22'},
   wing:{rootChord:.088,tipChord:.068,sweep:.034,round:.86,inner:.47,camber:.011},

@@ -5,6 +5,8 @@ import {createBird,neutralPose} from '../js/birds.js';
 import {barkSearch} from '../js/avifauna/climbing.js';
 import {chooseCrop,holdAim} from '../js/watch-framing.js';
 import {fieldSubjects,photoRegion} from '../js/photo-wildlife.js';
+import {createJay,jayProfile} from '../js/montane/jay.js';
+import {createGuan,guanProfile} from '../js/montane/guan.js';
 
 const names=['crimson-woodpecker','bar-bellied-woodpecker','powerful-woodpecker'];
 const frame={x:.1,y:.08,width:.8,height:.84};
@@ -75,3 +77,37 @@ test('manual composition, open exploration and a departed subject retain the ori
   }
 });
 
+
+test('the jay and guan keep their face and their name through a close crop',()=>{
+  const rigs=[['turquoise-jay',createJay().bird.group,jayProfile,.69,1.82,.115,1.8],
+    ['andean-guan',createGuan().group,guanProfile,.913,-1.44,.145,1.5]];
+  for(const [id,group,sp,d,yaw,rise,start] of rigs){
+    group.position.set(9471.2,3268.4,4370.6);group.updateMatrixWorld(true);
+    const head=group.getObjectByName('Head'),{r,up,forward}=sp.head;
+    const target={kind:id,sp,model:{group,restBodyY:.1},x:group.position.x,y:group.position.y,z:group.position.z};
+    const center=group.position.clone();center.y+=.1;
+    const camera=new PerspectiveCamera(30,1.53,.055,320);
+    camera.position.set(-Math.sin(yaw)*d,d*rise,Math.cos(yaw)*d).add(center);
+    camera.lookAt(center);camera.updateMatrixWorld();
+    const look=camera.getWorldDirection(new Vector3());
+    const opening={heading:Math.atan2(look.x,-look.z),pitch:Math.asin(look.y),zoom:start};
+    const view={...opening,opening,trackedAnimal:target,track:()=>center,studyId:id};
+    const wildlife={enabled:true,targets:()=>[target],describe:()=>({species:{id},activity:'perched'})};
+    const zoom=value=>{
+      camera.fov=Math.atan(Math.tan(28*Math.PI/180)/(view.zoom*frame.height))*360/Math.PI;
+      camera.updateProjectionMatrix();chooseCrop(view,camera,value);view.zoom=value;
+      camera.rotation.set(view.pitch,-view.heading,0,'YXZ');
+      camera.fov=Math.atan(Math.tan(28*Math.PI/180)/(value*frame.height))*360/Math.PI;
+      camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    };
+    for(const value of [3,6,12,24]){
+      zoom(value);
+      const face=head.localToWorld(new Vector3(0,up,-forward-.4*r)).project(camera);
+      if(value>3)assert.ok(Math.max(Math.abs(face.x),Math.abs(face.y))<.8,id+' face at '+value);
+      const s=[...fieldSubjects({camera,wildlife,lagoon:{photoTargets:()=>[]}})][0];
+      assert.ok(photoRegion(s,camera,frame),id+' named at '+value);
+    }
+    target.hop=0;view.closeCrop=null;zoom(6);
+    assert.equal(view.closeCrop,null,'a hop is not a pose to crop');
+  }
+});

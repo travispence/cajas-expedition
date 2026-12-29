@@ -16,7 +16,7 @@ const beakReach=g=>{
   return -z;
 };
 
-test('only the moving head gains resolution and both scales retain the same bill reach, joint and morph channels',t=>{
+test('the moving head gains resolution and both scales retain the same bill reach, joint and morph channels',t=>{
   let count=0,max=0,added=0;
   for(const [id,sp] of Object.entries(SPECIES)){
     for(let v=0;v<(sp.variants?.length||1);v++){
@@ -162,4 +162,52 @@ test('a joint keeps its face attached at GPU precision twelve kilometres from th
     });
     assert.ok(skins>0);
   }
+});
+
+test('a close view divides the head skin on its own surface, keeps every joint and gives the plain skin back',t=>{
+  const skin=bird=>{
+    let found;
+    bird.group.traverse(o=>{if(o.isMesh&&o.geometry.userData?.toFace)found??=o;});
+    return found;
+  };
+  let seen=0,max=0;
+  for(const [id,sp] of Object.entries(SPECIES)){
+    const bird=createBird(id),mesh=skin(bird);
+    if(!mesh)continue;
+    const plain=mesh.geometry,old=plain.attributes;
+    if(!bird.portrait(true))continue;
+    const fine=mesh.geometry,now=fine.attributes;
+    assert.notEqual(fine,plain,id);
+    seen++;max=Math.max(max,fine.index.count/3);
+    assert.deepEqual(Object.keys(now).sort(),Object.keys(old).sort(),id);
+    for(const a of [...Object.values(now),...Object.values(fine.morphAttributes).flat()]){
+      assert.equal(a.count,now.position.count,id);
+      assert.ok(a.array.every(Number.isFinite),id);
+    }
+    assert.ok(fine.index.array.every(i=>i<now.position.count),id);
+    // The body behind the neck is untouched.
+    for(let i=0;i<8*25*3;i++)assert.equal(now.position.array[i],old.position.array[i],id);
+    // Every division lies on the plain surface, so no silhouette moves.
+    plain.computeBoundingBox();fine.computeBoundingBox();
+    for(const end of ['min','max'])assert.ok(plain.boundingBox[end].distanceTo(fine.boundingBox[end])<1e-6,id);
+    // An edge used once would be a crack. Compare welded positions.
+    const open=g=>{
+      const p=g.attributes.position,key=i=>[p.getX(i),p.getY(i),p.getZ(i)].map(x=>Math.round(x*1e6)).join();
+      const names=Array.from({length:p.count},(_,i)=>key(i)),uses=new Map();
+      for(let i=0;i<g.index.count;i+=3){
+        const f=[0,1,2].map(k=>names[g.index.getX(i+k)]);
+        if(new Set(f).size<3)continue;
+        for(let k=0;k<3;k++){const e=[f[k],f[(k+1)%3]].sort().join('|');uses.set(e,(uses.get(e)??0)+1);}
+      }
+      return [...uses.values()].filter(n=>n===1).length;
+    };
+    if(seen%12===1)assert.ok(open(fine)<=3*open(plain),`${id} ${open(fine)} ${open(plain)}`);
+    const twin=createBird(id);twin.portrait(true);
+    assert.equal(skin(twin).geometry,fine,id);
+    bird.portrait(false);
+    assert.equal(mesh.geometry,plain,id);
+  }
+  assert.ok(seen>100);
+  assert.ok(max<9500);
+  t.diagnostic(`${seen} skins, ${max} triangles at most`);
 });

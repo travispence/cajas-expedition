@@ -369,12 +369,12 @@ function owlFace(ctx) {
     paint: solid(sp.legColor) });
 }
 
-function owl({ length, span, tuft, rim, disc, brow, back, breast, barsColor, eye, crown = back, ...bird }) {
+function owl({ length, span, tuft, rim, disc, brow, back, breast, barsColor, eye, crown = back, horn = '#39332f', ...bird }) {
   const m = length;
   return {
     ...shape(m, span, {
       girth: [m * .184, m * .19], head: [m * .161, m * .081, m * .053, m * .108],
-      bill: [m * .065, m * .034, '#39332f', m * .034], leg: [m * .201, m * .025, '#b6a58a'],
+      bill: [m * .065, m * .034, horn, m * .034], leg: [m * .201, m * .025, '#b6a58a'],
       wing: [m * .42, m * .31, m * .104, .98, .455], tail: [m * .261, m * .246, .095],
     }),
     brain: 'percher', zone: 'forest', nocturnal: true, raptorForm:'owl',
@@ -566,7 +566,9 @@ export default function profiles(base) {
     'paramo-horned-owl': owl({
       guide: 32, zone: 'polylepis', name: 'Páramo Horned Owl', local: 'Cuscungo coronado', latin: 'Bubo nigrescens',
       length: .515, span: 1.21, tuft: .91, eye: '#f6c741',levelHead:true,
-      disc: '#634f3c', rim: '#29262a', brow: '#ded3bc', back: '#403a38', breast: '#cabda5', barsColor: '#64594e',
+      // It is only seen at dusk. A tawny disc and slate bill stay legible
+      // there, with the contrast carried by the black rim.
+      disc: '#a2794f', rim: '#29262a', brow: '#ded3bc', back: '#4a413c', breast: '#cabda5', barsColor: '#64594e', horn: '#66625f',
       bodyColor:(x,y,z)=>{
         // Throat and finely broken transverse bars, with buff feather
         // edges over darker upperparts. Follow the curve of the breast.

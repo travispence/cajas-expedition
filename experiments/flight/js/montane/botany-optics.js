@@ -219,26 +219,28 @@ function simpleLeaves(m,rng,id){
 function valleaStamens(m,cap,b,size){
   const tip=bellAnther(cap,b,size);
   const hue=sin(3*b+size*81)>.23?0x76363f:0x5e2f40;
-  const base=cap.clone().lerp(tip,.585).addScaledVector(across(b),sin(b*3)*.00094);
-  const neck=cap.clone().lerp(tip,.949);
-  // A pair of lighter edges borders the dark longitudinal slit.
-  const pos=base.clone().lerp(neck,.54);
+  const base=cap.clone().lerp(tip,.56).addScaledVector(across(b),sin(b*3)*.00094);
   const n=radial(b,1),s=across(b);
-  const at=(u,v)=>pos.clone().addScaledVector(n,.00147*u).addScaledVector(s,.00179*v);
-  const from=m.point(base,0x622335);
-  const left=m.point(at(.08,-1),hue,1.26);
-  m.point(at(.71,-.52),0x975040);
-  m.point(at(.58,0),0x341c29);
-  m.point(at(.95,.36),0x945346);
-  m.point(at(.31,1),hue,1.33);
-  m.point(at(-.92,.079),hue,.75);
-  const to=m.point(neck,0x763339);
+  // An oblong anther with parallel sides and a rounded shoulder. It runs
+  // straight into the pore below it instead of pinching at a waist. The
+  // paler lips of the outer face border its long dark slit.
+  const rings=[[.665,.00118],[.955,.00139]].map(([t,r])=>{
+    const mid=base.clone().lerp(tip,(t-.56)/.44);
+    return [[0,0x3a1f2b,.95],[1,0x98533f,1.05],[2,hue,1.12],[3,hue,.8],[4,hue,1.02],[5,0x98533f,1.13]].map(([i,color,gain])=>{
+      const a=i*tau/6;
+      return m.point(mid.clone().addScaledVector(n,r*cos(a)).addScaledVector(s,r*sin(a)),color,gain);
+    });
+  });
+  const from=m.point(base,0x7c3a40);
   for(let i=0;i<6;i++){
-    const A=left+i,B=left+(i+1)%6;
-    m.idx.push(from,A,B,A,to,B);
+    const [[a,b],[c,d]]=rings.map(ring=>[ring[i],ring[(i+1)%6]]);
+    m.idx.push(from,a,b,a,c,d,a,d,b);
   }
-  m.stem(cap,base,.00029,.00057,0xf2bf98,3,.92);
-  m.stem(neck,tip,.00134,.00162,0x893d37,3,.86,0xb86f49);
+  // Seen from this close the thread is a tapering ribbon.
+  const thread=[[cap,-.00034],[cap,.00034],[base,.00056],[base,-.00056]].map(([p,w])=>
+    m.point(p.clone().addScaledVector(s,w),0xf2bf98,.92));
+  m.quad(...thread);
+  m.stem(cap.clone().lerp(tip,.949),tip,.00137,.00162,0x893d37,3,.96,0xb86f49);
   for(const sign of [-1,1]){
     const turn=b+.309*sign+.038*cos(5*b+sign);
     const w=radial(turn,1);
@@ -252,11 +254,13 @@ function valleaStamens(m,cap,b,size){
     const a=m.point(foot.clone().addScaledVector(side,-.00044),0xd89273);
     const d=m.point(foot.clone().addScaledVector(side,.00044),0xd57b63,.82);
     m.idx.push(first,a,d);
-    const l=m.point(past.clone().addScaledVector(side,-.00169),0x4d1d35,.91);
-    const c=m.point(past.clone().addScaledVector(w,.001),0x402237);
-    const r=m.point(past.clone().addScaledVector(side,.00151),hue,1.36);
+    // Two stations keep the blade parallel-sided, with a blunt end.
+    const l=m.point(past.clone().lerp(foot,.52).addScaledVector(side,-.00112),0x4d1d35,1.02);
+    const r=m.point(past.clone().lerp(foot,.52).addScaledVector(side,.00106),hue,1.24);
+    const c=m.point(past.clone().lerp(end,.52).addScaledVector(side,-.00102),0x5b2638,1.05);
+    const e=m.point(past.clone().lerp(end,.52).addScaledVector(side,.00098),hue,1.3);
     const nose=m.point(end,0xba6644,1.18);
-    m.idx.push(a,l,c,a,c,d,c,r,d,l,nose,c,c,nose,r);
+    m.idx.push(a,l,r,a,r,d,l,c,e,l,e,r,c,nose,e);
   }
 }
 
@@ -323,53 +327,67 @@ function hangingBell(m,base,a,size){
 
 // Salvia. A curved tube ends between the projecting hood and an expanded
 // three-part lower lip. The upper tiers retain their original closed cups.
+// The opposite flowers of a whorl open on different days. Each has its own
+// bow, twist and gape between a fixed calyx and a fixed nectar opening.
+// Read these from its position so no other organ's random draw moves.
+function quirk(p,k){
+  const q=sin(p.x*719+p.y*1373+p.z*977+k*12.9898)*43758.5453;
+  return 2*(q-Math.floor(q))-1;
+}
 function sageFlower(m,rng,base,a,lip,k){
   const side=across(a),along=radial(a,1);
   const open=k<5;
+  const [bow,sway,turn,age,flare]=[1,2,3,4,5].map(n=>quirk(lip,n));
   cylinder(m,2,6,(t,b,i,n)=>{
     const l=base.clone().lerp(lip,t);
-    const w=(.003+.0021*t);
-    const p=l.addScaledVector(side,w*sin(b)).add(v(0,w*cos(b),0));
-    if(i===2&&n%2)p.addScaledVector(along,.0027);
-    return [p,i===0?0x7c8544:n%2?0x894579:0xa86580,.97+.25*t+.14*cos(b)];
+    const w=(.003+(.0021+.0005*flare)*t);
+    const p=l.addScaledVector(side,w*sin(b)+.0008*sway*sin(PI*t)).add(v(0,w*cos(b)-.0009*bow*sin(PI*t),0));
+    if(i===2&&n%2)p.addScaledVector(along,.0027+.0011*flare*cos(b+age));
+    return [p,i===0?0x7c8544:n%2?0x894579:0xa86580,.97+.25*t+.14*cos(b)+.08*age];
   });
   if(!open){
-    const end=lip.clone().add(radial(a,.004,.005));
+    const end=lip.clone().add(radial(a+.4*sway,.004,.005+.0012*bow));
     m.stem(lip,end,.003,.00042,0x7b439c,5);
     return;
   }
   const throat=lip.clone().add(radial(a,.021,.008));
-  cylinder(m,3,7,(t,b)=>{
-    const w=.0031+.0029*t*t;
+  // Twist the limb about the tube. The lips then face slightly off level.
+  const lean=.52*turn,up=v(0,cos(lean),0).addScaledVector(side,sin(lean));
+  const wide=side.clone().multiplyScalar(cos(lean)).add(v(0,-sin(lean),0));
+  const gape=1+.34*age,sag=.0036+.0043*bow;
+  cylinder(m,4,8,(t,b)=>{
+    const w=.0029+.0008*sin(PI*t)+.0031*t*t;
     const p=lip.clone().lerp(throat,t);
-    p.y+=w*cos(b)-.0037*sin(PI*t);
-    p.addScaledVector(side,w*sin(b));
-    return [p,t===1&&cos(b)<-.5?0x9084ff:0x6550d8,.89+.38*t+.1*sin(b)];
+    p.y-=sag*sin(PI*t);
+    p.addScaledVector(side,.0025*sway*sin(PI*t));
+    p.addScaledVector(up,w*cos(b)).addScaledVector(wide,w*sin(b));
+    return [p,t===1&&cos(b)<-.5?0x9084ff:0x6550d8,.89+.38*t+.1*sin(b)+.07*age];
   });
   const roll=(rng()-.5)*.9;
-  const inner=throat.clone().add(v(0,.0047,0));
-  const hood=throat.clone().add(radial(a,.006,.011));
+  const inner=throat.clone().addScaledVector(up,.0047);
+  const hood=throat.clone().add(radial(a+.3*sway,.0068-.0036*age)).addScaledVector(up,.0103+.0026*age);
   blade(m,[inner,0x6446be,1],[hood,0x7a60e7,1.16],4,4,(t,u)=>{
     const q=inner.clone().lerp(hood,t);
-    q.y+=.0042*sin(PI*t);
-    q.addScaledVector(side,.006*u*sin(t*PI)**.5);
+    q.addScaledVector(up,.0042*sin(PI*t));
+    q.addScaledVector(wide,(.0055+.0009*flare)*u*sin(PI*t**.72)**.5);
     q.addScaledVector(along,.0027*(u*u-.82)*sin(t*PI));
-    return [q,0x6653da,1.07+.13*u];
+    return [q,0x6653da,1.07+.13*u+.07*age];
   });
-  const bottom=throat.clone().add(v(0,-.0039,0));
+  const bottom=throat.clone().addScaledVector(up,-.0039);
   for(const lobe of [-1,0,1]){
-    const end=throat.clone().add(radial(a,lobe?.0065:.011,lobe?-.006:-.0075))
-      .addScaledVector(side,.0063*lobe);
+    const drop=(lobe?-.006:-.0075)*gape-.0011*bow*(lobe?lobe*sway:1);
+    const end=throat.clone().add(radial(a,(lobe?.0065:.011)*(1+.12*flare)))
+      .addScaledVector(up,drop).addScaledVector(wide,.0063*lobe*gape);
     end.y+=.002*roll*lobe;
     blade(m,[bottom,0xb0a3fe,1],[end,0x8d77ff,1.17],4,2,(t,u)=>{
       const q=bottom.clone().lerp(end,t);
-      q.y+=.0019*sin(PI*t)+.0012*u*u;
-      q.addScaledVector(side,(lobe?.0037:.0054)*sin(PI*t)**.5*u);
-      return [q,t<.4?0xbbafff:0x7255f0,1.07+.15*u];
+      q.addScaledVector(up,.0019*sin(PI*t)+.0012*u*u);
+      q.addScaledVector(wide,(lobe?.0037:.0054)*sin(PI*t)**.5*u);
+      return [q,t<.4?0xbbafff:0x7255f0,1.07+.15*u+.06*age];
     });
   }
   for(const s of [-1,1]){
-    const q=inner.clone().lerp(hood,.73).addScaledVector(side,s*.0012);
+    const q=inner.clone().lerp(hood,.73+.09*age*s).addScaledVector(wide,s*.0012);
     m.stem(inner,q,.00045,.00072,0xf1d7b7,3);
   }
 }

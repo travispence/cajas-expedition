@@ -7,7 +7,9 @@ import {gripRadius} from './guan-perch.js';
 import {NearSkin} from '../avifauna/anatomy.js';
 
 export const guanProfile={name:'Andean Guan',local:'Pava andina',latin:'Penelope montagnii',
-  length:.56,halfSpan:.387,visible:39};
+  length:.56,halfSpan:.387,visible:39,
+  // Around the skull pivot, for framing the face.
+  head:{r:.031,up:0,forward:0},beak:{length:.044},closeUp:[1.5,5.6]};
 export const guanHeight=.153;
 const {lerp,smoothstep:smooth,clamp}=T.MathUtils;
 const mm=(x,y,z)=>v(x*.001,y*.001,z*.001);

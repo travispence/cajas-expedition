@@ -6,9 +6,11 @@ import {clamp,wrapAngle} from './motion.js';
 
 function detail(target,camera){
   const {model,slot}=target;
-  const sp=model?.profile;
+  // The jay and guan have their own rigs and carry a profile on the target.
+  // The jays have no mode. They are always on a limb unless they hop.
+  const sp=model?.profile??target.sp;
   if(!sp?.head||!sp.beak||!model.group.visible)return;
-  if(!['perch','water','ground'].includes(target.mode))return;
+  if(!['perch','water','ground'].includes(target.mode??'perch')||target.hop!=null)return;
   if(sp.barkReach&&!slot?.bark)return;
   if(target.act==='dive'||target.act==='surface'||target.fleeing)return;
   const joint=model.group.getObjectByName('Head');
@@ -28,7 +30,9 @@ function detail(target,camera){
 export function chooseCrop(view,camera,zoom){
   if(view.manualAim||!view.studyId||!view.trackedAnimal||!view.track)return;
   const base=view.opening;
-  const start=Math.max(3,base.zoom);
+  // A large bird watched from close by outgrows the frame sooner.
+  const [from,full]=view.trackedAnimal.sp?.closeUp??[3,12];
+  const start=Math.max(from,base.zoom);
   if(!view.closeCrop&&zoom>start){
     const point=detail(view.trackedAnimal,camera);
     if(!point)return;
@@ -37,7 +41,7 @@ export function chooseCrop(view,camera,zoom){
       pitch:Math.asin(clamp(d.y,-1,1))-base.pitch};
   }
   if(!view.closeCrop)return;
-  const a=clamp((zoom-start)/Math.max(1,12-start),0,1),weight=a*a*(3-2*a);
+  const a=clamp((zoom-start)/Math.max(1,full-start),0,1),weight=a*a*(3-2*a);
   view.heading=wrapAngle(base.heading+weight*view.closeCrop.heading);
   view.pitch=clamp(base.pitch+weight*view.closeCrop.pitch,-1.42,1.42);
 }
