@@ -31,8 +31,8 @@ export function feather(m,base,tip,width,across,normal,hex,gain,steps){
   let previous;
   for(let i=0;i<=steps;i++){
     const t=i===steps?1:1-(1-i/steps)**1.6;
-    const mid=base.clone().lerp(tip,t);
-    const w=width*(.36+.75*Math.sin(Math.PI*t**1.4)**.27)*(.88+.25*t);
+    const mid=base.clone().lerp(tip,t).addScaledVector(normal,.0023*Math.sin(Math.PI*t));
+    const w=width*(.54+.57*Math.sin(Math.PI*t**1.4)**.27)*(.88+.25*t);
     const light=gain*(.68+.42*t);
     const k=m.point(mid.clone().addScaledVector(across,-w),hex,light*.74);
     m.point(mid.clone().addScaledVector(normal,w*.31),hex,light*1.19);

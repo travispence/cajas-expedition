@@ -24,7 +24,7 @@ export function plantMesh() {
     return pos.length/3-1;
   }
   function quad(a,b,c,d){idx.push(a,b,c,a,c,d);}
-  function stem(a,b,r,s,color,faces=4,gain=1) {
+  function stem(a,b,r,s,color,faces=4,gain=1,cap) {
     const direction=b.clone().sub(a).normalize();
     const right=v().crossVectors(direction,Math.abs(direction.y)>.9?v(0,0,1):v(0,1,0)).normalize();
     const normal=v().crossVectors(direction,right);
@@ -37,6 +37,15 @@ export function plantMesh() {
       point(b.clone().addScaledVector(side,s),color,lit);
       const next=first+2*((i+1)%faces);
       quad(k,next,next+1,k+1);
+    }
+    if(cap!==undefined){
+      // Split the hard edge from the side wall. An animal resting
+      // on the lip sees one solid plane, at exactly the stem end.
+      const start=pos.length/3;
+      for(let i=0;i<faces;i++){
+        point(v().fromArray(pos,3*(first+2*i+1)),cap,gain);
+        if(i>1)idx.push(start,start+i-1,start+i);
+      }
     }
   }
   // The left and right edges share a raised midrib. Heart-shaped blades

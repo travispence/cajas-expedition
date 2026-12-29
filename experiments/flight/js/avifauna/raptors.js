@@ -2,6 +2,8 @@
 // Guide numbers refer to ETAPA-BIRD-PLAN.csv. See docs/gameplay/birds/raptors.md.
 import * as THREE from '../../vendor/three.module.js';
 
+import { faceUp } from './feathers.js';
+
 const c = hex => new THREE.Color(hex);
 const bars = (u, count) => Math.cos(2 * Math.PI * count * u) > .15;
 const fleck = (x, y, z) => Math.sin(57 * x + 31 * z) * Math.cos(19 * y + 15 * z);
@@ -26,12 +28,13 @@ function shape(length, span, { girth, head, bill, leg, wing, tail }) {
 
 // Replace the grid of a moving part without adding meshes or materials.
 // Finer spacing keeps narrow identification bars visible at camera zoom.
-function panel(geometry, rows, cols, position, paint) {
-  const vertices = [], colors = [], indices = [];
+function panel(geometry, rows, cols, position, paint, underside) {
+  const vertices = [], colors = [], indices = [], under = [];
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
     const u = i / rows, v = j / cols;
     vertices.push(...position(u, v));
     paint(u, v).toArray(colors, colors.length);
+    if (underside) underside(u,v).toArray(under,under.length);
     if (i < rows && j < cols) {
       const a = i * (cols + 1) + j, b = a + cols + 1;
       indices.push(a, b, a + 1, a + 1, b, b + 1);
@@ -39,6 +42,10 @@ function panel(geometry, rows, cols, position, paint) {
   }
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  if (underside) {
+    faceUp(vertices, indices);
+    geometry.setAttribute('underwing', new THREE.Float32BufferAttribute(under, 3));
+  }
   geometry.deleteAttribute('normal');
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
@@ -47,15 +54,19 @@ function panel(geometry, rows, cols, position, paint) {
 
 function featherPanels({ sp, tail, left, right }) {
   const t = sp.tail, w = sp.wing;
-  panel(tail, 24, 6, (u, v) => {
+  const tailPaint = color => (u,v) => color(u,v).clone().multiplyScalar(
+    (.78+.19*u-.165*Math.cos(24*Math.PI*v))*(.66+.34*THREE.MathUtils.smoothstep(u,.09,.47)));
+  panel(tail, 24, 24, (u, v) => {
     const side = v * 2 - 1;
     const width = t.root + (t.tip - t.root) * u;
     // Kites have a deep V with long outer streamers. Keep the entire proximal
     // tail intact and cut into the distal edge only.
     const tip = t.curve < 0 ? t.curve * (1 - Math.abs(side)) : t.curve * (.5 - side * side);
-    return [side * width * .5, -u * t.length * .09 - Math.abs(side) * width * .11,
-      u * t.length * (1 + tip)];
-  }, sp.tailColor);
+    const ridge=.5-.5*Math.cos(24*Math.PI*v);
+    const crown=(.034*ridge+.036*(1-side*side))*width;
+    return [side*width*.5, crown-u*t.length*.09-Math.abs(side)*width*.13,
+      u*t.length*(1+tip-.016*(1-ridge)*u**7)];
+  }, tailPaint(sp.tailColor), sp.undertailColor && tailPaint(sp.undertailColor));
 
   for (const [side, wing] of [[-1, left], [1, right]]) {
     // Bury the front of each folded panel in the rounded shoulder, following
@@ -91,17 +102,24 @@ function featherPanels({ sp, tail, left, right }) {
     // rig's elbow edge so the replacement panel meets it even when flexed.
     const edge = mesh.attributes.position;
     const divisions = 4 * sp.primaries;
+    const paint = color => (u,v) => color(w.inner+u*(1-w.inner),v).clone()
+      .multiplyScalar(1-.22*u*Math.cos(v*sp.primaries*2*Math.PI));
     panel(mesh, 8, divisions, (u, v) => {
       const k = Math.min(3, Math.floor(4 * v)), f = v * 4 - k;
       const startZ = edge.getZ(k) * (1 - f) + edge.getZ(k + 1) * f;
       const startY = edge.getY(k) * (1 - f) + edge.getY(k + 1) * f;
       const spread = Math.sin(v * sp.primaries * Math.PI) ** 2;
-      const arc = .92 * (v - .34) ** 2;
+      // Vultures project the leading fingers beyond their secondaries.
+      // The short-tailed species holds a flatter, shallower hand.
+      const raised=sp.guide===7 || sp.guide===8;
+      const arc = (raised?1.1:.92) * (v - .34) ** 2;
       const slot = (1 - spread) ** 3 * .25;
       const x = u * sp.halfSpan * (1 - w.inner) * (1 - u * arc - u ** 3 * slot);
-      const endZ = w.sweep - w.rootChord * .47 + w.tipChord * (v * 1.31 - .19);
-      return [side * x, startY * (1 - .6 * u), startZ * (1 - u) + endZ * u];
-    }, (u, v) => sp.wingColor(w.inner + u * (1 - w.inner), v));
+      const endZ = w.sweep - w.rootChord * .47 + w.tipChord * (v * 1.31 - .19) +
+        (raised?w.rootChord*(.24*v-.08+.036*Math.sin(v*5)):0);
+      const tipLift=w.camber*u*u*(.4+1.34*spread+.25*Math.sin(v*8));
+      return [side*x,startY*(1-.6*u)+tipLift,startZ*(1-u)+endZ*u];
+    }, paint(sp.wingColor), sp.underwingColor && paint(sp.underwingColor));
   }
 }
 
@@ -127,11 +145,11 @@ function plumage({ bodyParts, headParts, sphere, at, sp }) {
   skull.matrix = at(0, up, -forward, r * .96, r, r * 1.12);
 }
 
-function hookedBill({ headParts, beakGeometry, at, sp }) {
+export function hookedBill({ headParts, beakGeometry, at, sp, portrait }) {
   const { length, r, color, hook } = sp.beak;
   const { up, forward, r: skull } = sp.head;
   // A single arcing upper mandible keeps the tip joined during head turns.
-  const shaft = new THREE.CylinderGeometry(.04, 1, 1, 8, 6, true)
+  const shaft = new THREE.CylinderGeometry(.04, 1, 1, portrait ? 22 : 8, portrait ? 14 : 6, true)
     .rotateX(-Math.PI / 2).translate(0, 0, -.5);
   const p = shaft.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -149,21 +167,141 @@ function hookedBill({ headParts, beakGeometry, at, sp }) {
   });
 }
 
-function raptorFace(ctx) {
-  plumage(ctx);
-  const { headParts, legParts, sphere, at, solid, sp } = ctx;
-  const { r, up, forward } = sp.head;
-  const irises = headParts.slice(-2);
-  for (const [i, side] of [-1, 1].entries()) {
-    // Rotate both eyes toward the bill. Leave a thin annulus around the pupil.
-    const iris = irises[i];
-    iris.matrix = at(side * r * .686, up + r * .15, -forward - r * .73, r * .187);
-    headParts.push({ geometry: sphere(7, 5), matrix: at(side * r * .782, up + r * .15, -forward - r * .851, r * .105), paint: solid('#100f12') });
-    headParts.push({ geometry: sphere(5, 4), matrix: at(side * r * .837, up + r * .204, -forward - r * .917, r * .038), paint: solid(white) });
+// Close up, an owl's face is a pair of shallow dishes of stiff feathers.
+// Each fans out from the eye and turns back at the ruff to meet the skull,
+// so there is no plate edge from the side. All lengths are in head radii.
+const skullAxes = [.96, 1, 1.12];
+const offSkull = v => Math.hypot(v.x/skullAxes[0], v.y/skullAxes[1], v.z/skullAxes[2]);
+const onSkull = (v, lift = 1) => v.multiplyScalar(lift / offSkull(v));
+
+function facialDisc({ sp }, side) {
+  const { disc, rim, back } = sp.mask, soft = sp.napeSpots;
+  const feather = c(disc), ruff = c(soft ? disc : rim).lerp(c(back), soft ? .45 : 0), nape = c(back);
+  const centre = new THREE.Vector3(side*.394, .065, -.805);
+  const right = new THREE.Vector3(Math.cos(.25), 0, side*Math.sin(.25)), out = new THREE.Vector3(side*Math.sin(.25), 0, -Math.cos(.25));
+  const points = [], colors = [], index = [], n = 48, rings = [0,.3,.45,.58,.7,.8,.88,.95,1,1.05,1.1];
+  const v = new THREE.Vector3(), edge = new THREE.Vector3();
+  for (const [j, t] of rings.entries()) for (let i = 0; i < n; i++) {
+    const a = 2*Math.PI*i/n, x = Math.cos(a), y = Math.sin(a), u = Math.min(1,t);
+    const fray = 1 + (j>5 ? .012*Math.sin(11*a) + .014*(i%2) : 0);
+    v.copy(centre).addScaledVector(right, .54*u*fray*x).addScaledVector(out, .27*(1-.70*u**2.7));
+    v.y += .61*u*fray*y;
+    // The ruff lies closer to the skull than the feathers by the eye, then
+    // slopes back past its own edge. The two dishes meet along the bill.
+    const ruffLift = soft ? 1.035 : 1.075, limit = THREE.MathUtils.lerp(1.24, ruffLift, THREE.MathUtils.smoothstep(u, .3, .95));
+    if (t > 1) {
+      const slope = (t-1)*10;
+      edge.copy(right).multiplyScalar(x*.22*slope); edge.y += y*.22*slope;
+      onSkull(v.add(edge), THREE.MathUtils.lerp(ruffLift, .985, slope));
+    } else onSkull(v, THREE.MathUtils.clamp(offSkull(v), 1.012, limit));
+    if (v.x*side < 0) v.x = 0;
+    points.push(v.x, v.y, v.z);
+    const dark = THREE.MathUtils.smoothstep(t + .035*Math.sin(5*a+1) + .025*(i%2), .77, .93);
+    const ink = feather.clone().multiplyScalar(1.12 - .2*u).lerp(ruff, dark);
+    // Alternate shafts catch the light. The spotted species is flecked white.
+    ink.multiplyScalar(1 + (i%2 ? .13 : -.11)*Math.min(1, t*2.2));
+    if (soft && j>2 && j<8 && (i*5+j*7)%11<2) ink.lerp(c(cream), .62);
+    if (t > 1) ink.lerp(nape, t > 1.06 ? 1 : .55);
+    colors.push(ink);
+    if (!j) continue;
+    const k = j*n+i, l = j*n+(i+1)%n;
+    if (side > 0) index.push(k-n,l,k, k-n,l-n,l); else index.push(k-n,k,l, k-n,l,l-n);
   }
-  hookedBill(ctx);
-  legParts.push({ geometry: sphere(7, 5), matrix: at(0, -.085 * sp.legHeight, 0,
-    sp.legWidth * 2.5, .46 * sp.legHeight, sp.legWidth * 2.8), paint: solid(sp.thigh ?? sp.bodyColor(0, -.61, .24)) });
+  return [points, colors, index];
+}
+
+// Tear-shaped spots in staggered rows over the crown and nape. Each is a
+// small fan resting on the skull, so its outline survives any lens.
+function crownSpots({ sp }) {
+  const { disc, back } = sp.mask, bold = sp.napeSpots;
+  const pale = bold ? c(cream) : c(back).lerp(c(disc), sp.levelHead ? .95 : .8);
+  const points = [], colors = [], index = [], p = new THREE.Vector3();
+  const rows = bold ? 9 : 7, size = bold ? .042 : .06;
+  for (let row = 0; row < rows; row++) {
+    // Rows run from the forehead over the crown and down the nape.
+    const pitch = -.62 + row*(bold ? .33 : .42);
+    const count = bold ? 13 : 9;
+    for (let i = 0; i < count; i++) {
+      const wobble = Math.sin(row*12.9+i*78.2)*.5;
+      const roll = (i - (count-1)/2 + (row%2)*.5)*(bold ? .23 : .33) + wobble*.05, tip = pitch + wobble*.08;
+      if (Math.abs(roll) > 1.42) continue;
+      const h = Math.cos(roll), centre = [Math.sin(roll), h*Math.cos(tip), h*Math.sin(tip)];
+      if (centre[1] < -.42 || centre[2] < -.5 && Math.abs(centre[0]) > .1) continue;
+      const first = colors.length, long = size*(1.35+.4*wobble), wide = size*(.62+.2*Math.sin(i*5+row));
+      for (let k = 0; k < 8; k++) {
+        const a = (k-1)*2*Math.PI/7, taper = k ? 1 : 0;
+        const along = taper*long*Math.cos(a), across = taper*wide*Math.sin(a)*(1+.35*Math.cos(a));
+        p.set(Math.sin(roll+across), Math.cos(roll+across)*Math.cos(tip+along), Math.cos(roll+across)*Math.sin(tip+along));
+        onSkull(p, k ? 1.003 : 1.006);
+        points.push(p.x, p.y, p.z);
+        colors.push(pale.clone().lerp(c(back), k ? (bold ? .3 : .5) : 0));
+        if (k) index.push(first, first+1+k%7, first+k);
+      }
+    }
+  }
+  return [points, colors, index];
+}
+
+// The brow is a tapering tuft that rides over the top of the eye.
+function browTuft(side, color, [y, thick, reach, forward = 0]) {
+  const points = [], colors = [], index = [], n = 9, steps = 13;
+  for (let j = 0; j <= steps; j++) {
+    const t = j/steps, body = Math.sin(Math.PI*Math.min(1,.09+.95*t))**.7;
+    const x = .03 + reach*t, z = -1.075 - forward + .30*t*t;
+    const rise = y + .30*t + .10*Math.sin(Math.PI*t) - .10*t*t;
+    for (let i = 0; i < n; i++) {
+      const a = 2*Math.PI*i/n;
+      points.push(side*x, rise + thick*body*Math.sin(a), z + thick*1.15*body*Math.cos(a));
+      colors.push(c(color).multiplyScalar(1 + .07*(j%2) + .08*Math.sin(3*a+j)));
+      if (!j) continue;
+      const k = j*n+i, l = j*n+(i+1)%n;
+      if (side > 0) index.push(k-n,k,l, k-n,l,l-n); else index.push(k-n,l,k, k-n,l-n,l);
+    }
+  }
+  return [points, colors, index];
+}
+
+function owlPortrait(ctx) {
+  const { headParts, sphere, at, solid, sp } = ctx;
+  const { r, up, forward } = sp.head, { rim, brow, back } = sp.mask;
+  const add = ([points, colors, index]) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geometry.setIndex(index); geometry.computeVertexNormals();
+    headParts.push({ geometry, matrix: at(0, up, -forward, r), paint: (_x,_y,_z,i) => colors[i] });
+  };
+  const skull = headParts[1], base = c(back);
+  skull.geometry.dispose();
+  skull.geometry = sphere(40, 28);
+  // Leave the crown's flecks to the spots, with a soft edge at the throat.
+  skull.paint = (x,y,z) => base.clone().multiplyScalar(.95+.07*Math.sin(9*y+5*z)*Math.cos(8*x))
+    .lerp(c(brow), z < .3 ? THREE.MathUtils.smoothstep(-y, .47, .6)*THREE.MathUtils.smoothstep(.3-z, 0, .3) : 0);
+  add(crownSpots(ctx));
+  for (const side of [-1, 1]) {
+    const oval = (x, y, z, a, b, d, paint, tilt = 0, detail = [20,14]) => headParts.push({
+      geometry: sphere(...detail), paint: typeof paint === 'function' ? paint : solid(paint),
+      matrix: at(side*r*x, up+r*y, -forward-r*z, r*a, r*b, r*d, 0, -side*.25, side*tilt),
+    });
+    add(facialDisc(ctx, side));
+    // A dark lid margin closes around the iris.
+    const iris = c(sp.eye), lid = c('#1c1615');
+    oval(.405, .135, 1.075, .232, .240, .112, (x,y) => {
+      const rho = Math.hypot(x,y);
+      return iris.clone().multiplyScalar(1.05-.25*rho*rho-.2*Math.max(0,y)).lerp(lid, THREE.MathUtils.smoothstep(rho, .84, .97));
+    }, 0, [24,14]);
+    oval(.411, .135, 1.158, .128, .134, .046, '#0d0b0f', 0, [18,8]);
+    oval(.452, .195, 1.199, .031, .034, .016, white, 0, [10,6]);
+    if (sp.levelHead) {
+      add(browTuft(side, rim, [.36, .083, .84, -.01]));
+      add(browTuft(side, brow, [.27, .037, .62, .025]));
+    } else add(browTuft(side, brow, [.23, sp.napeSpots ? .036 : .046, sp.napeSpots ? .56 : .72, .01]));
+    if (sp.napeSpots) {
+      oval(.42, .03, -.9, .25, .287, .142, cream, 0, [16,8]);
+      oval(.42, .03, -.952, .197, .233, .121, ink, 0, [16,8]);
+    }
+  }
+  if (sp.levelHead) headParts.push({ geometry: sphere(28, 14),
+    matrix: at(0, up-r*.657, -forward-r*.606, r*.58, r*.2, r*.17), paint: solid('#e6e0cc') });
 }
 
 function owlFace(ctx) {
@@ -174,8 +312,9 @@ function owlFace(ctx) {
   // Replace the rig's lateral eyes with paired forward-facing facial disks.
   for (const eye of headParts.splice(-2)) eye.geometry.dispose();
   hookedBill(ctx);
+  if (ctx.portrait) owlPortrait(ctx);
   for (const side of [-1, 1]) {
-    const oval = (x, y, z, a, b, d, color, tilt = 0) => headParts.push({
+    const oval = (x, y, z, a, b, d, color, tilt = 0) => !ctx.portrait && headParts.push({
       geometry: sphere(8, 6),
       matrix: at(side * r * x, up + r * y, -forward - r * z,
         r * a, r * b, r * d, 0, -side * .25, side * tilt),
@@ -230,7 +369,7 @@ function owlFace(ctx) {
     paint: solid(sp.legColor) });
 }
 
-function owl({ length, span, tuft, rim, disc, brow, back, breast, barsColor, eye, ...bird }) {
+function owl({ length, span, tuft, rim, disc, brow, back, breast, barsColor, eye, crown = back, ...bird }) {
   const m = length;
   return {
     ...shape(m, span, {
@@ -238,8 +377,8 @@ function owl({ length, span, tuft, rim, disc, brow, back, breast, barsColor, eye
       bill: [m * .065, m * .034, '#39332f', m * .034], leg: [m * .201, m * .025, '#b6a58a'],
       wing: [m * .42, m * .31, m * .104, .98, .455], tail: [m * .261, m * .246, .095],
     }),
-    brain: 'percher', zone: 'forest', nocturnal: true,
-    eye, mask: { tuft, rim, disc, brow }, detail: owlFace, finishGeometry: featherPanels,
+    brain: 'percher', zone: 'forest', nocturnal: true, raptorForm:'owl',
+    eye, mask: { tuft, rim, disc, brow, back: crown }, detail: owlFace, finishGeometry: featherPanels,
     stance: .74, tailPitch: .23, gait: 'hop', stride: .35 * m, walkSpeed: .42,
     flight: 'flapglide', speed: 7 + m * 7, wingbeat: 8 - 9 * m, clearance: [4, 9],
     social: [1, 1], visible: 55 + m * 340, flush: 6 + 10 * m, flee: [16, 44],
@@ -254,12 +393,12 @@ function owl({ length, span, tuft, rim, disc, brow, back, breast, barsColor, eye
 
 export default function profiles(base) {
   const hunter = {
-    ...base.caracara, brain: 'raptor', zone: 'cliff', social: [1, 1],
-    detail: raptorFace, finishGeometry: featherPanels, cere: '#e2ad32',
+    ...base.caracara, underwingColor:undefined, pattern:undefined,spots:undefined,markEnd:undefined, brain: 'raptor', zone: 'cliff', social: [1, 1],
+    raptorForm:'hunter',detail:hookedBill,finishGeometry:featherPanels, cere: '#e2ad32',
     stance: .42, tailPitch: .18, gait: 'hop', stride: .14, walkSpeed: .56,
   };
   const aerial = {
-    ...hunter, brain: 'aerial', zone: 'sky', cere: undefined, detail: plumage,
+    ...hunter, brain: 'aerial', zone: 'sky', cere: undefined, detail: undefined, raptorForm:'aerial',
     eye: '#181619', stance: .09, wingbeat: 8, speed: 12,
     visible: 145, clearance: [3, 14], flee: [35, 70], flush: 8,
   };
@@ -273,7 +412,12 @@ export default function profiles(base) {
       }),
       bodyColor: (x,y) => c(y > .16 ? '#30343b' : '#202128'),
       headColor: (x,y,z) => c(fleck(x,y,z) > .2 ? '#706e68' : '#474744'),
-      wingColor: (u,v) => c(u > .74 + v * .069 ? '#eee9de' : u > .48 ? '#2d313b' : ink),
+      glideBias: -.074,
+      wingColor: (u,v) => c(u>.62 && Math.cos(v*12*Math.PI)<-.95 ? '#5a5d62'
+        : u>.43 || v>.5 ? '#2b2d35' : '#1c1e25'),
+      tuckedColor: (u,v) => c(v>.6 || u>.52 ? '#272931' : '#1f2026'),
+      underwingColor: (u,v) => c(u>.71+.09*v && u<.96 && v<.87 ? '#f8f7ef'
+        : u>.95 ? '#50515a' : u>.52 ? '#323442' : ink),
       tailColor: u => c(u < .28 ? '#393d43' : ink),
       speed: 12, wingbeat: 3.4, clearance: [18, 46], social: [1, 3], visible: 365,
       notes: 'Look for pale panels at both wingtips and a short fan of tail feathers. This scavenger usually stays below the high páramo.',
@@ -287,8 +431,12 @@ export default function profiles(base) {
       }),
       bodyColor: (x,y) => c(y > .19 ? '#39312c' : '#262120'),
       headColor: (x,y,z) => c(y < -.33 && z > -.3 ? '#342d26' : '#b54940'),
-      wingColor: (u,v) => c(v > .47 - .43 * u || u > .77 ? '#a09c95' : '#302a26'),
-      tailColor: u => c(u < .28 ? '#413832' : '#807d7a'),
+      glideBias: .086,
+      wingColor: (u,v) => c('#332f30').lerp(c('#554133'),
+        THREE.MathUtils.smoothstep(.71-u,0,.33)*(1-THREE.MathUtils.smoothstep(v,.17,.65))),
+      underwingColor: (u,v) => c(v>.52-.31*u || u>.70 ? '#c7c5c2' : '#302a26'),
+      tailColor: u => c(u < .28 ? '#413832' : '#343237'),
+      undertailColor: u => c(u < .28 ? '#413832' : '#b2b0af'),
       wingbeat: 2.8, speed: 12.9, clearance: [22, 55], visible: 390,
       notes: 'A bare red head and long silvery flight feathers contrast with the dark body. It searches for carrion by sight and smell, mostly over lower slopes.',
     },
@@ -299,10 +447,11 @@ export default function profiles(base) {
         girth: [.062,.065], head: [.043,.035,.025,.032], bill: [.029,.011,ink,.011],
         leg: [.075,.008,'#838787'], wing: [.162,.082,.156,.23,.43], tail: [.281,.218,-.65],
       }),
-      bodyColor: (x,y,z) => c(y > .55 && z > -.33 ? '#202434' : white),
+      bodyColor: (x,y,z) => c(y > .33 && z > -.54 ? '#202434' : white),
       headColor: () => c(white),
-      wingColor: (u,v) => c(u < .62 - v * .29 && v < .56 ? white : '#1c2130'),
-      tailColor: u => c(u < .13 ? white : '#191d2c'),
+      wingColor: (u,v) => c(u<.54 && v<.59 ? '#242b3c' : '#191d2c'),
+      underwingColor: (u,v) => c(u<.65-v*.17 && v<.56 ? white : '#1c2130'),
+      tailColor: () => c('#191d2c'),
       speed: 13.2, wingbeat: 4.2, clearance: [14, 38], social: [1, 3], visible: 330,
       notes: 'Watch for a deeply forked black tail behind a white body. Kites take insects on the wing and pick prey from the tops of trees.',
     },
@@ -330,7 +479,11 @@ export default function profiles(base) {
       eye: '#6b5335',
       bodyColor: (x,y,z) => c(z < -.28 ? '#22232a' : y > .18 ? '#515661' : '#eee9de'),
       headColor: (x,y,z) => c(y < -.38 && z < .12 ? '#8f9295' : '#2c3038'),
-      wingColor: (u,v) => c(u > .79 || v > .89 ? '#27272b' : v < .35 ? '#9ca1a2' : bars(u + v * .15, 8) ? '#454649' : '#726d65'),
+      glideBias: -.092,
+      wingColor: (u,v) => c(u>.78 || v>.91 ? '#25262c' : v<.46 && u<.58 ?
+        bars(u-.05*v,7) ? '#5d626e' : '#9098a1' : '#444953'),
+      underwingColor: (u,v) => c(u>.79 || v>.926 ? '#292a30' : v<.41 && u<.65 ?
+        '#e1dfda' : bars(v+.44*u,5) ? '#878a8d' : '#d3d2cf'),
       tailColor: u => c(u > .93 ? '#d5d1c1' : '#27272c'),
       wingbeat: 2.8, speed: 13.8, visible: 395, flush: 27, flee: [92, 175], clearance: [18, 45],
       notes: 'The adult’s dark chest ends abruptly above a pale belly. Broad wings carry it across rocky slopes and ravines, where it searches for prey.',
@@ -427,7 +580,7 @@ export default function profiles(base) {
     }),
     'andean-pygmy-owl': owl({
       guide: 33, name: 'Andean Pygmy-Owl', local: 'Mochuelo andino', latin: 'Glaucidium jardinii',
-      length: .15, span: .352, napeSpots: true, nocturnal: false, eye: '#f4d658',
+      length: .15, span: .352, napeSpots: true, nocturnal: false, eye: '#f4d658', crown: '#974422',
       disc: '#a85831', rim: '#703d24', brow: '#eedcb1', back: '#863e27', breast: '#e1b486', barsColor: '#bd7348',
       headColor: (x,y,z) => c(fleck(x,y,z) > .64 ? cream : '#974422'),
       bodyColor: (x,y,z) => c(y > .1 ? '#783925' : Math.sin(23 * x + z) > .36 ? '#9d4729' : '#eedabb'),

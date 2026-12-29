@@ -1,172 +1,213 @@
+import {bat} from './micro-bat.js';
+import {spider} from './micro-spider.js';
 // Small animals are sculpted in millimetres. Wings, face, throat and
-// limbs have independent hinges. No images or per-frame geometry uploads.
+// limbs have independent hinges. No external images or per-frame geometry uploads.
+import {Float32BufferAttribute,MathUtils,Quaternion,Vector3} from '../../vendor/three.module.js';
+import {compositeTip} from './flora-bloom.js';
+import {beeWings,beeStroke} from './micro-wings.js';
+import {frog} from './micro-frog.js';
 import {makeMammal} from './fauna-mammals.js';
 import {rig,sides} from './fauna-shapes.js';
 
-function bee(){
-  const {part,finish}=rig('red-bumblebee',.001);
-  const thorax=part();
-  const ink=0x241718,red=0xd25321;
-  thorax.oval(2,0,0,4.8,4,4,(k,f)=>f>.65?0xf5802b:f<-.5?0x81301b:red,0,12,7);
-  thorax.loft([[-11,-2,.4,.4],[-9,-1,2,2],[-7,-.4,3,3],[-6,-.3,3.45,3.54],
-    [-4,-.2,3.6,3.68],[-3,-.2,3.5,3.59],[-2,0,3.3,3.4],[0,0,2,2]],
-    (k,f)=>k>=3&&k<=5?ink:f>.38?0xec6326:0xa33018,12);
-  const face=part(thorax.mesh,5.7,-.9,0);
-  face.oval(1,0,0,2.74,3.05,3.4,(k,f)=>f>.2?0xae4123:ink,0,11);
-  face.rod([2,-2,0],[3.1,-4.9,0],.44,.14,0x48261c);
-  const wings=[];
-  for(const s of sides){
-    face.eye(1.6,.01,2.59*s,1.57,0x322739,s);
-    face.rod([2.9,1,s],[4.1,3.5,1.4*s],.22,.16,ink);
-    face.rod([4.1,3.5,s*1.4],[6.8,3.1,s*3.2],.15,.25,ink);
-    for(let i=0;i<3;i++){
-      const k=1-i;
-      const hip=[2+2*k,-1,s*2.1],knee=[2+3.9*k,-1.66,s*4.7],
-        heel=[1+5.3*k,-4.9,s*5.5],toe=[.4+6*k,-5.6,s*4.4];
-      thorax.rod(hip,knee,.52,.64,ink);thorax.rod(knee,heel,.55,i===2?.86:.28,ink);
-      thorax.rod(heel,toe,.47,.14,ink);
-      if(i===2)thorax.oval(-3.8,-3.3,s*5.55,1.6,1.1,1.14,0xffb438,1.1);
-    }
-    const wing=part(thorax.mesh,2,2.45,s*2.03);
-    wing.triangle([0,0,0],[-5,.14,s*.5],[-2.6,.2,s*4.6],0x58413e);
-    wing.rod([0,0,0],[-4,.23,2.5*s],.38,.19,ink);
-    wing.oval(-6,.17,s*2.1,6.3,.24,1.9,0x564447,.05,8,8);
-    wing.oval(-4.4,.14,s*3.62,5.2,.17,1.31,0x675258,.01,8,7);
-    for(const tip of [[-12,.17,2.3],[-8.1,.34,4.2],[-6,.38,2.5],[-6.5,.35,1.1]])
-      wing.rod([0,.39,1.46*s],[tip[0],tip[1],tip[2]*s],.118,.063,0x352536,4);
-    wings.push([wing.mesh,s]);
+// Fine, swept tufts are rooted on the same elliptical stations as the
+// underlying loft. Variation affects length, direction and value only.
+function coat(target,rows,count,seed,colours,length){
+  let n=seed>>>0;
+  const roll=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<count;i++){
+    const u=(i+roll())/count*(rows.length-1),j=Math.floor(u),t=u-j;
+    const [x,y,h,w]=rows[j].map((a,k)=>a+t*(rows[j+1][k]-a));
+    const a=i*2.399963+.26*roll(),c=Math.cos(a),s=Math.sin(a);
+    const size=length*(.43+.72*roll())*(x<-5?1.24:1);
+    const skew=(roll()-.5)*.5*size;
+    const width=size*(.09+.17*roll());
+    const p=[x,y+c*(h-.14),s*(w-.14)],q=[x-width,y+c*(h-.12)-s*width,s*(w-.12)+c*width];
+    const end=[x-size*(.37+.61*roll()),y+c*(h+size*.59)-s*skew,s*(w+size*.59)+c*skew];
+    const palette=colours(x,c);
+    target.triangle(p,q,end,palette[Math.floor(roll()*palette.length)]);
   }
-  return finish((t,activity)=>{
-    const resting=activity==='Visiting flowers';
-    face.mesh.rotation.z=resting?-.17+.19*Math.sin(8*t):0;
-    for(const [wing,s] of wings){
-      wing.rotation.x=s*(resting?.012*Math.sin(t*7):.65*Math.sin(t*78));
-      wing.rotation.y=s*(resting?-.16:.82);
-    }
-  });
 }
 
-function bat(){
-  const {part,finish}=rig('tailless-bat',.001);
-  const body=part(),wings=[];
-  const fur=0x715445,skin=0x322327;
-  body.loft([[-31,0,3,3],[-22,0,9,8],[-5,0,12,10],[11,0,12,12],[19,0,7,8]],
-    (k,f)=>f<0?0x9b7965:fur,12);
-  const face=part(body.mesh,14,0,0);
-  face.loft([[0,0,8,9],[5,1,10,9],[10,0,8,7],[17,-1,4,4],[22,-1,3.6,3]],(k,f)=>k<3?fur:skin);
-  face.oval(19,-4,0,5,1.43,3.1,0x9a685a);
-  face.triangle([21,1,-3.5],[21,1,3.5],[18,8,0],0x422c2d);
-  for(const s of sides){
-    face.eye(10,1,6.6*s,1.9,0x3f2421,s);
-    face.oval(2,8,7.3*s,7.7,4,3,(k,f,d)=>d*s>.54?0xab7162:skin,-1.38);
-    body.rod([-20,1,6*s],[-34,-2,12*s],2.3,1.25,skin);
-    body.rod([-34,-2,12*s],[-38,-5,11*s],1.4,.78,skin);
-    const wing=part(body.mesh,6,0,s*9);
-    // Membrane stretched from the arm to four fingers and the hind foot.
-    const wrist=[24,5,65*s],elbow=[-8,3,29*s],base=[0,0,0],ankle=[-40,-2,3*s];
-    const fingers=[[11,-3,144*s],[-10,-5,118*s],[-29,-1,87*s],[-37,-3,48*s],ankle];
-    wing.rod(base,elbow,3.7,2.65,fur);wing.rod(elbow,wrist,2.66,1.62,skin);
-    wing.rod(wrist,[33,7,63*s],1.2,.26,skin);
-    wing.triangle(base,wrist,elbow,0x674443);wing.triangle(base,elbow,ankle,0x573734);
-    wing.triangle(elbow,wrist,ankle,0x4d3030);
-    for(let i=0;i<fingers.length;i++){
-      const tip=fingers[i],next=fingers[i+1];
-      wing.rod(wrist,tip,i===0?1.4:1,.49,0x24191d,5);
-      if(!next)continue;
-      const scallop=[(tip[0]+next[0])/2+6,(tip[1]+next[1])/2+3,(tip[2]+next[2])/2];
-      wing.triangle(wrist,tip,scallop,0x573938);
-      wing.triangle(wrist,scallop,next,0x462e31);
+// The tibia sweeps backwards with its pollen load. The smaller joints
+// fold independently, releasing the six differently inclined flower rims.
+function carry(foot,s,pads){
+  const g=foot.geometry,p=g.attributes.position,fold=new Float32Array(p.count*3);
+  for(let leg=0;leg<3;leg++){
+    const start=pads[leg],end=pads[leg+1]??p.count;
+    const back=[1.33,.94,.56][leg];
+    for(let i=start;i<end;i++){
+      const w=MathUtils.smoothstep(-p.getY(i),.18,1.82);
+      fold[3*i]=-back*w;fold[3*i+1]=.35*w;
     }
-    wings.push([wing.mesh,s]);
-  }
-  return finish((t,activity)=>{
-    const hovering=activity==='Hovering';
-    face.mesh.rotation.z=hovering?-.56+.2*Math.sin(t*9):-.08;
-    const beat=46*t+2*Math.sin(2.8*t);
-    for(const [wing,s] of wings){
-      wing.rotation.x=s*(-.19-.72*Math.sin(beat));
-      wing.rotation.y=s*(-.09+.16*Math.cos(beat));
-    }
-  });
-}
-
-function frog(){
-  const {part,finish}=rig('zurucucho-frog',.001);
-  const body=part(),dark=0x69311b,band=0x7d3e21,skin=0xcb8c43;
-  body.loft([[-26,8,3,6],[-20,10,8,10],[-11,11,10,13],[-3,12,11,14],[6,13,10,13],[14,15,6,12]],
-    (k,f,d)=>f<-.21?0xffdb92:k===2||k===4&&f>.42?band:skin,14);
-  const head=part(body.mesh,9,14,0);
-  head.loft([[-5,1,8,11],[2,1,10,14],[9,1,8,13],[15,1,5,10],[19,.4,2,5]],
-    (k,f)=>f<-.1?0xffdb92:f<.29?dark:skin,14);
-  const throat=part(head.mesh,4,-5,0);
-  throat.oval(2,-.5,0,8,4.75,8,0xf8dd9c,0,9);
-  for(const s of sides){
-    head.oval(6,6,10*s,6,6,5,0x9b5524);
-    head.eye(7,6,12.5*s,4.3,0xffb12c,s);
-    head.oval(7.2,6,16.1*s,3.54,1.47,.73,0x170e0e);
-    head.oval(15,4,6.9*s,.9,.81,.71,0x382018,0,6,4);
-    head.rod([.1,9,5*s],[9,8,0],1.05,.83,dark);
-    // Flexed thigh and shin, then the long toes and their discs.
-    body.oval(-12,10,14*s,15,6.5,6,skin,.33,9);
-    body.oval(-11,6,18*s,15,4.6,4.4,0xba692e,.46,8);
-    for(let i=0;i<3;i++)body.oval(-19+6*i,4.3+i*3,21*s,2,3.6,1.8,band,.46,7,4);
-    body.rod([-24,2,19*s],[-8,2,22*s],2.3,1.44,skin);
-    body.rod([8,11,10*s],[4,5,18*s],4.4,3.3,skin);
-    body.rod([4,5,18*s],[16,2,21*s],3.8,1.8,0xdf9149);
-    for(const front of [true,false]){
-      const x=front?16:-8,z=front?21:22;
-      for(let i=0;i<(front?4:5);i++){
-        const a=i*.51-.6;
-        const point=[x+(i===2?11:9)*Math.cos(a),1.1,s*(z+8*Math.sin(a))];
-        body.rod([x,2,s*z],point,1.1,.54,0xe8ae5d,5);
-        body.oval(...point,1.39,.92,1.23,0xf1c58d,0,5,4);
+    const last=[[[-5.24,-3.21],[-6.61,-3.69],[-7.51,-3.57],[-8.07,-3.49]],
+      [[-1.09,-2.89],[-2.14,-3.71],[-3.1,-3.82],[-3.57,-3.75]],
+      [[3.23,-2.52],[2.68,-3.04],[1.85,-3.31],[1.41,-3.28]]][leg];
+    for(let ring=0;ring<4;ring++){
+      const first=start+24+6*ring,mean=new Vector3(),v=new Vector3();
+      for(let i=first;i<first+6;i++)mean.add(v.fromBufferAttribute(p,i));
+      mean.divideScalar(6);
+      const [x,y]=last[ring];
+      for(let i=first;i<first+6;i++){
+        fold[3*i]=x-mean.x;
+        fold[3*i+1]=y-mean.y;
+        fold[3*i+2]=s*(2.88-.25*ring)-mean.z;
       }
     }
   }
-  return finish((t,activity)=>{
-    const alert=activity==='Watching';
-    throat.mesh.scale.y=1+.22*Math.sin(t*8);
-    head.mesh.rotation.z=(alert?.14:0)+.03*Math.sin(t*4);
-    head.mesh.rotation.y=(alert?.23:.055)*Math.sin(t*1.5);
-  });
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=[new Float32BufferAttribute(fold,3)];
+  foot.updateMorphTargets();g.computeBoundingSphere();
 }
 
-function spider(){
-  const {part,finish}=rig('priscula',.001);
-  const body=part(),legs=[];
-  const ink=0x362228,ochre=0xb7783b,pale=0xecbe77;
-  body.oval(-1.14,0,0,1.98,2,1.67,(k,f,d,i)=>((k+i)%3===1?0x292532:(2*i+k)%5?0x797076:0xd7ccbb),.37,12,9);
-  body.oval(1.52,0,0,1.35,.8,1.15,(k,f,d)=>Math.abs(d)<.32?ink:pale);
-  for(const s of sides){
-    body.oval(2.41,.32,.52*s,.44,.36,.36,0x2a1d1d);
-    body.rod([2.38,-.42,s*.72],[3.43,-1.4,s*.9],.27,.2,ochre);
-    for(let i=0;i<4;i++){
-      const leg=part(body.mesh,2-i*.46,0,.71*s);
-      const reach=[1,.77,.59,.79][i],angle=[.64,1.31,1.96,2.55][i];
-      const tip=(r,h)=>[r*Math.cos(angle)*reach,h*reach,r*Math.sin(angle)*s*reach];
-      const knee=tip(5.7,4.4),ankle=tip(12.1,.9),toe=tip(23,-3.9);
-      // Rings follow joints rather than the axis of the camera.
-      const bands=[[0,ink],[.1,ochre],[.43,pale],[.5,ink],[.56,pale],[.8,ochre],[.85,ink],[.93,ink],[1,pale]];
-      leg.rod([0,0,0],knee,.34,.28,ochre,5,bands);
-      leg.rod(knee,ankle,.3,.225,ochre,5,bands);
-      leg.rod(ankle,toe,.22,.115,ink,5,[[0,ink],[.23,ochre],[.87,pale],[1,ink]]);
-      leg.rod(toe,tip(24.5,-4.1),.13,.079,ink,4);
-      legs.push([leg.mesh,i,s]);
-    }
+function bee(seed){
+  const {part,group,finish}=rig('red-bumblebee',.001);
+  const thorax=part();
+  const ink=0x20171b;
+  const russet=[0xb74318,0x9f3919,0xce5521,0xe5672c,0xbb471e],shade=[0x743520,0x632314,0x431d1b],black=[0x151016,0x312126,0x272023,0x38231e];
+  const chest=[[-1.6,-.3,1.8,1.9],[-.7,0,3,3.4],[1,.24,3.76,3.75],[2.5,.38,3.72,3.66],
+    [4,.34,3.33,3.24],[5,.09,2.84,2.94],[5.72,-.19,1.92,2]];
+  const tail=[[-10.6,-2.35,.54,.52],[-9.65,-1.58,1.68,2.01],[-8.45,-.75,2.54,2.92],
+    [-7,-.51,3.12,3.57],[-6.63,-.46,3.16,3.71],[-5.12,-.25,3.44,3.98],
+    [-4,-.24,3.57,4.01],[-3.69,-.22,3.52,3.96],[-2.02,-.19,3.27,3.48],[-.46,-.33,2.14,2.34]];
+  // Worker pattern in Padrón et al. 2025, figs 39–44. Black terga II–III.
+  const tint=(x,c)=>x<-3.88&&x>-6.81||c<-.58?black:c<.05?shade:russet;
+  for(const rows of [chest,tail]){
+    thorax.loft(rows,(j,c)=>tint(rows[j][0],c)[0],14);
+    coat(thorax,rows,rows===chest?980:1210,seed+(rows===chest?7:173),tint,1.04);
   }
-  return finish((t,activity)=>{
-    const pluck=activity==='Testing silk';
-    body.mesh.rotation.z=.085*Math.sin(t*2.5);
-    for(const [leg,i,s] of legs)leg.rotation.x=s*(i===0&&pluck?.19:.026)*Math.sin(t*6+i+2*s);
+  const face=part(thorax.mesh,5.7,-.9,0);
+  const skull=[[-1.55,0,1.46,2],[-.47,.17,2.38,2.62],[.78,.13,2.79,3.04],[2,-.24,2.42,2.88],
+    [2.88,-.5,1.99,2.52],[3.51,-.76,1.24,1.93],[3.74,-1,.83,1.12]];
+  face.loft(skull,(j,c)=>c>.42&&j<4?0x8d381d:ink,12);
+  coat(face,skull.slice(0,5),440,seed+931,(x,c)=>c<.2?black:russet,.76);
+  const tongue=part(face.mesh,2.9,-2.06,0);
+  tongue.sweep([[0,0,0,.54,.49,0x82442c],[.53,-1.33,0,.33,.31,0x733721],
+    [.53,-2.27,0,.24,.18,0x50311f],[0,-3.68,0,.19,.15,0xe28e40]],6,[0,0,1]);
+  const wings=beeWings(part,thorax.mesh,sides),feelers=[],feet=[];
+  for(const s of sides){
+    face.oval(1.28,.04,s*2.77,1.51,1.99,.86,(j,c)=>c>.67?0x53423c:c>.23?0x302733:0x150f17,-.32,9,7);
+    face.oval(1.95,.88,s*3.37,.39,.19,.08,0xb7c1b7,-.35,5,4);
+    face.oval(3.31,-1.75,.83*s,.55,.99,.55,0x271d22,.4*s,6,4);
+    const antenna=part(face.mesh,2.94,.65,s*.85);
+    antenna.sweep([[0,0,0,.24,.24,ink],[1.41,1.64,.8*s,.18,.17,ink],
+      [1.7,1.76,.95*s,.21,.19,0x4e372a],[2.82,1.47,2.39*s,.14,.13,ink],
+      [4.2,.56,3.27*s,.14,.14,ink],[4.7,-.02,3.5*s,.13,.12,0x49302b]],5);
+    feelers.push([antenna.mesh,s]);
+    const foot=part(thorax.mesh,1,-1.34,s*2.4),pads=[];
+    for(let i=-1;i<=1;i++){
+      const rear=i===-1,x=i*2.5,z=2.48*s;
+      pads.push(foot.vertexCount);
+      foot.sweep([
+        [x,0,0,.48,.51,ink],[x+i*.92,-.43,z*.73,.77,.59,0x312325],
+        [x+i*1.25,-.34,z,.52,.49,ink],[x+i*1.32,-1.93,z*1.12,rear?1.04:.44,.43,0x42292b],
+        [x+i*1.41,-3.36+i*.38,z*1.17,rear?.59:.31,.27,ink],[x+i*1.96,-4.33+.88*i,z*1.13,.31,.22,ink],
+        [x+i*2.77,-4.94+1.24*i,z*.9,.21,.19,ink],[x+i*3.05,-5.04+1.28*i,z*.69,.14,.14,ink],
+      ],6,[1,0,0]);
+      // Brush at the sides of the tibiae, longer on the pollen basket.
+      for(let j=0;j<11;j++){
+        const t=(j+.33)/11,h=-.42-3.14*t;
+        const q=x+i*1.27+.13*Math.cos(2.4*j),r=(2.53+.31*t)*s;
+        const length=rear?.74:.48;
+        foot.triangle([q,h,r],[q+.11,h-.16,r],[q+.28*i,h-length,r+(.37+length*.32)*s],0x372329);
+      }
+      if(rear){
+        foot.oval(-3.73,-2.63,3.29*s,1.26,.82,.76,(j,c)=>c>.23?0xffcd42:0xe38e16,1,8);
+        for(let j=0;j<6;j++)foot.oval(-4.15+j*.14,-3.27+j*.29,(3.76+.16*Math.sin(j*.74))*s,
+          .23,.24,.24,j%2?0xeaa722:0xffd652,0,4,3);
+      }
+    }
+    feet.push([foot.mesh,s,pads]);
+  }
+  const up=new Vector3(0,1,0),down=new Vector3(0,-1,0);
+  const shaft=new Vector3(),inverse=new Quaternion(),root=new Vector3(),normal=new Vector3();
+  let florets;
+  const model=finish((t,activity,phase,effort)=>{
+    const loop=t%9,smooth=MathUtils.smoothstep;
+    const parked=effort??Number(activity==='Visiting flowers');
+    // Extend the legs ahead of landing, but keep the wings beating until
+    // they carry load. The tongue retracts first when the bee takes off.
+    const planted=florets?1-smooth(loop,5.90,6.18)+smooth(loop,8.46,8.76):parked;
+    const resting=florets?1-smooth(loop,5.66,5.94)+smooth(loop,8.89,9):parked;
+    const sweep=6.8*t+.31*Math.sin(4*t);
+    let lift=(.5+.5*Math.sin(sweep))**3;
+    if(florets){
+      const reach=1-smooth(loop,5.52,5.82)+smooth(loop,8.88,9);
+      const cycle=loop*8/9,step=Math.floor(cycle),v=cycle-step;
+      const transfer=smooth(v,.53,.92);
+      lift=Math.sin(Math.PI*transfer);
+      const a=florets[step%2],b=florets[1-step%2];
+      // Raise the tip above the corollas before crossing to its neighbour.
+      shaft.lerpVectors(a,b,transfer).addScaledVector(normal,-.71+3.44*lift);
+      shaft.sub(face.mesh.position);
+      face.mesh.rotation.y=MathUtils.clamp(-Math.atan2(shaft.z,shaft.x),-.49,.49)*reach;
+      face.mesh.rotation.z=(-.23+.31*lift+.037*Math.sin(sweep))*reach;
+      shaft.applyQuaternion(inverse.copy(face.mesh.quaternion).invert()).sub(tongue.mesh.position);
+      shaft.lerp(root.set(.79,-.5,0),1-reach);
+      tongue.mesh.scale.y=shaft.length()/3.68;
+      tongue.mesh.quaternion.setFromUnitVectors(down,shaft.normalize());
+    }else{
+      tongue.mesh.scale.y=.23+resting*(.48-.57*lift);
+      tongue.mesh.rotation.z=.75*(1-resting);
+      face.mesh.rotation.z=resting*(-.24+.39*lift);
+      face.mesh.rotation.y=resting*.29*Math.sin(.5*sweep-.66);
+    }
+    for(const [antenna,s] of feelers){
+      antenna.rotation.z=.21*Math.sin(4.1*t+s);
+      antenna.rotation.y=s*.13*Math.sin(6.6*t+s);
+    }
+    for(const [foot,s] of feet){
+      foot.rotation.x=s*(1-planted)*.38;
+      foot.morphTargetInfluences[0]=1-planted;
+    }
+    stroke(t,resting);
   });
+  const stroke=beeStroke(wings);
+  for(const leg of feet)carry(...leg);
+  // The meadow has one fixed landing pose and one host. Fit each leg
+  // once, before its first draw. Keep the basket and all tibial hairs intact.
+  model.onFlower=plant=>{
+    if(florets||plant.id!=='baccharis')return;
+    const pose=inverse.copy(group.quaternion).invert();
+    normal.copy(up).applyQuaternion(pose);
+    const tips=Array.from({length:25},(_,j)=>compositeTip(j).multiplyScalar(plant.size??1)
+      .applyAxisAngle(up,plant.turn).add(plant.flowers[0]).sub(group.position)
+      .applyQuaternion(pose).divideScalar(group.scale.x));
+    const nearest=v=>{
+      tips.sort((a,b)=>v.distanceToSquared(a)-v.distanceToSquared(b));
+      return tips.shift();
+    };
+    florets=[nearest(new Vector3(9.3,-5.2,0)),nearest(new Vector3(10,-5,3.1))];
+    for(const [foot,s,pads] of feet){
+      const g=foot.geometry,p=g.attributes.position;
+      for(const start of pads){
+        const midpoint=new Vector3(),v=new Vector3();
+        for(let i=0;i<6;i++)midpoint.add(v.fromBufferAttribute(p,start+42+i));
+        midpoint.divideScalar(6).add(foot.position);
+        // Grasp the rim from its near side. Do not plant a foot in a throat.
+        const to=nearest(midpoint);
+        const shift=to.clone().sub(midpoint);
+        const rim=v.copy(shift).projectOnPlane(normal).setLength(-.99);
+        shift.add(rim);
+        for(let ring=4;ring<=7;ring++)for(let i=0;i<6;i++){
+          const j=start+ring*6+i;
+          v.fromBufferAttribute(p,j).addScaledVector(shift,[.05,.36,.84,1][ring-4]);
+          p.setXYZ(j,v.x,v.y,v.z);
+        }
+      }
+      p.needsUpdate=true;
+      g.computeVertexNormals();
+      carry(foot,s,pads);
+    }
+  };
+  return model;
 }
 
-export function makeValleyAnimal(id) {
+export function makeValleyAnimal(id,seed=1) {
   switch(id){
-    case 'red-bumblebee':return bee();
-    case 'tailless-bat':return bat();
-    case 'zurucucho-frog':return frog();
-    case 'priscula':return spider();
-    default:return makeMammal(id);
+    case 'red-bumblebee':return bee(seed);
+    case 'tailless-bat':return bat(seed,coat);
+    case 'zurucucho-frog':return frog(seed);
+    case 'priscula':return spider(seed);
+    default:return makeMammal(id,seed);
   }
 }

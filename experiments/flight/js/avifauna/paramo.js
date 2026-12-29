@@ -2,11 +2,11 @@
 // The shape dimensions are illustrative fractions of tip-to-tail length.
 // Short tails and deep bodies distinguish the terrestrial antpittas from
 // long-tailed scrub birds even when the player can't yet see their colors.
-import { Color, CylinderGeometry, BufferGeometry, Float32BufferAttribute } from '../../vendor/three.module.js';
+import { Color, CylinderGeometry, BufferGeometry, Float32BufferAttribute, MathUtils } from '../../vendor/three.module.js';
 
 const shapes = {
   walker:    { tail: .302, width: .148, depth: .152, head: .109, bill: .103, base: .018, legs: .23, span: .74, pose: .17 },
-  spinetail: { tail: .423, width: .120, depth: .124, head: .103, bill: .082, base: .014, legs: .17, span: .54, pose: .22, tip: .071, curve: .42, lift: .44 },
+  spinetail: { tail: .423, width: .120, depth: .124, head: .103, bill: .082, base: .014, legs: .17, span: .54, pose: .22, tip: .094, curve: .42, lift: .44 },
   gleaner:   { tail: .321, width: .148, depth: .154, head: .113, bill: .098, base: .022, legs: .19, span: .67, pose: .39 },
   antpitta:  { tail: .112, width: .194, depth: .218, head: .148, bill: .098, base: .027, legs: .35, span: .70, pose: .78, tip: .144 },
   tyrant:    { tail: .334, width: .149, depth: .157, head: .136, bill: .081, base: .018, legs: .18, span: .71, pose: .38 },
@@ -22,7 +22,9 @@ function paint(key) {
 
 // Markings wrap both sides and follow head rotation. Parameterize each
 // eyebrow over the dome, from the bill around the eye to the nape.
-function plumage(p) {
+function plumage(p,guide) {
+  const tyrant=guide>=83&&guide<=90;
+  const wren=guide===110||guide===111;
   function face(x, y, z) {
     if (p.crownStripe && y > .68 && Math.abs(x) < .30) return p.crownStripe;
     if (p.collar && z > .55 && y < .32) return p.collar;
@@ -42,22 +44,119 @@ function plumage(p) {
     if (!under) return p.back;
     return z < -.23 ? p.breast ?? p.belly : p.belly;
   }
-  function wing(u, v) {
-    if (p.bars && (Math.abs(u - .29) < .055 || Math.abs(u - .52) < .06) && v > .14) return p.bars;
+  function wing(u, v,rest=false) {
+    if (!rest && p.bars && (Math.abs(u - .29) < .055 || Math.abs(u - .52) < .06) && v > .14) return p.bars;
+    if (wren) return p.wing;
+    if (p.barring && Math.cos(u*27) > .25) return p.barring;
     if (p.panel && u > .32 && u < .7 && v > .16 && v < .86) return p.panel;
     return v > .79 || u > .81 ? p.flight ?? p.wing : p.wing;
   }
   function tail(u, v) {
-    if (p.tailBand && u > .54 && u < .95 && Math.abs(v - .5) > .1) return p.tailBand;
-    if (p.barring && (u === .25 || u === .75)) return p.barring;
+    if (p.tailBand && u >= .44 && u <= .63 && Math.abs(v-.5)>.11) return p.tailBand;
+    if (wren && Math.cos((u-.391)*Math.PI*11.45)>.58) return p.barring;
+    if (p.barring && !wren && (u === .25 || u === .75)) return p.barring;
     if (p.outer && Math.abs(v - .5) > .24) return p.outer;
     return p.tail ?? p.wing;
   }
   return {
+    pattern:p.pattern, spots:p.marks, markEnd:p.markEnd,
+    tailBand:p.tailBand, fineTail:wren, undertail:p.vent, mantleStreaks:p.mantleStreaks,
     bodyColor: (x,y,z) => paint(coat(x,y,z)),
     headColor: (x,y,z) => paint(face(x,y,z)),
-    wingColor: (u,v) => paint(wing(u,v)),
+    wingColor: (u,v) => wren ? paint(p.wing).clone().lerp(paint(p.barring),.81*Math.max(0,Math.cos(25*v+2*u))) : paint(wing(u,v,tyrant)),
+    ...(tyrant ? {
+      // Pale outer tips on the upper coverts. On an extended wing the
+      // rows run along the forearm, stopping at the base of the hand.
+      covertTips:p.bars,
+      underwingColor:(u,v)=>paint(p.flight??p.wing).clone()
+        .lerp(paint(p.belly),.22*(1-MathUtils.smoothstep(v,.13,.63))*(1-MathUtils.smoothstep(u,.38,.79))),
+    } : {}),
+    // The two bars are the pale tips of rows of wing coverts.
+    tuckedColor(u,v,rank,end,edge){
+      if(wren){
+        // Cross-bands sit on the distal vanes, with paler shafts on
+        // the shoulder of the streak-backed grass bird.
+        const ink=paint(p.wing).clone();
+        if(rank>=2&&guide===110&&edge===.5&&v<.46)ink.lerp(paint(p.marks),.148);
+        const width=guide===111?.68:.94;
+        const stripe=Math.cos(27*u+2.17*v+1.4*rank);
+        return ink.lerp(paint(p.barring),width*MathUtils.smoothstep(stripe,.17,.77));
+      }
+      const broad=!tyrant||guide===84||guide===86||guide===87;
+      if(p.bars&&rank>=2&&end>(broad?.7:.92)&&v>.12)return paint(p.bars);
+      const base=paint(wing(u,v,true));
+      if(p.vaneEdge&&rank===1&&v<.61&&edge===0)return base.clone().lerp(paint(p.vaneEdge),.42);
+      return base;
+    },
     tailColor: (u,v) => paint(tail(u,v)),
+  };
+}
+
+// Interpolate the flank and front of the neck across the shoulder.
+function featheredCoat(p) {
+  const edge=MathUtils.smoothstep;
+  return (x,y,z)=>{
+    const nape=paint(p.back).clone();
+    if(p.mantle){
+      const line=Math.cos(14*x+1.2*Math.sin(z*8));
+      nape.lerp(paint(p.mantle),edge(line,.07,.67));
+    }
+    const front=1-edge(z,-.84,-.37);
+    const pale=paint(p.belly).clone().lerp(paint(p.breast??p.belly),1-edge(z,-.35,-.12));
+    if(p.throat)pale.lerp(paint(p.throat),edge(y,-.54,.03)*(1-edge(z,-1,-.62)));
+    if(p.vent)pale.lerp(paint(p.vent),edge(z,.42,.78));
+    if(p.rump)nape.lerp(paint(p.rump),edge(z,.438,.69));
+    const verge=.46*front-.033*Math.cos(15*x-7*z);
+    return nape.lerp(pale,1-edge(y,verge-.22,verge+.14));
+  };
+}
+
+// Place the supercilium, dark auriculars and throat patch relative to
+// the fitted eye. The same skinning and texture carry them into the nape.
+function featheredFace(guide,p) {
+  const edge=MathUtils.smoothstep;
+  return (lateral,y,z)=>{
+    const x=Math.abs(lateral);
+    const cheek=paint(p.face??p.back).clone();
+    const eyeLine=.164-.14*z-.12*z*z;
+    const stripe=.422-.11*z-.129*z*z;
+    const temple=edge(x,.15,.55)*edge(z,-1.16,-.91)*(1-edge(z,.41,.91));
+    const chin=(1-edge(y,-.46,-.17))*(1-edge(z,-.84,-.14));
+    const bib=(1-edge(y,-.4,-.24))*edge(y,-1.03,-.69)*(1-edge(x,.42,.71))*(1-edge(z,-.56,-.16));
+    const crown=edge(y,stripe-.008,stripe+.164)*edge(y,.02,.29);
+    cheek.lerp(paint(p.back),edge(z,.24,1.04));
+    cheek.lerp(paint(p.crown??p.back),crown);
+    cheek.lerp(paint(p.throat??p.face??p.back),chin);
+    if(p.cheek)cheek.lerp(paint(p.cheek),(1-edge(y,-.19,.076))*(1-edge(z,.19,.58)));
+    if(p.mask){
+      const width=guide===72 ? .115 : .142;
+      const mask=(1-edge(Math.abs(y-eyeLine),width*.22,width+.061))*temple;
+      cheek.lerp(paint(p.mask),mask);
+    }
+    if(p.brow){
+      const width=guide===71||guide===89||guide===110||guide===93||guide===112 ? .085 : guide===72 ? .034 : .061;
+      const offset=Math.abs(y-stripe);
+      if(guide===71)cheek.lerp(paint(p.mask),temple*(1-edge(offset,.128,.215)));
+      const colour=p.lores ? paint(p.brow).clone().lerp(paint(p.lores),1-edge(z,-.52,-.24)) : paint(p.brow);
+      const taper=guide===95 ? 1-edge(z,-.07,.52):1;
+      cheek.lerp(colour,temple*taper*(1-edge(offset,width*.49,width+.05)));
+    }
+    if(p.afterEye){
+      const d=Math.hypot((y-eyeLine)*.93,(z+.13)*.64);
+      cheek.lerp(paint(p.afterEye),temple*(1-edge(d,.044,.166)));
+    }
+    if(p.billSurround)cheek.lerp(paint(p.billSurround),(1-edge(z,-1.02,-.64))*(1-edge(Math.abs(y+.07),.21,.58)));
+    if(guide===70){
+      // Azara's has a compact dark gular spot and a dull grey forehead.
+      cheek.lerp(paint(0x80776a),edge(y,.14,.45)*(1-edge(z,-.93,-.59)));
+      cheek.lerp(paint(0x26272a),bib);
+    }
+    if(guide===72){
+      const shaft=1-edge(Math.abs(y+.105+.19*z),.037,.125);
+      cheek.lerp(paint(p.mask),.89*shaft*temple);
+    }
+    if(guide===74)cheek.lerp(paint(0xd08a42),bib);
+    return cheek;
   };
 }
 
@@ -87,82 +186,52 @@ function browPatch(side) {
   return g;
 }
 
-// Reorient spherical rings along the beak-to-tail axis. Keep the widest
-// point well forward of the hips, with a full throat and a tapered rump.
-function contour(g, taper, tilt) {
-  const a = g.attributes.position;
-  for (let i=0; i<a.count; i++) {
-    const z = a.getY(i);
-    const k = 1 - taper * z - .08 * z * z;
-    a.setXYZ(i, a.getX(i) * k, -a.getZ(i) * k - tilt * z, z);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-// Individual feather marks conform to the taper of the breast. Preserve
-// shapes that disappear between vertices on a plain low-resolution sphere.
-function breastMarks(p) {
-  const position = [], index = [];
-  const bars = p.pattern === 'bars', spots = p.pattern === 'spots';
-  const pitch = bars ? .221 : spots ? .245 : .37;
-  const limit = Math.asin(p.markEnd ?? (bars ? .18 : .28));
-  for (let row=0;-1.22+pitch*row<limit;row++) {
-    const start = -1.22 + pitch*row;
-    for (let feather=-4;feather<=4;feather++) {
-      const center = (feather + (row%2)*(bars || spots ? .5 : .22))*.29;
-      if (Math.abs(center)>1.25) continue;
-      const k = position.length / 3;
-      for (let i=0;i<=4;i++) {
-        const t = i*.5 - 1;
-        const width = spots ? .088*Math.sqrt(1-t*t) : .042*(1-t*t);
-        for (const side of [-1,1]) {
-          const angle = center + (bars ? t*.124 : side*width + .019*t);
-          const a = start + (bars ? (.055 + side*.034)*(1-t*t) : pitch*.43*t);
-          const z = Math.sin(a);
-          const radius = Math.cos(a)*(1 - .20*z - .08*z*z);
-          position.push(Math.sin(angle)*radius,-Math.cos(angle)*radius-.094*z,z);
-        }
-        const j = k+2*i;
-        if (i>1) index.push(j-2,j,j-1);
-        if (i>0 && i<4) index.push(j-1,j,j+1);
+// A deep upper cone over a rounder lower mandible. The cutting edges
+// curve down toward the point. Keep all visible parts on the head joint.
+function seedBill(bill,sp,at){
+  const {r,up,forward}=sp.head;
+  const {r:b,length,color}=sp.beak;
+  const jaw=paint(color),crown=jaw.clone().multiplyScalar(.66);
+  const lower=jaw.clone().lerp(paint(0xedcbad),.21);
+  const seam=paint(0x301c19);
+  const points=[],colors=[],index=[];
+  const angles=[0,.47,.94,1.43,1.57,1.69,2.33,Math.PI];
+  const ring=angles.concat(angles.slice(1,-1).reverse().map(t=>2*Math.PI-t));
+  const n=ring.length;
+  for(const [j,t] of [0,.22,.33,.53,.73,.93,1].entries()){
+    const width=b*(1-.98*t)*(.984+.38*t);
+    const line=-length*(.08*t+.163*t*t);
+    for(let i=0;i<n;i++){
+      const y=Math.cos(ring[i]),x=Math.sin(ring[i]);
+      const height=b*(1-.99*t)*(y>0?1.19+.96*t:.83+.54*t);
+      const tint=Math.abs(y)<.013?seam:y>0?crown:lower;
+      const k=points.length/3;
+      points.push(x*width,line+y*height,-length*t);
+      const nostril=j===2&&y>.45&&y<.68;
+      colors.push(nostril?seam:tint.clone().lerp(jaw,Math.abs(x)*.17+t*.45));
+      if(j){
+        const next=i===n-1?k+1-n:k+1;
+        index.push(k-n,next-n,k, k,next-n,next);
       }
     }
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position',new Float32BufferAttribute(position,3));
-  g.setAttribute('normal',new Float32BufferAttribute(position,3));
-  g.setIndex(index);
-  return g;
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(points,3));
+  g.setIndex(index);g.computeVertexNormals();
+  bill.geometry=g;
+  bill.matrix=at(0,up-.093*r,-forward-.95*r);
+  bill.paint=(_x,_y,_z,i)=>colors[i];
 }
 
-function legs({ legParts, sp, at, sphere, solid }) {
-  const h = sp.legHeight, r = sp.legWidth;
-  const color = solid(sp.legColor);
-  // Keep the same hip pivot and toe plane. The upper segment angles back
-  // toward the visible ankle, the tarsus slopes forward again to the toes.
-  const bend = h * .19;
-  const upper = Math.hypot(h * .38,bend), lower = Math.hypot(h * .62,bend);
-  legParts.shift().geometry.dispose();
-  legParts.push({
-    geometry:new CylinderGeometry(r*1.15,r*.9,upper,6),
-    matrix:at(0,-h*.19,bend*.5,1,1,1,-Math.atan2(bend,h*.38)),paint:color,
-  },{
-    geometry:new CylinderGeometry(r*.82,r*.65,lower,6),
-    matrix:at(0,-h*.69,bend*.5,1,1,1,Math.atan2(bend,h*.62)),paint:color,
-  },{
-    geometry:sphere(6,4),matrix:at(0,-h*.38,bend,r*1.16),paint:color,
-  });
-}
-
-function billShape({sp, headParts, beakGeometry, at}) {
+function billShape({sp, headParts, beakGeometry, at, portrait}) {
   const {r, up, forward} = sp.head;
   const {length, r:base, color, curve} = sp.beak;
   const bill = headParts.find(part => part.geometry === beakGeometry);
   // One continuous taper, with the tip bending down more steeply on
   // the Stout-billed Cinclodes and Black-billed Shrike-Tyrant.
   beakGeometry.dispose();
-  const g = new CylinderGeometry(.028,1,1,8,6).rotateX(-Math.PI/2).translate(0,0,-.5);
+  if(sp.guide>=136&&sp.guide<=138)return seedBill(bill,sp,at);
+  const g = new CylinderGeometry(.028,1,1,...(portrait?[22,12]:[8,6])).rotateX(-Math.PI/2).translate(0,0,-.5);
   const a = g.attributes.position;
   const drop = t => t * length * (sp.stance*.42 + .054) + curve * t**4;
   for (let i=0;i<a.count;i++) {
@@ -172,65 +241,74 @@ function billShape({sp, headParts, beakGeometry, at}) {
   g.computeVertexNormals();
   bill.geometry = g;
   bill.matrix = at(0,up-.12*r,-forward-r*.95);
-  const lower = paint(color).clone().lerp(paint(cream),.13);
-  bill.paint = (x,y,z) => y + drop(-z/length) < -base*.09 ? lower : paint(color);
+  const lower = sp.billRoot?paint(sp.billRoot):paint(color).clone().lerp(paint(cream),.13);
+  if(!sp.featheredFace){
+    bill.paint=(x,y,z)=>y+drop(-z/length)<-base*.09?lower:paint(color);
+    return;
+  }
+  // A narrow dark commissure between the two horn surfaces. The ridge
+  // light and the paler root of the mandible fade before reaching the tip.
+  const ridge=paint(color).clone().lerp(paint(0xc5b4a4),.091);
+  bill.paint=(_x,y,z)=>{
+    const t=-z/length,height=y+drop(t);
+    if(Math.abs(height)<base*.035)return paint(0x171314);
+    const blade=height>0?ridge:lower;
+    return blade.clone().lerp(paint(color),MathUtils.smoothstep(t,.19,.92));
+  };
+  for(const side of [-1,1]){
+    const points=[],index=[];
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI*.25,t=.236+.057*Math.cos(a);
+      const h=.27+.086*Math.sin(a);
+      const fence=base*(1-.972*t);
+      const x=side*fence*(1.018-.414*h);
+      points.push(x,h*fence*(1.1+1.18*t)-drop(t),-t*length);
+      if(i>1)index.push(0,i-1,i);
+    }
+    const nostril=new BufferGeometry();
+    nostril.setAttribute('position',new Float32BufferAttribute(points,3));
+    nostril.setIndex(index);nostril.computeVertexNormals();
+    headParts.push({geometry:nostril,matrix:bill.matrix,paint:()=>paint(0x171316)});
+  }
 }
 
 function details(p) {
   return ctx => {
-    const { headParts, bodyParts, foldedParts, sphere, at, solid, sp } = ctx;
+    const { headParts, sphere, at, solid, sp } = ctx;
     const { r, up, forward } = sp.head;
-    const [bw,bh,bl] = sp.body;
     const add = (parts, geometry, matrix, paint) => parts.push({geometry,matrix,paint});
-    legs(ctx);
     billShape(ctx);
-    for (const part of bodyParts) part.geometry.dispose();
-    bodyParts.length = 0;
-    add(bodyParts,contour(sphere(24,16),.20,.094),at(0,0,0,bw,bh,bl*1.105),sp.bodyColor);
-    if (p.pattern)
-      add(bodyParts,breastMarks(p),at(0,0,0,bw*1.013,bh*1.013,bl*1.12),solid(p.marks));
-
-    const [neck, skull] = headParts;
-    skull.geometry.dispose();
-    skull.geometry = sphere(22,15);
-    neck.matrix = at(0,up*.14,-forward*.17,r*.901,r*1.05,r*1.15,.12);
-    neck.paint = (x,y,z) => sp.headColor(x,y*.55-.5,z*.73+.27);
-
     for (const side of [-1,1]) {
-      if (p.brow) add(headParts,browPatch(side),at(0,up,-forward,.927*r,1.009*r,1.128*r),
+      if (p.brow&&!sp.featheredFace) add(headParts,browPatch(side),at(0,up,-forward,.948*r,1.015*r,1.091*r),
         (x,y,z) => paint(p.lores && z < -.35 ? p.lores : p.brow));
-      add(headParts, sphere(6,4), at(side*.90*r,up+.22*r,-forward-.53*r,.106*r,.145*r,.145*r), solid(0x100f10));
-      add(headParts, sphere(5,3), at(side*.99*r,up+.282*r,-forward-.58*r,.043*r), solid(bone));
-
-      // Scapulars and coverts beneath each articulated wing. The two
-      // feather bars stay visible when the bird folds its flight feathers.
-      const g = contour(sphere(12,20),.35,.12);
-      const short = sp.tail.length < sp.length*.15;
-      const lighter = paint(p.wing).clone().lerp(paint(cream),.055);
-      add(foldedParts,g,at(side*bw*.766,bh*.12,bl*.24,bw*.293,bh*.63,bl*.84,.056,-side*.22), (x,y,z) => {
-        if (p.bars && (Math.abs(z+.32)<.061 || Math.abs(z-.16)<.065) && y < .72) return paint(p.bars);
-        if (p.panel && z > -.10 && z < .52 && y > -.68 && y < .56) return paint(p.panel);
-        if (p.barring && Math.cos(z*16) > .23) return paint(p.barring);
-        if (z > .1 && y < -.17) return paint(p.flight ?? p.wing);
-        const margin = Math.cos(15*y + 4*z);
-        return margin > .54 ? lighter : paint(p.wing);
-      });
-      // Tapered flight feathers overlap beneath the coverts. Keep them
-      // short on antpittas so the tail remains visible from the trail.
-      for (let i=0;i<4;i++) {
-        const end = (short ? .99 : 1.48) - .105*i;
-        const highlight = paint(p.flight ?? p.wing).clone().lerp(paint(cream),.075);
-        add(foldedParts,contour(sphere(7,5),.37,.02),
-          at(side*bw*(.80+.031*i), bh*(.14-.117*i),bl*end*.5,
-            bw*.117,bh*.145,bl*.51*end, .046, -side*.27),
-          (x,y) => y > .63 ? highlight : paint(p.flight ?? p.wing));
-      }
       if (p.tuft) {
-        add(headParts,sphere(6,5),at(side*.20*r,up+1.23*r,-forward+.12*r,.09*r,.63*r,.13*r,.39,0,-side*.13),solid(p.tuft));
+        // The two fine plumes curl toward the forehead. Their bases
+        // stay buried in the black crown at every angle of the head.
+        const plume=sphere(6,8),a=plume.attributes.position;
+        for(let j=0;j<a.count;j++){
+          const t=.5+.5*a.getY(j);
+          a.setZ(j,a.getZ(j)*(1-.41*t)-5.42*t**3);
+        }
+        plume.computeVertexNormals();
+        add(headParts,plume,at(side*.147*r,up+1.21*r,-forward+.19*r,.084*r,.59*r,.108*r,.31,0,-side*.17),solid(p.tuft));
       }
     }
     if (p.crest) {
-      add(headParts,sphere(8,5),at(0,up+.79*r,-forward+.67*r,.42*r,.22*r,.88*r,.27),solid(p.crest));
+      // Taper and stagger the crest along the nape, embedding the outer
+      // feathers more deeply in the crown than the central vanes.
+      const flat=sp.guide===89,long=sp.guide===103;
+      for(let i=-2;i<=2;i++){
+        const edge=Math.abs(i)/2;
+        const plume=sphere(5,4),points=plume.attributes.position;
+        for(let j=0;j<points.count;j++){
+          const z=points.getZ(j);
+          points.setXY(j,points.getX(j)*(1-.34*z),points.getY(j)-1.1*z*z-(flat?1.7*Math.min(0,z)**2:0));
+        }
+        plume.computeVertexNormals();
+        add(headParts,plume,at(i*.125*r,up+(.88-.039*edge+(long?0:flat?.043*(1-edge):.097*(1-edge)))*r,-forward+(flat?.476:.406)*r,
+          .189*r,.119*r,(long?.949:flat?.746:.65)*r*(1-.17*edge),.32,.033*i),
+          solid(edge>.5 && !long?p.crown:p.crest));
+      }
     }
   };
 }
@@ -249,19 +327,26 @@ function model(guide, name, local, latin, cm, shape, zone, p, notes, timing = {}
   const curve = s.curve ?? .16;
   const beak = {length:billLength, r:m*s.base, color:p.bill ?? 0x25201d, curve:m*(s.hook ?? 0)};
   const female = p.female;
+  const fitted=(guide>=68&&guide<=77)||(guide>=83&&guide<=90)||(guide>=93&&guide<=97)||(guide>=110&&guide<=112)||(guide>=136&&guide<=138);
+  function plumageFor(markings){
+    const plumageSet=plumage(markings,guide);
+    if(fitted)Object.assign(plumageSet,{featheredFace:true,bodyColor:featheredCoat(markings),
+      headColor:featheredFace(guide,markings),orbitalRing:markings.ring});
+    return plumageSet;
+  }
   return {
     guide, name, local, latin, notes, zone, brain: ground ? 'ground' : 'percher',
     groundOnly:shape === 'antpitta' || !!p.groundOnly,
     length:m, halfSpan:m*s.span, body:[m*s.width,m*s.depth,long],
-    legHeight:m*s.legs, legWidth:m*(shape === 'antpitta' ? .018 : .014),
+    legHeight:m*s.legs, legWidth:m*(shape === 'antpitta' ? .018 : shape==='spinetail' ? .012 : .014),
     head:{r:radius, up:radius*.43, forward, neck:radius*.70},
-    beak,
+    beak,billRoot:p.billRoot,
     wing:{rootChord:long*1.15, tipChord:long*.76, sweep:long*.33, round:.91, inner:.44, camber:m*.029},
-    tail:{length:m*s.tail/(1+curve*.5), root:m*.094, tip:m*(s.tip ?? .173), curve},
+    tail:{length:m*s.tail/(1+curve*.5), root:m*(shape==='spinetail'?.126:.094), tip:m*(s.tip ?? .173), curve},
     eye:p.iris ?? 0x684328, legColor:p.leg ?? 0x534b47,
-    ...plumage(p), detail:details(p), customCoverts:true,
+    ...plumageFor(p), detail:details(p), paramoForm:shape,
     variants:female ? [{}, {
-      ...plumage(female),detail:details(female),beak:{...beak,color:female.bill},
+      ...plumageFor(female),detail:details(female),beak:{...beak,color:female.bill},
     }] : undefined,
     stance:s.pose, tailPitch:s.lift ?? .08, tailFlick:!!s.lift,
     flight:shape === 'seed' || shape === 'wren' ? 'bound' : 'flap',
@@ -281,30 +366,30 @@ export default function profiles() {
       pattern:'spots',marks:0x886047,markEnd:-0.38,
     },'Look for the broad, downcurved bill and long white eyebrow. Pairs walk the short turf, probing moss and mud for food.',{social:[2,3],speed:8}),
     'andean-tit-spinetail':model(69,'Andean Tit-Spinetail','Tijeral andino','Leptasthenura andicola',17,'spinetail','polylepis',{
-      build:{tail:.50,curve:.49,tip:.058,lift:.09},
-      back:0x654335,crown:0x994623,brow:cream,face:0x694438,throat:bone,
-      wing:0x493025,bars:0xad5931,belly:0xe3d4bc,tail:0x4f3027,pattern:'streaks',marks:0x423229,mantle:0xa99776,
+      build:{tail:.50,curve:.49,tip:.078,lift:.09},
+      back:0x655349,crown:0x914c32,brow:bone,face:0x694438,throat:bone,
+      wing:0x49382d,bars:0x895437,belly:0xd3cec1,tail:0x4f3027,pattern:'streaks',marks:0x423229,mantle:0xa99776,
     },'An exceptionally long, narrow tail trails behind a streaked breast and chestnut cap. Small groups inspect bark and leaves in high scrub and quinua woods.'),
     'azaras-spinetail':model(70,'Azara’s Spinetail','Colaespina de Azara','Synallaxis azarae',17,'spinetail','scrub',{
-      build:{tail:.44,lift:.58},back:0x735b40,crown:0xa4462d,face:0x918f88,mask:0x4f4741,throat:0x353333,
-      belly:0xc9c4bc,wing:0xaf4d2f,flight:0x482d24,tail:0x944228,outer:0xbc5f31,
+      build:{tail:.44,lift:.58},back:0x736449,crown:0x9b4329,face:0x948f84,mask:0x66594b,throat:0xc9c5bc,
+      belly:0xc9c4bc,wing:0xaf4d2f,flight:0x482d24,tail:0x944228,outer:0xa04a2c,
     },'Rusty wings, a matching cap and a pointed tail stand out when this gray-faced bird slips between the lower branches of dense scrub.'),
     'white-browed-spinetail':model(71,'White-browed Spinetail','Colaespina cejiblanca','Hellmayrea gularis',13.5,'spinetail','forest',{
       build:{tail:.278,head:.128,width:.155,depth:.156,tip:.115},back:0x9d4f2d,crown:0x984225,brow:bone,mask:0x573120,
       face:0xaa5633,throat:bone,belly:0xd29c69,wing:0x8f351f,tail:0x9a4125,
     },'A bright white eyebrow crosses the rich chestnut head. Look low in tangled regrowth for a relatively short-tailed spinetail.'),
     'line-cheeked-spinetail':model(72,'Line-cheeked Spinetail','Colaespina cachetilineada','Cranioleuca antisiensis',14,'spinetail','scrub',{
-      build:{tail:.36,head:.121,lift:.08},back:0x977251,crown:0xa03b21,brow:bone,mask:0x774b35,face:0xcdad89,throat:bone,
+      build:{tail:.36,head:.121,lift:.08},back:0x977251,crown:0xa03b21,brow:bone,mask:0x513120,face:0xc69e76,throat:bone,
       belly:0xead9be,wing:0xa73e24,flight:0x742d20,tail:0x9d3820,
     },'A fine dark line crosses the pale cheek beneath a chestnut crown. It searches trunks and branches along woodland edges.'),
     'mouse-colored-thistletail':model(73,'Mouse-colored Thistletail','Colicardo murino','Asthenes griseomurina',19,'spinetail','polylepis',{
-      build:{tail:.475,curve:.49,tip:.086,lift:.24},back:0x6b4e40,crown:0x704334,brow:0xb4a693,face:0x806052,
-      throat:0xb9b7ac,belly:0xadaeaa,wing:0x6d3829,tail:0x884c31,outer:0xb36e48,
+      build:{tail:.475,curve:.49,tip:.086,lift:.24},back:0x64504c,crown:0x66504c,ring:0xe8dfcf,face:0x706561,
+      throat:0xc5c4be,belly:0x999595,wing:0x61473d,tail:0x743e2a,outer:0x895032,
     },'A gray underside and long, ragged brown tail help pick it out low in quinua woodland. It searches mossy twigs for insects.'),
     'many-striped-canastero':model(74,'Many-striped Canastero','Canastero multilistado','Asthenes flammulata',16.5,'spinetail','scrub',{
-      ground:true, build:{tail:.358,lift:.31,width:.145,depth:.15},back:0x694835,crown:0x914122,brow:cream,mask:0x503b25,
-      face:0xb59772,throat:0xc57838,belly:0xecdabc,pattern:'streaks',marks:0x63422f,mantle:0xe4c79b,
-      wing:0x844124,bars:0xd8a367,flight:0x523627,tail:0x863c25,outer:0xb76536,
+      ground:true, build:{tail:.358,lift:.31,width:.145,depth:.15},back:0x635349,crown:0x804127,brow:cream,mask:0x503b25,
+      face:0xaf987f,throat:0xd3b997,belly:0xd5cbc0,pattern:'streaks',marks:0x59432e,mantle:0xdfcdc0,
+      wing:0x65402e,bars:0xb48960,flight:0x493529,tail:0x703d2e,outer:0x995839,
     },'Bold streaks run along both back and breast. Check the tussocks around low shrubs and puyas for a pair hunting insects.'),
     'streaked-tuftedcheek':model(75,'Streaked Tuftedcheek','Barbablanca rayada','Pseudocolaptes boissonneautii',21.5,'gleaner','forest',{
       build:{tail:.341,bill:.106},back:0x623629,crown:0x3c2b24,mask:0x3e281e,face:0x5d3c30,brow:bone,cheek:bone,throat:bone,
@@ -340,36 +425,36 @@ export default function profiles() {
       throat:0x3d4045,belly:0x424142,wing:0x222225,tail:0x242126,
     },'This compact bird keeps its short tail raised as it threads through thick undergrowth. The model shows the dark male.',{clearance:[.4,1.1],flee:[5,12],social:[1,1]}),
     'black-capped-tyrannulet':model(83,'Black-capped Tyrannulet','Tiranolete gorrinegro','Tyranniscus nigrocapillus',11,'tyrant','forest',{
-      build:{tail:.29,bill:.072},back:0x8f8747,crown:0x312e29,brow:bone,mask:0x362c21,face:0xb6af6f,throat:bone,
-      belly:0xf2dc87,wing:0x493c30,bars:bone,flight:0x665440,tail:0x64513b,
+      build:{tail:.29,bill:.072},back:0x797a44,crown:0x252426,brow:bone,mask:0x302d28,face:0xb4ad86,throat:0xdfd6a0,
+      belly:0xf2db76,wing:0x37322b,bars:bone,flight:0x42392e,vaneEdge:0xd4b47e,tail:0x64513b,
     },'A dark cap and pale eyebrow contrast with a yellowish belly and pale wing bars. Watch for restless movement among high forest branches.',{west:true}),
     'tawny-rumped-tyrannulet':model(84,'Tawny-rumped Tyrannulet','Tiranolete lomileonado','Tyranniscus uropygialis',11.5,'tyrant','forest',{
-      build:{tail:.30,pose:.27},back:0x8f8b4a,crown:0x665f4a,brow:0xf2e7bb,mask:0x5b4c30,face:0xb8b16f,throat:cream,
-      belly:0xeed481,rump:0xce8138,wing:0x524535,bars:0xf0d997,tail:0x7a693c,
+      build:{tail:.333,pose:.27,bill:.075},back:0x846b50,crown:0x615a51,brow:0xe1d9c5,mask:0x594631,face:0xbaa48a,throat:0xdbd3be,
+      belly:0xdccbb1,breast:0xb1a89e,rump:0xd2823f,wing:0x483d34,bars:0xe8c68d,tail:0x504238,billRoot:0xcb873c,
     },'A tawny patch above the tail breaks up the olive back. Look for short flutters as it inspects foliage for insects.'),
     'white-crested-elaenia':model(85,'White-crested Elaenia','Elenia crestiblanca','Elaenia albiceps',14,'tyrant','scrub',{
-      build:{pose:.44},back:0x85785f,crown:0x786652,face:0x8b775e,crest:bone,throat:bone,belly:0xe4decd,
+      build:{pose:.44},back:0x85785f,crown:0x786652,face:0x8b775e,ring:0xb8aa8f,crest:bone,throat:bone,belly:0xe4decd,
       wing:0x4c4139,bars:bone,flight:0x71675c,tail:0x6d5743,
     },'A glimpse of white in the crest and two pale wing bars help identify this subdued flycatcher. It also eats small fruits.'),
     'white-throated-tyrannulet':model(86,'White-throated Tyrannulet','Tiranillo barbiblanco','Mecocerculus leucophrys',14,'tyrant','polylepis',{
       build:{tail:.366,pose:.33},back:0x856647,crown:0x6d4c36,brow:bone,mask:0x5d3725,face:0x92613d,cheek:bone,throat:bone,
-      belly:0xe7d896,wing:0x503522,bars:0xcf9758,tail:0x6b4d34,
+      belly:0xe3d795,breast:0xb4a18b,wing:0x422e22,bars:0xd39354,tail:0x6b4d34,
     },'A bright white throat sits above a pale yellow belly. Small groups pause on exposed branches before flying out after insects.',{social:[2,3]}),
     'white-banded-tyrannulet':model(87,'White-banded Tyrannulet','Tiranillo albibandeado','Mecocerculus stictopterus',11,'tyrant','forest',{
       build:{tail:.31},back:0x807256,crown:0x646867,brow:bone,mask:0x553e32,face:0x948472,throat:bone,
-      belly:0xe8e6d4,wing:0x4e3c33,bars:0xfffcf1,tail:0x6b543b,
+      belly:0xe8e6d4,wing:0x312d2c,bars:0xfffcf1,tail:0x5c5651,
     },'Two white bars cut across the dark wings. Pairs often follow mixed flocks through the middle and upper branches of mountain forest.',{social:[2,2]}),
     'tufted-tit-tyrant':model(88,'Tufted Tit-Tyrant','Cachudito torito','Anairetes parulus',11,'tyrant','scrub',{
-      build:{width:.16,depth:.166,tail:.35,pose:.43},back:0x85715a,crown:0x393835,tuft:ink,brow:bone,mask:ink,face:0x82725d,
+      build:{width:.16,depth:.166,tail:.35,pose:.43},back:0x7b7562,crown:0x353433,tuft:ink,brow:bone,mask:ink,face:0x9b8d7c,iris:0xcdb780,mantle:0x605a4e,
       throat:bone,belly:0xe9dc92,breast:bone,pattern:'streaks',marks:0x4e4034,wing:0x594333,bars:bone,tail:0x574437,
     },'Twin black crest feathers rise above a striped face. Watch for a short flight from a shrub to catch a passing insect.'),
     'agile-tit-tyrant':model(89,'Agile Tit-Tyrant','Cachudito ágil','Uromyias agilis',13.5,'tyrant','forest',{
-      build:{tail:.371,pose:.36},back:0x77703b,crown:0x37271f,brow:bone,mask:0x362622,face:0x735943,throat:bone,belly:0xf2e9ac,
-      breast:bone,pattern:'streaks',marks:0x45382e,wing:0x433326,bars:0xf1e5c0,tail:0x5a432b,
+      build:{tail:.405,tip:.135,bill:.074,pose:.36},back:0x827045,crown:0x37271f,crest:0x28211b,brow:bone,mask:0x302420,face:0x9b8574,throat:bone,belly:0xf2e9ac,
+      breast:0xede4c8,pattern:'streaks',marks:0x392a22,wing:0x453831,vaneEdge:0xefe3c9,tail:0x594537,billRoot:0xb08046,
     },'Bold breast streaks and a long tail suggest a larger bird than it is. Groups work through dense foliage at middle height.',{social:[2,4]}),
     'streak-necked-flycatcher':model(90,'Streak-necked Flycatcher','Mosquerito cuellilistado','Mionectes striaticollis',13.5,'tyrant','forest',{
-      build:{pose:.48,tail:.314},back:0x696b37,crown:0x485d54,face:0x4b5f59,throat:0x9b9a63,breast:0xcac46a,
-      belly:0xe6da69,pattern:'streaks',marks:0x455246,wing:0x484927,bars:0xa99b45,tail:0x615a33,
+      build:{pose:.48,tail:.314},back:0x696b37,crown:0x505452,face:0x585e56,afterEye:bone,throat:0x83836f,breast:0x909152,billRoot:0xbd773c,
+      belly:0xe6da69,pattern:'streaks',markEnd:-.18,marks:0xccc49a,wing:0x54552e,vaneEdge:0xaa9845,flight:0x423d2d,tail:0x615a33,
     },'Olive upperparts shade into a gray head and streaked yellowish breast. Look for an upright perch near fruit-laden branches.',{west:true}),
     'cinnamon-flycatcher':model(91,'Cinnamon Flycatcher','Mosquerito canelo','Pyrrhomyias cinnamomeus',13,'tyrant','forest',{
       build:{tail:.311,pose:.42},back:0x945732,crown:0x79452b,face:0xb26533,throat:0xdf9047,
@@ -377,8 +462,8 @@ export default function profiles() {
     },'A warm cinnamon breast contrasts with dark wings. Look for pairs making short hunting flights from exposed branches at a trail edge.',{social:[2,2]}),
 
     'brown-backed-chat-tyrant':model(93,'Brown-backed Chat-Tyrant','Pitajo dorsipardo','Ochthoeca fumicolor',14.5,'tyrant','scrub',{
-      build:{tail:.347,pose:.45},back:0x835232,crown:0x714529,face:0x895739,brow:bone,mask:0x402920,throat:0xe1c299,
-      breast:0xbd652f,belly:0xd88f4c,wing:0x79452c,bars:0xb96130,tail:0x67412d,outer:0xab7746,
+      build:{tail:.347,pose:.45},back:0x715240,crown:0x815132,face:0x856046,brow:bone,mask:0x402920,throat:0xe1c299,
+      breast:0xb87d50,belly:0xd8b380,wing:0x51362a,bars:0xa85b33,tail:0x50382a,outer:0x945e35,
     },'A white eyebrow contrasts with warm brown upperparts and a rusty breast. A lone bird often guards an exposed twig from which it darts after insects.',{social:[1,1]}),
     'rufous-breasted-chat-tyrant':model(94,'Rufous-breasted Chat-Tyrant','Pitajo pechirrufo','Ochthoeca rufipectoralis',13.5,'tyrant','scrub',{
       build:{tail:.34,pose:.44},back:0x63412d,crown:0x503521,brow:bone,mask:0x35271d,face:0x785238,throat:0xcab9a4,
@@ -424,12 +509,13 @@ export default function profiles() {
     },'Look for the red crest folded against the nape and a red eye on a gray face. This treetop fruit eater helps disperse seeds.'),
 
     'grass-wren':model(110,'Grass Wren','Soterrey sabanero','Cistothorus platensis',10.5,'wren','scrub',{
-      ground:true,build:{tail:.308,lift:1.05},back:0x935027,crown:0x643827,face:0x9a693d,brow:cream,mask:0x562d22,throat:bone,
-      belly:0xeac389,wing:0x955026,barring:0x4e281f,tail:0x98532e,
+      ground:true,build:{tail:.361,lift:.90,tip:.191,head:.129},back:0x553424,crown:0x553727,face:0x865937,brow:0xf3e5ce,mask:0x562d22,throat:bone,
+      pattern:'streaks',marks:0xe9c694,mantleStreaks:true,
+      belly:0xf3e6cd,breast:0xe8c79e,wing:0x855329,barring:0x382720,tail:0x955b33,
     },'A cocked, barred tail and pale eyebrow appear briefly among tall grass stems. It hunts insects close to the ground.',{clearance:[.5,1.5],flee:[8,18]}),
     'mountain-wren':model(111,'Mountain Wren','Soterrey montañés','Troglodytes solstitialis',11,'wren','forest',{
-      build:{tail:.28,lift:1.13},back:0x8d4c2e,crown:0x783f29,face:0xaa6841,brow:0xe0b78c,mask:0x4f2f1f,
-      throat:0xefce96,belly:0xd09b56,wing:0x8e5029,barring:0x56281a,tail:0x8e4f2f,
+      build:{tail:.217,lift:1.18,tip:.197,hook:.009},back:0x984c28,crown:0x803f26,face:0x955837,brow:0xae704e,mask:0x703a25,
+      throat:0xd8a573,belly:0xd3a376,breast:0xb77847,wing:0x904d2b,barring:0x56281a,tail:0x8e4f2f,
     },'The warm buff underside and raised brown tail are easier to see when it pauses. It searches both bark and foliage in mountain forest.'),
     'gray-breasted-wood-wren':model(112,'Gray-breasted Wood-Wren','Soterrey montés pechigrís','Henicorhina leucophrys',11,'wren','forest',{
       build:{tail:.196,lift:.6,legs:.25,bill:.12},back:0x8c3923,crown:0x462925,face:0x292320,mask:ink,brow:bone,cheek:bone,
@@ -442,19 +528,19 @@ export default function profiles() {
     },'Long pinkish legs, a spotted breast and a long tail help distinguish it from seed eaters. Look for it walking on wet grassland.'),
 
     'plain-colored-seedeater':model(136,'Plain-colored Seedeater','Semillero sencillo','Catamenia inornata',13.5,'seed','grass',{
-      back:0x75808f,face:0x747e8b,belly:0xb4c0cd,wing:0x485766,tail:0x475464,vent:0xad4a25,bill:0xe3b9ae,
+      build:{tail:.321,bill:.077,base:.037},back:0x80858c,face:0x747e8b,belly:0xacb2b7,wing:0x49545d,tail:0x475464,vent:0xad4a25,bill:0xe3b9ae,
       mantle:0x586270,
       female:{back:0x846851,crown:0x775841,face:0xac8964,breast:0xaa8a68,belly:0xcab494,wing:0x665345,
-        tail:0x574941,vent:0x8e5032,bill:0xa58771,pattern:'streaks',marks:0x826447,mantle:0x493829},
+        tail:0x574941,vent:0x8e5032,bill:0x7f6657,pattern:'streaks',marks:0x593b29,mantle:0x493829},
     },'The blue-gray male and streaked brown female both show chestnut under the tail. Small groups pick seeds from open grassland.',{social:[3,5]}),
     'paramo-seedeater':model(137,'Páramo Seedeater','Semillero paramero','Catamenia homochroa',13.5,'seed','scrub',{
-      build:{tail:.313},back:0x393d44,face:0x232730,belly:0x525457,wing:0x202329,tail:0x24262b,vent:0x9c3e1c,bill:0xdbaba2,
-      female:{back:0x635042,face:0x776e64,belly:0x927560,wing:0x524133,tail:0x48342a,vent:0x87462c,
+      build:{tail:.306,base:.041},back:0x393d44,face:0x232730,belly:0x525457,wing:0x202329,tail:0x24262b,vent:0x9c3e1c,bill:0xdbaba2,
+      female:{back:0x635042,crown:0x665e56,face:0x776e64,belly:0x927560,wing:0x524133,tail:0x48342a,vent:0x87462c,
         bill:0xd5ac9f,mantle:0x4b372d},
     },'Look for a pinkish bill on both the charcoal male and the brown female. Pairs and small flocks frequent humid scrub at the forest limit.',{social:[2,4]}),
     'band-tailed-seedeater':model(138,'Band-tailed Seedeater','Semillero colifajeado','Catamenia analis',12.5,'seed','scrub',{
-      build:{tail:.322,tip:.194},back:0x656e7b,face:0x667180,belly:0xb0b9bd,wing:0x333944,tail:0x22262d,tailBand:bone,vent:0xa13e1d,bill:0xe5a538,
-      female:{back:0x90724e,face:0xb59872,belly:0xd5bc99,wing:0x775939,tail:0x53392c,tailBand:0xe1d5bc,
+      build:{tail:.337,tip:.192,bill:.067,base:.036},billSurround:0x252932,back:0x656e7b,face:0x667180,belly:0xb0b9bd,wing:0x333944,tail:0x22262d,tailBand:bone,vent:0xa13e1d,bill:0xe5a538,
+      female:{back:0x90724e,face:0xb59872,belly:0xd5bc99,wing:0x775939,tail:0x53392c,tailBand:0xe1d5bc,vent:0xa66943,
         bill:0xd9b376,pattern:'streaks',marks:0x937656,mantle:0x694931},
     },'Check the dark tail for white patches when the flock takes off. The male is blue-gray with an orange bill, the female streaked brown.',{social:[2,4]}),
     'yellow-breasted-brushfinch':model(140,'Yellow-breasted Brushfinch','Matorralero nuquirrufo','Atlapetes latinuchus',17,'seed','scrub',{

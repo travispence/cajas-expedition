@@ -1,51 +1,15 @@
-import { offset, plantMesh, ray, turn, vec } from './plant-mesh.js';
+import { turn } from './plant-mesh.js';
+import { aquaticPatch } from './aquatic.js';
 import { matCoverAt } from './milfoil.js';
 import { randomSequence } from './site.js';
 
 export const milfoil='myriophyllum-quitense',buttercup='ranunculus-limoselloides';
 
-// The surface shader carries the submerged layer. Use geometry for emerging
-// tips, and for low marginal leaves and flowers that can be photographed.
-export function waterSprig(type,seed,small=false){
-  const rng=randomSequence(seed),m=plantMesh(rng);
-  const white=type===buttercup;
-  const n=white?(small?13:28):(small?7:15);
-  for(let j=0;j<n;j++){
-    const p=ray(vec(0,0,0),2.4*j,.29*Math.sqrt(rng()),.005+.006*rng());
-    const a=rng()*turn;
-    if(white){
-      const l=.025+.023*rng();
-      const color=[0x687731,0x7d8f3c,0x4f672c,0x8d9937][j%4];
-      m.leaf(p,ray(p,a,l,rng()*.004),l*.36,color,0x67713a,.003);
-      if(j%5)continue;
-      const center=ray(p,a,.017,.032+rng()*.023);
-      m.twig(offset(p,0,-.018,0),center,.0015,0x705629,3);
-      for(let k=0;k<5;k++){
-        const theta=a+k*turn/5;
-        m.leaf(center,ray(center,theta,.012,.004),.0056,0xfffcda,0xf8eed0,-.002);
-      }
-      m.bud(offset(center,0,.003,0),.0044,.0043,0xf4ae19,7);
-    }else{
-      const top=ray(p,a,.012+.041*rng(),.022+.064*rng());
-      const base=offset(p,0,-.038,0);
-      m.twig(base,top,.0027,0x934128,3);
-      for(let k=0;k<4;k++){
-        const t=p.clone().lerp(top,k*.26);
-        const color=k<2?[0x808332,0x777f32,0x77842c][j%3]:j%2===0?0xae4925:0x935731;
-        for(let i=0;i<4;i++){
-          const d=a+k*.69+i*turn/4;
-          const end=ray(t,d,.028-k*.004,.007+.006*rng());
-          m.blade(t,end,.003,color,.001);
-          if(small)continue;
-          for(let n=1;n<=2;n++){
-            const leaf=t.clone().lerp(end,n*.29);
-            for(const f of [-1,1])m.blade(leaf,ray(leaf,d+f*.74,.012,.003),.0019,color);
-          }
-        }
-      }
-    }
-  }
-  return m.geometry();
+// Keep the submerged area in the existing lake shader. The small
+// patches are distant batches and Canvas, the near ones are individual
+// photo subjects. Only one subject at a time needs inspection geometry.
+export function waterSprig(type,seed,small=false,inspect=false,margin){
+  return aquaticPatch(type===buttercup,seed,small?0:inspect?2:1,margin);
 }
 
 export function bedPlan(world,level) {

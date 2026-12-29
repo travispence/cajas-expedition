@@ -105,8 +105,7 @@ export function createValleyBirds(world,{birds,addBird,removeBird,makeRoom,settl
         if(shrubs.length){
           const b=add('sword-billed-hummingbird',shrubs[0],{shrubs});
           if(b){
-            const {flowers,perch}=shrubs[0];
-            b.heading=Math.atan2(flowers[0].x-perch.x,perch.z-flowers[0].z);
+            b.heading=vineHeading(shrubs[0]);
             b.dur=2.3;
           }
         }
@@ -115,7 +114,10 @@ export function createValleyBirds(world,{birds,addBird,removeBird,makeRoom,settl
         const trees=plants.filter(t=>t.perches.length>=group.length && (key!=='fruit'||t.fruit.length));
         for(const [i,id] of group.entries()){
           const route=trees.map((tree,k)=>branch(tree,i,k,key));
-          if(route.length)add(id,route[0],{route,rank:i});
+          if(route.length){
+            const b=add(id,route[0],{route,rank:i});
+            if(b && key==='fruit')b.dur=2.18;
+          }
         }
       }
     }
@@ -189,13 +191,19 @@ export function valleyPose(b,tp){
   const t=b.actT;
   switch(b.act){
     case 'pluck':{
-      // Lean out to the berry, then tip the bill up. Feet stay planted.
+      // Approach, brace on both feet, and take a mouthful before lifting
+      // the tip. The first Miconia fruit is 25 cm ahead and 10 cm up.
       if(b.slot?.fruit)b.heading=b.slot.heading;
-      const lean=pulse(t,0,.64,1.09,1.53),toss=pulse(t,1.33,1.66,1.86,2.35);
-      tp.bodyPitch=.46-.67*lean+.18*toss;
-      tp.headPitch=-.08*lean+.79*toss;
-      tp.crouch=.21+.29*lean;
+      const lean=ramp(t,0,.68)*(1-ramp(t,1.22,1.77));
+      const toss=ramp(t,1.43,1.88)*(1-ramp(t,2.01,2.59));
+      const bite=ramp(t,.91,1.13);
+      tp.bodyPitch=.46-.794*lean+.146*toss;
+      tp.headPitch=-.092+.098*lean+.78*toss;
+      tp.crouch=.25+.25*lean;
       tp.tailSpread=.12+.23*lean;
+      tp.tailPitch=-.13*lean;
+      tp.morsel=bite*(1-ramp(t,1.91,2.08));
+      tp.gape=ramp(t,.39,.65)*(1-.34*bite+.32*ramp(t,1.75,1.96))*(1-ramp(t,2.01,2.19));
       break;
     }
     case 'still':
@@ -215,28 +223,106 @@ export function valleyPose(b,tp){
   }
 }
 
-// The pendant tube opens downward and slightly out from the stem. Compute
-// the tip offset for a lifted bill (the default probe is almost horizontal).
+function ramp(t,start,end){
+  const v=clamp((t-start)/(end-start));
+  return v*v*(3-2*v);
+}
+
+// The vine's last few centimetres run across the feet. Face the gap
+// between the first flower and the nearest shoot, in plant coordinates.
+export function vineHeading(shrub){return -shrub.turn-2.82;}
+
+export function feedingLook(b,tp,reduced){
+  const t=b.actT;
+  const m=reduced?.38:1;
+  if(b.home.valley==='nectar'){
+    // Raise an unwieldy bill to rest it. A sideways glance is short
+    // compared to the pauses, particularly just before takeoff.
+    const glance=pulse(t%3.4,.17,.32,.52,.72)-pulse(t%3.4,1.62,1.8,1.92,2.1);
+    tp.headYaw=.38*m*glance;
+    tp.headPitch=.177+.101*ramp(t,b.dur-.54,b.dur)-.044*m*glance;
+    tp.bodyPitch=.73-.12*ramp(t,b.dur-.21,b.dur);
+    tp.tailPitch=.132+.114*m*pulse(t%3.4,1.48,1.56,1.63,1.84);
+    tp.tailSpread=.17*m*Math.abs(glance);
+  }else{
+    // Inspect the infructescence with one eye, then line up the hook.
+    const glance=pulse(t%2.8,.12,.43,.72,1.02);
+    tp.headYaw=.38*m*glance-.16*m*pulse(t%2.8,1.41,1.6,1.82,2.04);
+    tp.headPitch=.08*glance-.092*ramp(t,.72,1.46);
+    tp.tailPitch=.048*m*glance;
+  }
+}
+
+// The 105 mm rise and 34 mm setback match the vine's pedicel. Aim a
+// little beside the central column, with the slight upcurve of the
+// actual bill contributing to its angle. The standby point keeps the
+// tip just outside the tube.
+const axis=Math.atan2(.105,.034);
+const dx=Math.cos(axis),dy=Math.sin(axis);
 export function pendantTarget(shrub,flower,sector,sp){
-  const [,bh,bl]=sp.body,{head,beak}=sp,pitch=.85,tilt=1.31;
+  const [,bh,bl]=sp.body,{head,beak}=sp,pitch=.85,tilt=axis-Math.atan2(-beak.drop,beak.length);
   const tip=head.forward+head.r*.95+beak.length,rise=head.up-head.r*.12-beak.drop;
   const reach=bl*.78*Math.cos(pitch)-bh*.62*Math.sin(pitch)+tip*Math.cos(tilt)-rise*Math.sin(tilt);
   const height=sp.legHeight+bh*.82+bh*.62*Math.cos(pitch)+bl*.78*Math.sin(pitch)
     +rise*Math.cos(tilt)+tip*Math.sin(tilt);
-  const facing=-shrub.turn;
-  return {flower,sector,facing,x:flower.x-reach*Math.sin(facing),y:flower.y-height-.016,
-    z:flower.z+reach*Math.cos(facing),lift:tilt-.45*pitch};
+  const facing=-shrub.turn,ux=Math.sin(facing),uz=-Math.cos(facing);
+  return {flower,sector,facing,x:flower.x-(reach+.016*dx)*ux-.003*uz,
+    y:flower.y-height-.016*dy,z:flower.z-(reach+.016*dx)*uz+.003*ux,lift:tilt-.45*pitch};
+}
+
+// A short transfer beneath the same flower has no room for a normal
+// cruise arc. Brake below the anthers and turn while suspended, keeping
+// the long bill clear of the vine. Distant flowers use normal steering.
+export function vineTransfer(b,dt,tp){
+  const p=b.path,arriving=p.end==='hover';
+  const duration=(arriving?.48:.49)+.36*Math.max(0,p.d-.32);
+  p.u=Math.min(1,p.u+dt/duration);
+  const u=p.u,t=ramp(u,0,1),arch=4*t*(1-t);
+  const end=arriving?b.target.facing:vineHeading(b.target.shrub);
+  const start=p.fromHeading;
+  let delta=Math.atan2(Math.sin(end-start),Math.cos(end-start));
+  if(arriving && delta>2.7)delta-=Math.PI*2;
+  b.heading=start+delta*ramp(u,.22,.94);
+  const below=arriving?t:0;
+  b.x=p.sx+(p.tx-p.sx)*t+p.nx*.022*arch-.026*dx*below*Math.sin(end);
+  b.z=p.sz+(p.tz-p.sz)*t+p.nz*.022*arch+.026*dx*below*Math.cos(end);
+  b.y=p.sy+(p.ty-p.sy)*t+.021*arch-.026*dy*below;
+  tp.hover=1;tp.fold=0;tp.legTuck=.72;
+  const release=1-ramp(u,0,.45);
+  const lift=arriving?ramp(u,.52,1)+(b.wasMode==='hover'?release:0):release;
+  tp.bodyPitch=.72-.18*arch+.13*lift;
+  tp.headPitch=.22+(b.target.lift-.22)*lift;
+  b.wingPhase+=dt*2*Math.PI*b.sp.wingbeat;
+}
+
+// Lift along the corolla axis so that the shaft stays inside its narrow
+// channel. The brief second push follows the same path, then withdraw
+// completely before turning toward another flower or the lookout.
+export function probeVine(b,tp){
+  const target=b.target,t=b.actT;
+  const advance=.108*ramp(t,.1,.78)*(1-ramp(t,1.31,1.92))-.026
+    -.008*pulse(t,.94,1.03,1.06,1.19);
+  b.heading=target.facing;
+  b.x=target.x+Math.sin(target.facing)*advance*dx;
+  b.z=target.z-Math.cos(target.facing)*advance*dx;
+  b.y=target.y+advance*dy;
+  tp.headPitch=target.lift;
+  tp.tailPitch=.079-.14*advance/.082;
+  return advance>.053;
 }
 
 export function huntBank(b,tp,world){
   const {bank}=b.home;
   b.heading=bank.heading;
-  const jab=pulse(b.actT,1.6,1.81,2,2.48);
-  tp.bodyPitch=.12-.92*jab;
-  tp.crouch=.35+.49*jab;
-  tp.headPitch=-.36-.41*jab;
-  tp.headYaw=.22*Math.sin(b.actT*1.6)*(1-jab);
-  if(jab>.9 && !b.aux.struck){
+  // Hold still over one patch, crouch to sight and snap forward.
+  // shoreProbe solves the actual horizontal and vertical contact.
+  const sight=pulse(b.actT,.09,1.37,2.07,2.84);
+  b.aux.jab=pulse(b.actT,1.626,1.817,1.982,2.374);
+  tp.bodyPitch=b.sp.stance-.26*sight;
+  tp.crouch=.46*sight;
+  tp.headPitch=-.398*sight;
+  tp.headYaw=.152*Math.sin(b.actT*1.6)*(1-sight);
+  if(b.aux.jab>.984 && !b.aux.struck){
     world.disturbances?.add(bank.wx,bank.wz,bank.level,.24);
     b.aux.struck=true;
   }

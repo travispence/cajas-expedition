@@ -111,7 +111,7 @@ function wing(c, fore, near, t, flying, turn) {
   c.scale(near?1:.9, .94 - flying*.4*(1+Math.cos(phase)) + .25*turn);
   const film=wash(c,-span,0,'#fffadcd9','#d7e8d5b0','#ffcf7480','#f8eec6b3');
   const side = (f,u) => {
-    const w=(fore?16:22)*Math.pow(Math.sin(Math.PI*u),.59);
+    const w=(fore?15:22)*Math.pow(Math.sin(Math.PI*u),.61)*(fore?.81+.38*u:1.28-.54*u);
     return [-(fore?21:34)*u + w*f, -span*u+5*f*Math.sin(3*u)];
   };
   const skin=new Path2D();
@@ -128,6 +128,11 @@ function wing(c, fore, near, t, flying, turn) {
     veins.moveTo(...side(j/3-1,u));veins.lineTo(...side((j+1)/3-1,u+.018*Math.sin(i*.68+j)));
   }
   stroke(c,veins,'#44544491',.7);
+  const costa=new Path2D();
+  for(let j=0;j<=18;j++)costa.lineTo(...side(1,j/18));
+  stroke(c,costa,'#634422',1.33);
+  const [nx,ny]=side(.98,.49);
+  oval(c,nx,ny,1.19,2.27,'#7a4f2a');
   const spot=new Path2D();spot.moveTo(...side(.88,.78));spot.lineTo(...side(.93,.89));
   stroke(c,spot,'#612d19',3.2);
   c.restore();
@@ -141,24 +146,45 @@ export function dragonfly(c, pose, t, scale=1) {
   // Foreshorten into the turn. The head still faces the viewer at mid-turn.
   c.scale((facing<0?-1:1)*(.22+.78*Math.abs(facing)),1);
   wing(c,true,false,t,flying,turn);wing(c,false,false,t,flying,turn);
-  for(let i=0;i<3;i++){
-    const k=i-1, end=9*k*(1+.55*flying);
-    path(c,'M'+(k*9)+' 4 Q'+(k*27+9)+' 11 '+(k*17+9)+' 14 L'+end+' '+(25-flying*2)+' l5 1',null,'#272523',2.7);
+  function legs(side){
+    for(let k=-1;k<=1;k++){
+      const x=k*17+side*4+4;
+      const end=k*5.54+side*2+flying*k*6;
+      const y=25-flying*(3+k),knee=11.6+1.86*k;
+      path(c,'M'+(k*8)+' 4 Q'+(k*15+9)+' 7 '+x+' '+knee+' L'+end+' '+y+
+        ' q2 2 3 -.3',null,side<0?'#402c23':'#241c19',2.34);
+      for(let j=1;j<5;j++){
+        const a=x+(end-x)*j*.18,b=knee+(y-knee)*j*.18;
+        path(c,'M'+a+' '+b+' l1.8 -1.5',null,'#362219',.74);
+      }
+    }
   }
+  legs(-1);
   c.save();c.translate(-12,-1);c.rotate(.04+flying*.13*Math.cos(4*t));
-  for(let i=0;i<10;i++){
-    const r=7-i*.32;
-    oval(c,-12*i,0,10,r,'#401f1c');
-    oval(c,-12*i,-.35,8.4,r-.7,wash(c,-r,r,'#ffb24d','#d3451c','#801915'));
-    oval(c,-12*i,-.58*r,5.8,1.1,'#ffbb6a');
+  path(c,'M-116 -2 L-125 -1 L-118 0 L-124 3 L-115 2Z','#3c2019');
+  for(let i=9;i>=0;i--){
+    const r=6.81-i*.27+.56*Math.cos(i*.85);
+    c.save();c.translate(-11.55*i,0);
+    path(c,'M3 '+(-r)+' Q-2 '+(-1.1*r)+' -10 '+(-.92*r)+' L-13 '+(-.67*r)+
+      ' L-13 '+(.76*r)+' Q-7 '+r+' 3 '+r+'Z',wash(c,-r,r,'#ffa143','#d24316','#782119'),'#491d14',.94);
+    path(c,'M-11 '+(-.63*r)+' Q-4 '+(-.88*r)+' 1 '+(-.74*r),null,'#ffcf829d',1.03);
+    path(c,'M-10 '+(.43*r)+' L-3 '+(.56*r)+' L-8 '+(.72*r)+'Z','#662014');
+    c.restore();
   }
   c.restore();
+  legs(1);
   oval(c,0,0,21,15,'#52251a');oval(c,1,-1,19,13,wash(c,-16,15,'#ffbe4c','#d14116','#6f1d14'));
   for(let j=0;j<3;j++)path(c,'M'+(-14+8*j)+' 5l7 -15',null,'#702416',2.3);
   oval(c,23,0,15,14,'#572019');oval(c,24,-3,13,12,'#ef651d');
   const eye=c.createRadialGradient(21,-10,1,25,-5,13);
   eye.addColorStop(0,'#f5c85d');eye.addColorStop(.38,'#b74814');eye.addColorStop(.74,'#59221a');eye.addColorStop(1,'#161e18');
-  oval(c,25,-6,11,11,eye);oval(c,25,-12,3.7,1.75,'#fffadf',-.4);
+  oval(c,25,-6,11,11,eye);
+  for(let i=-4;i<5;i++)for(let j=-4;j<5;j++){
+    if(i*i+j*j>20)continue;
+    oval(c,25+i*2.16+(j%2)*.62,-6+j*2.04,.77,.68,'#ffd38328');
+  }
+  oval(c,25,-12,3.24,1.54,'#fffadf',-.4);
+  path(c,'M35 -7l5 -5 2 -5 M34 -9l3 -5 1 -4',null,'#31211d',.98);
   path(c,'M24 8 Q32 9 36 4',null,'#251b12',2.1);
   wing(c,true,true,t,flying,turn);wing(c,false,true,t,flying,turn);
   c.restore();

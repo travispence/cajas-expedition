@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { placementProfile, planBearPatch, planGroup, residentSpots, suitableGround } from './placement.js';
 import { FAUNA, MANDATORY, profileFor, ACTIONS } from './species.js';
+import { portraitOf } from './mammal-detail.js';
 import { createVisual } from './visuals.js';
 import { createFoodField } from './food.js';
 import * as brain from './brain.js';
@@ -100,6 +101,7 @@ export function createFauna(scene, world, options = {}) {
       base, plan:a.profile.plan, position: { x: a.x, y: a.y, z: a.z }, heading: a.heading, seed: a.seed, quality,
       member: a.member, meshQuality: a.member ? 'medium' : undefined,
       ground: (x, z) => world.sampleHeight(x, z), water: (x, z) => world.sampleWaterLevel?.(x, z) ?? null,
+      canGraze: world.canGraze,
     });
     a.pending = visual; a.loadingProvider = providerId;
     try { await visual.ready; } catch (error) {
@@ -357,6 +359,7 @@ export function createFauna(scene, world, options = {}) {
     food.update(step);
     const c = ctx(), cam = state.camera?.position;
     const cull = state.camera?.isPerspectiveCamera;
+    const portrait = portraitOf(animals, state.camera, state.studying, pinned);
     if (cull) view.setFromProjectionMatrix(clip.multiplyMatrices(state.camera.projectionMatrix, state.camera.matrixWorldInverse));
     for (const a of [...animals]) {
       if (a.removed || a.staging || a.providerId==='placeholder') continue;
@@ -387,7 +390,11 @@ export function createFauna(scene, world, options = {}) {
         // close fur on the subject only, even if another doe crosses it.
         const tier = state.studying ? (a===pinned ? 'low' : 'crowd')
           : close ? (state.detail === 'high' ? 'high' : 'medium') : distance > 6 ? 'crowd' : quality;
-        a.visual.setQuality(tier);
+        // One projected subject gets a capped eye and fur pass in the
+        // field lens. All ordinary-distance and study tiers stay intact.
+        const budget = a !== portrait || tier !== 'crowd' ? 0 :
+          state.detail === 'low' ? 50000 : state.detail === 'high' ? 350000 : 205000;
+        a.visual.setQuality(tier, budget, state.reducedMotion);
       }
       // Distant animals still behave but skip most of their animation work.
       if (animated || a.meal || !step) continue;

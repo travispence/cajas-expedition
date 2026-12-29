@@ -34,9 +34,11 @@
     <button id="photo" aria-label="Download PNG photograph" title="Download PNG photograph"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
   </nav>
   <div id="lens" hidden aria-label="Camera controls">
-    <button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button>
+    <button id="out" aria-label="Zoom out">−</button>
+    <button id="whole" title="Reset zoom and focus" aria-label="Reset zoom and focus"><span id="power">1×</span></button>
+    <button id="in" aria-label="Zoom in">+</button>
   </div>
-  <p id="hint">Drag to orbit · Scroll to zoom</p>
+  <p id="hint">Tap to focus · Drag to orbit · Scroll to zoom</p>
   <div id="progress" role="progressbar" aria-label="Distance along the trail" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0"><i></i></div>
   <script type="module" src="./walk.js"></script>
 </body>

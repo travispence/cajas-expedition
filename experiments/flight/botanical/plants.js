@@ -14,7 +14,7 @@ export const plants = [
   [386, 'berberis-shrub', 'Berberis rigida', 'Orange bells and blue berries hang below the spiny branches.'],
   [444, 'gynoxys-corymbs', 'Gynoxys', 'Flat sprays of yellow flower heads rise above broad leaves.'],
   [502, 'brachyotum-bells', 'Brachyotum jamesonii', 'Crimson bells hang beneath pairs of hairy leaves.'],
-  [565, 'polylepis-3d', 'Polylepis', 'Trace the red trunk into crooked branches and clusters of three leaflets.'],
+  [565, 'polylepis-3d', 'Polylepis', 'Follow the peeling red bark to the tips. Look for paired leaflets and a single one at the end.'],
   [618, 'oreocallis-racemes', 'Oreocallis grandiflora', 'Long pale styles arc out of curled pink flowers.'],
   [677, 'epidendrum-canes', 'Epidendrum', 'Pink orchid flowers cluster at the tips of reed-like canes.'],
   [737, 'gaultheria-shoots', 'Gaultheria', 'Small pink urns hang beneath the arching shoots.'],

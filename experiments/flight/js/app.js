@@ -23,7 +23,7 @@ import { makeSoundCaptions } from './sound-captions.js';
 import { makeHaptics } from './haptics.js';
 import { usePad, currentPad } from './pad-labels.js';
 import { birdById, regionAt } from './avifauna/guide.js';
-import { animalAt, fieldSubjects, identifySubjects } from './photo-wildlife.js';
+import { animalAt, fieldSubjects, identifySubjects, portraitMeadow } from './photo-wildlife.js';
 import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta, remoteCode } from './cajas-gamepad.js';
@@ -2109,6 +2109,12 @@ function frameToreadora(){
 }
 function focusedAnimal(){
   if(lens?.turf)return lens.turf;
+  if(birdStudy?.plant&&fieldCamera?.active){
+    const mesh=birdStudy.plant;
+    const {center,radius}=mesh.geometry.boundingSphere;
+    const target=mesh.localToWorld(center.clone());
+    return {kind:'botanical',target,plant:mesh.position,radius:clamp(radius*mesh.scale.y*.62,.14,.34)};
+  }
   const subject=lens?.animal??birdStudy?.target??watch?.target;
   // Nearby tussocks bend down in the same short corridor used by the
   // meadow camera. Taller foliage and terrain still occlude the bird.
@@ -2117,6 +2123,7 @@ function focusedAnimal(){
     return {x:subject.x,y:subject.y,z:subject.z,heading:subject.heading,profile:{body:subject.sp.length}};
   }
   if(subject?.profile)return subject;
+  if(fieldCamera?.active&&!subject&&!lens?.active)return portraitMeadow(camera,world,fauna);
   if(subject || watch || fieldCamera?.active || lens?.active)return null;
   return wilderness?.sightline()??null;
 }
@@ -3923,6 +3930,7 @@ function animate(time){
     if(fieldCamera.active){
       fieldCamera.apply();
       world.update(0,elapsed,camera,motionPref,0,null,focusedAnimal());
+      fieldCamera.beforeDraw(performance.now());
       if (lens.draw()!==false) fieldCamera.observe(performance.now());
     }
     return;
@@ -4045,7 +4053,7 @@ function animate(time){
     // Large animals react to the hiker, or to a low-flying condor; not from high above.
     const high=pilot.mode!=='walk'&&pilot.y-world.sampleHeight(pilot.x,pilot.z)>40;
     fauna.update(dt,{deferRoster:expedition.inBook,high,studying:lens.active,
-      detail:autoQuality.state().detail,
+      detail:autoQuality.state().detail,reducedMotion:motionPref,
       observer:pilot.mode==='walk'?{x:pilot.x,y:pilot.y-1.85,z:pilot.z}:pilot,frameDt:movementDt,camera});
   }
   soundscape?.update(dt,{camera,speed:pilot.mode==='walk'?walkingSpeed:pilot.actualSpeed,atmosphere:sceneAtmosphere,timeScale:wildlife?.timeScale??1,
@@ -4165,6 +4173,7 @@ function drawFrame(rawDt){
   renderer.toneMappingExposure=baseExposure*(1+.115*canopyAdaptation);
   updateShadows(sunDirection,!slalom.active && !fishing.airborne && !expedition.inBook && world.localShadows,
     watch?.target?.profile ? watch.target : null,walking && preferences.walkFirstPerson);
+  if(fieldCamera.active)fieldCamera.beforeDraw(performance.now());
   const drawn=lens.draw();
   if (fieldCamera.active && drawn!==false) fieldCamera.observe(performance.now());
   // Apply the effect only to live play. The shutter and subject identification

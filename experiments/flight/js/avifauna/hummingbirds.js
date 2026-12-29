@@ -1,4 +1,6 @@
-import { BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute } from '../../vendor/three.module.js';
+import { BufferGeometry, Color, Float32BufferAttribute } from '../../vendor/three.module.js';
+
+import {billOffset} from './corolla.js';
 
 // ETAPA 2012, printed pages 20–25. Measurements below are design dimensions
 // in millimetres. See docs/gameplay/birds/hummingbirds.md for interpretation.
@@ -8,126 +10,183 @@ const outer = v => Math.abs(2 * v - 1);
 const fleck = (x, y, z) => Math.sin(x * 47 + z * 53 + y * 67) > .28;
 const speckled = (x, y, z) => fleck(x, y, z) ? '#ac8756' : '#f6ddad';
 
-// One tapered shaft. Curve the centreline progressively and keep the distal
-// half slender, even when extended to the length of the sword-bill.
-function billPart({ headParts, beakGeometry, at, solid, sp }, drop) {
-  const { beak, head } = sp;
-  const shaft = new CylinderGeometry(beak.r * .12, beak.r, beak.length, 7, 6, true);
-  shaft.rotateX(-Math.PI / 2).translate(0, 0, -beak.length / 2);
-  const p = shaft.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = -p.getZ(i) / beak.length;
-    p.setY(i, p.getY(i) - drop * t * t);
+// Two cutting edges meeting in a narrow seam. The broad corners of the
+// gape turn into the cheek. The final open ring stays centred on the
+// calibrated tip even on the very short and deeply curved bills.
+function billPart({headParts,beakGeometry,at,sp},drop){
+  const {beak,head}=sp,L=beak.length,R=head.r;
+  const rows=[-.08*R,.087*R,.208*R,Math.min(.4*R,.34*L)];
+  for(const t of [.185,.32,.52,.73,.882,.963])if(t*L>rows.at(-1)+.0005)rows.push(t*L);
+  rows.push(L);
+  const half=[[0,1,1.99],[.76,.69,1.44],[1,.127,2.06],[.915,0,.39],
+    [.96,-.127,1.98],[.739,-.69,1.53],[0,-1,1.6]];
+  const ring=[...half,...half.slice(1,-1).reverse().map(([x,y,b])=>[-x,y,b])];
+  const p=[],ink=[],index=[];
+  for(const [j,z] of rows.entries()){
+    const t=Math.max(0,z/L),base=Math.max(0,1-z/(.45*R))**2;
+    const radius=beak.r*(.128+.808*(1-t)**.881);
+    for(const [i,[x,y,light]] of ring.entries()){
+      const gape=base*(1-Math.abs(y))**4;
+      const spread=radius*(.96+1.88*gape);
+      p.push(x*spread,radius*y*(.88+.16*base)-drop*t*t-.0003*gape,-z);
+      ink.push(new Color(beak.color).multiplyScalar(light*(1+.25*base)));
+      if(j){
+        const k=j*ring.length+i,next=j*ring.length+(i+1)%ring.length;
+        index.push(k-ring.length,next-ring.length,k,k,next-ring.length,next);
+      }
+    }
   }
-  shaft.computeVertexNormals();
-  const part = headParts.find(item => item.geometry === beakGeometry);
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(p,3));
+  g.setIndex(index);g.computeVertexNormals();
+  const part=headParts.find(item=>item.geometry===beakGeometry);
   beakGeometry.dispose();
-  part.geometry = shaft;
-  part.matrix = at(0, head.up - head.r * .12, -head.forward - head.r * .95);
-  part.paint = solid(beak.color);
+  part.geometry=g;
+  part.matrix=at(0,head.up-R*.12,-head.forward-R*.95);
+  part.paint=(_x,_y,_z,i)=>ink[i];
 }
 
-function detail(options) {
-  const { sp, sphere, at, solid, bodyParts, headParts, legParts } = options;
-  const { head: h, puff, eyeSpot } = sp;
-  // The short, full neck should still overlap the breast at the largest
-  // lookout yaw. Tuck it into a rounded breast instead of a long keel.
-  const [bw, bh, bl] = sp.body;
-  bodyParts[2].matrix = at(0, -.035 * bh, -.55 * bl, bw * .97, bh * 1.04, bl * .59, -.19);
-  if (sp.spots) {
-    // Draw the speckles directly onto the breast. Stagger alternating rows
-    // around the breast and fade the pattern as it reaches the flanks.
-    const breast = bodyParts[2], original = breast.paint;
-    breast.geometry.dispose();
-    breast.geometry = sphere(40, 22);
-    breast.paint = (x, y, z) => {
-      const base = original(x, y, z);
-      if (z > -.3 || y > .15 || y < -.82) return base;
-      const row = Math.round(Math.acos(y) / Math.PI * 22);
-      const angle = Math.round(Math.atan2(x, -z) / Math.PI * 20);
-      const spot = row % 2 === 0 && (angle + row / 2) % 2 === 0;
-      return spot ? base.lerp(new Color(sp.spots), Math.min(1, -z * 1.5)) : base;
-    };
-  }
-  // More samples at the small throat, brow and cheek patches.
-  const skull = headParts[1];
-  skull.geometry.dispose();
-  skull.geometry = sphere(18, 12);
-  billPart(options, sp.beak.drop);
-  for (const sign of [-1, 1]) {
-    headParts.push({
-      geometry: sphere(5, 4), paint: solid('#fff8df'),
-      matrix: at(sign * h.r * .955, h.up + h.r * .29, -h.forward - h.r * .52, h.r * .052),
-    });
-    if (eyeSpot) headParts.push({
-      geometry: sphere(6, 4), paint: solid(eyeSpot),
-      matrix: at(sign * h.r * .89, h.up + h.r * .14, -h.forward - h.r * .07, h.r * .06, h.r * .1, h.r * .16),
-    });
-  }
-  if (puff) {
-    // Mounted on each upper leg so both tufts follow the feet when tucked.
-    const size = sp.legHeight * .48;
-    legParts.push({
-      geometry: sphere(9, 6), paint: solid('#fffaf0'),
-      matrix: at(0, -sp.legHeight * .54, 0, size, size * 1.18, size),
-    });
-  }
-}
-
-// A fan-shaped tail with a deep notch would still fill the space between
-// the trains. Give the two outer feathers their own swept, cambered ribbons.
-function trainGeometry(geometry) {
-  const { tail, tailColor } = geometry.sp;
-  const positions = [], colors = [], indices = [];
-  for (const side of [-1, 1]) {
-    for (let feather = 0; feather < 4; feather++) {
-      const scale = [1, .57, .33, .23][feather];
-      const start = positions.length / 3;
-      for (let i = 0; i <= 16; i++) {
-        const t = i / 16;
-        const u = t * scale;
-        const axis = side * (tail.root + (tail.tip - tail.root) * u) * (.47 - .135 * feather);
-        const width = tail.root * (.46 - feather * .04) * (1 - .88 * t ** 10);
-        const color = tailColor(u, side > 0 ? 1 : 0);
-        for (let j = 0; j <= 2; j++) {
-          const ridge = j === 1;
-          const y = tail.length * (-.18 * u + .15 * u ** 3) - feather * .00036;
-          positions.push(axis + (j - 1) * width, y + (ridge ? .0007 : 0), u * tail.length);
-          colors.push(...color.clone().multiplyScalar(ridge ? 1.45 : .88).toArray());
-          if (j && i) {
-            const k = start + 3 * i + j;
-            indices.push(k - 4, k - 1, k, k, k - 3, k - 4);
-          }
+// Five tiny feather tips lie along the cheek. The white mark follows
+// the skull and traps a narrow line of shade where one tip covers another.
+function eyeFeathers(h,sign,colour,at){
+  const p=[],rgb=[],index=[];
+  for(let row=0;row<5;row++){
+    const offset=row-2;
+    const extent=.305-.013*offset*offset+.024*Math.cos(row*3.9);
+    for(let i=0;i<5;i++){
+      const t=i*.25,base=p.length/3;
+      const z=-.216+.01*offset*offset+extent*t;
+      for(let j=-1;j<=1;j++){
+        const lozenge=(.51+.57*Math.sin(t*Math.PI))*(1-t**8*.95);
+        const y=.165-.081*t+.033*offset*(.69+.31*Math.sin(t*Math.PI)-.34*t)+.029*j*lozenge;
+        const x=(.934-.146*(y-.115)**2)*Math.sqrt(1-((z-.008)/1.087)**2);
+        const lip=.008*(1-j*j)*lozenge+.0017*row;
+        p.push(sign*(x+lip+.0007),y,z-.009*j*j);
+        const tone=1-.19*j*j-.066*Math.sin(row*3.3+t)-.045*t-.27*(1-t)**4;
+        new Color(colour).multiplyScalar(tone).toArray(rgb,rgb.length);
+        if(i&&j>-1){
+          const a=base+j+1;
+          const face=(u,v,w)=>sign>0?index.push(u,w,v):index.push(u,v,w);
+          face(a-4,a-1,a-3);face(a-3,a-1,a);
         }
       }
     }
   }
-  geometry.tail.dispose();
-  geometry.tail = new BufferGeometry();
-  geometry.tail.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.tail.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  geometry.tail.setIndex(indices);
-  geometry.tail.computeVertexNormals();
-  geometry.tail.computeBoundingSphere();
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(p,3));
+  geometry.setIndex(index);geometry.computeVertexNormals();
+  return {geometry,matrix:at(0,h.up,-h.forward,h.r),paint:(_x,_y,_z,i)=>new Color().fromArray(rgb,i*3)};
 }
 
-// Transform the bill tip through the two pivots in createBird.apply, at
-// stepHummer's feeding pitch. Peak probing advances about a further 20 mm.
+function detail(options) {
+  const { sp, sphere, at, solid, headParts, legParts } = options;
+  const { head: h, puff, eyeSpot } = sp;
+  billPart(options, sp.beak.drop);
+  if(eyeSpot)for(const sign of [-1,1])headParts.push(eyeFeathers(h,sign,eyeSpot,at));
+  if (puff) {
+    // Soft tibial down flares over the tarsus. Break up the lower edge
+    // into short tufts and keep a shaded gap between the two legs.
+    const H=sp.legHeight;
+    const tuft=sphere(18,7),v=tuft.attributes.position;
+    for(let i=0;i<v.count;i++){
+      const x=v.getX(i),y=v.getY(i),z=v.getZ(i);
+      const tip=i%19%2;
+      const spread=.895-.255*y+.105*tip;
+      v.setXYZ(i,x*spread,.98*y-.16*tip*(1-y*y),z*spread+.19*y);
+    }
+    tuft.computeVertexNormals();
+    legParts.push({
+      geometry:tuft,
+      paint:(x,y,z,i)=>new Color(0xfffcf0).multiplyScalar(Math.min(1,.81+.14*(i%19%2)+.14*y-.08*z)),
+      matrix:at(0,-.41*H,.139*H,.414*H,.51*H,.491*H),
+    });
+  }
+}
+
+// Five overlapping pairs. The colour boundary belongs to each rectrix,
+// not to a repeating distance along the whole fan. R1 is central. R5 has
+// a narrow light outer web and carries most of the length. Keep the guide
+// dimensions and treat the intervening lengths and camber as estimates.
+function trainGeometry(geometry) {
+  const {sp,tail:original}=geometry;
+  const {tail,guide}=sp,green=guide===54,short=tail.length<.07;
+  const positions=[],colors=[],lining=[],indices=[],spread=[],flex=[],grain=[];
+  const central=green?.0217:.0248;
+  const rows=[0,.15,.32,.47,.59,.68,.79,.854,.913,.951,.979,.994,1];
+  const vanes=[-1,-.105,0,.118,1];
+  function shade(r,t,d,under){
+    const lightEdge=r===4&&d>0&&t<(green?short?.8:.665:.49);
+    if(lightEdge)return under?0xad9d85:0x9a8d79;
+    if(green){
+      const outer=r===4;
+      if(t>(outer?.9:.824))return outer?0x537443:0x33854e;
+      if(outer)return t<.53||d>0?0x211f2e:short?0x26242b:0x233e29;
+      if(t<.31+.045*r)return under?0x232029:0x23382b;
+      return under?0x214534:short&&r===3?0x2c6441:0x228458;
+    }
+    if(t>.788+r*.043)return r<2?0x3a6747:0x334731;
+    return t>.651?0x19223a:under?0x262533:0x201f2b;
+  }
+  for(const side of [-1,1])for(let r=0;r<5;r++){
+    const length=central+(tail.length-central)*(r/4)**(short?1.63:green?2.15:2.85);
+    const start=positions.length/3;
+    for(let i=0;i<rows.length;i++){
+      const t=rows[i],z=t*length,u=z/tail.length;
+      const root=tail.root*(r+.28)*.102;
+      const rise=r/4;
+      const x=root+u*tail.tip*(.018+.296*rise**1.19);
+      const drift=.006*Math.sin(u*4.8+side*.62+r*.173)*u*tail.length;
+      const y=tail.length*u*(-.18+.15*u*u)-.00046*r;
+      // Keep every cross-section perpendicular to the same axis. Pulling
+      // back the two edges at the tip inverted the shortest inner vanes.
+      const rounding=Math.min(.29,.0061/length);
+      const curve=Math.max(0,(t+rounding-1)/rounding);
+      const taper=Math.sqrt(1-.999*curve**2);
+      const width=tail.root*(.369+.029*r)*taper*(1-.17*t+.043*Math.sin(t*5.4+r));
+      for(let j=0;j<vanes.length;j++){
+        const d=vanes[j],v=Math.abs(d),quill=d===0;
+        const w=width*d*(d>0?(r===4?.46:.79):1);
+        positions.push(side*(x+w+drift),y+(.00019*(1-v)+(quill?.000092:0)-.00016*d)*taper,z);
+        grain.push(d,1000*z+1.422*side*r);
+        // Keep the basal widths fixed. Even a widely braking bird does
+        // not stretch the pen of each flight feather as its tail opens.
+        const fork=u*(r+.17)*.37*tail.tip;
+        spread.push(side*fork,-.0014*rise*t,0);
+        const bow=u*u*tail.length;
+        flex.push(.024*bow,.052*bow*(1+side*.37),0);
+        const value=quill?1.48:d<0?.92:1.12;
+        for(const [list,under] of [[colors,false],[lining,true]])
+          new Color(shade(r,t,d,under)).multiplyScalar(value).toArray(list,list.length);
+        if(i&&j){
+          const k=start+i*vanes.length+j,a=k-vanes.length-1;
+          if(side===1)indices.push(a,k-1,k,a,k,a+1);
+          else indices.push(a,k,k-1,a,a+1,k);
+        }
+      }
+    }
+  }
+  original.dispose();
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(positions,3));
+  g.setAttribute('color',new Float32BufferAttribute(colors,3));
+  g.setAttribute('underwing',new Float32BufferAttribute(lining,3));
+  g.setAttribute('uv',new Float32BufferAttribute(grain,2));
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=[spread,flex].map(values=>new Float32BufferAttribute(values,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();g.computeBoundingSphere();
+  geometry.tail=g;
+}
+
+// Standby used by flights, guided encounters and the original open shrubs.
 function flowerOffset(sp) {
-  const [, bh, bl] = sp.body, { head, beak } = sp;
-  const pitch = .85, tilt = pitch * .45;
-  const tip = head.forward + head.r * .95 + beak.length;
-  const rise = head.up - head.r * .12 - beak.drop;
-  return {
-    reach: .017 + bl * .78 * Math.cos(pitch) - bh * .62 * Math.sin(pitch)
-      + tip * Math.cos(tilt) - rise * Math.sin(tilt),
-    height: sp.legHeight + bh * .82 + bh * .62 * Math.cos(pitch) + bl * .78 * Math.sin(pitch)
-      + rise * Math.cos(tilt) + tip * Math.sin(tilt),
-  };
+  const offset=billOffset(sp,.85,.85*.45);
+  offset.reach+=.017;
+  return offset;
 }
 
-// Each colour function receives unscaled local coordinates. Dark edges and
-// flecks are baked into the shared mesh. No per-frame shader or texture cost.
+// Each colour function receives unscaled local coordinates. Broad marks are
+// baked into the shared mesh. Fine spots use the common breast texture.
 function plumage(p) {
   return {
     spots: p.spots,
@@ -180,6 +239,7 @@ export default function profiles(base) {
       ...plumage(colors),
       variants: female ? [{}, plumage({ ...colors, ...female })] : undefined,
     };
+    if (female?.fork!=null) sp.variants[1].tail={...sp.tail,curve:female.fork};
     if (female?.train) {
       sp.finishGeometry = trainGeometry;
       sp.variants[1].length = mm(length - tail + female.train);
@@ -217,12 +277,14 @@ export default function profiles(base) {
 
   add(41, 'Ecuadorian Hillstar', 'Estrella ecuatoriana', 'Oreotrochilus chimborazo',
     'Watch orange chuquiraga flowers in open páramo. Males have a violet hood and white belly. Females show a pale, spotted throat and white outer tail feathers.',
-    { length: 115, bill: 20, drop: 3, tail: 31, span: 69, beat: 28, eyeSpot: white }, {
+    { length: 115, bill: 20, drop: 3, tail: 31, span: 69, beat: 28, fork: -.085, eyeSpot: white }, {
       crown: '#453eb2', cheek: '#392991', throat: '#422598', back: '#758142', breast: white, belly: white,
       body: (x,y,z) => y < -.46 && Math.abs(x) < .32 && z > -.5 && '#974429',
-      tail: (u,v) => outer(v) > .38 ? white : '#24533f',
+      tail: (u,v) => outer(v)<.21 ? '#1f332b' :
+        (outer(v)>.83 && u>.45) || u>.968 ? '#1c2528' : white,
     }, {
       crown: '#758258', cheek: '#7a8875', throat: white, body: undefined, belly: '#e8d6b4',
+      fork:-.032, tail: (u,v) => outer(v)>.56 && u>.69 ? white : '#283b33',
       face: (x,y,z) => y < -.15 && z < 0 && speckled(x,y,z),
     });
 
@@ -247,11 +309,11 @@ export default function profiles(base) {
 
   add(44, 'Mountain Velvetbreast', 'Colibrí terciopelo', 'Lafresnaya lafresnayi',
     'A strongly curved bill and flashes of white in the tail stand out at a flowering shrub. Males have a velvety black belly and females have spotted underparts.',
-    { length: 108, bill: 24, drop: 6, tail: 29, span: 66, beat: 33, eyeSpot: white }, {
+    { length: 108, bill: 24, drop: 6, tail: 29, span: 66, beat: 33, fork: -.19, eyeSpot: white }, {
       crown: '#488754', back: '#336848', throat: '#34a463', breast: '#318355', belly: '#131416',
-      tail: (u,v) => outer(v) < .25 ? '#296741' : u > .81 ? dark : white,
+      tail: (u,v) => outer(v) < .25 ? '#296741' : u > .74 ? dark : '#e7e6e1',
     }, {
-      throat: '#e8d9ad', body: (x,y,z) => y < .12 && (fleck(x,y,z) ? '#497240' : '#f0dfb3'),
+      throat: '#e8d9ad', body: (x,y,z) => y < .12 && '#f0dfb3', spots:'#497240',
     });
 
   add(45, 'Great Sapphirewing', 'Alizafiro grande', 'Pterophanes cyanopterus',
@@ -283,9 +345,9 @@ export default function profiles(base) {
   add(48, 'Sword-billed Hummingbird', 'Colibrí pico espada', 'Ensifera ensifera',
     'The bill alone is about ten centimetres long. Watch for it held high on a perch. At Llaviucu this bird searches the forest for deep tubular flowers.',
     { length: 235, bill: 100, drop: -4, tail: 43, span: 84, beat: 26, fork: -.29, stance: .8, eyeSpot: white }, {
-      crown: '#79572f', back: '#32603c', throat: '#59532d', breast: '#719c42', belly: '#2f6941',
-      tail: '#28322c',
-    }, { throat: white, body: (x,y,z) => y < -.3 && (fleck(x,y,z) ? '#44623e' : white) });
+      crown: '#746035', back: '#43723e', throat: '#424328', breast: '#479255', belly: '#497444',
+      tail: '#254e37', flight: '#484349',
+    }, { throat: white, breast: '#eeeac9', belly: '#eeeac9', spots:'#375e36', body: (x,y,z)=>y>-.25&&x*x>.50&&'#597846' });
 
   add(49, 'Chestnut-breasted Coronet', 'Coronita pechicastaña', 'Boissonneaua matthewsii',
     'A green head and back contrast with deep chestnut below. Look among the trees around clearings on the western side of the park.',
@@ -324,19 +386,23 @@ export default function profiles(base) {
   add(53, 'Black-tailed Trainbearer', 'Colacintillo colinegro', 'Lesbia victoriae',
     'The male trails long, nearly black outer tail feathers behind a small green body. Females have shorter tails. Check flowering bushes in open scrub and páramo.',
     { length: 240, bill: 16, drop: 2, tail: 162, span: 61, beat: 33, fork: -.78, width: 1.23 }, {
-      crown: '#548d40', back: '#356c3a', throat: '#18a362', breast: '#589949', belly: '#a3af49',
-      tail: u => u < .29 || Math.sin(u * 40) > .91 ? '#25563b' : '#171722',
+      crown: '#598a41', back: '#356c3a', throat: '#27895d', breast: '#487e39', belly: '#829344',
+      body: (x,y,z) => y<.04 && (z<-.53 && Math.abs(x)<(-z-.5)*1.45 ? '#1c9453':
+        z>.064&&Math.abs(x)<.43 ? '#bea766':z<-.08 ? '#457744':null),
+      tail: u => u>.943?'#334731':'#201f2b',
     }, {
-      train: 52, throat: '#d5d6a6', body: (x,y,z) => y < 0 && (fleck(x,y,z) ? '#518239' : '#f1efca'),
+      train: 52, throat: '#dfdfbe', body: (x,y,z) => y<0 && (z>.26?'#ebd6a9':'#ecedd6'), spots:'#496e3c',
     });
 
   add(54, 'Green-tailed Trainbearer', 'Colacintillo coliverde', 'Lesbia nuna',
-    'Look for green bands flashing across a forked tail as this bird moves between small flowers. The male’s train is shorter and greener than the Black-tailed Trainbearer’s.',
-    { length: 160, bill: 13, drop: 1, tail: 88, span: 53, beat: 36, fork: -.68, width: 1.12 }, {
-      crown: '#579343', back: '#347544', throat: '#8ab12f', breast: '#6daf39', belly: '#94bd5b',
-      tail: u => Math.sin(u * 32) > -.24 ? '#1c9960' : '#1d3535',
+    'Look for green inner feathers and bronze tips on the forked tail as this bird turns. The male’s train is shorter and greener than the Black-tailed Trainbearer’s.',
+    { length: 160, bill: 13, drop: .18, tail: 88, span: 53, beat: 36, fork: -.68, width: 1.12 }, {
+      crown: '#898b37', back: '#5f7e3d', throat: '#879f31', breast: '#798f3f', belly: '#9d9b4e',
+      body: (x,y,z) => y<.045 && (z<-.704&&Math.abs(x)<.51?'#85a72e':
+        z>.36&&Math.abs(x)<.39?'#d4be8a':null),
+      tail: u => u>.84?'#537443':u>.39?'#228458':'#23382b',
     }, {
-      train: 38, throat: '#e3e4b2', body: (x,y,z) => y < .13 && (fleck(x,y,z) ? '#62954c' : white),
+      train: 38, throat: '#eee8cc', body: (x,y,z) => y<.065 && (z>.15?'#eec992':'#f3ebd4'), spots:'#798642',
     });
 
   add(55, 'Purple-backed Thornbill', 'Picoespina dorsipúrpura', 'Ramphomicron microrhynchum',
@@ -346,7 +412,7 @@ export default function profiles(base) {
       flight: '#574159', tail: '#69354a',
     }, {
       crown: '#467647', cheek: '#355537', back: '#386d46', throat: white,
-      body: (x,y,z) => y < .12 && (fleck(x,y,z) ? '#4f8245' : white),
+      body: (x,y,z) => y < .12 && white, spots:'#4f8245',
     });
 
   add(56, 'Viridian Metaltail', 'Metalura verde', 'Metallura williami',
@@ -390,4 +456,35 @@ export default function profiles(base) {
     }, { throat: '#f5d8ab', breast: '#fff2d9', tail: (u,v) => outer(v) > .54 ? '#b77040' : dark });
 
   return birds;
+}
+
+// Two narrow channels share a dark base at the bill tip. Keep their
+// breadth constant as the tongue projects, and open just the distal ends.
+// One small mesh shared by all hummingbirds, allocated on the first lick.
+export function tongueGeometry(){
+  const position=[],color=[],index=[];
+  const rings=[[-.028,.50,.62,0x623a3a],[.22,.69,.92,0x9d6052],[.64,.8,.94,0xb77a64],
+    [.86,1.06,.86,0xc89981],[.97,1.33,.56,0xe8c796],[1,1.38,.02,0xffdaae]];
+  const n=6,r=.000138;
+  for(const side of [-1,1]){
+    for(const [t,d,w,pigment] of rings){
+      const c=new Color(pigment);
+      const base=position.length/3;
+      for(let i=0;i<n;i++){
+        const u=i*Math.PI*2/n;
+        position.push(r*(Math.cos(u)*w+side*d),r*.69*Math.sin(u)*w,-t);
+        const s=.94+.13*Math.cos(u)*side;
+        color.push(c.r*s,c.g*s,c.b*s);
+        if(t>0){
+          const j=base+i,k=base+(i+1)%n;
+          index.push(j-n,j,k-n,k-n,j,k);
+        }
+      }
+    }
+  }
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(position,3));
+  g.setAttribute('color',new Float32BufferAttribute(color,3));
+  g.setIndex(index);g.computeVertexNormals();
+  return g;
 }

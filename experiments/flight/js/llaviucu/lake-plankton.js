@@ -12,10 +12,22 @@ export function waterFlea(c,t,small,stroke){
   line(c,5.1,'#997544',-25,-15,-3,-19,23,-13,9,14);
   line(c,2.65,'#574324',-25,-15,-3,-19,23,-13,9,14);
   line(c,.86,'#e4d589',-25,-16,-3,-20,23,-14,9,13);
-  for(let i=0;i<6;i++){
-    const k=i/5;
+  // The postabdomen bends back toward the shell opening. The food
+  // groove and comb of setae move together during each filtering beat.
+  const flex=1.3*Math.sin(14*t);
+  c.save();c.translate(10,12);c.rotate(.11*flex);
+  shape(c,'M-3 -1 Q1 -3 5 1 Q9 9 3 12 L-11 10 Q-3 9 -2 6Z','#ddac6b99','#704b2f',.44);
+  line(c,.54,'#66421d',-8,10,-13,10,-15,6);
+  for(let i=0;i<7;i++)line(c,.19,'#825427',-7+1.53*i,10.5,-8+1.63*i,12.37);
+  c.restore();
+  const pairs=small?6:5;
+  for(let i=0;i<pairs;i++){
+    const k=i/(pairs-1);
     oval(c,-16+23*k,3+10*k,7.1,2.95,.7+.3*Math.sin(t*33+3*k),'#efce8e86','#704626',.34);
-    for(let j=0;j<6;j++)line(c,.21,'#654928',-13+23*k,4+10*k,-7+23*k+j*.65,14+10*k-j*.3);
+    for(let j=0;j<8;j++){
+      const reach=1.86*Math.sin(t*33+3*k);
+      line(c,.19,'#654928',-13+23*k,4+10*k,-7+23*k+j*.54+reach,14+10*k-j*.28);
+    }
   }
   for(let i=0;i<(small?4:3);i++){
     const x=6+7*i,y=-21+i*i*1.75;
@@ -35,10 +47,17 @@ export function waterFlea(c,t,small,stroke){
   if(small){
     shape(c,'M-36 -7 Q-46 29 -17 35 Q-38 23 -27 -5 Z','#d4b673b5','#66411c',.5);
     line(c,.38,'#fdf5c2',-34,-4,-43,21,-20,33);
+    line(c,.24,'#593c23',-35,-6,-41,-9,-44,-14);
     eye(c,-29,-12,4.62,'#ad7e3c');
   }else{
     eye(c,-30,-24,4.48,'#aa6e26');
     oval(c,-32,-15,.93,.93,0,'#27180f');
+    // Denticles along the spine and ventral margin, visible in macro.
+    for(let j=0;j<15;j++){
+      const u=j/15;
+      line(c,.15,'#845127',30+u*15,15+u*24,31.8+u*15,15.8+u*24);
+      line(c,.13,'#725429',24+u*21,22+u*17,24.72+u*21,23.43+u*17);
+    }
   }
   for(let i=0;i<17;i++){
     const alpha=i*2.4,rad=Math.sqrt(r())*3;
@@ -52,12 +71,19 @@ export function waterFlea(c,t,small,stroke){
     const ink=pair?'#8c5628':'#82512587';
     line(c,3.18,ink,0,0,3,10,0,21);
     line(c,1.4,'#f1d691',0,0,3,10,0,21);
+    oval(c,0,21,1.88,1.34,.084,'#b77331','#694220',.29);
     for(const sign of [-1,1]){
       const x=sign*7;
       line(c,1.3,ink,0,21,x,28,x,33);
       for(let i=0;i<3;i++){
         const d=3*i-3;
-        line(c,.39,ink,x,33,x+d,35,x+d*3+3*sign,42-1.22*Math.abs(d));
+        const tip=x+d*3+3*sign,high=42-1.22*Math.abs(d);
+        line(c,.39,ink,x,33,x+d,35,tip,high);
+        for(let j=1;j<6;j++){
+          const u=j/6,y=33+4*u+(high-37)*u*u;
+          const px=x+2*d*u+(d+3*sign)*u*u;
+          line(c,.12,ink,px,y,px+sign*1.19,y+.17);
+        }
       }
     }
   }
@@ -74,11 +100,13 @@ export function copepod(c,t,kick){
     c.save();c.scale(sign,1);
     c.save();c.translate(4,-24);c.rotate(.67*kick+.06*Math.sin(5*t));
     let x=0,y=0;
-    for(let i=0;i<21;i++){
-      const u=i/21,dx=(2.51-.82*u),dy=(u-.51)*4.4;
+    for(let i=0;i<24;i++){
+      const u=i/24,dx=(2.22-.71*u),dy=(u-.51)*3.88;
       line(c,1.52-u,'#6c341a',x,y,x+dx,y+dy);
       line(c,1.1-u,'#e9b25e',x,y,x+dx*.85,y+dy*.85);
-      line(c,.19,'#9c5924',x,y,x+2,y-1.8-4*r());
+      line(c,.24,'#582d1a',x,y,x+2,y-1.8-4*r());
+      if(i%2===1)line(c,.15,'#ebcf8d',x,y,x-.35,y-1.17);
+      if(i<9)oval(c,x,y,.76-u,.83-u,0,'#7c3518','#eebd6a',.13);
       x+=dx;y+=dy;
     }
     c.restore();

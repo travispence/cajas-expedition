@@ -12,6 +12,7 @@ function leg(c,x,y,x2,y2,x3,y3,w){
     }
   }
   line(c,.27,'#352216',x3,y3,x3-.18,y3+.8,x3-1,y3+.83);
+  for(let i=1;i<=5;i++)line(c,.065,'#594123',x3-.15*i,y3+.66,x3-.2*i,y3+.43);
 }
 
 // The larva backs into its sand case. Only the head and thorax project,
@@ -44,7 +45,12 @@ export function caseBuilder(c,t,motion,detail){
     const grain=(.81+r())*(detail?1.42:2.9)*(.59+.52*u);
     const colors=bright?['#e4c699','#b7956c','#645339','#977759']:['#3b2a20','#836749','#614325','#aa7f51'];
     const ink=colors[Math.floor(r()*4)],angle=r()*Math.PI;
-    oval(c,x,y,grain,.7*grain,angle,ink,'#372719',.19);
+    if(i%3===1){
+      // Angular mineral chips among the rounded grains of the spiral.
+      c.save();c.translate(x,y);c.rotate(angle);c.scale(grain,grain);
+      shape(c,'M-1 -.2 L-.59 -.71 L.64 -.56 L.91 .22 L.1 .86 L-.7 .47Z',ink,'#372719',.11);
+      c.restore();
+    }else oval(c,x,y,grain,.7*grain,angle,ink,'#372719',.19);
     if(y>0)oval(c,x,y,grain,.7*grain,angle,'rgba(30,11,2,'+y*.012+')');
     if(detail)oval(c,x-.22*grain,y-.39*grain,.43*grain,grain*.16,angle,'#fff2c988');
   }
@@ -74,9 +80,14 @@ export function nymph(c,t,motion){
     if(i>=7)continue;
     const a=.7*Math.sin(t*13+i*.72);
     c.save();c.translate(x,-.16);c.rotate(-.68+a*.24);
-    oval(c,3,-1,3.7,1.69+a*.35,.04,'#eee49ab8','#875322',.17);
+    c.scale(1,1+.19*a);
+    shape(c,'M-.2 .3C.77 -2.36 3.89 -3.95 6.5 -2 Q7 .74 1.1 .41Z',
+      shade(c,1,-2,5,1,'#f7f8e0c4','#eeedbd9f','#fff8cce1'),'#875322',.17);
     line(c,.13,'#946137',0,0,1,-1.7,6,-.89);
-    for(let k=1;k<6;k++)line(c,.072,'#996f3e',k,-1,k+.75,-2.33+k*.06);
+    for(let k=1;k<6;k++){
+      line(c,.072,'#996f3e',k,-1,k+.75,-2.33+k*.06);
+      line(c,.065,'#996f3e',k,-1,k+.59,.24-.04*k*k);
+    }
     c.restore();
   }
   oval(c,-21,-1,11,6.78,0,shade(c,-24,-8,-24,6,'#4f321a','#c68e3b','#80401c','#cba961'),'#322516',.5);

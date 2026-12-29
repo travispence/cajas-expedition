@@ -25,10 +25,11 @@ function foliage(tips,roll,habit){
   const pos=[],uv=[],idx=[];
   for(const {center,turn,width} of tips) {
     for(let j=0;j<21;j++){
-      const a=turn+golden*j,angle=roll()*tau;
+      const a=turn+golden*j,angle=turn+1.57+(roll()-.5)*2.88;
       const reach=width*Math.sqrt(roll());
-      const p=center.clone().add(radial(a,reach,(roll()-.45)*width));
-      const span=width*(.42+.61*roll());
+      const p=center.clone().add(radial(a,reach*.79,(roll()-.45)*width*.94))
+        .add(radial(turn,reach*.23,.019*Math.sin(turn)));
+      const span=width*(.41+.49*roll());
       const across=radial(angle,span,span*(roll()-.5)*.7);
       const tilt=j%4===0?1.05:roll()*.82;
       const along=radial(angle+Math.PI/2,tilt*span,span*(.86-tilt*.67));
@@ -37,7 +38,7 @@ function foliage(tips,roll,habit){
       const row=T.MathUtils.clamp(Math.floor(4.64+4.6*(p.y-.73)+4*edge+3.9*(roll()-.55)-habit*.84),0,8);
       for(const [s,t] of [[0,0],[1,0],[1,1],[0,1]]){
         const q=p.clone().addScaledVector(across,2*s-1).addScaledVector(along,2*t-1);
-        pos.push(q.x,q.y,q.z);uv.push((tile+s)/12,1-(row+1-t)/9);
+        pos.push(q.x,q.y,q.z);uv.push((tile+.023+s*.954)/12,1-(row+.977-.954*t)/9);
       }
       idx.push(k,k+1,k+2,k,k+2,k+3);
     }
@@ -47,6 +48,70 @@ function foliage(tips,roll,habit){
   crown.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   crown.setIndex(idx);crown.computeVertexNormals();
   return crown;
+}
+
+// Use the same tip joint as the side branch and hold the conventional
+// stand's height scale. Roots, stems and epiphytes must not move just
+// because the higher-resolution field sheet became available.
+function rootedSprays(joints,habit){
+  const roll=randomStream(40319+habit*291);
+  const pos=[],uv=[],idx=[];
+  for(const {curve,turn,width,height} of joints){
+    // Third-order wood is two straight spans between three sampled rings.
+    const nodes=[0,.5,1].map(f=>curve.getPoint(f));
+    for(let j=0;j<21;j++){
+      const small=j%3!==0;
+      const tile=(habit===1?2:14)+Number(small);
+      const t=turn+golden*j+.42*roll();
+      const tilt=(j%4===3?-.65:j%4===1?.75:.11)+.46*(roll()-.5);
+      const reach=width*(.44+.41*roll());
+      const growth=radial(t,reach,height*tilt);
+      const f=.64+1.36*(j%7)/6,i=f<1?0:1;
+      const start=nodes[i].clone().lerp(nodes[i+1],f-i);
+      const side=radial(t+Math.PI/2,1).applyAxisAngle(growth.clone().normalize(),1.64*(roll()-.5));
+      side.multiplyScalar(growth.length()*(.41+.24*roll()));
+      const k=pos.length/3;
+      for(const [x,y] of [[0,0],[1,0],[1,1],[0,1]]){
+        const q=start.clone().addScaledVector(side,2*x-1).addScaledVector(growth,y-26/448);
+        pos.push(q.x,q.y,q.z);
+        uv.push((tile%4+x)/4,1-(Math.floor(tile/4)+1-y)/4);
+      }
+      idx.push(k,k+1,k+2,k,k+2,k+3);
+    }
+  }
+  const crown=new T.BufferGeometry();
+  crown.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  crown.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  crown.setIndex(idx);crown.computeVertexNormals();
+  return crown;
+}
+
+// The overlapping middle-distance model still has three quads at each
+// former clump. Attach them to its straight, simplified branch instead
+// of the finer tree's curved wood. Negative U selects the same leaf
+// sheet on this material and keeps the existing edge test.
+export function infillSprays(g,tree,habit){
+  const {uv,position}=g.attributes;
+  let n=0;
+  for(let k=0;k<uv.count;k++){
+    if(uv.getX(k)>=.125)continue;
+    const index=Math.floor(n/3),j=n++%3;
+    const {turn,width,height}=tree.model.tips[index];
+    const start=tree.infillTips[index];
+    const angle=turn+[.21,-1.08,1.18][j];
+    const growth=radial(angle,width*(j?1.27:.78),height*[1.22,-.31,.58][j]);
+    const side=radial(angle+Math.PI/2,width*.76).applyAxisAngle(
+      growth.clone().normalize(),.71*Math.sin(turn+j*1.87));
+    const tile=habit===1?2:14;
+    for(const [i,x,y] of [[0,0,0],[1,1,0],[2,1,1],[3,0,1]]){
+      const q=start.clone().addScaledVector(side,2*x-1).addScaledVector(growth,y-26/448);
+      position.setXYZ(k+i,q.x,q.y,q.z);
+      uv.setXY(k+i,-(tile%4+x)/4,1-(Math.floor(tile/4)+1-y)/4);
+    }
+    k+=3;
+  }
+  g.computeVertexNormals();g.computeBoundingSphere();
+  return g;
 }
 
 export function timber(axes,roll,close=false){
@@ -90,9 +155,9 @@ export function timber(axes,roll,close=false){
 
 // Two growth habits informed by Weinmannia and Myrcianthes. A taller main
 // leader contrasts with a low, divided crown. These are illustrative forms.
-export function forestTree(habit){
+export function forestTree(habit,botanical=false){
   const split=habit===1,roll=randomStream(811+habit*711),clumps=randomStream(143+habit);
-  const axes=[],tips=[],stems=[],epiphytes=plantMesh();
+  const axes=[],tips=[],joints=[],stems=[],epiphytes=plantMesh();
   function axis(points,radius,tip,order){
     const curve=new T.CatmullRomCurve3(points);
     axes.push({curve,radius,tip,order});
@@ -112,19 +177,28 @@ export function forestTree(habit){
      v(.013,.482,.022),v(-.019,.654,.075),v(.001,.77,.084),v(.051,.95,.036)],.032,.006,0);
   for(let i=0;i<6;i++){
     const a=i*golden;
-    axis([trunk.getPoint(.18),radial(a,.037,.016),radial(a,.066,-.012),radial(a+.4,.12,-.072)],.014,.004,1);
+    const turn=Math.sin(a*3.62);
+    axis([trunk.getPoint(.18+.04*turn),radial(a,.038,.019),radial(a+.24*turn,.074,.003+.013*turn),
+      radial(a+.43*turn,.12+.02*turn,-.068)],.017+.002*turn,.003,1);
   }
-  const second=split?axis([trunk.getPoint(.425),v(.118,.365,.024),v(.17,.51,-.095),
-    v(.205,.616,-.073),v(.137,.795,-.107)],.021,.005,0):trunk;
+  // The low axis reaches out into a gap, dips, then sends up a daughter.
+  // Keep both forms' central leaders available to the historic bird walks.
+  const second=split?axis([trunk.getPoint(.425),v(.084,.316,.046),v(.176,.362,.018),
+    v(.217,.435,-.034),v(.17,.51,-.095),v(.205,.616,-.073),v(.137,.795,-.107)],.021,.005,0):trunk;
   for(let i=0;i<13;i++){
-    const a=i*golden+roll()*.44;
+    const a=i*golden+roll()*.68;
     const leader=i%2?trunk:second;
-    const low=leader!==trunk?.18:split?.47:.54;
-    const start=leader.getPoint(low+(.96-low)*i/13);
-    const length=(.152+.18*roll())*(1-i*.032)*(split?1.07:.87);
-    const elbow=start.clone().add(radial(a,length*.48,.049+.075*roll()));
-    const fork=elbow.clone().add(radial(a+.86,length*.26,.074+.034*roll()));
-    const tip=fork.clone().add(radial(a-.31,length*.3,.035+.079*roll()));
+    const low=leader!==trunk?.16:split?.44:.49;
+    const level=low+(.96-low)*i/13;
+    // Two additional samples shape the secondary stem's low sweep. From
+    // its midpoint up, preserve the previous spacing of its terminal buds.
+    const start=leader.getPoint(leader===trunk?level:level<.5?level*4/3:(2+4*level)/6);
+    const exposure=.86+.22*Math.sin(a-.78)+.13*Math.cos(a*2.81);
+    const length=(.164+.171*roll())*(1-i*.032)*(split?1.1:.82)*exposure;
+    const light=i<8?Math.sin(1.46*a+habit):0;
+    const elbow=start.clone().add(radial(a+.42*light,length*(.48-.094*light),.057+.081*roll()+.052*light));
+    const fork=elbow.clone().add(radial(a+.66*Math.cos(a*.67),length*.26,.067+.034*roll()-.026*light));
+    const tip=fork.clone().add(radial(a-.31,length*(.3-.07*light),.022+.086*roll()));
     const limb=axis([start,elbow,fork,tip],.0135-i*.00058,.0028,1);
     if(i===0||i===4||i===7){
       const host=limb.getPoint(.39);
@@ -139,15 +213,23 @@ export function forestTree(habit){
         const c=b+(k?1:-1)*.83;
         const p=twig.getPoint(.58+.42*k);
         const center=p.clone().add(radial(c,.047,.042));
-        axis([p,center.clone().lerp(p,.55).add(radial(c+.51,.012,-.011)),center],.0021,.00053,3);
-        tips.push({center,turn:c,width:.073+.049*roll(),height:.074+.041*roll()});
+        const curve=axis([p,center.clone().lerp(p,.55).add(radial(c+.51,.012,-.011)),center],.0021,.00053,3);
+        const shoot={center,turn:c,width:.073+.049*roll(),height:.074+.041*roll()};
+        tips.push(shoot);
+        if(botanical)joints.push({...shoot,curve,contact:base.clone().lerp(end,.58+.42*k)});
       }
     }
   }
   const wood=timber(axes,clumps),crown=foliage(tips,clumps,habit);
+  // Add whole repeat intervals so the old bark map still tiles when the
+  // optional grain sheet fails. Stage 34 Polylepis keeps its original UVs.
+  if(botanical){
+    const {uv}=wood.attributes;
+    for(let k=0;k<uv.count;k++)uv.setY(k,uv.getY(k)+(split?64:192));
+  }
   crown.computeBoundingBox();
   const scale=1/crown.boundingBox.max.y;
-  const parts=[wood,crown,epiphytes.finish('Branch bromeliads')];
+  const parts=[wood,botanical?rootedSprays(joints,habit):crown,epiphytes.finish('Branch bromeliads')];
   for(const g of parts){
     g.scale(scale,scale,scale);
     g.computeBoundingBox();g.computeBoundingSphere();
@@ -157,7 +239,8 @@ export function forestTree(habit){
     stem[2]*=scale;stem[3]*=scale;
   }
   for(const t of tips){t.center.multiplyScalar(scale);t.width*=scale;t.height*=scale;}
-  return {parts,model:{stems,tips},trunkAt:t=>trunk.getPoint(t).multiplyScalar(scale)};
+  const infillTips=joints.map(({contact})=>contact.multiplyScalar(scale));
+  return {parts,model:{stems,tips},infillTips,trunkAt:t=>trunk.getPoint(t).multiplyScalar(scale)};
 }
 
 // A low side branch on the field walk's tree, in the same height units.
@@ -181,13 +264,13 @@ export function lookoutBranch(){
 // The trail camera can fill the frame with a single shoot. Fold each
 // paired blade along a raised midrib and twist the tip independently.
 export function arrayanLeaf(mesh,base,angle,roll,young){
-  const length=.063+.053*roll(),width=length*(.18+.078*roll());
+  const length=.033+.027*roll(),width=length*(.21+.074*roll());
   const rise=length*(roll()-.58+(young ? .31 : 0));
   const bias=(roll()-.5)*1.05,curl=width*(roll()-.5)*2;
-  const start=base.clone().add(radial(angle,.013,rise*.12));
+  const start=base.clone().add(radial(angle,.005,rise*.12));
   const leaf=young?0x768840:roll()<.5?0x486435:0x395a36;
   const light=.69+.44*roll();
-  mesh.stem(base,start,.0016,.001,0x777445,4);
+  mesh.stem(base,start,.00116,.00064,0x777445,4);
   for(let j=0;j<=9;j++){
     const t=j/9,arch=Math.sin(Math.PI*t);
     const p=start.clone().add(radial(angle,length*t,rise*t+width*.71*arch));

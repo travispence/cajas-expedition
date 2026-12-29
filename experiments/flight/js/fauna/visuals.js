@@ -1,4 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
+import { dressAnimal, setAnimalTier } from './mammal-detail.js';
+import { highlandShape } from './mammal-highlands.js';
+import { trackAnimal } from './mammal-tracks.js';
 import { ACTIONS } from './species.js';
 
 // Visual adapters: the only part of an animal that knows about its model.
@@ -62,11 +65,14 @@ class ProceduralVisual {
     this.ready = Promise.all([library(), config.baked ? loadBake(new URL(config.baked, ctx.base).href) : null])
       .then(([lib, baked]) => lib.createAnimal(config.species, { baked,
       seed: ctx.seed ?? 1, quality: ctx.meshQuality ?? ctx.quality ?? config.quality ?? 'low',
-      variant: ctx.member?.variant ?? config.variant, sex: ctx.member?.sex, age: ctx.member?.age, overrides: config.overrides,
+      variant: ctx.member?.variant ?? config.variant, sex: ctx.member?.sex, age: ctx.member?.age,
+      overrides: highlandShape(config, ctx.seed ?? 1, ctx.member?.variant ?? config.variant),
       ground, water: ctx.water, position: pos, heading: Math.PI - ctx.heading,
     })).then(animal => {
       if (this.disposed) { animal.dispose(); throw new Error('disposed while loading'); }
       this.animal = animal;
+      this.rake = trackAnimal(animal, ctx.seed ?? animal.seed, ctx.canGraze);
+      this.trimming = dressAnimal(animal, ctx.seed ?? animal.seed);
       this.object.add(animal.object);
       if (swimmer) {
         this.length = animal.motion.cfg.L;
@@ -144,7 +150,10 @@ class ProceduralVisual {
   feet(list) {
     const legs = this.animal?.state.legs;
     if (!Array.isArray(legs)) return list;
-    for (const leg of legs) if (leg?.foot?.isVector3) list.push(leg.foot.clone()); else if (leg?.position?.isVector3) list.push(leg.position.clone());
+    for (const leg of legs) {
+      const point = leg?.foot?.isVector3 ? leg.foot : leg?.position?.isVector3 ? leg.position : leg?.contact;
+      if (point?.isVector3) list.push(point.clone());
+    }
     return list;
   }
   // Show the back above the opaque lake. Leave the skeleton, horizontal
@@ -156,11 +165,20 @@ class ProceduralVisual {
   }
   update(dt) {
     this.animal?.update(dt);
+    this.trimming?.update();
+    this.rake?.update(dt);
     if (this.surfacePosition) this.updateSurface();
   }
-  setQuality(q) { if (this.animal && this.animal.quality !== q) this.animal.setQuality(q); }
+  setQuality(q, budget = 0, reducedMotion) {
+    this.rake?.detail(q === 'high' || q === 'hero' || budget >= 350000, reducedMotion);
+    if (!this.animal || (this.lastTier === q && this.lastBudget === budget)) return;
+    this.lastTier = q;
+    this.lastBudget = budget;
+    setAnimalTier(this.animal, q, budget);
+    this.trimming?.update();
+  }
   stats() { const s = this.animal?.stats; return s ? { vertices: s.vertices, triangles: s.triangles, updateMs: s.updateMs } : { vertices: 0, triangles: 0 }; }
-  dispose() { this.disposed = true; this.animal?.dispose(); this.object.removeFromParent(); }
+  dispose() { this.disposed = true; this.trimming?.dispose(); this.rake?.dispose(); this.animal?.dispose(); this.object.removeFromParent(); }
 }
 
 /* -------------------------------------------------------------- glTF models */
@@ -231,7 +249,8 @@ class GltfVisual {
     this.capabilities = {}; this.notes = { ...(config.missing ?? {}) };
     this.poseWeight = 0; this.pose = null; this.semantic = 'idle'; this.speed = 0;
     this.maxSpeed = Infinity;
-    this.ready = Promise.all([acquire(this.url), loadTools()]).then(([gltf, tools]) => {
+    const llama = config.url === 'models/Llama.gltf' ? import('./mammal-llama.js') : null;
+    this.ready = Promise.all([acquire(this.url), loadTools(), llama]).then(([gltf, tools, skin]) => {
       if (this.disposed) throw new Error('disposed while loading');
       this.owned = true;
       if (config.inferClips) inferClips(config,gltf.animations);
@@ -263,6 +282,17 @@ class GltfVisual {
       if (!this.notes.feed && this.capabilities.feed === 'fallback') this.notes.feed = 'Feeding uses the graze pose; there is no paw or bite clip.';
       if (this.capabilities.manipulate === 'missing') this.notes.manipulate = 'No forelimb clip or pose: cannot part leaves.';
       this.playClip(config.clips?.idle, 1, 0);
+      if (skin) {
+        // All moving tracks of this particular CC0 Walk clip finish at
+        // frame 32. The remaining 32 frames repeat that last pose. Keep
+        // the shared asset untouched, including the full slow walk.
+        const walk = config.clips.walk;
+        this.clips[walk] = this.clips[walk].clone();
+        this.clips[walk].duration = 32 / 24;
+        this.mixer.update(0);
+        model.visible = false;
+        this.skin = skin.llamaSkin(this.object, this.bones, config.attachments.mouth.offset, ctx.seed ?? 1, ctx.ground);
+      }
     });
     this.ready.catch(() => { if (this.owned === undefined) release(this.url); });
   }
@@ -296,42 +326,50 @@ class GltfVisual {
     return bone.localToWorld(out.set(...(spec.offset ?? [0, 0, 0])));
   }
   feet(list) {
+    if (this.skin) return this.skin.feet(list);
     for (const name of ['FrontFootL', 'FrontFootR', 'BackFootL', 'BackFootR']) if (this.bones?.[name]) list.push(this.bones[name].getWorldPosition(V()));
     return list;
   }
   update(dt) {
     if (!this.mixer) return;
     const c = this.config, speeds = c.clipSpeeds ?? {};
-    // Gait: pick the clip whose natural speed fits, and scale it so feet don't slide.
+    const cycle = this.skin?.advance(this.speed, dt);
+    // Pick the matching clip. A llama's phase follows the actual path,
+    // so changing clips partway through a step keeps the same support.
     if (this.speed > .05) {
       const slow = c.clips?.walkSlow, walk = c.clips?.walk;
       const useSlow = slow && this.speed < (speeds[slow] ?? .4) * 1.4;
       const clip = useSlow ? slow : walk;
-      this.playClip(clip, clamp(this.speed / (speeds[clip] ?? 1), .3, c.maxTimeScale ?? 2.5));
+      this.playClip(clip, this.skin ? 0 : clamp(this.speed / (speeds[clip] ?? 1), .3, c.maxTimeScale ?? 2.5));
+      if (this.skin) this.active.time = cycle * this.clips[clip].duration;
     } else this.playClip(c.clips?.idle, 1);
+    this.skin?.reset();
     for (const [bone, rest] of this.poseRest) bone.quaternion.copy(rest);
     this.mixer.update(dt);
     // Pose overlay on top of the clip, for actions the model has no clip for.
     this.poseWeight = damp(this.poseWeight, this.pose && this.speed < .1 ? 1 : 0, 4, dt);
     const pose = this.pose ?? this.lastPose;
-    if (pose && this.poseWeight > .001) {
+    if (this.skin) this.skin.applyPose(this.speed < .1 ? this.pose : null, dt);
+    else if (pose && this.poseWeight > .001) {
       for (const [bone, [x, y, z]] of Object.entries(pose)) {
         const b = this.bones[bone];
         if (b) b.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * this.poseWeight, y * this.poseWeight, z * this.poseWeight)));
       }
     }
     if (this.pose) this.lastPose = this.pose;
+    this.skin?.update(dt);
   }
   setQuality() {}
   stats() {
     let triangles = 0, vertices = 0;
-    this.model?.traverse(o => { if (o.isMesh) { triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; vertices += o.geometry.attributes.position.count; } });
+    (this.skin?.group ?? this.model)?.traverse(o => { if (o.isMesh) { triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; vertices += o.geometry.attributes.position.count; } });
     return { vertices, triangles };
   }
   dispose() {
     this.disposed = true;
     if (this.mixer) { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.model); }
     this.object.removeFromParent();
+    this.skin?.dispose();
     if (this.owned) release(this.url);
   }
 }

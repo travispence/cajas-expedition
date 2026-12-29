@@ -22,6 +22,51 @@ export function* fieldSubjects(options) {
   }
 }
 
+// A whole-shrub photograph still uses the crown centre. When the crown
+// spills out of the finder, the visible flower or fruit nearest the aim
+// point can nominate its own plant. The shutter still compares the actual
+// mesh against the same photograph with that mesh hidden.
+function shrubFocus(mesh,camera){
+  const {boundingSphere,userData}=mesh.geometry;
+  const center=mesh.localToWorld(boundingSphere.center.clone());
+  if(!camera?.isPerspectiveCamera||camera.fov>34||!userData.organs)return center;
+  const ndc=center.clone().project(camera);
+  if(Math.abs(ndc.x)<.57&&Math.abs(ndc.y)<.57&&Math.abs(ndc.z)<1)return center;
+  const v=new Vector3();
+  let best=.75;
+  for(const points of Object.values(userData.organs)){
+    for(const local of points){
+      v.copy(local).applyMatrix4(mesh.matrixWorld);
+      ndc.copy(v).project(camera);
+      if(Math.abs(ndc.z)>1||Math.abs(ndc.x)>.72||Math.abs(ndc.y)>.72)continue;
+      const d=ndc.x**2+ndc.y**2;
+      if(d<best){best=d;center.copy(v);}
+    }
+  }
+  return center;
+}
+
+
+// A bird can fill the frame with its face while its breast lies entirely
+// below the recorded crop. Keep the normal centre for wider views. The
+// pose only nominates a mesh for the ordinary exposed-pixel test.
+function faceInCrop(camera,center,model){
+  if(!camera?.isPerspectiveCamera||camera.fov>22||!model?.profile?.head)return;
+  const local=center.clone().applyMatrix4(camera.matrixWorldInverse);
+  const z=-local.z;
+  if(z<=camera.near||z>camera.far)return;
+  const {r,up,forward}=model.profile.head;
+  if(r*camera.projectionMatrix.elements[5]<.026*z)return;
+  const torso=local.applyMatrix4(camera.projectionMatrix);
+  const gap=Math.max(Math.abs(torso.x),Math.abs(torso.y));
+  if(gap<.64)return;
+  const head=model.group.getObjectByName('Head');
+  if(!head)return;
+  const point=head.localToWorld(new Vector3(0,up,-forward-.36*r));
+  const face=point.clone().project(camera);
+  if(Math.abs(face.z)<=1&&Math.max(Math.abs(face.x),Math.abs(face.y))<gap)center.copy(point);
+}
+
 function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, valleyForest, valleyFauna, camera, studyTarget, nearby = [] }) {
   yield* nearby;
   if (valleyFauna) yield* valleyFauna.photoTargets(camera);
@@ -33,9 +78,11 @@ function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, valleyFore
       if (!bird.model.group.visible) continue;
       const { species, activity } = wildlife.describe(bird);
       const radius = bird.isSoarer ? 1.8 : Math.max(bird.sp.halfSpan, bird.sp.length);
+      const center=new Vector3(bird.x,bird.y+(bird.model.restBodyY||0),bird.z);
+      faceInCrop(camera,center,bird.model);
       yield { animal:bird, species, activity, origin: bird.source === 'lab' ? 'Wildlife Lab' :
         bird.source==='study' || bird===studyTarget ? 'Guided watch' : 'Field', objects: [bird.model.group], radius,
-        center: new Vector3(bird.x, bird.y + (bird.model.restBodyY || 0), bird.z) };
+        center };
     }
     // The nectar shrubs and actual lookout plants can have their own
     // notebook records. An anonymous cut branch never identifies a tree.
@@ -45,11 +92,11 @@ function* sceneSubjects({ lagoon, wildlife, fauna, flora, illincocha, valleyFore
       const species=plantSubject(id), plant=notebookPlant(species?.id);
       if (!plant) continue;
       if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
-      const {center,radius}=mesh.geometry.boundingSphere;
+      const {radius}=mesh.geometry.boundingSphere;
       yield {
         species:{...species,local:plant.local,notes:plant.mark}, activity:showsFlowers(id)?'Flowering':'In fruit',
         origin:mesh.userData.placed?'Wildlife Lab':studyTarget?'Guided watch':'Field',
-        objects:[mesh],center:mesh.localToWorld(center.clone()),radius:radius*mesh.scale.x,
+        objects:[mesh],center:shrubFocus(mesh,camera),radius:radius*mesh.scale.x,
       };
     }
   }
@@ -114,6 +161,66 @@ export function animalAt(subjects,camera,world,rect,x,y) {
   return best;
 }
 
+
+// Only a tight photographic composition can borrow the close grass
+// response. No discovery, outline or ID is granted here. The shutter still
+// needs to see the actual animal after all rocks and foreground cover.
+export function portraitMeadow(camera,world,fauna,valley=world.valleyFauna) {
+  if(!camera.isPerspectiveCamera||camera.fov>=34)return null;
+  const local=new Vector3(),focus=new Vector3(),probe=new Vector3(),head=new Vector3();
+  const scale=camera.projectionMatrix.elements[5];
+  let best,score=0;
+  const test=(x,y,z,height,body,heading,eyes)=>{
+    if(!(body>0)||!Number.isFinite(x+y+z+heading+height))return;
+    focus.set(x,y+height,z);
+    local.copy(focus).applyMatrix4(camera.matrixWorldInverse);
+    if(-local.z<=camera.near||-local.z>36+body)return;
+    // At long focal lengths a head can sit a full frame away from the
+    // chest. Blend towards the actual eyes only while they are nearer
+    // the centre. A turning head must not yank the entire sward around.
+    if(eyes){
+      const face=probe.copy(eyes).applyMatrix4(camera.matrixWorldInverse);
+      const headError=Math.hypot(face.x,face.y)*scale/Math.max(-face.z,.001);
+      const bodyError=Math.hypot(local.x,local.y)*scale/-local.z;
+      const t=Math.max(0,Math.min(1,.55+bodyError-headError));
+      if(-face.z>camera.near){
+        focus.lerp(eyes,t*t*(3-2*t));
+        local.copy(focus).applyMatrix4(camera.matrixWorldInverse);
+      }
+    }
+    const range=-local.z;
+    if(range<=camera.near||range>36)return;
+    const screen=scale/range,span=screen*body;
+    const d=Math.hypot(local.x,local.y)*screen;
+    const edge=.34+Math.min(1.01,.44*span);
+    if(d>=edge||span<.071)return;
+    const w=Math.min(1,(34-camera.fov)/15,(span-.07)*6,(edge-d)*3,(36-range)*.24);
+    const q=w/(1+Math.max(0,d-span*.18));
+    if(q<=score)return;
+    const steps=Math.min(40,Math.ceil(camera.position.distanceTo(focus)));
+    for(let i=1;i<steps;i++){
+      probe.copy(camera.position).lerp(focus,i/steps);
+      if(world.sampleHeight(probe.x,probe.z)>probe.y+.04)return;
+    }
+    score=q;
+    best={kind:'portrait',x,y,z,heading,profile:{body},height,aim:focus.clone(),pressure:w*w*(3.-2.*w)};
+  };
+  if(fauna?.enabled!==false)for(const a of fauna?.animals??[]){
+    if(a.profile?.plan!=='ground'||a.removed||a.staging||!a.visual?.object?.visible||
+       a.providerId==='placeholder'||a.providerId==='local')continue;
+    const body=a.profile.body*(a.member?.role==='Fawn'?.58:1);
+    if(Math.hypot(a.x-camera.position.x,a.z-camera.position.z)>36+body)continue;
+    test(a.x,a.y,a.z,fauna.watch.viewing(a).height,body,a.heading,a.visual.attachment?.('head',head));
+  }
+  if(valley?.group.visible)for(const {animal:a,head} of valley.photoTargets(camera)){
+    if(!a.stride)continue;
+    const m=a.model.group;
+    test(m.position.x,m.position.y,m.position.z,a.height,a.radius*1.44,Math.PI/2-m.rotation.y,head);
+  }
+  return best??null;
+}
+
+
 function changedAt(before,after,i) {
   return Math.max(Math.abs(before[i]-after[i]),Math.abs(before[i+1]-after[i+1]),Math.abs(before[i+2]-after[i+2]))>=12;
 }
@@ -134,7 +241,7 @@ function clearHead(before,after,w,h,head) {
 }
 
 // The bounds of the pixels that actually change, or null when too little shows.
-function visibleSubject(before, after, w, h, area, preview) {
+export function visibleSubject(before, after, w, h, area, preview) {
   const left = Math.max(0, Math.floor((area.x - area.rx) * w)), right = Math.min(w, Math.ceil((area.x + area.rx) * w));
   const top = Math.max(0, Math.floor((area.y - area.ry) * h)), bottom = Math.min(h, Math.ceil((area.y + area.ry) * h));
   let xMin = w, xMax = -1, yMin = h, yMax = -1, pixels = 0;
@@ -156,7 +263,7 @@ function visibleSubject(before, after, w, h, area, preview) {
   return pixels >= 18 && extent >= Math.max(w,h) * .05 ? bounds : null;
 }
 
-function hideSubject(subject) {
+export function hideSubject(subject) {
   if (subject.hide) return subject.hide();
   const visible = subject.objects.filter(object => object.visible);
   if (!visible.length) return null;

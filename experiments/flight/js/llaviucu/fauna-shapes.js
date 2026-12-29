@@ -33,6 +33,46 @@ export function rig(name,scale=1) {
         indices.push(a,b,a+n,b,b+n,a+n);
       }
     }
+    // Sample a shell from successive rings. Each section is handed a
+    // full turn measured from its dorsal (upper) meridian.
+    function shell(count,sectors,sample){
+      const start=points.length/3;
+      for(let j=0;j<count;j++){
+        for(let i=0;i<sectors;i++)vertex(...sample(j,tau*i/sectors,i));
+        if(j>0)join(start+(j-1)*sectors,sectors);
+      }
+      const last=start+(count-1)*sectors;
+      for(let i=1;i<sectors-1;i++)indices.push(start,start+i+1,start+i,last,last+i,last+i+1);
+    }
+    // An open, two-sided sheet with shared normals across the grid.
+    function sheet(rows,columns,sample){
+      const start=points.length/3;
+      for(let i=0;i<=rows;i++)for(let j=0;j<=columns;j++){
+        vertex(...sample(i/rows,j/columns,i,j));
+        if(!i||!j)continue;
+        const k=start+i*(columns+1)+j;
+        indices.push(k-columns-2,k-columns-1,k,k-columns-2,k,k-1);
+      }
+    }
+    // Cross sections transported along the centre line of a bent limb.
+    // Rows are [x, y, z, height, breadth, pigment]. The first radius
+    // follows the initial up vector. Subsequent rings do not twist at bends.
+    function sweep(rows,n=8,up=[0,1,0]){
+      const axis=new Vector3(),a=new Vector3(...up),b=new Vector3();
+      shell(rows.length,n,(k,t,i)=>{
+        if(i===0){
+          axis.fromArray(rows[Math.min(k+1,rows.length-1)])
+            .sub(b.fromArray(rows[Math.max(0,k-1)])).normalize();
+          b.crossVectors(axis,a);
+          if(b.lengthSq()<1e-7)b.crossVectors(axis,a.set(0,0,1));
+          if(b.lengthSq()<1e-7)b.crossVectors(axis,a.set(1,0,0));
+          b.normalize();a.crossVectors(b,axis);
+        }
+        const [x,y,z,h,w,ink]=rows[k],v=h*Math.cos(t),d=w*Math.sin(t);
+        return [x+a.x*v+b.x*d,y+a.y*v+b.y*d,z+a.z*v+b.z*d,
+          typeof ink==='function'?ink(k,t,i):ink];
+      });
+    }
     // Elliptical stations along a changing profile. The optional callback
     // assigns pigment to each sector (countershading, eye stripes, belly).
     function loft(rows,color,n=10,z=0,angle=0,offsetX=0,offsetY=0){
@@ -93,7 +133,7 @@ export function rig(name,scale=1) {
       g.setIndex(indices);
       g.computeVertexNormals();g.computeBoundingSphere();
     });
-    return {mesh,loft,oval,rod,triangle,eye};
+    return {mesh,loft,oval,rod,triangle,eye,shell,sheet,sweep,get vertexCount(){return points.length/3;}};
   }
   function finish(animate=()=>{}){
     for(const bake of parts)bake();

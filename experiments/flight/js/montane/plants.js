@@ -9,6 +9,12 @@ export const forestPlants=[
   {id:'barnadesia',name:'Barnadesia arborea',mark:'Look for spines where the leaves meet the stem and pale hairs beneath the pink flower heads.'},
 ];
 
+// One of the five exposed pollen-bearing tips in the detailed bell.
+// Use this same end point for the baked filament and for visiting feet.
+export function bellAnther(cap,angle,size){
+  return cap.clone().add(radial(angle,.19*size,-(.91+.05*Math.sin(4*angle))*size));
+}
+
 function bell(m,base,angle,size) {
   const hub=base.clone().add(radial(angle,.012,-.032));
   m.stem(base,hub,.0018,.001,0x89292c,3);
@@ -84,7 +90,7 @@ function vallea(m,roll) {
         const b=angle+1.6*k;
         const end=p.clone().add(radial(b,.04+roll()*.034,.021-.035*k/4));
         m.stem(p,end,.002,.0015,0x843d34,3);
-        bell(m,end,b,.026+.011*roll());
+        (m.bell??bell)(m,end,b,.026+.011*roll());
       }
     }
   }
@@ -111,6 +117,7 @@ function salvia(m,roll) {
       m.stem(p,tip,.003,.0024,0x592853,4);
       for(const b of [angle,angle+Math.PI]){
         const lip=tip.clone().add(radial(b,.012,.007));
+        if(m.sageFlower){m.sageFlower(tip,b,lip,k);continue;}
         m.stem(tip,lip,.003,.005,0x693260,4);
         if(k<5){
           const throat=lip.clone().add(radial(b,.021,.008));
@@ -132,15 +139,19 @@ function fern(m,roll) {
     for(let i=0;i<17;i++) {
       const t=i/17,base=point(t);
       m.stem(base,point(t+1/17),.006-.005*t,.0056-.005*t,0x92ad4f,3,.52+t);
+      m.scale?.(base,a,t,j);
       if(i<3)continue;
       const size=.155*length*(.16+Math.sin(Math.PI*(t-.07)))**.82;
       for(const sign of [-1,1]){
         const angle=a+sign*(1.22-.69*t*t);
-        m.leaf(base,angle,size,(.49-t)*size*.68,.013*(1.25-t*t),j%3?0x66973c:0x42783f,.56+.64*t+roll()*.2);
+        const light=.56+.64*t+roll()*.2;
+        if(m.pinna)m.pinna(base,a,angle,size,t,j,sign,light,point(t+1/17));
+        else m.leaf(base,angle,size,(.49-t)*size*.68,.013*(1.25-t*t),j%3?0x66973c:0x42783f,light);
       }
     }
   }
   const coil=t=>radial(.7,.048*Math.cos(t)*(1-t*.066),.68+.048*Math.sin(t)*(1-t*.066));
+  if(m.fiddlehead)return m.fiddlehead(coil);
   m.stem(v(0,-.02,0),coil(0),.009,.005,0x89a439,5);
   for(let i=0;i<26;i++)m.stem(coil(i*.4),coil(i*.4+.4),.005,.004,0xb3c85b,4);
 }
@@ -148,6 +159,10 @@ function fern(m,roll) {
 function barnadesia(m,roll){
   function flower(start,a,open){
     const cup=start.clone().add(radial(a,.016,.023));
+    if(m.thistleHead){
+      const tips=Array.from({length:11},(_,i)=>cup.clone().add(radial(a+i*golden,.006+.004*roll(),.016+.01*roll())));
+      return m.thistleHead(start,cup,a,tips,open);
+    }
     m.stem(start,cup,.005,.012,0x874060,7);
     for(let i=0;i<10;i++){
       const b=a+i*golden;
@@ -304,8 +319,40 @@ function tank(m,roll){
   }
 }
 
-export function forestPlant(id,variant=0) {
-  const m=plantMesh(),roll=randomStream(1738+variant*731);
+function forestRoll(variant){return randomStream(1738+variant*731);}
+
+// Replay just the plant's structural draws for a visitor arriving before its
+// mesh has loaded. Mouths are in model metres. Axis points out of the opening.
+// The recipe matches both meshes. Upper closed sage buds are excluded.
+export function montaneNectar(id,variant=0,withAnthers=false){
+  const openings=[];
+  const observer={
+    stem(){},leaf(){},
+    bell(_,base,a,size){
+      const cap=base.clone().add(radial(a,.012,-.032));
+      const entry={mouth:cap.clone().add(v(0,-size,0)),axis:v(0,-1,0)};
+      if(withAnthers){
+        entry.cap=cap;
+        entry.anthers=Array.from({length:5},(_,i)=>bellAnther(cap,a+tau*i/5,size));
+      }
+      openings.push(entry);
+    },
+    sageFlower(_,a,lip,k){
+      if(k>=5)return;
+      const mouth=lip.clone().add(radial(a,.021,.008));
+      openings.push({mouth,axis:radial(a,.021,.008).normalize()});
+    }
+  };
+  if(id==='vallea')vallea(observer,forestRoll(variant));
+  if(id==='salvia')salvia(observer,forestRoll(variant));
+  return openings;
+}
+
+// A bake may provide finer organ surfaces. Keep all main-axis and branch
+// decisions in this generator, using identical draws for either resolution.
+export function forestPlant(id,variant=0,prepare) {
+  const m=plantMesh(),roll=forestRoll(variant);
+  prepare?.(m,id,variant);
   ({vallea,salvia,'forest-fern':fern,bromeliad:tank,barnadesia})[id](m,roll);
   return m.finish(id);
 }

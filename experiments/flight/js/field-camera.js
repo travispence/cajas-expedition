@@ -1,4 +1,7 @@
 import { inspectFrame, viewfinderCandidates, subjectIdentity as identity, ratingOf } from './photo-wildlife.js';
+import { chooseCrop, holdAim } from './watch-framing.js';
+import { createCameraMeter } from './camera-meter.js';
+import { portraitPlane, flowerDistance } from './telephoto.js';
 import { ratePhoto, photoGains, starText, tips, STAR_GOAL } from './photo-score.js';
 import { makePrint } from './photo-print.js';
 import { fillPadHints } from './pad-labels.js';
@@ -87,6 +90,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     cue?.('lock');rumble?.('lock');
   }
   function mark(subject) {
+    view.plane=null;
     view.marked=subject && identity(subject);
     view.guided=null;
     view.focusPoint=subject?.center;
@@ -118,7 +122,49 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     edge.style.transform='translate(-50%,-50%) translate('+dx*radius+'px,'+dy*radius+'px) rotate('+angle+'rad)';
     edge.hidden=false;
   }
+  // Keep initial acquisition, guided angles, candidate changes and the
+  // actual shutter synchronous. A recurring check on an established
+  // subject can finish a few frames later without stopping the observer.
+  function beforeDraw(time){
+    if(view&&!busy&&!renderer.isSoftwareRenderer)view.plane=portraitPlane(view,camera,time);
+    if(!view?.examined||view.openingTarget||view.noMeter||busy||time<view.probeAt||
+      time<view.inspectAt||renderer.isSoftwareRenderer||document.querySelector('dialog[open]'))return;
+    const previous=view.examined;
+    const subjects=[...subjectsInView()];
+    const list=view.marked?subjects.filter(s=>identity(s)===view.marked):subjects;
+    const [first]=viewfinderCandidates(list,camera,view.frame,view.guided??previous.subject.animal);
+    if(!first||identity(first.subject)!==identity(previous.subject)||
+       first.subject.species.id!==previous.subject.species.id)return;
+    try{
+      const meter=view.meter??=createCameraMeter(renderer);
+      view.readMeter=meter?.start(first,view.frame,redraw);
+    }catch{
+      view.noMeter=true;
+    }
+  }
+  function finishMeter(time){
+    const active=view,previous=active.examined,marked=active.marked;
+    const read=active.readMeter;
+    active.readMeter=null;
+    active.probeAt=time+280;
+    read().then(result=>{
+      // A turn, a resize, a fresh exposure or a new selection can have
+      // superseded this pair. A late answer cannot reacquire a subject.
+      if(view!==active||busy||view.examined!==previous||view.marked!==marked)return;
+      if(!result){
+        clearFocus();
+        view.probeAt=0;
+      }else{
+        view.examined=result;
+        view.skip=0;
+      }
+    },()=>{
+      active.noMeter=true;
+      active.probeAt=0;
+    });
+  }
   function observe(time) {
+    if(view?.readMeter)finishMeter(time);
     if (!view || busy || !subjectsInView || document.querySelector('dialog[open]')) return;
     if (time < view.inspectAt) return;
     view.inspectAt=time+30;
@@ -141,6 +187,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     }
     const candidates=viewfinderCandidates(view.marked ? (live?[live]:[]) : subjects,camera,view.frame,
       view.guided ?? last?.subject.animal);
+    view.companions=candidates.filter(c=>Math.max(c.area.rx,c.area.ry)>.022).map(c=>c.subject);
     edge.hidden=true;
     if (!candidates.length || (point && !candidates.some(c=>c.subject===live) && time<view.recentUntil)) {
       clearFocus();
@@ -376,6 +423,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   function turn(dx, dy) {
     if (!view || busy) return;
     if (dx || dy) {
+      holdAim(view);
       print.hurry();
       // A small mouse movement on the way to the new entry must not dismiss it.
       if (discovery.hidden || discovery.dataset.reward!=='new') clearResult();
@@ -391,6 +439,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     stopInput();
     mark(null);
     view.guided=view.trackedAnimal;
+    view.closeCrop=null;view.manualAim=false;
     clearFocus(); clearResult();
     Object.assign(view, view.opening);
     view.detent=view.zoom;
@@ -398,8 +447,9 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     syncZoomControls();
     apply();
   }
-  function orbitBy(direction) {
+  function orbitBy(direction,opening=false) {
     if (!view?.anchor || busy) return;
+    if(!opening)holdAim(view);
     view.openingTarget=null;
     const {position,anchor}=view;
     const dx=position.x-anchor.x, dz=position.z-anchor.z, angle=direction*Math.PI/6;
@@ -426,7 +476,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     const head=joint && {center:joint.localToWorld(new Vector3(0,skull.up,-skull.forward)),radius:skull.r};
     let best=null;
     for(const turns of [0,1,-3,4,2,2]) {
-      if (turns) { orbitBy(turns); redraw(); }
+      if (turns) { orbitBy(turns,true); redraw(); }
       const candidates=viewfinderCandidates([subject],camera,view.frame);
       const seen=inspectFrame({candidates,camera,frame:view.frame,source,redraw,head});
       if (!seen?.ready) continue;
@@ -458,6 +508,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     const rect = frame.getBoundingClientRect();
     if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
     view.openingTarget=null;
+    holdAim(view);
     const canvas = source.getBoundingClientRect();
     clearResult();
     const seen=view.examined;
@@ -507,6 +558,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       cue?.(zoom>view.zoom?'in':'out');
       view.detent=zoom;
     } else view.detent??=view.zoom;
+    chooseCrop(view,camera,zoom);
     view.zoom=zoom;
     syncZoomControls();
     apply();
@@ -526,6 +578,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       return {yaw:Math.atan2(projected.x,-projected.z),pitch:Math.asin(projected.y)};
     };
     const before=angles();
+    holdAim(view);
     setZoom(view.zoom * factor);
     const after=angles();
     view.pitch=clamp(view.pitch+before.pitch-after.pitch,-1.42,1.42);
@@ -575,8 +628,11 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   // Keep the same focal plane for the frame, the visibility probe and the
   // saved exposure, even when the subject itself is hidden for comparison.
   function focusDistance() {
-    const point=view?.focusPoint??view?.anchor;
+    const crop=view?.closeCrop;
+    const point=(view?.zoom>=10&&crop&&(!view.marked||view.marked===view.trackedAnimal)?crop.point:null)??view?.focusPoint??view?.anchor;
     if(!point || !view.frame) return 0;
+    const bloom=flowerDistance(view,camera,projected);
+    if(bloom)return bloom;
     projected.copy(point).applyMatrix4(camera.matrixWorldInverse);
     const depth=-projected.z;
     if (!(depth>camera.near && depth<100)) return 0;
@@ -591,6 +647,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     cue?.('close');
     print.clear();
     locked=null;lockedAt=-Infinity;
+    view.meter?.dispose();
     view = null;
     updateThumbnail(null);
     overlay.hidden = true;
@@ -765,6 +822,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     hasRecord:id=>identified?.has(id)??false,
     // Ease the stick near a subject, so a small bird is easier to hold.
     get steady() { return !!view?.examined?.ready && frame.dataset.aim==='on' && !view.hold; },
+    get portrait(){return view?.plane;},
     focusDistance,
     apply,
     turn,
@@ -776,6 +834,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     get capturing() { return busy; },
     zoomBy,
     setZoom,
+    beforeDraw,
     observe,
     aimAt,
     resetFraming,

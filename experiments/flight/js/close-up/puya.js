@@ -2,6 +2,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { createBird, speciesCard } from '../birds.js';
 import { plantSubject } from '../../botanical/plants.js';
 import { loadPlantGeometry } from '../plant-geometry.js';
+import { floweringSpike,attachPuya,puyaFleece } from '../optical-puya.js';
 import { fitVisitor } from './cajas-visitor.mjs';
 import { backdrop } from './backdrop.mjs';
 import { letters, lastFrame, plan, rate, sample, specimen, visits, tolerance } from './watch.mjs';
@@ -16,10 +17,12 @@ export function routeFor(spec,refill) {
   return plan({sites:spec.sites.map((s,i)=>i===index?{...s,refill:refill/100}:s)});
 }
 
-export async function loadSpike(seed,refill) {
+export async function loadSpike(seed,refill,optical=true) {
   const base = './puya-'+seed;
   const [geometry, data] = await Promise.all([
-    loadPlantGeometry(new URL(base+'.glb',import.meta.url)),
+    optical?loadPlantGeometry(floweringSpike(seed)).then(attachPuya)
+      .catch(()=>loadPlantGeometry(new URL(base+'.glb',import.meta.url))):
+      loadPlantGeometry(new URL(base+'.glb',import.meta.url)),
     fetch(new URL(base+'.json',import.meta.url)).then(r=>r.json()),
   ]);
   if(data.seed!==seed || data.version!==1 || data.units!=='m' || data.up!=='+Y')throw Error('Wrong flower coordinates');
@@ -27,9 +30,13 @@ export async function loadSpike(seed,refill) {
   const spec=specimen(seed,data.flowers);
   // The game's metaltail is shorter-billed than Taller's visitor. Choose
   // a profile per flower, including a low angle under the second plant's wool.
-  const angles=seed===2611 ? [[30,0],[-21,9],[5,0]] : [[-15,-20],[19,0],[-15,-20]];
+  const compact=seed===2611 ? [[30,0],[-21,9],[5,0]] : [[-15,-20],[19,0],[-15,-20]];
+  // The petal tube is now closed around the original target. Move the
+  // lens a little towards the axis to see between the rim and anthers.
+  const full=seed===2611 ? [[22,5],[-17,12],[20,25]] : [[-42,-16],[17,9],[2,6]];
+  const angles=geometry.attributes.puyaSurface ? full : compact;
   spec.sites.forEach((site,i)=>{site.close=angles[i];});
-  return { geometry, spec, route:routeFor(spec,refill) };
+  return { geometry, optical:!!geometry.attributes.puyaSurface, spec, route:routeFor(spec,refill) };
 }
 
 export function clearBill(visitor, plant, camera, state) {
@@ -53,6 +60,7 @@ function lens(canvas) {
   const rim=new THREE.DirectionalLight(0xfff5df,2.5);
   rim.position.set(2,1,-1.5);
   const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true});
+  puyaFleece(material);
   const plant=new THREE.Mesh(new THREE.BufferGeometry(),material);
   stalk.add(plant);
   scene.add(stalk,visitor.root,sun,rim,new THREE.HemisphereLight(0xe8f8ff,0xd9c598,2.15));
@@ -75,6 +83,7 @@ function lens(canvas) {
     spec=spike.spec;
     plant.geometry.dispose();
     plant.geometry=spike.geometry;
+    if(material.flatShading===spike.optical){material.flatShading=!spike.optical;material.needsUpdate=true;}
     plant.rotation.y=spec.rotation;
     stalk.rotation.z=0;
     software?.bake(plant);
@@ -122,9 +131,11 @@ export async function create(ui) {
     Math.min(visits,Math.max(previous.counts[i],0)):0);
   let trial=ui.workshop;
   let plant=trial?seeds.indexOf(trial.seed):previous?.plant===1?1:0;
-  let spike=await loadSpike(seeds[plant],trial?.refill);
-  if(signal.aborted)return {};
   const view=lens(canvas);
+  let spike;
+  try{spike=await loadSpike(seeds[plant],trial?.refill,!view.software);}
+  catch(error){view.dispose();throw error;}
+  if(signal.aborted){spike.geometry.dispose();view.dispose();return {};}
   view.show(spike);
   let paused=true, time=0, current, round, index, pending=false, contact=false, hover=false;
   const urls=[];
@@ -213,7 +224,7 @@ export async function create(ui) {
     feedback.textContent='Finding the other Puya…';
     try{
       const nextPlant=trial?plant:1-plant;
-      const replacement=await loadSpike(seeds[nextPlant]);
+      const replacement=await loadSpike(seeds[nextPlant],undefined,!view.software);
       if(signal.aborted){replacement.geometry.dispose();return;}
       spike=replacement;
       trial=null;

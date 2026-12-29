@@ -3,6 +3,9 @@ import { plantSubject, showsFlowers } from '../botanical/plants.js';
 import { addBrushContact } from './brush-contact.js';
 import { plantWind } from './landscape-weather.js';
 import { loadPlantGeometry } from './plant-geometry.js';
+import {cuticle} from './plant-cuticle.js';
+import {puyaFleece} from './optical-puya.js';
+import {inspectionCache,inspectionSite,specimenSurface,opticalBark} from './optical-plants.js';
 import { treeHabit } from './plant-art.js';
 
 // Illustrative associations within the simulator's existing terrain classifications.
@@ -24,19 +27,32 @@ const rootUp=new THREE.Vector3(0,1,0);
 const shrubs = new Set(['salvia','vallea','barnadesia','chuquiraga-shrub','lupine-shrub','berberis-shrub','gynoxys-corymbs',
   'brachyotum-bells','oreocallis-racemes','gaultheria-shoots','valeriana-microphylla']);
 
-export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees, canvasHabit=treeHabit, light = material => material,qualityState,colonyGround,activity,wind,brush}) {
+export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees, canvasHabit=treeHabit, light = material => material,qualityState,colonyGround,activity,wind,brush,barkMaps}) {
   const group=new THREE.Group();
   group.name='Wild páramo flora';
   parent.add(group);
   const leafMaterial=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,side:THREE.DoubleSide,roughness:1});
   const cardMaterial=new THREE.MeshBasicMaterial({alphaTest:.27,side:THREE.DoubleSide});
   const bloom={value:new THREE.Vector4(0,0,0,-1)};
+  // The free visitor also lands outside the habitat lens. A full gust
+  // would move these centimetre-wide bells farther than a whole leg.
+  // Ease out the old host before bracing a different stem on approach.
+  const brace={value:new THREE.Vector3()};
+  let support=0;
+  function gripVisitor(site,dt){
+    if(software||!wind)return;
+    const b=brace.value;
+    if(!support&&site)b.set(site.x,site.z,0);
+    const hold=site&&site.x===b.x&&site.z===b.y;
+    support=THREE.MathUtils.clamp(support+(hold?dt:-dt)*2,0,1);
+    b.z=THREE.MathUtils.smoothstep(support,0,1);
+  }
   // Keep the observed flower registered with the visitor's bill and lens.
   // Nearby leaves yield to the same body and foot contacts as meadow grass.
   if(!software && wind)leafMaterial.onBeforeCompile=shader=>{
     addBrushContact(shader,brush);
-    Object.assign(shader.uniforms,{uBloom:bloom,uPetalClock:wind,uWindGain:wind.gain});
-    shader.vertexShader=plantWind(shader,wind)+'uniform vec4 uBloom;uniform float uPetalClock;\n'+shader.vertexShader
+    Object.assign(shader.uniforms,{uBloom:bloom,uBrace:brace,uPetalClock:wind,uWindGain:wind.gain});
+    shader.vertexShader=plantWind(shader,wind)+'uniform vec4 uBloom;uniform vec3 uBrace;uniform float uPetalClock;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vec3 stem=instanceMatrix[3].xyz;
@@ -48,16 +64,28 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
           float t=clamp(position.y,0.,1.6);
           transformed.xz+=bendInWind(stem.xz,uPetalClock,windGust(stem.xz,uPetalClock))*.041*t*t;
           transformed=bendForHiker(transformed,stem,mat3(modelMatrix*instanceMatrix),.27);
+          if(uBrace.z>0. && distance(stem.xz,uBrace.xy)<.02)
+            transformed=mix(transformed,position,uBrace.z);
         }
       `);
   };
-  if(!software)light(leafMaterial,{facets:true});
-  const materials=[leafMaterial,cardMaterial], models=new Map(), formsById=new Map();
+  const closeMaterial=specimenSurface(false),spikeMaterial=specimenSurface(false);
+  closeMaterial.onBeforeCompile=spikeMaterial.onBeforeCompile=leafMaterial.onBeforeCompile;
+  if(!software){
+    light(leafMaterial,{facets:true});
+    light(closeMaterial,{facets:true});
+    light(spikeMaterial,{facets:true});
+    cuticle(closeMaterial,wind?.wetness);
+    puyaFleece(spikeMaterial);
+    if(barkMaps)opticalBark(closeMaterial,barkMaps);
+  }
+  const materials=[leafMaterial,cardMaterial,closeMaterial,spikeMaterial], models=new Map(), formsById=new Map();
   const transform=new THREE.Object3D(), normal=new THREE.Vector3();
   const closeTrees=software && canvasTrees?.map(geometry=>new THREE.Mesh(geometry,leafMaterial));
   let atlas, stamps, cards, tiles, pending=false, retryAt=0, disposed=false, revision=0, renderedRevision=-1;
   let sites=[], visible=[], originX=Infinity, originZ=Infinity, previous=new THREE.Vector3(Infinity,Infinity,Infinity);
-  let specimen,lastVersion=-1;
+  let specimen,lastVersion=-1,choice,inspection,shown;
+  const close=inspectionCache({onReady:()=>{revision++;}});
   let visibleForms=[];
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), bounds=new THREE.Sphere();
   const previousRotation=new THREE.Quaternion();
@@ -268,6 +296,40 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       else if(shrubs.has(id))visit(site,'bush');
     }
   }
+  // These local reference points stay on one canonical seed even after
+  // promotion. Include the highest visible flower tissue as well as the
+  // green body. Identical neighbouring bushes can then be told apart.
+  const samples=new WeakMap(),testPoint=new THREE.Vector3(),testMatrix=new THREE.Matrix4();
+  function reticleGap(site){
+    const geo=models.get(site.form)?.geometry;
+    if(!geo)return;
+    let points=samples.get(geo);
+    const {position:p,color:c}=geo.attributes;
+    if(!points){
+      points=[];
+      const stride=Math.max(1,Math.round(p.count/230));
+      let best=-Infinity,tip;
+      for(let i=0;i<p.count;i++){
+        const r=c.getX(i),g=c.getY(i),b=c.getZ(i);
+        const score=p.getY(i)/Math.max(.001,geo.boundingBox.max.y)+Math.min(1.4,2.5*Math.max(b-g,r-g,.5*Math.min(r,g,b)));
+        if(score>best){best=score;tip=i;}
+        if(i%stride===0)points.push(i);
+      }
+      if(tip!==undefined)points.push(tip);
+      samples.set(geo,points);
+    }
+    setTransform(site);
+    testMatrix.multiplyMatrices(projection,transform.matrix);
+    let best=4;
+    for(const i of points){
+      testPoint.fromBufferAttribute(p,i).applyMatrix4(testMatrix);
+      const {x,y,z}=testPoint;
+      if(z< -1||z>1)continue;
+      const d=x*x*lastAspect*lastAspect+y*y;
+      if(d<best)best=d;
+    }
+    return Math.sqrt(best);
+  }
   function update(camera, enabled, quality) {
     group.visible=enabled;
     if(!enabled){visible.length=0;visibleForms.length=0;previous.x=Infinity;return;}
@@ -282,7 +344,9 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       previous.x=Infinity;
       lastVersion=qualityState.version;
     }
-    const viewStable=previous.distanceToSquared(eye)<1 && Math.abs(previousRotation.dot(camera.quaternion))>.99985;
+    const tight=camera.fov<25;
+    const viewStable=previous.distanceToSquared(eye)<(tight?.008:1) &&
+      Math.abs(previousRotation.dot(camera.quaternion))>(tight?.999998:.99985);
     if(viewStable && renderedRevision===revision && lastFov===camera.fov && lastAspect===camera.aspect && lastQuality===quality)return;
     if(Math.abs(eye.x-originX)>16 || Math.abs(eye.z-originZ)>16)scatterSites(eye.x,eye.z);
     previous.copy(eye);renderedRevision=revision;lastFov=camera.fov;lastQuality=quality;
@@ -310,21 +374,45 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     visibleForms=[...new Set(visible.map(s=>s.form.id+'/'+s.form.variant))];
     if(software)return;
     cards.count=0;meshTriangles=0;
+    if(inspection)inspection.count=0;
+    shown=null;
     for(const mesh of models.values())if(mesh)mesh.count=0;
+    choice=inspectionSite(visible,camera,specimen,choice,cuts,reticleGap);
+    const detailed=close.request(choice?.form.id,choice?.form.variant);
     const lod=qualityState?.lod??1;
     const detail=specimen || camera.fov<=35;
     const budget=detail?195000:quality==='low'?40000:quality==='high'?Math.round(102000*lod):70000;
     let reserved=0;
     for(const s of visible) {
       const form=s.form;
-      if(s.cover>(detail?.057:.076/lod) && reserved+form.triangles<=budget){
+      if(s===choice || (s.cover>(detail?.057:.076/lod) && reserved+form.triangles<=budget)){
         reserved+=form.triangles;
         loadForm(form);
-        const mesh=models.get(form);
+        let mesh=models.get(form);
+        // Even under a tight lens the original body owns attachment
+        // points. Only the draw instance is exchanged. Preserve shutter
+        // hiding, cut and regrowth through the ordinary group and IDs.
+        const promote=mesh && s===choice && detailed;
+        if(promote){
+          if(!inspection){
+            inspection=new THREE.InstancedMesh(detailed,closeMaterial,1);
+            // The constructor allocates a full pool. Start it empty so
+            // the first visit is visible even in a stationary viewfinder.
+            inspection.count=0;
+            inspection.name='Flower under observation';
+            inspection.frustumCulled=false;
+            group.add(inspection);
+          }
+          inspection.geometry=detailed;
+          inspection.material=detailed.attributes.puyaSurface?spikeMaterial:closeMaterial;
+          shown=form.id+'/'+form.variant;
+          mesh=inspection;
+        }
         if(mesh && mesh.count<mesh.instanceMatrix.count){
           setTransform(s);
           s.mesh=mesh; s.instance=mesh.count;
-          mesh.setMatrixAt(mesh.count++,transform.matrix);meshTriangles+=form.triangles;
+          mesh.setMatrixAt(mesh.count++,transform.matrix);
+          meshTriangles+=promote?detailed.index.count/3:form.triangles;
           continue;
         }
       }
@@ -368,20 +456,43 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       revision++;
     };
   }
-  // With a tight lens the whole shrub's centre may be well below the shot.
-  // Aim at an actual pink or violet petal nearer the crosshair in that case.
-  // The shutter still hides the whole instance and checks the changed pixels.
+  // In a close crop the woody centre can be off screen. Sample the actual
+  // visible model, including the unfurling crozier on the forest fern. A
+  // fern remains ineligible for nectar visits. The shutter still hides the
+  // individual and requires enough changed pixels in the photograph.
+  const subjectPoints=new WeakMap();
   function frameFlower(site,camera,matrix,center){
-    if(camera.fov>35 || camera.position.distanceToSquared(center)>64)return;
-    if(!['vallea','salvia','barnadesia'].includes(site.form.id))return;
-    const {position,color}=site.mesh.geometry.attributes;
+    if(camera.fov>35)return;
+    const id=site.form.id;
+    const petal=['vallea','salvia','barnadesia'].includes(id);
+    const fern=id==='forest-fern';
+    if(site!==choice&&(!petal&&!fern||camera.position.distanceToSquared(center)>64))return;
     const p=center.clone().project(camera);
+    if(!petal&&!fern&&Math.max(Math.abs(p.x),Math.abs(p.y))<.75)return;
+    const geo=site.mesh.geometry;
+    const {position,color}=geo.attributes;
+    if(!position||!color)return;
+    let subset=subjectPoints.get(geo);
+    if(!subset){
+      const step=Math.max(1,Math.floor(position.count/480));
+      subset=[];
+      for(let i=0;i<position.count;i++){
+        if(petal&&color.getZ(i)<color.getY(i)+.08)continue;
+        if(fern&&position.getY(i)<.46)continue;
+        if(!petal&&!fern&&i%step!==0)continue;
+        subset.push(i);
+      }
+      if(subset.length>640){
+        const all=subset;
+        subset=Array.from({length:640},(_,i)=>all[Math.floor(i*all.length/640)]);
+      }
+      subjectPoints.set(geo,subset);
+    }
     let best=Math.hypot(p.x*camera.aspect,p.y),index=-1;
     const clip=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(matrix);
-    for(let i=0;i<position.count;i++){
-      if(color.getZ(i)<color.getY(i)+.08)continue;
+    for(const i of subset){
       p.fromBufferAttribute(position,i).applyMatrix4(clip);
-      if(Math.abs(p.z)>1 || Math.abs(p.x)>1 || Math.abs(p.y)>1)continue;
+      if(Math.abs(p.z)>1||Math.abs(p.x)>1||Math.abs(p.y)>1)continue;
       const d=Math.hypot(p.x*camera.aspect,p.y);
       if(d<best){best=d;index=i;}
     }
@@ -398,7 +509,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       let center, radius;
       if (!software && site.mesh !== cards) {
         site.mesh.getMatrixAt(site.instance, matrix);
-        const bound = site.mesh.geometry.boundingSphere;
+        const bound = (models.get(site.form)?.geometry??site.mesh.geometry).boundingSphere;
         center = bound.center.clone().applyMatrix4(matrix);
         radius = bound.radius * site.scale;
         frameFlower(site,camera,matrix,center);
@@ -410,12 +521,16 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     }
   }
   return {
-    materials,update,photoTargets,visitPlants,flowerNear,flowers,focus,plantModel,meshes:group.children,closeTrees,canvasHabit,
+    materials,update,photoTargets,visitPlants,flowerNear,flowers,focus,gripVisitor,plantModel,meshes:group.children,closeTrees,canvasHabit,
     get studiedFlower(){return specimen;},
+    get inspectedPlant(){return group.visible&&shown?choice:null;},
     get visible(){return visible;},get stamps(){return stamps;},get cell(){return atlas?.cell;},
-    stats(){return {sites:visible.length,forms:visibleForms.slice(),
+    stats(){return {sites:visible.length,forms:visibleForms.slice(),inspection:group.visible?shown:null,
       meshTriangles:group.visible?meshTriangles:0, sprites:software?visible.length:group.visible?cards?.count||0:0};},
-    dispose(){disposed=true;cardMaterial.map?.dispose();for(const mesh of group.children){mesh.geometry.dispose();mesh.dispose();}
+    dispose(){disposed=true;close.dispose();cardMaterial.map?.dispose();for(const mesh of group.children){
+        if(mesh!==inspection)mesh.geometry.dispose();
+        mesh.dispose();
+      }
       if(software)for(const mesh of models.values())mesh?.geometry.dispose();
       materials.forEach(m=>m.dispose());parent.remove(group);},
   };

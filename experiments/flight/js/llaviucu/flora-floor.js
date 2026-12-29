@@ -1,266 +1,275 @@
+import { growthStream, lamina, grain, section } from './botany-organs.js';
+import { orchid, bromeliad, moss, beard } from './botany-epiphytes.js';
 import { vec, ray, turn, offset } from '../illincocha/plant-mesh.js';
 
-function piper(m,s,rand,d){
-  const root=vec(0,-.06,0);
-  const nodes=[root,vec(-.034,.38,.046),vec(.076,.65,.14),vec(.014,.96,.073)];
-  m.branch(nodes,[.019,.014,.01,.003],0x57733d,d?6:3);
-  const p=s.perches[0];
-  // The midrib has a flat patch at the resting point. Raise the edges
-  // slightly and arch the tip down past the last pair of lateral veins.
-  const left=offset(p,-.114,0,-.109),right=offset(p,.114,-.013,.109);
-  m.twig(nodes[2],d?offset(left,0,-.022,0):left,.006,0x7f9346);
-  if(d){
-    const steps=d===2?18:8,veins=[];
-    for(let i=0;i<=steps;i++){
-      const t=i/steps,w=.097*Math.sin(Math.PI*t)**.74*(1.3-.6*t);
-      const mid=left.clone().lerp(right,t);
-      mid.y=p.y-.022*(2*t-1)**2-.001;
-      const l=offset(mid,-w*.71,.24*w,w*.71),r=offset(mid,w*.71,.24*w,-w*.71);
-      const k=m.vertex(l,0x548334,i%2?.81:.94);
-      m.vertex(mid,0x3b622c);
-      m.vertex(r,0x51863c,i%2?.95:.85);
-      if(i){
-        m.quad(k-3,k,k+1,k-2);
-        m.quad(k-2,k+1,k+2,k-1);
-      }
-      if(i>0&&i<steps&&i%2===0){
-        for(const tip of [l,r])veins.push([offset(mid,-.016,.0009,-.017),tip]);
-      }
-    }
-    // Keep adjacent rows consecutive in the index buffer. Interleaving
-    // the vein vertices here cuts wedges out of the blade beneath the frog.
-    for(const [start,tip] of veins)m.twig(start,tip,.001,0x8ea551,3);
-    m.branch([offset(left,0,-.022,0),offset(p,0,-.001,0),offset(right,0,-.009,0)],
-      [.002,.0013,.00056],0x99b544,4);
-  }else m.blade(left,right,.104,0x557c39,.007);
-  for(let i=0;i<(d?12:6);i++){
-    const j=i%3;
-    const start=nodes[j].clone().lerp(nodes[j+1],.35+rand()*.65),b=i*2.4+2.9;
-    if(b%turn<1.6&&start.y>.55)continue;
-    const base=ray(start,b,.105,.042);
-    const tip=ray(base,b,.193+rand()*.074,.11*rand()-.078);
-    m.twig(start,base,.005,0x6e8a40,3);
-    if(d===2)m.leaf(base,tip,.076,0x396433,0x779556,.023,true);
-    else m.blade(base,tip,.076,0x4b7234,.019);
-  }
+import {piper} from './piper.js';
+
+// Interpolate on the rendered rachis. Sampling the analytic curve between
+// two coarse knots left daylight under the pinnae of the old frond.
+function between(nodes,t){
+  const f=t*(nodes.length-1),i=Math.min(Math.floor(f),nodes.length-2);
+  return nodes[i].clone().lerp(nodes[i+1],f-i);
 }
 
-function fern(m,tree,rand,d){
-  const root=vec(0,-.074,0),h=tree?2.31:.12,R=tree?1.46:.68;
+function fern(m,tree,random,d){
+  const roll=growthStream(random),fine=d>=2,macro=d>2;
+  const root=vec(0,-.074,0),h=tree?2.31:.092,R=tree?1.46:.68;
   const hub=vec(.012,h,.075);
+  const trunk=tree?vec(-.087+roll()*.13,1,.027-.12*roll()):null;
   if(tree){
-    const trunk=vec(-.087,1,.027);
     m.branch([root,trunk,hub],[.159,.107,.138],0x432d22,d?9:5);
-    for(let i=0;i<[7,14,58][d];i++){
+    // The youngest retained stipes clasp the upper shaft. Each one
+    // leaves as a folded strap and keels as it dries. Its free end
+    // droops back towards the trunk, without crossing the frond tips.
+    for(let i=0;i<[7,14,25,51][d];i++){
+      const a=i*2.4,age=i/51,kink=.23*Math.sin(5*a);
+      const p=hub.clone().lerp(trunk,.012+.26*age**1.5);
+      const base=ray(p,a,.104,0);
+      const length=.072+.055*Math.cos(i*5)**2;
+      const tip=ray(base,a,length,.072+.061*(1-age));
+      const end=ray(tip,a+kink,.031+.036*Math.sin(a),-.12-.32*Math.cos(i*5)**2);
+      const shell=i%3?0x704328:0x543524;
+      if(!d){
+        m.blade(base,tip,.034,shell,.012);
+        m.blade(tip,end,.018,0x564125);
+        continue;
+      }
+      lamina(m,macro?4:2,2,(t,u)=>{
+        const mid=t<=.5?base.clone().lerp(tip,2*t):tip.clone().lerp(end,2*t-1);
+        const w=(1-t*.94)*(.033+.016*Math.sin(t*Math.PI));
+        const cross=ray(mid,a+Math.PI/2+kink*t,w*u,.011*u*u*(1-t));
+        const q=ray(cross,a,.012*(1-u*u)+.012*Math.sin(t*4),0);
+        return [q,t>.7?0x86633d:shell,.64+.3*t+.23*u+.31*(1-u*u)];
+      },-1);
+      if(macro&&i%2===0)m.blade(tip,ray(end,a+.43,.014,-.054),.0041,0xa37f49);
+    }
+  }
+  if(!tree){
+    m.branch([root,vec(0,.013,.025),hub],[.047,.042,.024],0x674629,d?6:3);
+    for(let i=0;i<[4,6,31,57][d];i++){
       const a=i*2.4;
-      const p=hub.clone().lerp(trunk,(rand()*.52)**2);
-      const base=ray(p,a,.109,0);
-      const tip=ray(base,a,.173,.092);
-      m.blade(base,tip,.073,i%3?0x794528:0x674226);
-      m.blade(tip,ray(tip,a,.043,-.19-.49*rand()),.065,0x533821);
+      const base=hub.clone().lerp(root,i%4*.092);
+      const tip=ray(base,a,.072+.032*Math.sin(a*3),.019+.023*Math.cos(a*3));
+      m.blade(base,tip,.021,i%2?0x76532b:0x675529,.012);
+      if(fine)m.blade(tip,ray(tip,a,.026,-.064),.011,0x8a7734);
     }
   }
-  const n=[8,11,15][d];
+  if(tree&&fine){
+    // Old stipe scars sit nearly flush in the fibrous mantle. Sink the
+    // rim just inside the tapered shaft and let only the raised centre
+    // catch light. This avoids wide brown polygons projecting into a
+    // close view of a smaller fern growing beside the trunk.
+    for(let j=0;j<73;j++){
+      const t=j/73,a=j*2.4+.14*Math.sin(j*2);
+      const fraction=t<.55?.121+t*1.59:(t-.55)*2.13;
+      const p=t<.55?hub.clone().lerp(trunk,fraction):trunk.clone().lerp(root,fraction);
+      const width=t<.55?.138-.031*fraction:.107+.052*fraction;
+      const dye=[0x583828,0x483224,0x64442f,0x533728][j%4];
+      const w=.018+.009*Math.cos(a*3)**2;
+      const edge=ray(p,a,width-.011,0),centre=ray(p,a,width+.004+.003*Math.sin(a*7),.005);
+      // Continue the fibrous bark across the scar. A solid pigment patch
+      // showed up as a dark plate behind the much smaller ground fern.
+      const n=macro?9:6;
+      const u=1.5+.29*Math.sin(a*1.41);
+      const c=m.vertex(centre,dye,.94+.18*Math.cos(a*2),u/8,.125);
+      for(let i=0;i<n;i++){
+        const b=turn*i/n+.39*Math.sin(a*3);
+        const q=ray(edge,a+Math.PI/2,w*Math.cos(b),w*1.24*Math.sin(b));
+        m.vertex(q,dye,.83+.2*Math.sin(b),(u+.08*Math.cos(b))/8,.125+.012*Math.sin(b));
+      }
+      for(let i=0;i<n;i++){
+        const next=(i+1)%n;
+        m.face(c,c+1+i,c+1+next);
+      }
+      if(macro){
+        for(let i=-1;i<=1;i++){
+          const slip=ray(centre,a+Math.PI/2,w*i*.37,-.016);
+          const tip=ray(slip,a,.008,-.046-.046*Math.cos(j*7+i)**2);
+          m.blade(centre,tip,.0045,0x6e5036,-.014);
+        }
+      }
+    }
+  }
+  const n=14;
+  const light=turn*roll(),sweep=roll()-.5;
   for(let k=0;k<n;k++){
-    const a=k*2.4+rand()*.17,u=k/n,radius=R*(1-.45*u);
-    const rise=R*(.27+.4*u);
-    const at=t=>ray(hub,a,radius*t,rise*Math.sin(2.53*t)-R*(.47-.56*u)*t*t);
+    const a=light+k*2.4+roll()*.23,u=k/n;
+    const radius=R*(1-.38*u)*(.88+.2*roll());
+    const rise=R*((tree?.26:.36)+.41*u)*(.84+.26*roll());
+    const lean=(roll()-.5)*.34+sweep*.31;
+    const pigment=k<2?0x766929:k>11?0x7f9f42:[0x3d6b31,0x4e792f,0x306132][k%3];
+    if((!d&&k%2)||(d===1&&k%3===1))continue;
+    const spans=[2,6,12,18][d];
+    const stem=Array.from({length:spans+1},(_,i)=>{
+      const t=i/spans;
+      const drop=(tree?.38:.24)-.42*u;
+      return ray(hub,a+lean*t,radius*t,rise*Math.sin((tree?2.61:2.27)*t)-R*drop*t*t);
+    });
     if(!d){
-      const p=at(.45);
-      m.blade(hub,p,radius*.104,0x42682c,.069);
-      m.blade(p,at(1),radius*.098,0x5d8436,.088);
+      m.blade(hub,stem[1],radius*.11,pigment,.067);
+      m.blade(stem[1],stem[2],radius*.094,pigment,.083);
       continue;
     }
-    const stem=[0,.27,.53,.77,1].map(at);
-    m.branch(stem,[.011,.009,.006,.004,.001],0x728c3e,3);
-    const pairs=d===2?24:10;
-    for(let j=0;j<pairs;j++){
-      const t=.17+.82*j/pairs;
-      const p=at(t),size=radius*(.15*Math.sin(.27*t+Math.PI*t)**2+.036)*(1-t*.48);
-      for(const sign of [-1,1]){
-        const b=a+sign*(1.21-.36*t);
-        const tip=ray(p,b,size,.012-size*.21);
-        const col=[0x467329,0x547a38,0x729340][k%3];
-        m.blade(p,tip,radius*.31/pairs,col,.011);
-        if(d===2&&j%2===0)for(const side of [-1,1]){
-          const base=p.clone().lerp(tip,.48);
-          m.blade(base,ray(base,b+side*.83,size*.31,-.009),radius*.006,col);
+    const thickness=tree?.013:.006;
+    m.branch(stem,stem.map((p,i)=>thickness*(1-.94*i/spans)),0x829849,3);
+    const pairs=fine?18:9;
+    for(let j=0;j<pairs;j++)for(const side of [-1,1]){
+      const t=.15+.836*(j+(side>0?.38:0))/pairs;
+      const p=between(stem,t),b=a+2*lean*t+side*(1.28-.52*t);
+      const length=radius*(tree?.159:.14)*(.1+Math.sin(Math.PI*t)**1.23)*(1-.37*t);
+      const width=radius*(tree?.34:.49)/pairs*(1-.69*t**4);
+      const slope=rise*2.53*Math.cos(2.53*t)/radius;
+      const tip=ray(p,b,length,length*(slope*.36-.25+.14*Math.cos(j+k)));
+      if(!fine){m.blade(p,tip,width,pigment,.006);continue;}
+      const mid=p.clone().lerp(tip,.5);mid.y+=length*.095;
+      const path=[p,mid,tip];
+      lamina(m,2,2,(v,w)=>{
+        const size=width*(.07+Math.sin(v*Math.PI));
+        return [ray(between(path,v),b-Math.PI/2,size*w,size*(.24*w*w+.22*side*w)),
+          pigment,.61+.46*v+.17*w*w+.28*u];
+      });
+      if(macro){
+        const pieces=tree?5:4;
+        for(let l=0;l<pieces;l++)for(const sign of [-1,1]){
+          const f=.07+.76*(l+(sign>0?.48:0))/pieces;
+          const edge=between(path,f);
+          const q=ray(edge,b+sign*.94,width*(1.57-.45*f),width*(.28*sign*side-.21));
+          q.y+=slope*.14*width;
+          m.blade(edge,q,length*.086,pigment,.002,.68+.17*f+.27*u);
         }
       }
     }
   }
-  if(d){
-    const axis=offset(hub,0,R*.55,0);
-    const points=[hub,axis],widths=[.011,.009];
-    for(let i=1;i<=19;i++){
-      const a=i*.5,r=R*.068*Math.exp(-.16*a);
-      points.push(offset(axis,r*Math.cos(a)-R*.068,r*Math.sin(a),.005*a));
-      widths.push(.008-i*.00024);
-    }
-    m.branch(points,widths,0x9eaa4b,5);
+  if(!d)return;
+  const angle=light+.53;
+  const axis=ray(hub,angle,R*.133,R*(tree?.56:.74));
+  const points=[hub,hub.clone().lerp(axis,.58),axis],widths=[R*.014,R*.012,R*.009];
+  const center=ray(axis,angle+Math.PI,R*.065,0);
+  const nCoil=macro?38:fine?25:13;
+  for(let i=1;i<=nCoil;i++){
+    const a=i*11/nCoil,r=R*.065*Math.exp(-.18*a);
+    points.push(ray(center,angle,r*Math.cos(a),r*Math.sin(a)));
+    widths.push(R*.009*(1-.64*i/nCoil));
+  }
+  m.branch(points,widths,0x9faa4c,fine?5:3);
+  if(macro)for(let k=1;k<nCoil;k++){
+    const p=points[k+1];
+    const b=light+k*2.4;
+    m.blade(p,ray(p,b,R*.014,R*.018),R*.006,k%2?0x9b8538:0x7b6932);
   }
 }
 
-function orchid(m,s,rand,d){
-  const base=vec(0,0,0),stem=vec(.063,.207,.048);
-  for(let i=0;i<(d?7:3);i++){
-    const a=2.4*i;
-    const bulb=ray(base,a,.074,.052);
-    m.bud(bulb,.016,.062,0x5f8938,4);
-    m.blade(bulb,ray(bulb,a,.061+.113*rand(),.125+.107*rand()),.027,0x517938,.046);
-    if(d===2){
-      const p=ray(base,a,.08,-.021);
-      m.branch([bulb,p,ray(p,a+.7,.068,-.054),ray(p,a+.3,.116,-.13)],[.003,.002,.002,.001],0xbcc2a3,4);
-    }
-  }
-  m.twig(base,stem,.005,0x637332);
-  let prev=stem;
-  for(const p of s.flowers){
-    m.twig(prev,p,.002,0x8d6726,3);
-    prev=p;
-    if(!d){
-      m.bud(p,.022,.024,0xf1bd27,3);
-      continue;
-    }
-    for(let j=0;j<6;j++){
-      const a=j*turn/6,lip=j===3;
-      // Face slightly outward, exposing the broad lip below the column.
-      const point=(u,v,f)=>offset(p,.61*u-f,v,.8*u+.68*f);
-      const petal=(length,spread,f)=>point(Math.sin(a)*length+Math.cos(a)*spread,
-        Math.cos(a)*length-Math.sin(a)*spread,f);
-      const w=lip?.014:j%2?.009:.007;
-      const left=petal(.017,-w,.004),right=petal(.017,w,.004);
-      const tip=petal(lip?.031:.028,0,lip?.016:.008);
-      const col=lip?0xffd932:0xffb626;
-      if(d===2){
-        const centre=m.vertex(petal(.014,0,.002),col);
-        for(let k=0;k<12;k++){
-          const t=k*turn/12;
-          const point=petal((1-Math.cos(t))*(lip?.0155:.014),Math.sin(t)*w*(1-.26*Math.cos(t)),
-            .003*(1-Math.cos(t))*(lip?2:1)+.001*Math.sin(t*3));
-          const j=m.vertex(point,k%3?col:0xffdf59);
-          m.face(centre,j,centre+1+(k+1)%12);
-        }
-      }else m.quad(m.vertex(p,0xbfc032),m.vertex(left,col),m.vertex(tip,0xffde43),m.vertex(right,col));
-      if(d===2)for(let k=0;k<5;k++){
-        const q=petal(.005+.0038*k,(rand()-.5)*w,.002+.001*k);
-        m.bud(q,k<3?.0017:.0012,.0015,0x722516,4);
-      }
-    }
-    m.bud(offset(p,-.006,0,.005),.004,.005,0xfff3bf);
-  }
-}
-
-function bromeliad(m,s,rand,d){
-  const base=vec(0,-.045,0);
-  const n=[10,16,25][d];
-  for(let k=0;k<n;k++){
-    const a=k*2.4,u=k/n;
-    const r=.318*(1-u*.68)+rand()*.045;
-    const col=[0x446b34,0x68994c,0x7b8f40,0x617335][k%4];
-    const tip=ray(base,a,r,u*.37+.05);
-    if(!d)m.blade(base,tip,.056,col,.08);
-    else {
-      const steps=d===2?10:4;
-      for(let i=0;i<=steps;i++){
-        const t=i/steps,w=.034*(1-t**3);
-        const q=ray(base,a,.021+(r-.021)*t*t,t*(tip.y-base.y)+Math.sin(t*Math.PI)*.094);
-        const j=m.vertex(ray(q,a+1.57,w,w*.3),col,.58+.6*t);
-        m.vertex(q,col,.38+.5*t);
-        m.vertex(ray(q,a-1.57,w,w*.3),col,.49+.61*t);
-        if(i){
-          m.quad(j-3,j,j+1,j-2);
-          m.quad(j-2,j+1,j+2,j-1);
-        }
-      }
-    }
-  }
-  const top=s.flowers[0];
-  m.twig(base,top,.013,0xb54127,5);
-  for(let i=0;i<(d?17:5);i++){
-    const p=base.clone().lerp(top,.43+.56*i/(d?17:5));
-    const tip=ray(p,i*2.4,.033,.071);
-    m.blade(p,tip,.022,i%3?0xe44822:0xc72a14,.008);
-    if(d===2&&i>10)m.bud(tip,.005,.012,0x8854cc,4);
-  }
-}
-
-function tuft(m,lichen,rand,d){
-  const n=lichen?[6,19,47][d]:[9,44,106][d];
-  for(let i=0;i<n;i++){
-    const a=i*2.4;
-    const p=ray(vec(0,0,0),a,rand()*(lichen?.085:.23),-.016+rand()*.022);
-    if(lichen){
-      const tip=ray(p,a,.039,-.19*rand()-.16);
-      const c=i%2?0x9aae88:0xbac4a7;
-      m.blade(p,tip,d?.004:.013,c,.041);
-      if(d)for(let j=1;j<=5;j++){
-        const end=p.clone().lerp(tip,.12*j);
-        const q=ray(end,a+j*2.4,.04,-rand()*.08);
-        m.blade(end,q,.0027,c);
-        if(d===2)m.blade(q,ray(q,j*2.4,.02,-.048),.0016,c);
-      }
-    }else{
-      m.bud(p,.048,.044,[0x547429,0x637230,0x82974a][i%3],4);
-      if(d)for(let j=0;j<5;j++)m.blade(p,ray(p,j*2.4,.023,.06),.005,0x799739);
-      if(d===2&&i%3===0){
-        const q=ray(p,a,.021,.092+rand()*.024);
-        m.twig(p,q,.001,0xa47433,3);
-        m.bud(q,.004,.007,0xb57423);
-      }
-    }
-  }
-}
-
-function marsh(m,s,rand,d,sedge){
+function marsh(m,s,random,d,sedge){
+  const roll=growthStream(random),fine=d>=2,macro=d>2;
   const base=vec(0,-.054,0);
-  if(!d){
-    for(const p of s.flowers){
-      const a=2.4*p.y;
+  for(const [i,p] of s.flowers.entries()){
+    const a=2.4*i+.28;
+    if(!d){
       m.blade(base,p,.017,0x718139,.046);
       m.bud(p,.016,sedge?.045:.037,0x8b5931,3);
       m.blade(base,ray(base,a,.14,sedge?.34:.88),.019,0x577536,.078);
+      continue;
     }
-    return;
-  }
-  for(const p of s.flowers){
     const start=p.clone().multiplyScalar(.45);start.y=base.y;
-    const tip=offset(p,.017,sedge?.07:.11,-.009);
-    const hue=sedge?0x573224:0x87502d;
-    m.branch([start,p,tip],sedge?[.003,.002,.001]:[.011,.006,.002],0x667b36,d?5:3);
+    const bend=ray(start.clone().lerp(p,.49),a+.67,.022,.012);
+    const tip=ray(p,a+.23,sedge?.007:.023,sedge?.057:.112);
+    m.branch([start,bend,p,tip],sedge?[.003,.002,.0015,.00051]:[.0085,.007,.005,.001],0x667b36,d===1?3:6);
     if(sedge){
-      m.bud(p,.009,.055,hue);
-      if(d===2)for(let j=0;j<23;j++){
-        const q=offset(p,0,(j-11)*.004,0);
-        const hook=ray(q,j*2.4,.012,.007);
-        m.branch([q,hook,offset(hook,0,-.005,0)],[.0018,.0007,.0004],hue,3);
+      const low=p.clone().lerp(bend,.044/p.distanceTo(bend));
+      const axis=tip.clone().sub(low).normalize();
+      if(!fine){m.bud(p,.008,.045,0x573224);continue;}
+      section(m,p,axis,[[-.041,.0014,0x83513a],[-.031,.005,0x441e16],
+        [.028,.0048,0x51271a],[.049,.0012,0x9a6b41]],6,-1);
+      for(let j=0;j<23;j++){
+        const theta=j*2.4+a;
+        const q=p.clone().addScaledVector(axis,(j-11)*.0034);
+        const fruit=ray(q,theta,.0059,.0059);
+        const hook=ray(fruit,theta,.0044,.0071+.0017*Math.sin(j*6+i));
+        const barb=ray(hook,theta,.0023,-.0024);
+        if(macro){
+          const dir=fruit.clone().sub(q).normalize();
+          grain(m,fruit,dir,.005,.0019,j%3?0x7d4425:0x9e683e,5);
+          m.branch([fruit,hook,ray(hook,theta,.0015,.00051),barb],
+            [.00067,.00046,.00038,.00016],0x995126,4);
+        }else m.branch([q,hook,barb],[.0024,.0007,.00028],0x77411f,3);
       }
-    }else {
-      for(let j=0;j<(d?5:1);j++)m.bud(ray(p,j*2.4,.014,.011*j),.011,.024,hue,4);
+    }else{
+      // Several compact spikelets arise on one side below a long green
+      // continuation of the culm. Each bract is anchored to the spikelet.
+      for(let j=0;j<(fine?7:3);j++){
+        const b=a+1.23*Math.sin(9*j+i);
+        const reach=.014+.018*Math.sin(j*4)**2;
+        const foot=ray(p,b,reach*.44,.006+j*.0035);
+        const q=ray(foot,b,reach*.59,.009+.013*Math.cos(j*5+i));
+        const dir=q.clone().sub(foot).normalize();
+        m.twig(p,foot,.0019,0x99753d,3);
+        const hue=j%2?0xa35a27:0x854021;
+        if(!fine){m.bud(foot,.009,.013,hue,4);continue;}
+        const length=foot.distanceTo(q)+.005;
+        grain(m,foot.clone().addScaledVector(dir,length*.46),dir,length*.56,.0057,hue,5);
+        if(macro){
+          const side=dir.clone().cross(vec(0,1,0)).normalize();
+          for(let n=0;n<21;n++){
+            const t=n/21;
+            const v=side.clone().applyAxisAngle(dir,n*2.4);
+            const center=foot.clone().addScaledVector(dir,length*t);
+            const end=center.clone().addScaledVector(dir,.006).addScaledVector(v,.005*Math.sin(t*Math.PI)+.0015);
+            m.blade(center,end,.0033,n%3?0xbc7632:0xd09147,.001);
+          }
+        }
+      }
     }
   }
+  if(!d)return;
   for(let i=0;i<(sedge?35:13);i++){
-    const a=i*2.4,r=.11+rand()*.17;
-    const tip=ray(base,a,r,sedge?.11+rand()*.29:.38+rand()*.47);
-    const bend=ray(base,a,.32*r,tip.y*(sedge?.81:.56)+.056);
-    const c=i%2?0x798f4b:0x496938;
-    m.blade(base,bend,.008,c,.012);
-    m.blade(bend,tip,.007,c,sedge?.02:.01);
+    const a=i*2.4+.44*roll(),r=.093+roll()*.17;
+    const height=sedge?.13+.32*roll():.36+.51*roll();
+    const twist=.56*roll()-.28,origin=ray(base,a,roll()*.061,0);
+    const color=i%8===0?0x947039:i%2?0x798f4b:0x496938;
+    if(!fine){m.blade(origin,ray(origin,a,r,height),.009,color,.044);continue;}
+    lamina(m,macro?13:7,macro?4:2,(t,u)=>{
+      const span=(sedge?.006:.009)*(.06+1-t**2.3);
+      const mid=ray(origin,a+twist*t,r*t*t,height*(t+(sedge?.34:.11)*Math.sin(Math.PI*t)));
+      const q=ray(mid,a-Math.PI/2+twist*2*t,u*span,u*u*span*.51);
+      return [q,color,.47+.66*t+.2*Math.abs(u)+.09*Math.sin(t*21)];
+    });
   }
 }
 
 function iris(m,s,d){
-  const base=vec(0,-.045,0);
-  for(let k=0;k<17;k++)m.blade(base,vec((k-8)*.024,.38-.027*Math.abs(k-8),.064*Math.sin(k)),.014,0x4b7639,.022);
-  for(const p of s.flowers){
+  const base=vec(0,-.045,0),fine=d>=2,macro=d>2;
+  for(let k=0;k<17;k++){
+    const tip=vec((k-8)*.024,.38-.027*Math.abs(k-8),.064*Math.sin(k));
+    if(!fine){m.blade(base,tip,.014,0x4b7639,.022);continue;}
+    lamina(m,macro?16:8,macro?6:2,(t,u)=>{
+      const mid=base.clone().lerp(tip,t);
+      mid.y+=.024*Math.sin(t*Math.PI);
+      const q=ray(mid,.66*Math.sin(k*3)+t*.36,.009*u*(1-t**4),.004*u*u);
+      return [q,k%3?0x467432:0x719148,.56+.53*t+.12*u*u+.09*Math.cos(13*u)];
+    });
+  }
+  for(const [i,p] of s.flowers.entries()){
     m.twig(base,p,.004,0x748035);
     for(let j=0;j<6;j++){
-      const a=j*turn/6;
-      const q=ray(p,a,.035,.007);
-      if(d===2)m.leaf(p,q,.011,0x738cea,0x6a74d5,-.005);
-      else m.blade(p,q,.011,0x7288e2,-.005);
+      const a=j*turn/6+.93*i;
+      if(!fine){m.blade(p,ray(p,a,.032,.007),.011,0x7288e2,-.005);continue;}
+      lamina(m,macro?12:7,macro?8:4,(t,u)=>{
+        const b=Math.sin(t*Math.PI);
+        const w=(j%2?.009:.011)*(.024+b**.61)*(.59+.94*t);
+        const mid=ray(p,a,t*(j%2?.028:.032),.009*t+.005*b-.003*t*t);
+        const q=ray(mid,a-Math.PI/2,w*u,.0024*u*u*b+.001*u*Math.sin(j*7+13*t));
+        const hue=t<.2?0xd4e3ed:j%2?0x7e86d8:0x766ccd;
+        return [q,hue,.78+.33*t+.18*u*u+.08*Math.cos(11*u)];
+      },-3);
     }
-    if(d)m.bud(p,.006,.007,0xffd141);
+    if(!fine){if(d)m.bud(p,.005,.006,0xffd141);continue;}
+    for(let j=0;j<3;j++){
+      const q=ray(p,j*turn/3,.003,.01);
+      m.twig(p,q,.00084,0xfff7ef,4);
+      grain(m,q,vec(0,1,0),.0036,.0013,0xffbd19,macro?8:5);
+    }
+    const neck=base.clone().lerp(p,.91);
+    for(let j=0;j<3;j++)m.blade(neck,ray(p,j*2.4,.008,.001),.005,0x748342,.003);
   }
 }
 
@@ -271,8 +280,8 @@ export function lowPlant(m,{id},s,rand,d){
     case 'forest-fern':return fern(m,id==='tree-fern',rand,d);
     case 'orchid':return orchid(m,s,rand,d);
     case 'bromeliad':return bromeliad(m,s,rand,d);
-    case 'lichen':
-    case 'moss':return tuft(m,id==='lichen',rand,d);
+    case 'lichen':return beard(m,rand,d);
+    case 'moss':return moss(m,rand,d);
     case 'uncinia':
     case 'totora':return marsh(m,s,rand,d,id==='uncinia');
     case 'orthrosanthus-fan':return iris(m,s,d);

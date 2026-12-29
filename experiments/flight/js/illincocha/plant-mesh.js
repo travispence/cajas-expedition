@@ -15,9 +15,9 @@ function pigment(hex) {
 
 export function plantMesh(random) {
   const positions=[],colors=[],indices=[],uv=[];
-  function vertex(v,hex,light=1){
+  function vertex(v,hex,light=1,u=-1,vCoord=0){
     positions.push(v.x,v.y,v.z);
-    uv.push(-1,0);
+    uv.push(u,vCoord);
     const c=pigment(hex);
     colors.push(c.r*light,c.g*light,c.b*light);
     return positions.length/3-1;

@@ -5,7 +5,12 @@ import * as THREE from '../vendor/three.module.js';
 export async function loadPlantGeometry(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error('Missing plant model: ' + url);
-  const data = await response.arrayBuffer(), header = new DataView(data);
+  return decodePlantGeometry(await response.arrayBuffer());
+}
+
+// The local workshop can also pass the exact bytes it just inspected.
+export function decodePlantGeometry(data) {
+  const header = new DataView(data);
   if (header.getUint32(0, true) !== 0x46546c67 || header.getUint32(4, true) !== 2) throw new Error('Invalid plant file');
   const length = header.getUint32(12, true);
   const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, length)));
@@ -19,6 +24,14 @@ export async function loadPlantGeometry(url) {
   geometry.setAttribute('position', attribute(p.attributes.POSITION));
   geometry.setAttribute('color', attribute(p.attributes.COLOR_0));
   geometry.setIndex(attribute(p.indices));
+  const surfacesAt=gltf.meshes[0].extras?.surfacesAt;
+  if(surfacesAt)geometry.userData.surfacesAt=surfacesAt;
+  const studySpans=gltf.meshes[0].extras?.studySpans;
+  if(studySpans)geometry.userData.studySpans=studySpans;
+  const woodRuns=gltf.meshes[0].extras?.woodRuns;
+  if(woodRuns)geometry.userData.woodRuns=woodRuns;
+  const puyaRuns=gltf.meshes[0].extras?.puyaRuns;
+  if(puyaRuns)geometry.userData.puyaRuns=puyaRuns;
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;

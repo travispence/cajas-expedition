@@ -1611,7 +1611,7 @@ export class SoftwareRenderer {
         if((translucent || (actors.name==='Cajas wildlife' && !mesh.isSkinnedMesh && mesh.frustumCulled)) &&
             !frustum.intersectsObject(mesh))return;
         const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
-        const vertexColours = mesh.geometry.attributes.color;
+        const {color: vertexColours, underwing} = mesh.geometry.attributes;
         const points = [], views = [];
         for (let i = 0; i < attr.count; i++) {
           mesh.getVertexPosition(i, actorPoint).applyMatrix4(mesh.matrixWorld);
@@ -1648,14 +1648,26 @@ export class SoftwareRenderer {
             const opacity=(vertexColours.getW(a)+vertexColours.getW(b)+vertexColours.getW(c))/3;
             if(opacity < ((Math.imul(i+1,2654435761)>>>0)+.5)/4294967296)continue;
           }
-          let colour = colours?.[i];
+          const normal = translucent ? null : triangleNormal(points[a],points[b],points[c]);
+          // A bank can show different sides of each wing. Keep the ventral
+          // pigment in the unused cache slot between consecutive faces.
+          let palette = vertexColours, key = i;
+          if (underwing && normal) {
+            const eye = camera.position, v = points[a];
+            if ((eye.x-v[0])*normal[0]+(eye.y-v[1])*normal[1]+(eye.z-v[2])*normal[2] < 0) {
+              palette = underwing;
+              key++;
+              normal[0]*=-1; normal[1]*=-1; normal[2]*=-1;
+            }
+          }
+          let colour = colours?.[key];
           if (!colour) {
-            colour = actorFaceColour(material, vertexColours, a, b, c);
-            if (colours) colours[i] = colour;
+            colour = actorFaceColour(material, palette, a, b, c);
+            if (colours) colours[key] = colour;
           }
           const face=[views[a],views[b],views[c]];
           if(translucent)paintFace(face,colour,null,null,material.opacity);
-          else paintFace(face,colour,triangleNormal(points[a],points[b],points[c]));
+          else paintFace(face,colour,normal);
         }
       });
     }

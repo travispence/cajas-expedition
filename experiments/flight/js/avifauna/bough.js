@@ -120,7 +120,7 @@ function grow(high, size, variant, climber) {
     // broad facet facing +Z, where the claws, tail and bill reach the bark.
     branch([[vec(0,0,0),r*1.42],[vec(-.43,.14,.05),r*1.27],
       [vec(x+.02,y-.09,0),r*1.1],[vec(x,y+.036,0),r*.97]],8);
-    const sides=16, stride=sides+1, topY=y+2.03*L;
+    const sides=16, stride=sides+1, topY=y+2.03*L, rings=positions.length/3;
     const stripe=Array.from({length:sides},()=>.5+rng()*.76);
     for(let i=0;i<=15;i++) {
       const level=y+(i-1)*L*.145;
@@ -130,8 +130,10 @@ function grow(high, size, variant, climber) {
         const flat=j===0||j===sides-1;
         const radius=flat?r/Math.cos(Math.PI/sides):r*(.91+.15*rng());
         const p=vec(x+radius*Math.sin(a),level+(i===15?.19:.026)*L*rng(),radius*Math.cos(a));
+        // The fourth toe can reach sideways well beyond the tarsus.
+        if(flat)p.x=x+(j===0?1:-1)*L*.115;
         const pigment=wood.clone().lerp(weathered,rng()**4*.8);
-        const v=vertex(p,pigment,stripe[j]*(.86+rng()*.31),2*j/sides,p.y*1.25);
+        const v=vertex(p,pigment,stripe[j]*(.86+rng()*.31),4*j/sides,p.y*2.54);
         if(i) indices.push(v-stride,v+1-stride,v,v+1-stride,v+1,v);
       }
       // Repeat the first vertex at the far texture seam so bark grain
@@ -139,23 +141,36 @@ function grow(high, size, variant, climber) {
       const k=3*start;
       positions.push(positions[k],positions[k+1],positions[k+2]);
       colors.push(colors[k],colors[k+1],colors[k+2]);
-      uv.push(2,uv[2*start+1]);
+      uv.push(4,uv[2*start+1]);
     }
     const centre=vertex(vec(x,topY,0),weathered,1.1,1,topY*1.25);
     for(let j=0;j<sides;j++) indices.push(centre,centre-stride+j,centre-stride+j+1);
     const side=vec(x-.12,y+.18,-.17),tip=vec(x-.19,y+.28,-.36);
     branch([[vec(x,y+.06,0),r*.47],[side,.014],[tip,.005]],6);
     spray(tip,1);
-    // Scarred bark on the flank of the stub.
-    for(let i=0;i<32;i++) {
-      const a=-.68-rng()*1.62, h=y+rng()*L*1.97;
-      const p=vec(x+Math.sin(a)*r*1.042,h,Math.cos(a)*r*1.042);
-      const d=vec(Math.cos(a),0,-Math.sin(a)).multiplyScalar(r*(.03+rng()*.17));
-      const k=vertex(offset(p,up,-r*.46),wood,.6);
-      vertex(p.clone().add(d),weathered,.79);
-      vertex(offset(p,up,r*.73),weathered,1.3);
-      vertex(p.clone().sub(d),weathered);
-      indices.push(k,k+1,k+2,k,k+2,k+3);
+    // Thin plates of bark lift along one edge. Interpolate the same
+    // ring, pigment and grain as the trunk. Leave the foothold clear.
+    const at=k=>new Vector3().fromArray(positions,k*3);
+    for(let i=0;i<31;i++){
+      const face=[12,13,14,0,1][i%5];
+      const k=rings+stride*(1+Math.floor(12*rng()))+face;
+      const a=at(k),b=at(k+1),along=b.clone().sub(a);
+      const across=along.clone().cross(up).normalize();
+      const t=.18+.64*rng(),lift=(.033+.069*rng())*along.length();
+      const width=.066+.224*rng();
+      const chip=(s,h,scale,light)=>{
+        const u=t+s*width;
+        const p=a.clone().addScaledVector(along,u).addScaledVector(up,h*L).addScaledVector(across,scale*lift);
+        return vertex(p,wood,light,4*(face+u)/sides,p.y*2.54);
+      };
+      const start=chip(-.21,-.048,-1,.64);
+      chip(.39,.02,.86,1.31);
+      chip(.14,.08+rng()*.057,.47,.78);
+      chip(-.34,.034,1.06,.74);
+      chip(-.24,.042,.04,.21);
+      chip(.14,.083,-.83,.36);
+      indices.push(start,start+1,start+3,start+1,start+2,start+3,
+        start,start+3,start+4,start+3,start+2,start+5,start+3,start+5,start+4);
     }
     return finish(vec(x,y+.66*L,r+barkReach));
   }

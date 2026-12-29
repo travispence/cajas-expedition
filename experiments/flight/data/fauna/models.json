@@ -183,17 +183,17 @@
         "poses": {
           "graze": {
             "Shoulders": [
-              -0.8,
+              -2.00,
               0,
               0
             ],
             "Neck": [
-              -1.0,
+              -0.31,
               0,
               0
             ],
             "Head": [
-              -0.4,
+              1.33,
               0,
               0
             ]
@@ -242,11 +242,11 @@
           }
         },
         "missing": {
-          "run": "No run clip: Walk plays up to 2.6x and travel is capped at about 1.5 m/s.",
+          "run": "No run clip. The walk follows travel distance up to about 1.5 m/s.",
           "rest": "No kush (lying) clip: rests standing with the head lowered.",
-          "graze": "No eating clip, and the rig's neck can only lower the muzzle to about 0.8 m: grazing is the head held as low as the rig allows, not reaching the grass."
+          "graze": "The forefeet brace and the muzzle tracks the ground over the idle clip. Steep banks can exceed the reach of the neck."
         },
-        "credit": "Quaternius, LowPoly Animated Farm Animal Pack, CC0 (glTF from the three.js manual)"
+        "credit": "Quaternius, LowPoly Animated Farm Animal Pack, CC0 (glTF from the three.js manual). Procedural fleece and eyes adapt threejs-procedural-animals, MIT, Majid Manzarpour."
       },
       "articulated": {
         "type": "articulated",

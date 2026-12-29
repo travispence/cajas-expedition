@@ -1,104 +1,56 @@
 import {
-  DoubleSide, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4,
-  Mesh, MeshBasicMaterial, Quaternion, Sphere, Vector3,
+  Color, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4,
+  Mesh, Quaternion, Ray, Sphere, Vector3,
 } from '../../vendor/three.module.js';
 import { notebookPlant, plantSubject } from '../../botanical/plants.js';
 import { valleyBounds } from './geography.js';
 import { stops } from './site.js';
-import { makeValleyPlant } from './flora.js';
+import {scaffold,taper} from './arbor-growth.js';
+import { makeValleyPlant, valleyFlora, floraAnchors } from './flora.js';
+import { rootRank } from '../vegetation/quality.js';
 import { createValleyPlots, plantLookouts } from './forest-plan.js';
 
-function forestMaterial(world,atlas,bindSway) {
-  // The shared sheet supplies the distant cut-out leaf clusters. Only
-  // mature bark gets the existing repeating wood and lichen textures.
-  // Modelled flowers and leaves keep their own pigment.
-  const material=new MeshBasicMaterial({
-    side:DoubleSide,vertexColors:true,toneMapped:false,
-    map:atlas??null,alphaTest:atlas?.isTexture ? .26 : 0,
-  });
-  if(atlas){
-    const maps=world.barkMaps;
-    material.customProgramCacheKey=()=>'valley-'+Boolean(maps)+'-'+Boolean(bindSway);
-    material.onBeforeCompile=shader=>{
-      if(bindSway){
-        bindSway(shader);
-        // Above the highest feeding spur, sway in phase with the native
-        // canopy. The shared shader handles shelter and reduced motion.
-        shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
-          #include <begin_vertex>
-          #ifdef USE_INSTANCING
-            if(position.y>4.){
-              vec3 crown=transformed;
-              swayCrown(crown,instanceMatrix[3].xz);
-              transformed.xz+=(crown.xz-transformed.xz)*5.*smoothstep(4.,11.,position.y);
-            }
-          #endif
-        `);
-      }
-      let bark='';
-      if(maps){
-        shader.uniforms.valleyBark={value:maps.bark};
-        shader.uniforms.valleyMoss={value:maps.moss};
-        shader.vertexShader='varying vec2 vTimber;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
-          #include <uv_vertex>
-          vTimber=vec2(8.*uv.x-1.,position.y*1.37+position.x*.53+position.z*.61);
-        `);
-        shader.fragmentShader='uniform sampler2D valleyBark,valleyMoss; varying vec2 vTimber;\n'+shader.fragmentShader;
-        bark=`
-          if(vMapUv.x>.125){
-            vec3 grain=texture2D(valleyBark,vTimber).rgb;
-            vec3 moss=texture2D(valleyMoss,vTimber*vec2(1.8,1.17)).rgb;
-            vec3 bark=diffuseColor.rgb*(.44+3.4*grain.g)+.14*grain;
-            float cover=smoothstep(.17,.32,moss.g+.09*grain.g);
-            diffuseColor.rgb=mix(bark,moss,.73*cover);
-          }
-        `;
-      }
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-        if(vMapUv.x>=0.&&vMapUv.x<.125){
-          vec4 texel=texture2D(map,vMapUv);
-          diffuseColor*=texel;
-          diffuseColor.rgb*=1.+.55*(1.-texel.a)/max(.45,texel.a);
-        }
-      `).replace('#include <color_fragment>','#include <color_fragment>\n'+bark);
-    };
-  }
-  world.lightPlants(material,{leaf:.69,facets:true});
-  return material;
-}
+import {forestMaterial,wrapBark} from '../foliar-material.js';
+export {forestMaterial,wrapBark};
 
-// Branch rings mirror the bark around the stem. On an odd-sided ring the
-// two points opposite the seam have the same U, stretching one column of
-// the bark map across an entire face. Give that face the unused end strip.
-function wrapBark(geometry) {
-  const {uv}=geometry.attributes;
-  for(let i=1;i<uv.count;i++){
-    const u=uv.getX(i);
-    if(u>.1875&&u===uv.getX(i-1)&&uv.getY(i)===uv.getY(i-1))uv.setX(i,1.988/8);
-  }
+// A root keeps its scaffold from the far layer through inspection. Rank
+// determines thinning, so a different, salted coordinate decides form.
+const watchSeed=155;
+export function valleySeed(p){
+  if(p.stop)return watchSeed;
+  const count=p.form.kind==='tree'?4:2;
+  return watchSeed+371*Math.floor(count*rootRank(p.z+23.173,p.x-19.912));
 }
 
 // Pool only shapes that reach the lens. The canvas painter needs ordinary
 // meshes. WebGL shares a single instanced draw per species, seed and detail.
 function nursery(world,group,software,atlas,bindSway) {
   const material=forestMaterial(world,atlas,bindSway),forms=new Map();
+  const tint=new Color(),offset=new Matrix4();
+  const close=new Map();
   let built=0,pending=false;
   function model(p,level) {
-    const variant=!p.stop&&p.rank<.4&&level>0?1:0;
-    const key=p.id+':'+level+':'+variant;
+    const seed=valleySeed(p);
+    const key=p.id+':'+level+':'+seed;
     let form=forms.get(key);
-    if(form)return form;
+    if(form){
+      if(level===3){close.delete(key);close.set(key,form);}
+      return form;
+    }
     // Build the actual contact plants right away. During first entry, grow
     // the surrounding stand from inexpensive silhouettes over several frames.
-    if(!p.stop&&level>0&&built>=2){
+    if(!p.stop&&level>0&&level<3&&built>=2){
       pending=true;
-      return model(p,0);
+      // Hold the best already-grown scaffold when entering a denser plot.
+      return forms.get(p.id+':1:'+seed)??model(p,0);
     }
     if(level>0)built++;
-    const {geometry}=makeValleyPlant(p.id,155+variant*371,level,software);
+    // Non-station roots sharing the watch seed also share its mesh.
+    const {geometry}=makeValleyPlant(p.id,seed,level,software,seed!==watchSeed);
     if(!software)wrapBark(geometry);
     form={geometry,level,triangles:geometry.index.count/3,pool:[],count:0};
     forms.set(key,form);
+    if(level===3)close.set(key,form);
     return form;
   }
   function draw(p,form) {
@@ -106,7 +58,7 @@ function nursery(world,group,software,atlas,bindSway) {
     const slot=software?form.count:0;
     let mesh=pool[slot];
     if(!mesh){
-      mesh=software?new Mesh(geometry,material):new InstancedMesh(geometry,material,384);
+      mesh=software?new Mesh(geometry,material):new InstancedMesh(geometry,material,form.level===3?2:384);
       mesh.name='Llaviucu · '+p.id;
       mesh.matrixAutoUpdate=false;
       mesh.receiveShadow=true;
@@ -121,7 +73,24 @@ function nursery(world,group,software,atlas,bindSway) {
     if(software)mesh.matrix.copy(p.matrix);
     else {
       if(form.count>=mesh.instanceMatrix.count)return false;
-      mesh.setMatrixAt(form.count,p.matrix);
+      if(form.level===3){
+        // A Float32 at Llaviucu's easting advances in steps of 0.98 mm.
+        // Beads, veins, moss and toes can be smaller. Translate the
+        // inspection batch in JS precision, so the GPU sees only short
+        // local offsets. Wildlife and survey anchors stay in world space.
+        if(!form.count){
+          mesh.matrix.makeTranslation(p.x,p.y,p.z);
+          mesh.matrixWorldNeedsUpdate=true;
+        }
+        const origin=mesh.matrix.elements;
+        offset.copy(p.matrix);
+        for(let i=12;i<=14;i++)offset.elements[i]-=origin[i];
+        mesh.setMatrixAt(form.count,offset);
+      }else mesh.setMatrixAt(form.count,p.matrix);
+      // Mild coherent differences in exposure at the stand boundary and
+      // between stems. Keep field exemplars at the reference pigmentation.
+      const sun=p.stop?0:.55*Math.sin(.18*p.x+.091*p.z)+.45*(2*p.rank-1);
+      mesh.setColorAt(form.count,tint.setRGB(1+.16*sun,1+.09*sun,1-.045*sun));
       mesh.count=form.count+1;
     }
     p.slot=form.count++;
@@ -136,10 +105,22 @@ function nursery(world,group,software,atlas,bindSway) {
   }
   function flush(){
     if(software)return;
+    // Each new stop may introduce a different subject. Keep a bounded
+    // working set and release GPU attributes when leaving older sites.
+    for(const [key,form] of close){
+      if(close.size<=8)break;
+      if(form.count)continue;
+      for(const mesh of form.pool){group.remove(mesh);mesh.dispose();}
+      form.geometry.dispose();
+      forms.delete(key);close.delete(key);
+    }
     for(const mesh of group.children)if(mesh.visible){
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
       mesh.instanceMatrix.needsUpdate=true;
+      mesh.instanceColor.clearUpdateRanges();
+      mesh.instanceColor.addUpdateRange(0,mesh.count*3);
+      mesh.instanceColor.needsUpdate=true;
     }
   }
   return {model,draw,reset,flush,get pending(){return pending;}};
@@ -160,12 +141,125 @@ function hide(p) {
     mesh.instanceMatrix.clearUpdateRanges();
     mesh.instanceMatrix.needsUpdate=true;
   }
+  // Restore the exact local transform, including a rebased inspection.
+  const saved=new Matrix4();
+  mesh.getMatrixAt(slot,saved);
   put(absent);
-  return ()=>put(p.matrix);
+  return ()=>put(saved);
 }
 
 const ranges={tree:81,shrub:34,log:32,vine:34,epiphyte:23,fern:23,wetland:23,herb:23};
 const distant=new Vector3(Infinity,Infinity,Infinity);
+const anchors=new Map(valleyFlora.map(p=>{
+  const contacts=floraAnchors(p.id);
+  const points=Object.values(contacts).flat();
+  // The nectar watch frames the flight between perch and pendant flower.
+  // At 24× both anchors approach the edge of the frame. The bird is over
+  // the same vine, even when a shrub farther back falls under the reticle.
+  if(p.kind==='vine'&&contacts.perches.length&&contacts.flowers.length)
+    points.push(contacts.perches[0].clone().lerp(contacts.flowers[0],.5));
+  return [p.id,points];
+}));
+
+// Small local volumes in metres, following botany-epiphytes.js. Leave
+// the middle of the moss cushion clear of the orchid's pseudobulbs at
+// the same fork. The lichen hangs below its anchor. No mesh is built
+// merely to find the subject.
+const mountedTissue={
+  orchid:[[0,.048,0,.04],[0,.125,0,.078],[0,.185,0,.12],
+    [.12,.15,.063,.056],[.165,.181,.081,.046],[.189,.229,.087,.04]],
+  bromeliad:[[0,.025,0,.067],[0,.132,0,.13],[0,.204,0,.204],
+    [.016,.31,.04,.1],[.04,.421,.065,.082]],
+  moss:[[0,-.023,0,.036]],
+  lichen:[[0,-.061,0,.07],[0,-.19,0,.09],[0,-.306,0,.061]],
+};
+
+// Score the direction to living tissue, not just a tree's root. A camera
+// looking down a leaf at a frog should resolve both the blade and its stem.
+// Select at most one tree and one smaller subject, never the entire stand.
+function inspection(){
+  const ray=new Vector3(),point=new Vector3(),v=new Vector3();
+  // A view through a low fork may miss the root, crown and every animal
+  // marker. Test the sightline against the two tapered leaders themselves.
+  // Only the four forms used by the nursery are cached for each species.
+  const leaders=new Map(),sight=new Ray(new Vector3(),ray);
+  const from=new Vector3(),to=new Vector3(),nearest=new Vector3();
+  function trunkScore(p,aperture){
+    let state=valleySeed(p);
+    const key=p.id+':'+state;
+    let stem=leaders.get(key);
+    if(!stem){
+      stem=scaffold(p.form,()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296),true);
+      leaders.set(key,stem);
+    }
+    let score=Infinity;
+    for(let j=0;j<stem.axes.length;j++){
+      const axis=stem.axes[j],width=taper[j];
+      from.copy(axis[0]).applyMatrix4(p.matrix);
+      for(let i=1;i<axis.length;i++){
+        to.copy(axis[i]).applyMatrix4(p.matrix);
+        const miss=Math.sqrt(Math.max(0,sight.distanceSqToSegment(from,to,point,nearest)));
+        const t=v.subVectors(point,sight.origin).dot(ray);
+        if(t>.01){
+          const f=from.distanceTo(nearest)/from.distanceTo(to);
+          const r=stem.r*p.size*(width[i-1]*(1-f)+width[i]*f);
+          score=Math.min(score,Math.max(0,miss-r)/(t*aperture+r)+t*.003+.018);
+        }
+        from.copy(to);
+      }
+    }
+    return score;
+  }
+  let tree,plant;
+  function select(visible,camera,eye,lod,probe=false){
+    let topTree,topPlant,woodScore=Infinity,leafScore=Infinity;
+    if(camera && camera.fov<=(tree||plant?26:21) && lod>.65){
+      camera.getWorldDirection(ray);
+      sight.origin.copy(eye);
+      const aperture=Math.tan(camera.fov*Math.PI/360);
+      function alignment(r,extent=0){
+        v.subVectors(point,eye);
+        const t=v.dot(ray);
+        if(t<=0)return Infinity;
+        const axis=Math.sqrt(Math.max(0,v.lengthSq()-t*t));
+        return Math.max(0,axis-extent)/(t*aperture+r)+t*.003;
+      }
+      for(const p of visible){
+        if(p.distance>46||p.form.kind==='log')continue;
+        const wood=p.form.kind==='tree';
+        const h=p.form.height*p.size,w=p.form.radius*p.size;
+        if(Math.max(h,w)<.28*aperture*p.distance)continue;
+        point.set(p.x,p.y+h*.51,p.z);
+        let score=alignment(wood?w*.68:w*.58)+.26;
+        for(const local of anchors.get(p.id)){
+          point.copy(local).applyMatrix4(p.matrix);
+          score=Math.min(score,alignment(.075));
+        }
+        if(p.host&&mountedTissue[p.id]){
+          for(const [x,y,z,r] of mountedTissue[p.id]){
+            point.set(x,y,z).applyMatrix4(p.matrix);
+            score=Math.min(score,alignment(.022*p.size,r*p.size));
+          }
+        }
+        // Within a few strides a single shaft can fill the view. Yield
+        // that preference to flowers, perches and forks farther down a
+        // longer sightline. Do not scan trunk segments across the stand.
+        if(wood&&p.distance<16){
+          const bias=Math.max(0,p.distance-8)/8;
+          score=Math.min(score,trunkScore(p,aperture)+bias*bias);
+        }
+        if(p===tree||p===plant)score*=.77;
+        if(score>1.12)continue;
+        if(wood && score<woodScore){topTree=p;woodScore=score;}
+        if(!wood && score<leafScore){topPlant=p;leafScore=score;}
+      }
+    }
+    if(probe)return !!(plant?.host||topPlant?.host)&&plant!==topPlant;
+    tree=topPlant?.host??topTree;
+    plant=topPlant;
+  }
+  return {select,chosen:p=>p===plant||p===tree};
+}
 export function createValleyForest(world,software,atlas,bindSway) {
   const group=new Group();
   group.name='Llaviucu · San Antonio forest and valley floor';
@@ -173,9 +267,12 @@ export function createValleyForest(world,software,atlas,bindSway) {
   world.vegetationGroup.add(group);
   const {west,east,north,south}=valleyBounds;
   const previous=distant.clone(),rotation=new Quaternion(),frustum=new Frustum();
+  const probeEye=distant.clone(),probeRotation=new Quaternion();
+  let garden=false;
   const projection=new Matrix4(),bounds=new Sphere();
   let layout,plots,collection,lastVersion,lastFov,lastAspect;
   const featured=[],visible=[],shade=[];
+  const focus=inspection(),examined=[];
   let triangles=0,pass=0;
   function prepare(){
     if(!layout){
@@ -205,19 +302,32 @@ export function createValleyForest(world,software,atlas,bindSway) {
       if(group.visible){
         plots.clear();
         visible.length=shade.length=0;
+        examined.length=0;
+        focus.select([]);
         triangles=0;
       }
       group.visible=false;
       return;
     }
     if(group.visible&&!collection.pending&&lastVersion===quality.version&&previous.distanceToSquared(eye)<.36&&
-      (!camera||lastFov===camera.fov&&lastAspect===camera.aspect&&Math.abs(rotation.dot(camera.quaternion))>.9999))return;
+      (!camera||lastFov===camera.fov&&lastAspect===camera.aspect&&Math.abs(rotation.dot(camera.quaternion))>.9999)){
+      // The usual 1.62° pan threshold can cross most of a 24× frame.
+      // Check the existing visible list at a finer interval near a mount.
+      // Rebuild the stand only when the inspection subject changes.
+      if(!garden||!camera||camera.fov>21||quality.lod<=.65)return;
+      const step=Math.min(1,camera.fov/18)**2;
+      if(probeEye.distanceToSquared(eye)<.0064*step&&
+        Math.abs(probeRotation.dot(camera.quaternion))>1-.0001*step)return;
+      probeEye.copy(eye);probeRotation.copy(camera.quaternion);
+      if(!focus.select(visible,camera,eye,quality.lod,true))return;
+    }
     prepare();
     group.visible=true;
     previous.copy(eye);
     lastVersion=quality.version;
     if(camera){
       rotation.copy(camera.quaternion);
+      probeEye.copy(eye);probeRotation.copy(camera.quaternion);
       lastAspect=camera.aspect;
       lastFov=camera.fov;
       camera.updateMatrixWorld();
@@ -262,7 +372,10 @@ export function createValleyForest(world,software,atlas,bindSway) {
     else plots.clear();
     // A flower growing on a branch needs that particular branch to exist.
     // Spend the near budget on its host before trying to draw the epiphyte.
-    visible.sort((a,b)=>Number(!!b.stop)-Number(!!a.stop)||a.order-b.order);
+    focus.select(visible,software?null:camera,eye,lod);
+    examined.length=0;
+    garden=false;
+    visible.sort((a,b)=>Number(focus.chosen(b))-Number(focus.chosen(a))||Number(!!b.stop)-Number(!!a.stop)||a.order-b.order);
     pass++;
     let count=0;
     for(const p of visible){
@@ -271,6 +384,7 @@ export function createValleyForest(world,software,atlas,bindSway) {
       const coverage=zoom*size/Math.max(.3,p.distance);
       let level;
       if(software)level=p.stop?1:0;
+      else if(focus.chosen(p))level=3;
       else if(p.stop&&p.distance<27)level=2;
       else if(p.stop&&p.perches.length)level=1;
       else if(p.distance<17*lod*zoom&&coverage>.24/lod)level=2;
@@ -282,6 +396,8 @@ export function createValleyForest(world,software,atlas,bindSway) {
         if(software&&triangles+model.triangles>budget)continue;
       }
       if(!collection.draw(p,model))continue;
+      if(!software&&p.host&&p.distance<14)garden=true;
+      if(model.level===3)examined.push(p.id);
       if(model.level&&p.form.kind==='tree')p.branches=pass;
       triangles+=model.triangles;
       visible[count++]=p;
@@ -342,7 +458,7 @@ export function createValleyForest(world,software,atlas,bindSway) {
   }
   function diagnostics(){
     return {active:group.visible,tiles:plots?.size??0,triangles,
-      instances:visible.length,draws:group.visible?group.children.filter(m=>m.visible).length:0,
+      instances:visible.length,draws:group.visible?group.children.filter(m=>m.visible).length:0,inspection:[...examined],
       plants:[...new Set(visible.map(p=>p.id))]};
   }
   return {group,update,prepare,guidePlant,photoTargets,diagnostics,roots};

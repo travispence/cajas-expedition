@@ -3,7 +3,7 @@
 // chooses which cells to fetch, never where an individual blade grows.
 import * as T from '../../vendor/three.module.js';
 import {plantBuffer, moreSlots} from './buffers.js';
-import {createGrassBlades} from './blades.js';
+import {createGrassBlades,grassLens,focusGrass} from './blades.js';
 import {freezeStatic} from '../alpine-light.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -69,7 +69,7 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
   const draws={},sources=[],grids=[];
   function makeLayer(form){
     const [name,category,capacity,travel]=layers[form];
-    const {geometry,material,range,end,full}=createGrassBlades(wind,focus,form,sun,sunlight,brush);
+    const {geometry,material,range,end,full}=createGrassBlades(wind,focus,form,sun,sunlight,brush,true);
     material.userData.altitude=(form==='stand'||form==='young')?ridgeLift:lift;
     material.userData.gain=1.25;
     material.color.copy(sunTint.color);
@@ -87,7 +87,7 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
     buffer.instanceColor=new T.InstancedBufferAttribute(new Uint8Array(buffer.instanceMatrix.count*3),3,true).setUsage(T.DynamicDrawUsage);
     buffer.receiveShadow=category!=='tussock';
     const limit={value:end};
-    const mesh=views.add(buffer,{end:limit,travel,upright:'tinted',fade:true});
+    const mesh=views.add(buffer,{end:limit,travel,upright:'tinted',fade:true,optical:true});
     mesh.renderOrder=-1;
     mesh.userData.vegetationLayer=category;
     parent.add(mesh);
@@ -289,5 +289,15 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
       lead.warm(mid,r+13,7,16);
     }
   }
-  return {update,sources,grids,draws};
+  function focusLens(projection){
+    for(const {buffer,mesh} of Object.values(draws))if(mesh.visible)focusGrass(mesh.geometry,buffer.geometry,projection);
+    const stand=draws.stand;
+    if(!stand||!stand.mesh.visible)return;
+    const g=stand.mesh.geometry,n=stand.buffer.geometry.userData.fanPrefix;
+    const focus=grassLens(projection);
+    if(focus===0)g.setDrawRange(0,n);
+    else if(focus===1)g.setDrawRange(n,g.index.count-n);
+    else g.setDrawRange(0,g.index.count);
+  }
+  return {update,sources,grids,draws,focusLens};
 }

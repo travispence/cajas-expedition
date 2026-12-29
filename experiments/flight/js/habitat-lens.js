@@ -520,6 +520,13 @@ export function createHabitatLens({scene,world,camera,renderer,wildlife,flowers,
         const width=flowers.radius*(reduced?2.25:1.15);
         span=Math.max(span,width+.19);
         across=Math.max(across,width+.24);
+        // At close focus leave room above the petal for the rising wing.
+        // In reduced motion, keep the optical axis fixed on the plant
+        // and reserve the full arc without following individual strokes.
+        const tight=clamp((zoom-1.35)/1.2,0,1);
+        goal.y+=tight*(reduced?.047:.023);
+        span*=1+.09*tight;
+        across*=1+.09*tight;
       }
     }
     if(still)centre.copy(goal);else centre.lerp(goal,follow);
@@ -622,9 +629,15 @@ export function createHabitatLens({scene,world,camera,renderer,wildlife,flowers,
       const browse=kind==='meadow'?animal:kind==='plot' && ['grass','grazed'].includes(root.kind)?root:null;
       return renderer.render(scene,camera,force,focal,focusBand,panel.hidden?null:browse);
     }
-    if(focal>0 && quality()!=='low'){
+    // Keep the marks, guided portraits, photo eligibility and habitat
+    // panel on their explicit plane. Only high-detail free observation
+    // borrows automatic depth after a confirmed reading.
+    const portrait=!focal&&field?.portrait&&quality()==='high'?field.portrait:null;
+    if((focal>0||portrait) && quality()!=='low'){
       optics??=createHabitatOptics(renderer);
-      if(optics)return optics.draw(scene,camera,focal,focusBand);
+      if(optics)return portrait?
+        optics.draw(scene,camera,portrait.focus,portrait.band,portrait.amount):
+        optics.draw(scene,camera,focal,focusBand);
     } else if(panel.hidden && optics && !field?.active) {
       optics.dispose();optics=undefined;
     }

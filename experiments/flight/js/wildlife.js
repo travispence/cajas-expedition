@@ -8,15 +8,21 @@ import { createGuanEncounter, guanCard } from './montane/guan-encounter.js';
 import { createJayEncounter, jayCard } from './montane/jay-encounter.js';
 import { canVocalize } from './montane/calls.js';
 import { birdById, birdGuide, condorCard, fitsRange, regionAt, selectResident } from './avifauna/guide.js';
+import { observeShrubs, disposeShrubLens } from './avifauna/shrub-lens.js';
+import { flowerFlight, alongFlowerRoute, faceFlower } from './avifauna/flower-flight.js';
+import { corollaVisit, probeCorolla, alignProbe, studyFlower } from './avifauna/corolla.js';
 import { createNectarPlant, disposeNectarPlants } from './avifauna/nectar.js';
 import { createForagingCover, createThicket, thicketPlantId, disposeThickets } from './avifauna/thickets.js';
 import { createBough, disposeBoughAssets } from './avifauna/bough.js';
 import { barkPose } from './avifauna/forest.js';
+import { workSnag } from './avifauna/climbing.js';
+import { birdWakes } from './avifauna/wakes.js';
+import { aquaticPose, waterDepth, waterComfort, shorePose } from './avifauna/paddling.js';
 import { createStreamRock, disposeStreamRockAssets } from './avifauna/stream-rock.js';
 import { studySites } from './avifauna/study-sites.js';
 import { createResidents, nextBranch, reachUnderLeaf, dabbleChance } from './illincocha/residents.js';
 import { createValleyBirds, valleyBranch, chooseValleyPerch, valleyPose, pendantTarget,
-  huntBank, foragePair, valleyActivity } from './llaviucu/birds.js';
+  feedingLook, vineHeading, vineTransfer, probeVine, huntBank, foragePair, valleyActivity } from './llaviucu/birds.js';
 import { sip } from './habitat-cycle.js';
 
 // Ambient Cajas birds. Three layers, after Reynolds's split between action
@@ -104,7 +110,7 @@ export function createWildlife(scene, world, options = {}) {
   const period={dusk:false,month:options.month ?? new Date().getMonth()+1};
   const autoPopulate = !trailOnly && options.autoPopulate !== false;
   const withCondors = !trailOnly && options.condors !== false;
-  const cells = new Map(), birds = new Set(), soarers = [], ripples = [];
+  const cells = new Map(), birds = new Set(), soarers = [];
   const illincocha=autoPopulate && world.illincocha ? createResidents(world,{birds,addBird,removeBird,makeRoom,settleOn,maxBirds:MAX_BIRDS}) : null;
   const llaviucu=autoPopulate && world.valleyForest ? createValleyBirds(world,{birds,addBird,removeBird,makeRoom,settleOn,maxBirds:MAX_BIRDS}) : null;
   const jays=createJayEncounter(group,world,software);
@@ -158,35 +164,15 @@ export function createWildlife(scene, world, options = {}) {
     return null;
   }
 
-  /* ----------------------------------------------------------------- ripples */
-  const rippleGeometry = new THREE.RingGeometry(.82, 1, 28).rotateX(-Math.PI / 2);
-  function ripple(x, y, z, size = 1) {
-    let r = ripples.find(item => item.t >= item.life);
-    if (!r) {
-      if (ripples.length >= 14) return;
-      const mesh = new THREE.Mesh(rippleGeometry, new THREE.MeshBasicMaterial({ color: 0xe8f1f2, transparent: true, opacity: 0, depthWrite: false }));
-      mesh.name = 'Water ring'; mesh.renderOrder = 2; group.add(mesh);
-      r = { mesh, t: 0, life: 1 };
-      ripples.push(r);
-    }
-    r.t = 0; r.life = 1.5 + size * .4; r.size = size;
-    r.mesh.position.set(x, y + .03, z);
-    r.mesh.visible = true;
-  }
-  function updateRipples(dt) {
-    for (const r of ripples) {
-      if (r.t >= r.life) { r.mesh.visible = false; continue; }
-      r.t += dt;
-      const k = clamp(r.t / r.life, 0, 1);
-      r.mesh.scale.setScalar(.15 + r.size * 2.2 * Math.sqrt(k));
-      r.mesh.material.opacity = .5 * (1 - k) ** 1.5;
-    }
-  }
+  const wakes=birdWakes(world,group,software);
 
   /* ------------------------------------------------------------------- birds */
   function addBird(kind, x, z, home, flock, variant = 0) {
     if (birds.size >= MAX_BIRDS) return null;
-    const model = createBird(kind, variant), sp=model.profile;
+    // A plumage seed belongs to this individual for its entire visit.
+    // Do not consume the flock's behavioural random stream.
+    const seed=Math.imul(Math.round(x*10),37)+Math.round(z*10);
+    const model = createBird(kind, variant, undefined, seed), sp=model.profile;
     const b = {
       kind, sp, model, brain: BRAIN[kind], home, flock, x, z, y: 0, heading: Math.random() * TAU, yawRate: 0,
       mode: 'ground', act: 'look', actT: 0, dur: rand(1, 3), target: null, path: null, aux: {},
@@ -328,9 +314,19 @@ export function createWildlife(scene, world, options = {}) {
       endSpeed: opts.endSpeed ?? (end === 'air' ? 1 : end === 'hover' ? .08 : .22), length: 1,
       lift: opts.lift ?? (sp.flight === 'dart' ? .8 : 1),
     };
-    let length = 0, prev = pathPos(p, 0, false);
-    for (let i = 1; i <= 12; i++) { const q = pathPos(p, i / 12, false); length += Math.hypot(q.x - prev.x, q.y - prev.y, q.z - prev.z); prev = q; }
-    p.length = Math.max(length, .2);
+    const from = b.mode==='hover' && b.flowerStop;
+    const to = end==='hover' && b.target?.corolla && b.target;
+    b.flowerStop=null;
+    if ((from || to) && !opts.flee && !opts.then) {
+      p.route=flowerFlight(b,p,from,to);
+      p.length=p.route.length;
+    } else {
+      let length = 0, prev = pathPos(p, 0, false);
+      for (let i = 1; i <= 12; i++) { const q = pathPos(p, i / 12, false); length += Math.hypot(q.x - prev.x, q.y - prev.y, q.z - prev.z); prev = q; }
+      p.length = Math.max(length, .2);
+    }
+    if(b.home.valley==='nectar' && b.target?.lift && !opts.flee &&
+       b.target.shrub.perch===b.perch && (end==='hover'||end==='perch'))p.fromHeading=b.heading;
     p.slot = opts.slot ?? null;
     if (opts.slot) claim(b, opts.slot); else release(b);
     b.path = p;
@@ -353,16 +349,29 @@ export function createWildlife(scene, world, options = {}) {
     out.x = x; out.y = y; out.z = z;
     return out;
   }
-  const flightPoint = {};
+  const flightPoint = new THREE.Vector3();
   function stepFlight(b, dt, tp) {
     const p = b.path, sp = b.sp;
+    if(p.fromHeading!==undefined){
+      vineTransfer(b,dt,tp);
+      if(p.u===1)arrive(b);
+      return;
+    }
     const along = p.u * p.length, left = (1 - p.u) * p.length, cruiseSpeed = sp.speed * (b.fleeing ? 1.15 : 1);
     // Speed up and brake over distances that also suit very short hops.
     const accel = lerp(p.startSpeed, 1, smooth(clamp(along / Math.max(.15, Math.min(cruiseSpeed * .7, p.length * .35)), 0, 1)));
     const brake = lerp(p.endSpeed, 1, smooth(clamp(left / Math.max(.12, Math.min(cruiseSpeed * .55, p.length * .45)), 0, 1)));
     const speed = cruiseSpeed * Math.min(accel, brake);
-    p.u = Math.min(1, p.u + speed * dt / p.length);
-    pathPos(p, p.u, true, flightPoint);
+    if(p.route){
+      p.u=alongFlowerRoute(p.route,dt,flightPoint);
+      const {x,z}=flightPoint;
+      const height=waterY(x,z)??groundY(x,z);
+      const margin=Math.min(.14,p.u*p.length,(1-p.u)*p.length);
+      flightPoint.y=Math.max(height+margin,flightPoint.y);
+    }else{
+      p.u = Math.min(1, p.u + speed * dt / p.length);
+      pathPos(p, p.u, true, flightPoint);
+    }
     const vx = (flightPoint.x - b.x) / Math.max(dt, 1e-4), vy = (flightPoint.y - b.y) / Math.max(dt, 1e-4), vz = (flightPoint.z - b.z) / Math.max(dt, 1e-4);
     const horizontal = Math.hypot(vx, vz);
     b.x = flightPoint.x; b.y = flightPoint.y; b.z = flightPoint.z;
@@ -373,6 +382,7 @@ export function createWildlife(scene, world, options = {}) {
     const takeoff = along < Math.min(p.length * .3, Math.max(.6, sp.speed * .35)) && b.wasMode !== 'air';
     const landing = p.end !== 'air' && left < Math.min(p.length * .35, Math.max(.5, sp.speed * .32));
     flightPose(b, dt, tp, { takeoff, landing, climb: Math.atan2(vy, Math.max(horizontal, .3)), speed: horizontal, end: p.end, u: p.u });
+    if(p.route)faceFlower(p.route,b,tp,previous);
     if (p.u >= 1) arrive(b);
   }
   function flightPose(b, dt, tp, f) {
@@ -413,13 +423,21 @@ export function createWildlife(scene, world, options = {}) {
     b.path = null; b.fleeing = false; b.yawRate = 0;
     b.pose.flapAmp *= .5;
     if (p.then) { p.then(b); return; }
-    if (p.end === 'water') { b.mode = 'water'; ripple(b.x, b.wy, b.z, b.sp.length * 2.2); setAct(b, 'settle', .7); }
+    if (p.end === 'water') { b.mode = 'water'; wakes?.disturb(b.x,b.wy,b.z,b.sp.length,b.heading); setAct(b, 'settle', .7); }
     else if (p.end === 'perch') {
       b.mode = 'perch'; setAct(b, 'settle', .45);
+      if(b.home.valley==='nectar'){
+        const vine=b.home.shrubs.find(shrub=>shrub.perch===b.perch);
+        if(vine)b.heading=vineHeading(vine);
+      }
       if((b.home.illincocha || b.home.valley) && Number.isFinite(b.slot?.heading))b.heading=b.slot.heading;
       if (b.brain !== 'hummer') { b.perchSince = now; b.perchStay = rand(...(PERCH_STAY[b.kind] ?? [10, 30])); }
     }
-    else if (p.end === 'hover') { b.mode = 'hover'; setAct(b, 'hover', rand(1.2, 2.6)); }
+    else if (p.end === 'hover') {
+      b.mode='hover';
+      b.flowerStop=p.route?.to;
+      setAct(b,'hover',b.target?.lift?1.98:rand(1.2,2.6));
+    }
     else { b.mode = 'ground'; b.y = groundY(b.x, b.z); setAct(b, 'settle', .6); }
   }
 
@@ -516,10 +534,11 @@ export function createWildlife(scene, world, options = {}) {
         }
       }
       if (!target) return;
+      const departure=b.wy;
       b.wy = waterY(target.x, target.z);
       end = 'water';
       flyTo(b, target.x, floatY(b, b.wy), target.z, end, { flee: true, cruise: rand(sp.clearance[0], sp.clearance[1]), curve: rand(-.6, .6), lift: .45 });
-      ripple(b.x, b.y + b.model.restBodyY, b.z, sp.length * 3);
+      wakes?.disturb(b.x,departure,b.z,sp.length,b.heading);
     } else {
       // Perching species often make for a lookout: a boulder or a tree crown.
       // Followers take the free points on the leader's tree or rock nearby.
@@ -659,7 +678,7 @@ export function createWildlife(scene, world, options = {}) {
   function stepGround(b, dt, tp) {
     const sp = b.sp;
     tp.fold = 1; tp.flapAmp = 0; tp.bodyPitch = sp.stance ?? 0;
-    if (sp.tailFlick) {
+    if (sp.tailFlick && !sp.teeter) {
       b.aux.flick ??= rand(.5, 2);
       if (b.actT > b.aux.flick) { b.aux.flickAt = b.actT; b.aux.flick = b.actT + rand(.8, 2.5); }
       if (b.aux.flickAt !== undefined && b.actT - b.aux.flickAt < .25) tp.tailPitch = .9 * Math.sin(Math.PI * (b.actT - b.aux.flickAt) / .25);
@@ -694,6 +713,8 @@ export function createWildlife(scene, world, options = {}) {
       case 'home': done = true; break;
       default: done = true;
     }
+    if(sp.teeter && (b.act==='look'||b.act==='walk'||b.act==='watch'))
+      sp.teeter(tp,now+b.wingPhase,reduced);
     if (done) chooseGround(b);
   }
   function chooseGround(b) {
@@ -751,14 +772,20 @@ export function createWildlife(scene, world, options = {}) {
     }
     if (b.slot?.bark) {
       b.heading=b.slot.heading;
-      Object.assign(tp,barkPose(b.sp.gripReach?b.actT*.36:b.actT,b.act==='peck'));
+      if(sp.barkReach)workSnag(b,tp,reduced);
+      else Object.assign(tp,barkPose(b.sp.gripReach?b.actT*.36:b.actT,b.act==='peck'));
       if (b.actT>=b.dur) choosePerched(b);
       return;
     }
+    if(sp.reveal && b.act==='look' && !b.home.route && !b.slot?.fruit)
+      sp.reveal(tp,b.actT,reduced);
     let done = b.actT >= b.dur;
     switch (b.act) {
       case 'settle': tp.fold = smooth(clamp(b.actT / (b.dur * .8), 0, 1)); tp.tailSpread = .4 * (1 - b.actT / b.dur); break;
-      case 'look': look(b, dt, tp); break;
+      case 'look':
+        if(b.home.valley==='fruit' && b.slot?.fruit)feedingLook(b,tp,reduced);
+        else look(b,dt,tp);
+        break;
       case 'glean': reachUnderLeaf(tp,b.actT,b.dur); break;
       case 'pluck': case 'still': case 'inspect': valleyPose(b,tp); break;
       case 'sing': tp.headPitch = .38 + Math.sin(b.actT * 11) * .05; tp.tailPitch = sp.tailFlick ? .35 : .1; break;
@@ -831,29 +858,26 @@ export function createWildlife(scene, world, options = {}) {
       case 'swim': if (b.target) done = swimToward(b, dt, tp, b.kind === 'grebe' ? .3 : .35) || done; look(b, dt, tp); tp.headPitch = .05; break;
       case 'retreat': done = swimToward(b, dt, tp, .75) || done; faceObserver(b, tp); tp.headPitch = .3; break;
       case 'watch': faceObserver(b, tp); tp.headPitch = .3; break;
-      case 'rest': tp.headYaw = 2.6; tp.headPitch = -.4; tp.bodyLift = Math.sin(b.actT * 1.3) * .004; break;
+      case 'rest':
+      case 'preen': waterComfort(b,tp,reduced); break;
       case 'surface': {
-        const k = smooth(clamp(b.actT/b.dur,0,1));
-        sink = -.5*(1-k);
-        tp.bodyPitch = .32*Math.sin(Math.PI*k);
+        sink = waterDepth(b,tp);
         break;
       }
-      case 'preen': tp.headYaw = (b.aux.side ??= Math.random() < .5 ? -1 : 1) * 2.2; tp.headPitch = -.5 + Math.sin(b.actT * 10) * .1; tp.fold = .85; break;
       case 'dabble': {
-        // Upend: tip forward, head and breast under, tail to the sky.
-        const k = b.actT / b.dur, into = smooth(clamp(k / .18, 0, 1)) * smooth(clamp((1 - k) / .15, 0, 1));
-        tp.bodyPitch = -1.35 * into; tp.headPitch = -.4 * into; tp.tailPitch = .4 * into;
-        sink = -sp.body[1] * .9 * into;
-        if (b.actT > .2 && !b.aux.rippled) { b.aux.rippled = true; ripple(b.x, b.wy, b.z, .5); }
+        sink = waterDepth(b,tp);
+        if (b.actT > .2) b.aux.rippled=true;
         break;
       }
       case 'dive': {
         // Grebes leap forward and slip under head first.
         const k = clamp(b.actT / b.dur, 0, 1);
-        tp.bodyPitch = -.9 * smooth(k); tp.headPitch = -.5 * k;
-        sink = -sp.body[1] * 4 * k * k;
-        b.x += Math.sin(b.heading) * dt * .6; b.z -= Math.cos(b.heading) * dt * .6;
-        if (k >= 1) { b.mode = 'under'; ripple(b.x, b.wy, b.z, .7); setAct(b, 'under', b.aux.under ?? rand(8, 16)); b.aux.under = 0; return; }
+        sink = waterDepth(b,tp);
+        const x=b.x+Math.sin(b.heading)*dt*.6, z=b.z-Math.cos(b.heading)*dt*.6;
+        if (isWater(x,z) && Math.abs((waterY(x,z)??-Infinity)-b.wy)<.2) {
+          b.x=x; b.z=z;
+        }
+        if (k >= 1) { b.mode = 'under'; setAct(b, 'under', b.aux.under ?? rand(8, 16)); b.aux.under = 0; return; }
         done = false;
         break;
       }
@@ -885,7 +909,8 @@ export function createWildlife(scene, world, options = {}) {
         }
       }
     }
-    if (target) b.heading = headingTo(target.x - b.x, target.z - b.z);
+    // Commit to the water facing forward. A distant underwater goal
+    // should not spin a bird round on the surface in a single frame.
     setAct(b, 'dive', .45); b.aux.target = target; b.aux.under = under;
     b.target = target;
   }
@@ -893,14 +918,13 @@ export function createWildlife(scene, world, options = {}) {
     // Out of sight: travel to the surfacing point.
     if (b.target) {
       const dx = b.target.x - b.x, dz = b.target.z - b.z, d = Math.hypot(dx, dz);
-      if (d > .1) { const step = Math.min(d, dt * 1.1); b.x += dx / d * step; b.z += dz / d * step; }
+      if (d > .1) { b.heading=headingTo(dx,dz); const step = Math.min(d, dt * 1.1); b.x += dx / d * step; b.z += dz / d * step; }
     }
     b.y = floatY(b, b.wy) - .5;
-    if (b===pinned && Math.floor(b.actT/1.3)!==Math.floor((b.actT-dt)/1.3)) ripple(b.x,b.wy,b.z,.25);
+    if (b===pinned && Math.floor(b.actT/1.3)!==Math.floor((b.actT-dt)/1.3)) wakes?.disturb(b.x,b.wy,b.z,b.sp.length,b.heading,.32);
     if (b.actT >= b.dur) {
       b.mode = 'water';
       setAct(b, 'surface', .6);
-      ripple(b.x, b.wy, b.z, .6);
     }
   }
   function chooseWater(b) {
@@ -974,7 +998,7 @@ export function createWildlife(scene, world, options = {}) {
       }
     }
   }
-  function shrubFlowerTarget(shrub, exclude, sp) {
+  function shrubFlowerTarget(shrub, exclude, sp, eye) {
     const options = shrub.flowers.filter(f => f !== exclude);
     // The simulation tracks three flowering areas on each plant, even on
     // shrubs with many small corollas. Prefer a fresh area after a visit.
@@ -982,12 +1006,16 @@ export function createWildlife(scene, world, options = {}) {
     const sector=f=>shrub.flowers.indexOf(f)%3;
     const fresh=patch && options.filter(f=>patch.nectar[sector(f)]>.38);
     const choices=fresh?.length ? fresh : options;
-    const flower = shrub.pendant && !exclude ? choices[0] : pick(choices);
+    const flower = eye && shrub.axes ? studyFlower(shrub,choices,eye) :
+      shrub.pendant && !exclude ? choices[0] : pick(choices);
     if(shrub.pendant)return pendantTarget(shrub,flower,sector(flower),sp);
-    const outward = Math.atan2(flower.x - shrub.x, -(flower.z - shrub.z)) + rand(-.5, .5);
+    const axis = sp.probe && shrub.axes?.[shrub.flowers.indexOf(flower)];
+    const skew = rand(-.5, .5);
+    const corolla = axis && corollaVisit(shrub,axis,sp.beak,skew);
+    const outward = axis ? Math.atan2(axis.x,-axis.z) : Math.atan2(flower.x - shrub.x, -(flower.z - shrub.z)) + skew;
     // Hover just outside the flower, bill pointing in.
     const reach = sp.probe?.reach ?? .068;
-    return { flower, sector:sector(flower), x: flower.x + Math.sin(outward) * reach, y: flower.y - (sp.probe?.height ?? .028), z: flower.z - Math.cos(outward) * reach, facing: outward + Math.PI };
+    return { flower, corolla, sector:sector(flower), x: flower.x + Math.sin(outward) * reach, y: flower.y - (sp.probe?.height ?? .028), z: flower.z - Math.cos(outward) * reach, facing: outward + Math.PI };
   }
   function stepHummer(b, dt, tp) {
     const sp = b.sp, home = b.home;
@@ -996,6 +1024,7 @@ export function createWildlife(scene, world, options = {}) {
       tp.fold = 1; tp.flapAmp = 0; tp.legTuck = .4; tp.crouch = .3; tp.bodyPitch = sp.stance;
       if (b.act === 'settle') tp.fold = smooth(clamp(b.actT / b.dur, 0, 1));
       else if (b.act === 'watch') faceObserver(b, tp);
+      else if(home.valley==='nectar')feedingLook(b,tp,reduced);
       else {
         // Quick, jerky head turns and the odd tail flick.
         b.aux.next ??= 0;
@@ -1024,6 +1053,22 @@ export function createWildlife(scene, world, options = {}) {
         if(done)chooseHummer(b);
         return;
       }
+      if(tgt.lift){
+        if(probeVine(b,tp) && !tgt.probed){
+          tgt.probed=true;
+          if(world.habitats)sip(world.habitats.site('flowers',tgt.shrub),tgt.sector,b.pollen??={});
+        }
+        if(done)chooseHummer(b);
+        return;
+      }
+      if(tgt.corolla){
+        if(probeCorolla(b,tp,reduced) && !tgt.probed){
+          tgt.probed=true;
+          if(world.habitats)sip(world.habitats.site('flowers',tgt.shrub),tgt.sector,b.pollen??={});
+        }
+        if(done)chooseHummer(b);
+        return;
+      }
       // Probe in and back out of the flower in short bouts.
       const probe = Math.max(0, Math.sin(b.actT * 3.1)) * .02;
       if (probe>.017 && !tgt.probed && tgt.shrub && world.habitats) {
@@ -1031,11 +1076,9 @@ export function createWildlife(scene, world, options = {}) {
         const patch=world.habitats.site('flowers',tgt.shrub);
         sip(patch,tgt.sector,b.pollen??={});
       }
-      if(tgt.lift)tp.headPitch=tgt.lift;
-      const advance=tgt.lift ? .26*probe : probe;
-      const fx = tgt.x + Math.sin(tgt.facing) * advance, fz = tgt.z - Math.cos(tgt.facing) * advance;
+      const fx = tgt.x + Math.sin(tgt.facing) * probe, fz = tgt.z - Math.cos(tgt.facing) * probe;
       b.x = damp(b.x, fx, 10, dt); b.z = damp(b.z, fz, 10, dt);
-      b.y = damp(b.y, tgt.y + (tgt.lift?probe:Math.sin(b.actT * 7.3) * .004), 10, dt);
+      b.y = damp(b.y, tgt.y + Math.sin(b.actT * 7.3) * .004, 10, dt);
       b.heading = dampAngle(b.heading, tgt.facing, 9, dt);
     }
     if (done) chooseHummer(b);
@@ -1043,9 +1086,26 @@ export function createWildlife(scene, world, options = {}) {
   function chooseHummer(b) {
     const shrubs=flowering(b.home);
     if(!shrubs.length)return hummerFlee(b);
+    if(b.firstBloom){
+      const {shrub,eye}=b.firstBloom;
+      b.firstBloom=null;
+      if(b===pinned && b.mode==='perch' && !b.target && shrubs.includes(shrub))
+        return hummerToFlower(b,shrub,eye);
+    }
     const roll = Math.random();
     if (b.mode === 'perch' && (b.act === 'settle' || b.act === 'watch')) { setAct(b, 'perch', rand(3, 9)); return; }
-    if(b.home.valley==='nectar' && b.mode==='perch' && !b.target)return hummerToFlower(b,shrubs[0]);
+    if(b.home.valley==='nectar'){
+      if(b.mode==='perch' && !b.target)return hummerToFlower(b,shrubs[0]);
+      if(b.target?.sector===0){
+        if(b.mode==='hover')return hummerToPerch(b);
+        // After resting, carry pollen on to an unvisited opening. If the
+        // vine is exhausted, resume the usual choice of sallies and flights.
+        if(b.mode==='perch' && b.target.probed && shrubs.includes(b.target.shrub) &&
+           world.habitats?.site('flowers',b.target.shrub).nectar.some((n,i)=>i!==0&&n>.38)){
+          return hummerToFlower(b,b.target.shrub);
+        }
+      }
+    }
     if(b.home.leaves && world.vegetation?.current?.share.wood!==0 && !b.target?.leaf && roll<.77){
       const slot=b.home.leaves.find(s=>!s.taken && Math.hypot(s.x-observer.x,s.z-observer.z)>b.sp.flush);
       if(slot){
@@ -1078,9 +1138,9 @@ export function createWildlife(scene, world, options = {}) {
     const perch = b.perch;
     flyTo(b, t.x, t.y, t.z, 'air', { level: true, act: 'sally', then: bird => flyTo(bird, perch.x, perch.y, perch.z, 'perch', { cruise: .3 }) });
   }
-  function hummerToFlower(b, shrub) {
+  function hummerToFlower(b, shrub, eye) {
     if(!shrub || shrub.cut)return hummerFlee(b);
-    const t = shrubFlowerTarget(shrub, b.target?.flower, b.sp); t.shrub = shrub;
+    const t = shrubFlowerTarget(shrub, b.target?.flower, b.sp, eye); t.shrub = shrub;
     b.target = t;
     flyTo(b, t.x, t.y, t.z, 'hover', { cruise: b.mode === 'hover' ? .25 : .4 });
   }
@@ -1153,16 +1213,63 @@ export function createWildlife(scene, world, options = {}) {
     else stepGround(b, dt, tp);
   }
   const NEUTRAL = neutralPose();
-  function poseBird(b, dt) {
+  function poseBird(b, dt, distance) {
     const p = b.pose, tp = b.tp;
     for (const k of POSE_KEYS) p[k] = damp(p[k], tp[k], SMOOTH_RATE[k] ?? 10, dt);
     if (tp.cling && b.act==='peck') {
       // Preserve the sharp end of a woodpecker's stroke at low frame rates.
       p.bodyPitch=tp.bodyPitch; p.headPitch=tp.headPitch;
     }
+    if(b.sp.barkReach){
+      const gripping=tp.cling && b.slot?.bark;
+      if(!gripping)b.hitch=0;
+      p.hitch=gripping?(b.hitch??0):damp(p.hitch??0,0,18,dt);
+      p.blink=gripping&&b.act==='peck'?tp.blink??0:0;
+      p.release=gripping&&b.act==='peck'?tp.release??0:0;
+      if(p.blink || (gripping&&b.act==='peck' && b.actT>.21))p.headYaw=tp.headYaw;
+    }
     // Hover and leg hiding switch cleanly rather than blending through odd poses.
     p.hover = tp.hover; p.hideLegs = tp.hideLegs;
     p.wingPhase = b.wingPhase; p.legPhase = b.legPhase;
+    p.perch = b.mode === 'perch' && !b.slot?.bark ? 1 : 0;
+    // The fruit spur runs forward under the toes, along the bird's axis.
+    p.fruitPerch = b.home.valley==='fruit' && b.slot?.fruit && b.mode==='perch' ? 1 : 0;
+    if(b.home.valley==='nectar'){
+      if(tp.hover && reduced)p.wingPhase=.64;
+      p.tailRoll=tp.hover?-.22:.174;
+      if(b.path?.fromHeading!==undefined && tp.hover){
+        p.bodyPitch=tp.bodyPitch;p.headPitch=tp.headPitch;
+      }
+      if(b.mode==='hover' && b.target?.lift){
+        // Once lined up, let the measured tip follow the flower directly.
+        p.bodyPitch=tp.bodyPitch;p.headPitch=tp.headPitch;
+        p.headYaw=p.bodyRoll=p.crouch=0;
+      }
+    }else if(b.home.valley==='fruit'){
+      p.morsel=b.act==='pluck'?tp.morsel:0;
+      p.gape=b.act==='pluck'?tp.gape:0;
+      if(b.act==='pluck' && b.actT>.06){
+        p.bodyPitch=tp.bodyPitch;p.headPitch=tp.headPitch;p.crouch=tp.crouch;
+      }
+    }
+    if(b.sp.blurWings){
+      // A brief upper-lid blink during an occasional rapid glance. Reuse
+      // the chosen turn and the simulation clock. The bird's choice of
+      // its next action must not change just because a camera was near.
+      if(!reduced && b.mode==='perch' && b.actT>.14 &&
+         Math.abs(tp.headYaw-p.headYaw)>.72 && now-(b.blinkAt??-2)>1.18)b.blinkAt=now;
+      const age=now-(b.blinkAt??-2);
+      p.blink=reduced||b.mode!=='perch'?0:
+        smooth(clamp(age/.039,0,1))*(1-smooth(clamp((age-.044)/.064,0,1)));
+    }
+    p.tongue=0;
+    if(b.mode==='hover' && b.target?.corolla && b.actT>0){
+      alignProbe(p,tp,b.actT);
+    }
+    if(reduced && tp.hover && (b.path?.route || b.flowerStop))p.wingPhase=.919;
+    if (b.sp.groundProbe) shorePose(b,p,groundY,reduced,distance);
+    if (b.mode==='water') aquaticPose(b,p,reduced,distance);
+    else if (b.sp.swimmer) { p.paddle=false; p.bob=0; }
     b.model.apply(p);
     const g = b.model.group;
     g.position.set(b.x, b.y, b.z);
@@ -1354,7 +1461,8 @@ export function createWildlife(scene, world, options = {}) {
       group.add(shrub.mesh);
       shrub.mesh.updateMatrixWorld(true);
       const toWorld = v => v.clone().applyMatrix4(shrub.mesh.matrixWorld);
-      home.shrubs.push({ x, z, mesh: shrub.mesh, size:shrub.mesh.scale.y, perch: toWorld(shrub.perch), flowers: shrub.flowers.map(toWorld) });
+      home.shrubs.push({ x, z, mesh: shrub.mesh, size:shrub.mesh.scale.y, perch: toWorld(shrub.perch), flowers: shrub.flowers.map(toWorld),
+        axes: shrub.axes?.map(v => v.clone().transformDirection(shrub.mesh.matrixWorld)) });
       cell?.props.push(shrub.mesh);
     }
     // Flowering Puya nearby become feeding sources; Polylepis crowns, lookouts.
@@ -1613,13 +1721,11 @@ export function createWildlife(scene, world, options = {}) {
     warm = new THREE.Group();
     warm.name = 'Wildlife shader warm-up';
     warm.add(createBird('cinclodes').group, createBird('metaltail').group, createFloweringShrub(1).mesh);
-    const ring = new THREE.Mesh(rippleGeometry, new THREE.MeshBasicMaterial({ color: 0xe8f1f2, transparent: true, opacity: .01, depthWrite: false }));
-    warm.add(ring);
-    warm.userData.ring = ring;
+    wakes?.prewarm();
     group.add(warm);
   }
   function update(dt, elapsed, ctx) {
-    if (warm) { warm.userData.ring.material.dispose(); warm.removeFromParent(); warm = null; }
+    if (warm) { warm.removeFromParent(); warm = null; }
     // Motion uses a clamped step; the observer's velocity uses the true frame
     // time so a slow frame is not mistaken for a sudden charge.
     const frameDt = Math.max(Number(ctx.frameDt ?? dt) || 0, 0);
@@ -1670,18 +1776,30 @@ export function createWildlife(scene, world, options = {}) {
     }
     for (const b of birds) {
       updatePerches(b);
+      if(b.firstBloom && b===pinned)b.firstBloom.eye=cam;
       if (dt > 0) stepBird(b, dt);
       const d = Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z);
       b.visible = b.mode !== 'under' && d < b.sp.visible;
       b.model.group.visible = b.visible;
-      if (b.visible) poseBird(b, dt);
+      if (b.visible){
+        // The painted lid is only a few pixels across on a flying bird.
+        // Switch once, below resolving size, then keep the same head on
+        // the way out until its projected radius drops below 16 pixels.
+        if(b.model.portrait&&!software&&ctx.camera?.isPerspectiveCamera){
+          const radius=.5*(ctx.height??800)*ctx.camera.projectionMatrix.elements[5]*b.sp.head.r;
+          const detail=radius>d*(b.faceDetail?16:24);
+          if(detail!==!!b.faceDetail)b.faceDetail=b.model.portrait(detail);
+        }
+        poseBird(b, dt, d);
+      }
       if (b.visible && d < b.sp.visible * .45) noteSighting(b);
     }
     for (const s of soarers) {
       if (dt > 0) stepSoarer(s, dt, now, ctx.formation && s===soarers[0] ? o : null);
       s.model.group.visible = Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) < 5000;
     }
-    updateRipples(dt);
+    if(!software)observeShrubs(group,ctx.camera,world.livingSky?.wetness??(ctx.atmosphere==='mist'?.54:0));
+    wakes?.update(birds,cam,dt,reduced,pinned);
   }
   function noteSighting(b) {
     if (sightings.has(b.kind)) return;
@@ -1722,7 +1840,7 @@ export function createWildlife(scene, world, options = {}) {
   function setEnabled(value) {
     enabled = !!value;
     group.visible = enabled;
-    if (!enabled) { for(const site of sites.values())site.clear(); observer.ready = false; pinned = null; }
+    if (!enabled) { wakes?.clear(); for(const site of sites.values())site.clear(); observer.ready = false; pinned = null; }
   }
   function clear() {
     illincocha?.clear();
@@ -1733,6 +1851,7 @@ export function createWildlife(scene, world, options = {}) {
     for (const b of [...birds]) removeBird(b);
     for (const cell of cells.values()) for (const prop of cell.props) prop.removeFromParent();
     cells.clear();
+    wakes?.clear();
   }
   function diagnostics() {
     const bySpecies = {};
@@ -1753,14 +1872,14 @@ export function createWildlife(scene, world, options = {}) {
   }
   function dispose() {
     clear();
+    disposeShrubLens();
     disposeNectarPlants();
     disposeThickets();
     disposeStreamRockAssets();
     disposeBoughAssets();
     for(const site of sites.values())site.dispose();
     for (const s of soarers) s.model.dispose();
-    for (const r of ripples) r.mesh.material.dispose();
-    rippleGeometry.dispose();
+    wakes?.dispose();
     group.removeFromParent();
   }
   /* -------------------------------------------------------- observation aids */
@@ -1871,7 +1990,17 @@ export function createWildlife(scene, world, options = {}) {
         const plant=plantId && cell.props.find(mesh=>mesh.userData.plantId===plantId);
         if (!flock.length || (plantId && !plant)) { remove();continue; }
         for (const b of flock) b.source='study';
-        return {target:flock[0],plant,month,remove};
+        // At the notebook's slower pace it can otherwise take minutes
+        // to see a bird visit the actual plant selected for this watch.
+        const target=flock[0];
+        if(plant && target.sp.probe && target.mode==='perch'){
+          const shrub=target.home.shrubs?.find(s=>s.mesh===plant && s.axes);
+          if(shrub){
+            target.firstBloom={shrub};
+            target.dur=Math.min(target.dur,1.2);
+          }
+        }
+        return {target,plant,month,remove};
       }
     }
   }
@@ -1891,7 +2020,10 @@ export function createWildlife(scene, world, options = {}) {
     const sp = t.sp;
     return { standOff: calm ? Math.max(5, sp.flush * .8) : sp.flush * 2.4 + 2,
       camera:clamp(Math.max(sp.length*4.6,sp.halfSpan*3.2),.7,4.5),
-      yaw:t.slot?.bark ? 1.02 : t.brain==='hummer' ? 1.9 : 1.35, height:t.model.restBodyY };
+      // On the crimson woodpecker's journal snag the usual side of the
+      // branch faces into a curtain of leaves. Look across the opening.
+      yaw:t.slot?.bark ? (t.source==='study' && sp.guide===64 ? -1.52 : 1.02)
+        : t.brain==='hummer' ? 1.9 : 1.35, height:t.model.restBodyY };
   }
   function* visibleBirds() {
     if (!enabled) return;

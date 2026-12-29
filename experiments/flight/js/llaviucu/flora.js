@@ -35,13 +35,13 @@ export function floraAnchors(id) {
   return {perches,flowers,fruit,forks};
 }
 
-// 0 = silhouette, 1 = walking distance, 2 = camera close-up. Return fresh
-// geometry to the forest's batch cache. No materials or textures per plant.
-export function makeValleyPlant(id,seed=1,detail=1,software=false){
+// 0 = silhouette, 1 = walking distance, 2 = close-up, 3 = lens inspection.
+// Return fresh geometry to the forest's batch cache. Shared materials only.
+export function makeValleyPlant(id,seed=1,detail=1,software=false,woodland=false){
   const contacts=floraAnchors(id),plant=models.get(id);
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const m=plantMesh(random);
   const build=({tree:canopyTree,shrub,vine:passionVine,log:fallenLog})[plant.kind]??lowPlant;
-  build(m,plant,contacts,random,detail,software);
+  build(m,plant,contacts,random,detail,software,woodland);
   return {geometry:m.geometry(),...contacts};
 }

@@ -2,6 +2,9 @@
 // numbers stay stable even where Ecuador's current names differ (see forest.md).
 import { BufferGeometry, Color, Float32BufferAttribute } from '../../vendor/three.module.js';
 
+import {facePatch} from './anatomy.js';
+import {chisel,backStripes,crest,speckledThroat} from './climbing.js';
+
 const ink = 0x1c1d25, coal = 0x292b33, black = 0x11131a, ivory = 0xfff4dc, white = 0xf7f7f4;
 const yellow = 0xffdc32, gold = 0xfdb332, red = 0xd42929, chestnut = 0xa54427;
 const slate = 0x576776, cobalt = 0x306cc4, olive = 0x757a39, horn = 0x37302f, silver = 0xabb4b4;
@@ -26,26 +29,77 @@ const shapes = {
   finch:       { bill:.081, depth:.039, tail:.313, girth:.167, head:.125, legs:.193, span:.73, stance:.27 },
 };
 
+// Both mandibles have flat flanks and meet at the same dark cutting edge.
+// Duplicate the cutting edge so the lower jaw can hinge independently.
+// Keep the upper hook at the measured fruit contact.
+function mountainBill({headParts,sp:{beak,head},at}) {
+  const points=[],indices=[],colors=[];
+  // distance along blade, top, line of closure, bottom, half breadth
+  const profile=[
+    [-.13,1.12,.0,-.68,.51], [-.04,1.23,.0,-.71,.58],
+    [.028,1.31,.0,-.74,.61], [.038,1.32,.0,-.74,.61],
+    [.143,1.39,.008,-.73,.60], [.155,1.40,.01,-.73,.60],
+    [.312,1.46,.03,-.68,.55], [.394,1.46,.04,-.64,.52],
+    [.413,1.46,.042,-.63,.51], [.525,1.424,.055,-.56,.46],
+    [.705,1.26,.062,-.43,.37], [.84,.996,.04,-.32,.28],
+    [.91,.75,.003,-.235,.20], [.97,.31,-.164,-.26,.112],
+    [1,-.395,-.41,-.42,.01],
+  ];
+  // y > 0 climbs towards the culmen. The offset at the lip breaks the
+  // reflection at the jaw and tapers into the overhanging hook.
+  const section=[[0,1],[.54,.947],[.86,.68],[1,.092],[.97,.026],
+    [.87,0],[.92,-.06],[.82,-.60],[.43,-.911],[0,-1]];
+  section.push(...section.slice(1,-1).reverse().map(([x,y])=>[-x,y]));
+  section.splice(13,0,section[13]);
+  section.splice(5,0,section[5]);
+  const n=section.length,hinge=[];
+  for (const [i,[t,top,seam,bottom,breadth]] of profile.entries()) {
+    for(const [j,[x,y]] of section.entries()) {
+      const h=seam+(y<0?seam-bottom:top-seam)*y;
+      const z=t+(t>.85||t<0?0:(.032-.06*y)*Math.sin(Math.PI*t));
+      points.push(x*breadth*beak.r,h*beak.r,-z*beak.length);
+      const band=(t<.15&&(t>.03||y>.16));
+      const scarlet=mix(0xffc43c,0xf1273f,Math.max(0,Math.min(1,(t-.31)*8+.28*y)));
+      const pigment=y===0||band||t===1 ? ink
+        : y<0 ? (t>.4?0x20232d:0xffdc60) : t<.31?0xffdc60:scarlet;
+      colors.push(new Color(pigment).multiplyScalar(.9+.19*y+.08*Math.pow(1-Math.abs(x),2)));
+      if(j>=6&&j<=14)hinge.push([i*n+j,Math.max(0,z)*beak.length]);
+      if(i) {
+        const a=i*n+j;
+        // Close each half across its own palate.
+        const b=i*n+(j===5?15:j===14?6:(j+1)%n);
+        indices.push(a-n,a,b,a-n,b,b-n);
+      }
+    }
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(points,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  headParts.push({geometry,hinge,matrix:at(0,head.up-head.r*.12,-head.forward-head.r*.86),paint:(_x,_y,_z,i)=>colors[i]});
+}
+
 // Both mandibles use elliptical sections. A toucan has a broad vertical blade,
 // a parrot has a short deep overbite and a flowerpiercer bends only at the tip.
 // The original one-piece cone is replaced within the shared head geometry.
-function shapedBill({ headParts, beakGeometry, sp, at }, style) {
+function shapedBill({ headParts, beakGeometry, sp, at, portrait }, style) {
   const original = headParts.findIndex(p => p.geometry === beakGeometry);
   if (original < 0) return;
   const { beak, head } = sp;
   headParts.splice(original, 1);
   beakGeometry.dispose();
-  const parrot = style === 'parrot', toucan = style === 'toucan';
+  if(style==='toucan')return mountainBill({headParts,sp,at});
+  const parrot = style === 'parrot';
   for (const upper of [true, false]) {
     const points = [], indices = [];
-    const length = beak.length * (upper ? 1 : parrot ? .76 : toucan ? .93 : .88);
-    const n = 10, sides = 10;
+    const length = beak.length * (upper ? 1 : parrot ? .76 : .88);
+    const n = portrait ? 16 : 10, sides = portrait ? 22 : 10;
     for (let i=0; i<=n; i++) {
       const t = i/n;
       const taper = Math.sqrt(1 - .999 * t ** (parrot ? 2.6 : 1.5));
-      const width = beak.r * taper * (toucan ? .58 : parrot ? .95 : .76);
+      const width = beak.r * taper * (parrot ? .95 : .76);
       const height = beak.r * taper * (upper ? .76 : .40);
-      const curve = upper ? (parrot ? 1.06*t**3 : toucan ? .37*t**5 : 1.04*t**8 - .25*t) : 0;
+      const curve = upper ? (parrot ? 1.06*t**3 : 1.04*t**8 - .25*t) : 0;
       const seam = (upper ? -.07 : .07) - curve;
       for (let j=0; j<sides; j++) {
         const angle = 2*Math.PI*j/sides;
@@ -65,11 +119,6 @@ function shapedBill({ headParts, beakGeometry, sp, at }, style) {
       matrix: at(0, head.up-head.r*.12, -head.forward-head.r*.86),
       paint(x,y,z) {
         const t = -z/length;
-        if (toucan) {
-          if (!upper && t>.46) return new Color(black);
-          if (t<.17 || t>.95) return new Color(ink);
-          return mix(0xffd950,0xe82b32,Math.min(1,Math.max(0,(t-.30+y/length)*4)));
-        }
         return mix(beak.color, beak.tip ?? ink, (upper ? .5 : .23)*t*t);
       },
     });
@@ -79,7 +128,9 @@ function shapedBill({ headParts, beakGeometry, sp, at }, style) {
 function plumage(kind, p) {
   const { back, belly, cap=back, throat=belly, wing=back, tips=ink, tail=wing, iris=0x402b21 } = p;
   return {
-    eye:iris,
+    eye:iris, orbitalRing:p.ring,
+    pattern:p.pattern, spots:p.spots, markEnd:p.markEnd,
+    ...(p.tuckedColor?{tuckedColor:p.tuckedColor}:{}),
     bodyColor(x,y,z) {
       const base = y > .08 ? back : z < -.49 ? throat : belly;
       const color = p.body?.(Math.abs(x),y,z) ?? base;
@@ -102,44 +153,16 @@ function plumage(kind, p) {
       return new Color(mark ?? tail).multiplyScalar(.94+.06*Math.cos(v*Math.PI*6));
     },
     detail(parts) {
-      const { headParts, bodyParts, legParts, sphere, at, solid, sp } = parts;
-      const { r, up, forward } = sp.head;
+      const { headParts } = parts;
       if (specialBills.has(kind)) shapedBill(parts,kind);
-      // Tarsi run forward from the hocks to the feet. Leave the toes in the
-      // original rig's coordinates so the perch and walk contacts don't drift.
-      const tarsus = legParts[0].geometry;
-      const pos = tarsus.attributes.position;
-      for (let i=0; i<pos.count; i++) pos.setZ(i,pos.getZ(i)+.21*(sp.legHeight+pos.getY(i)));
-      tarsus.computeVertexNormals();
+      if(kind==='woodpecker')chisel(parts);
       for (const s of [-1,1]) {
-        const [bw,bh,bl] = sp.body;
-        bodyParts.push({
-          geometry:sphere(7,5), matrix:at(s*bw*.38,-bh*.72,.11*bl,.32*bw,.51*bh,.28*bl,-.5),
-          paint:solid(kind==='toucan'?chestnut:belly),
-        });
-        const add = (x,y,z,w,h,d,color,rx=0) => headParts.push({
-          geometry:sphere(8,6), matrix:at(s*x*r,up+y*r,-forward+z*r,w*r,h*r,d*r,rx), paint:solid(color),
-        });
-        if (p.ring) add(.772,.22,-.48,.16,.277,.29,p.ring);
-        add(.927,.22,-.53,.082,.132,.137,black);
-        add(.996,.28,-.56,.025,.036,.033,white);
-        if (p.cheek) add(.89,-.032,.03,.055,.201,.26,p.cheek,-.36);
-        if (p.tear) add(.83,-.04,-.39,.077,.257,.114,p.tear,-.45);
-        if (p.brow) add(.73,.521,-.21,.12,.096,.524,p.brow,.08);
+        const add = (shape,color) => headParts.push(facePatch(parts,s,shape,color));
+        if (p.cheek) add([-.032,.03,.201,.26,-.36],p.cheek);
+        if (p.tear) add([-.04,-.39,.257,.114,-.45],p.tear);
+        if (p.brow) add([.521,-.21,.083,.524,.08],p.brow);
       }
-      if (p.crest) {
-        const crest = sphere(10,7);
-        const v = crest.attributes.position;
-        for (let i=0; i<v.count; i++) {
-          const taper = 1 - v.getZ(i)*.72;
-          v.setXY(i, v.getX(i)*taper, v.getY(i)*taper);
-        }
-        crest.computeVertexNormals();
-        headParts.push({ geometry:crest,matrix:at(0,up+r*.65,-forward+r*.54,.60*r,.39*r,r*1.06,-.46),paint:solid(p.crest) });
-      }
-      if (kind==='toucan') {
-        headParts.push({ geometry:sphere(9,6),matrix:at(0,up-r*.26,-forward-r*.93,.42*r,.42*r,.145*r),paint:solid(gold) });
-      }
+      if(p.crest)crest(parts,p.crest);
     },
   };
 }
@@ -166,10 +189,11 @@ export default function profiles(base) {
     const zone = options.zone ?? 'forest', brain = options.brain ?? 'percher';
     const female = options.female;
     birds[id] = {
-      ...base.finch, guide, name, local, latin, notes, zone, brain,
+      ...base.finch, woodlandForm:kind, guide, name, local, latin, notes, zone, brain,
       // Body pivot, neck insertion and bill tip at full extension.
       barkReach:kind==='woodpecker' ?
         headReach+bill*length*Math.cos(.04)+bl*.78*Math.cos(1.47)-girth*length*.62*Math.sin(1.47) : undefined,
+      primaryReach:kind==='woodpecker' ? (guide===65?1.34:1.42) : undefined,
       length, body:[girth*length*.92, girth*length, bl], halfSpan:length*span,
       head:{ r, up:r*(kind==='toucan' ? .68 : kind==='pigeon' ? .62 : .48), forward, neck:r*.82 },
       beak:{ length:bill*length, r:depth*length, color:p.bill ?? horn, tip:p.tip },
@@ -181,6 +205,7 @@ export default function profiles(base) {
       stride:length*.405, walkSpeed:large ? .66 : .46, tailFlick:kind==='warbler',
       wingbeat:Math.round(6+1/length), speed:large?11:8, clearance:brain==='ground'?[1.4,4]:[3,8],
       flush:large?12:7, flee:large?[28,70]:[15,38], social:options.social ?? [1,2], visible:Math.round(30+300*length),
+      ...(guide===66?{finishGeometry:backStripes}:guide===65?{finishGeometry:speckledThroat}:{}),
       ...plumage(kind,p),
       variants:female ? [{},plumage(kind,female)] : undefined,
     };
@@ -225,39 +250,60 @@ export default function profiles(base) {
   const trogon = {
     back:0x17624b, belly:0xec3035, throat:0x0a5c49, cap:0x176341, wing:0x3c4245, tail:0x1e443d, bill:yellow, ring:0xd24435,
     face:(x,y,z)=>z<-.17&&y<.51?black:null,
-    body:(x,y,z)=>y<.15&&z<-.19 ? z<-.38 ? 0x17624b : white : null,
+    body:(x,y,z)=>y<.15&&z<-.40 ? z<-.58 ? 0x17624b : white : null,
     panel:(u,v)=>Math.sin(34*u+v*6)>.36?0x62646a:ink,
     fan:(u,v)=>u>.87 || (v>.42&&Math.cos(u*23)>0) ? white : black,
   };
   add('masked-trogon',62,'Masked Trogon','Trogón enmascarado','Trogon personatus',25,'trogon',
     'Look for a long barred tail hanging from a still perch. The male is green above, the female brown. Both have a red belly and dart out for food.',
     trogon,{ legs:.192, fanWidth:1.75, female:{ ...trogon, throat:0x9e542f, cap:0x984f32, back:0x854929, ring:ivory,
-      body:(x,y,z)=>y<.15&&z<-.19 ? z<-.38 ? 0x9e542f : white : null } });
+      body:(x,y,z)=>y<.15&&z<-.40 ? z<-.58 ? 0x9e542f : white : null } });
   add('mountain-toucan',63,'Gray-breasted Mountain-Toucan','Tucán andino pechigrís','Andigena hypoglauca',45,'toucan',
     'A red, black and yellow bill rises above a blue-gray breast. Scan the crowns of mature trees for a single bird or a pair feeding on fruit.',
-    { back:0x8a4e30, belly:0x6989ad, cap:black, throat:0x6989ad, wing:0x287053, tips:0x123337, tail:0x26476b, iris:gold, ring:0x5e969c, legs:0x839292,bill:gold,
-      body:(x,y,z)=>z>.51?y>.06?yellow:red:null, face:(x,y,z)=>y<-.06&&z<.36?0x547a9a:null,
-      panel:(u,v)=>shoulder(u,v,.41,.29)?0x964e30:null, fan:u=>u>.85?0x812b24:null }, { fanWidth:1.55, curve:.18 });
+    { back:0x874e34, belly:0x97b1c4, cap:0x1e222e, throat:0x90b2ca, wing:0x545641, tips:0x36392e, tail:0x2d3443,
+      iris:0x574536, ring:0x6391a0, legs:0x738087, bill:gold,
+      body:(x,y,z)=>z>.59 ? y>.07?yellow:0xe13638 : z<-.43&&y>.50?0x98b0c5 : z<-.26&&y<.61?0x97b1c4:null,
+      face:(x,y,z)=>y<-.035&&z<.31-.6*y ? 0x90b2ca : z>.33+1.57*y&&y<.46?0x9db3c3:null,
+      panel:(u,v)=>u<.48-.11*v?0x8c502c:null, fan:(u,v)=>u>.83&&v<.67?0x9f512c:null }, { fanWidth:1.55, curve:.18 });
+  const mask=(cap,cheek,malar)=>(x,y,z)=>{
+    // Tilt the edge of the cheek towards the bill and soften its
+    // boundary across the rounded ear coverts.
+    const width=Math.min(.518-.078*z-y,y+.189+.155*z,.432+.13*y-z);
+    const base=y<-.137&&z<.34?(x>.56?malar:ink):cap;
+    return mix(base,cheek,Math.max(0,Math.min(1,.53+width*5.13)));
+  };
   const crimson = {
-    back:0xa31626, belly:0xe5b02f, cap:0xad1d26, throat:0xbfa843, wing:0xbb2637, tips:0x472c2a, tail:0x4b281b, iris:0xdaae49, bill:slate,
-    face:(x,y,z)=>y<-.23 && z<.05?red:y<.55&&z<.43?0xe2be6c:null,
-    body:(x,y,z)=>y<0&&z<0&&Math.sin(20*z)>0?0x6b4121:null,
+    back:0xa31626, belly:0xefbd37, cap:0xad1d26, throat:ink, wing:0xbb2637, tips:0x472c2a, tail:0x4b281b, iris:0xdaae49, bill:slate,
+    face:mask(0xad1d26,0xf4d488,red),
+    pattern:'scales',spots:0x35211b,markEnd:.55,
+    body:(x,y,z)=>y<.18&&z<-.876?ink:y<.19&&z<-.48?0xefac34:null,
+    panel:(u,v)=>u>.72-.082*v?0x542323:null,
   };
   add('crimson-woodpecker',64,'Crimson-mantled Woodpecker','Carpintero dorsicarmesí','Colaptes rivolii',25.5,'woodpecker',
     'A crimson back contrasts with pale cheeks and a dark-marked golden belly. Check trunks and branches near the forest edge for a bird probing for larvae.',
-    crimson,{ female:{ ...crimson, cap:ink, face:(x,y,z)=>y<-.23&&z<.05?ink:y<.55&&z<.43?0xe2be6c:null } });
+    crimson,{ female:{ ...crimson, cap:ink, face:mask(ink,0xe2be6c,ink) } });
   const barred = {
-    back:olive, belly:ivory, cap:red, throat:slate, wing:0x866833, tail:0x372c26, bill:slate,
-    face:(x,y,z)=>y>.55?null:y<-.26?slate:y<.12||y>.37?white:ink,
-    body:(x,y,z)=>y<.04&&Math.sin(19*z)>.04?ink:null, panel:(u,v)=>Math.cos(u*20+v*2)>.35?0x593f25:null,
+    back:olive, belly:ivory, cap:red, throat:0xb4b1a0, wing:0x866833, tail:0x372c26, bill:slate,
+    face:(x,y,z)=>y>.56||z>.74?null:y<-.29?0x9b9980:y<-.066+.157*z||y>.283+.21*z?
+      (x>.58?0xede5c7:0x988961):z<-.69?0x4a4736:0x534c38,
+    pattern:'heavyBars',spots:0x1b1d1e,markEnd:.94,
+    body:(x,y,z)=>y<.09&&z<-.53?0xd8d5c3:null,
+    panel:(u,v)=>Math.cos(u*20+v*2)>.35?0x55502a:null,
   };
   add('bar-bellied-woodpecker',65,'Bar-bellied Woodpecker','Carpintero ventribarrado','Veniliornis nigriceps',17,'woodpecker',
     'Dark bars cross the pale belly of this small olive woodpecker. It searches branches for insects, sometimes in Polylepis woodland.',
     barred,{ female:{ ...barred,cap:coal },bill:.101 });
   const powerful = {
-    back:0x342725, belly:0x954529, throat:ink, cap:red, wing:0x372d29, tail:ink, iris:0xe5d9ad, bill:silver, crest:red,
-    face:(x,y,z)=>z<.4&&y<.4 ? y<.06&&y>-.32?white:ink : null,
-    body:(x,y,z)=>x>.74&&y>.14?white:y<0&&Math.sin(18*z)>.05?coal:null,
+    back:0x25252a, belly:0xb96037, throat:ink, cap:red, wing:0x302b2a, tail:ink, iris:0xe5d9ad, bill:silver, crest:red,
+    face:(x,y,z)=>{
+      if(y>=.41-.145*z&&z>=-.74 || z>.698)return null;
+      const d=Math.min(-.059-.096*z-y,y+.446,.566+.19*y-z,z+.947);
+      return mix(ink,0xf8f1de,Math.max(0,Math.min(1,.59+d*4.58)));
+    },
+    pattern:'heavyBars',spots:0x121317,markEnd:.98,
+    body:(x,y,z)=>y<.09&&z<-.405?ink:null,
+    tuckedColor:(u,v,row,s)=>new Color(row===0&&s===1&&v<.84?0x5d594e:row<2?0x211f23:0x302b2a),
+    panel:(u,v)=>u>.965?0xb7b4ae:null,
   };
   add('powerful-woodpecker',66,'Powerful Woodpecker','Carpintero poderoso','Campephilus pollens',34,'woodpecker',
     'A white stripe runs down the neck from a pointed crest, red in the male and black in the female. ETAPA places it on large trees in western forests.',
@@ -327,12 +373,19 @@ export default function profiles(base) {
     'The upper bill ends in a small hook. This dark bird can take nectar through a hole in the side of a flower. Look in dense scrub near Llaviucu.',
     {back:0x1f242b,belly:0x25262a,cap:0x19191f,wing:0x172328,tail:ink,iris:0x733526,bill:black},
     {zone:'scrub',social:flock,bill:.12});
+  const flank=(x,y,z)=>x>.56 && z>-.21 && z<.62 && y<.2;
   add('white-sided-flowerpiercer',124,'White-sided Flowerpiercer','Pinchaflor flanquiblanco','Diglossa albilatera',12,'flower',
     'Look below the folded wing for a patch of white. The male is black and the female brown. Pairs move rapidly between flowers on the western slopes.',
     {back:coal,belly:0x242428,cap:ink,wing:0x22222b,tail:ink,iris:0x80332a,
-      body:(x,y,z)=>x>.53&&z>-.18&&y<.01?white:null},
+      body:(x,y,z)=>flank(x,y,z)?white:null},
     {female:{back:0x935e41,belly:0xeca768,cap:0x804832,wing:0x7b4931,tail:0x714432,
-      body:(x,y,z)=>x>.53&&z>-.18&&y<.01?ivory:null}});
+      body:(x,y,z)=>flank(x,y,z)?white:null}});
+  // Keep the hand closed while the shoulder briefly lifts. Both plumages
+  // expose pale sides during the movement, particularly clear against black.
+  birds['white-sided-flowerpiercer'].reveal = (pose,time,reduced) => {
+    const phase=time%3.87;
+    if(phase<.41)pose.fold=1-(reduced?.046:.18)*Math.sin(phase/.41*Math.PI)**2;
+  };
   add('rufous-chested-tanager',125,'Rufous-chested Tanager','Tangara pechicanela','Thlypopsis ornata',12.5,'tanager',
     'An orange face and breast contrast with a muted olive-brown back. Look for birds emerging from dense scrub onto exposed twigs.',
     {back:0x837857,belly:0xf0b268,cap:0xdb7332,throat:0xe6742a,wing:0x928260,tail:0x776247,

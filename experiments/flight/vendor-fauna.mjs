@@ -80,9 +80,46 @@ patch(join(render, 'eyes.js'), [
   ['  material.specularColorBlended *= lidSpecK;\n', ''],
 ]);
 if (readFileSync(join(render, 'membranes.js'), 'utf8').match(/NUM_SUN_LIGHTS|diffuseContribution|specularColorBlended/)) guardSunLights(join(render, 'membranes.js'));
+// The original deer tilt search picks the wrong end of the roll range.
+// Reuse the signed aperture alignment already used by the horse.
+patch(join(target, 'src', 'species', 'deer', 'sculpt.js'), [
+  ['eyeFrameOf, sculptEyeSocket', 'apertureTiltAlong, sculptEyeSocket'],
+  [`EYE_BASE.tilt = (() => {
+  let best = 0, bd = -2;
+  for (let t = -1.6; t <= 1.6; t += 0.005) {
+    const f = eyeFrameOf({ ...EYE_BASE, tilt: t }, HEAD_O, 1);
+    const d = f.x[0] * HZ[0] + f.x[1] * HZ[1] + f.x[2] * HZ[2];
+    if (d > bd) { bd = d; best = t; }
+  }
+  return best - 0.18;
+})();`, 'EYE_BASE.tilt = apertureTiltAlong(EYE_BASE, HEAD_O, HZ) - 0.18;'],
+  // At game resolution the original sculpt ends in two needle points.
+  ['b: add(T, [0.006 * s * w, 0.002, -0.004]), ra: 0.0135 * w, rb: 0.005 * w',
+   'b: add(T, [0.008 * s * w, 0.0055, -0.007]), ra: 0.0135 * w, rb: 0.0085 * w'],
+  ['r: [0.0012, 0.02, 0.035]', 'r: [0.0023, 0.021, 0.031]'],
+]);
+// Apply the fawn's skull warp before changing leg length and body span.
+// The original centre is defined in the unwarped head frame.
+patch(join(target, 'src', 'species', 'deer', 'index.js'), [
+  ['deerRig, HEAD_O', 'deerRig, HEAD_O, hl'],
+  [`      warps: [
+        { type: 'legs', k: (1 + 0.03 * g() - 0.02 * type) * (fawn ? 1.22 : 1), top: 0.5 },
+        { type: 'length', k: (1 + 0.03 * g() + ({ prime: 0.02, mature: 0.04 }[ageClass] || 0)) * (fawn ? 0.86 : 1), z0: -0.5, z1: 0.35 },
+        { type: 'girth', k: 1 + 0.045 * type + ({ yearling: 0.02, prime: 0.05, mature: 0.08 }[ageClass] || 0), cy: 0.68, z0: -0.55, z1: 0.42 },
+        fawn
+          ? { type: 'scaleAbout', c: HEAD_O, k: 1.28, r0: 0.1, r1: 0.26 }
+          : { type: 'scaleAbout', c: HEAD_O, k: 1 + 0.025 * g(), r0: 0.2, r1: 0.5 },`, `      warps: [
+        // Cajas. Scale the juvenile skull in its original head frame.
+        // After length and leg changes this centre fell near the nose.
+        ...(fawn ? [{ type: 'scaleAbout', c: hl([0, 0.009, -0.032]), k: 1.29, r0: 0.1, r1: .26 }] : []),
+        { type: 'legs', k: (1 + 0.03 * g() - 0.02 * type) * (fawn ? 1.22 : 1), top: 0.5 },
+        { type: 'length', k: (1 + 0.03 * g() + ({ prime: 0.02, mature: 0.04 }[ageClass] || 0)) * (fawn ? 0.86 : 1), z0: -0.5, z1: 0.35 },
+        { type: 'girth', k: 1 + 0.045 * type + ({ yearling: 0.02, prime: 0.05, mature: 0.08 }[ageClass] || 0), cy: 0.68, z0: -0.55, z1: 0.42 },
+        ...(fawn ? [] : [{ type: 'scaleAbout', c: HEAD_O, k: 1 + 0.025 * g(), r0: 0.2, r1: 0.5 }]),`],
+]);
 let commit = 'unknown';
 try { commit = execFileSync('git', ['-C', library, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch {}
-writeFileSync(join(target, 'VERSION'), `threejs-procedural-animals ${commit}\nhttps://github.com/majidmanzarpour/threejs-procedural-animals\nChanges: bare 'three' imports point to ../vendor/three.module.js; shader patches for three.js r180 (sun-light blocks guarded, diffuseContribution -> diffuseColor, specularColorBlended line removed). See vendor-fauna.mjs.\n`);
+writeFileSync(join(target, 'VERSION'), `threejs-procedural-animals ${commit}\nhttps://github.com/majidmanzarpour/threejs-procedural-animals\nChanges: bare 'three' imports point to ../vendor/three.module.js; shader patches for three.js r180 (sun-light blocks guarded, diffuseContribution -> diffuseColor, specularColorBlended line removed). Deer sockets use the library’s apertureTiltAlong helper to keep the upper lid above the eye. Fawn skull proportions are set before leg and body warps. Cloven hoof tips are broader at game resolution. See vendor-fauna.mjs.\n`);
 
 // 2. three.js addons.
 const addons = join(vendor, 'addons');

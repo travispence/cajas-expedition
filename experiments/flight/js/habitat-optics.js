@@ -16,7 +16,7 @@ export function createHabitatOptics(renderer){
   const size=new T.Vector2();
   const uniforms={
     pixels:{value:view.texture},depthMap:{value:view.depthTexture},line:{value:soft.texture},
-    optical:{value:new T.Vector3()},stepSize:{value:new T.Vector2()},
+    aperture:{value:1},optical:{value:new T.Vector3()},stepSize:{value:new T.Vector2()},
   };
   const screen=new T.Scene(), flat=new T.OrthographicCamera(-1,1,1,-1,0,1);
   function pass(final){
@@ -25,6 +25,7 @@ export function createHabitatOptics(renderer){
         void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader:`
         uniform sampler2D pixels, depthMap, line;
+        uniform float aperture;
         uniform vec3 optical;
         uniform vec2 stepSize;
         varying vec2 coord;
@@ -45,7 +46,7 @@ export function createHabitatOptics(renderer){
           }
           gl_FragColor=vec4(sum/weight,1.);
           ${final?`
-          gl_FragColor.rgb=mix(texture2D(pixels,coord).rgb,gl_FragColor.rgb,amount);
+          gl_FragColor.rgb=mix(texture2D(pixels,coord).rgb,gl_FragColor.rgb,amount*aperture);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>`:''}
         }`,
@@ -55,7 +56,8 @@ export function createHabitatOptics(renderer){
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),across);
   quad.frustumCulled=false;
   screen.add(quad);
-  function draw(scene,camera,focus,band){
+  function draw(scene,camera,focus,band,aperture=1){
+    uniforms.aperture.value=aperture;
     renderer.getDrawingBufferSize(size);
     const w=size.x,h=size.y;
     view.setSize(w,h);

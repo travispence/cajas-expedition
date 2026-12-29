@@ -96,8 +96,13 @@ test('the stream leaf is continuous beneath and around the frog',()=>{
   for(const d of [1,2]){
     const {geometry:g,perches:[p]}=makeValleyPlant('piper',155,d);
     const points=g.attributes.position;
-    for(let i=-4;i<=4;i++)for(let j=-2;j<=2;j++){
-      ray.origin.set(p.x+.013*i-.017*j,p.y+.08,p.z+.013*i+.017*j);
+    // The old 147 × 96 mm test rectangle is larger than the new
+    // 130 × 50 mm blade. Follow its oblique midrib over 119 points,
+    // including both sides of the frog and the narrowing apex.
+    const width=[13,16,18,20,21,22,23,23,23,22,21,20,19,17,13,8,4];
+    for(let i=-8;i<=8;i++)for(let j=-3;j<=3;j++){
+      const a=i*.0065,b=j*width[i+8]/3000;
+      ray.origin.set(p.x-.191003*a+.981589*b,p.y+.08,p.z+.981589*a+.191003*b);
       let solid=false;
       for(let k=0;k<g.index.count;k+=3){
         t.a.fromBufferAttribute(points,g.index.array[k]);

@@ -5,6 +5,9 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, Vector3
 } from '../../vendor/three.module.js';
 
+import {shrubSource} from './shrub-lens.js';
+import {lookout} from './shrub-lookouts.js';
+
 const forms = {
   ranas: {
     name:'Rañas · Viburnum triphyllum', height:2.08, reach:.65, length:.108, width:.28,
@@ -30,6 +33,10 @@ function grow(form,variant) {
   let state = 971+variant*1487+leaves*211;
   const random=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296);
   const position=[],color=[],index=[];
+  // Record the permanent framework while drawing the far mesh. The near
+  // pass may bow a stem, but every node along it must follow the same arc.
+  const stems=[],sprays=[];
+  function pole(...args){stems.push(args);stem(...args);}
   const shade = new Color(form.shade), light = new Color(form.light), tip = new Color(form.tip);
   const bark = new Color(form.bark);
   function vertex(p,c) {
@@ -89,6 +96,7 @@ function grow(form,variant) {
   }
 
   function shoot(a,b,angle,fertile) {
+    sprays.push({a,b,angle,fertile});
     stem(a,b,.005,.0018);
     const nodes=leaves===3 ? 4 : leaves===2 ? 7 : 13;
     for(let i=0;i<nodes;i++) {
@@ -125,13 +133,13 @@ function grow(form,variant) {
   const joint=point(.107,height,0);
   const end=point(.254,height,0);
   const node=point(.312,height-.032,-.041);
-  stem(root,bend,.032,.023,7);
-  stem(bend,crotch,.024,.018,6);
-  stem(crotch,elbow,.018,.012,6);
-  stem(elbow,kink,.012,.009,6);
-  stem(kink,joint,.009,.0075,6);
-  stem(joint,end,.0075,.006,8);
-  stem(end,node,.006,.004,6);
+  pole(root,bend,.032,.023,7);
+  pole(bend,crotch,.024,.018,6);
+  pole(crotch,elbow,.018,.012,6);
+  pole(elbow,kink,.012,.009,6);
+  pole(kink,joint,.009,.0075,6);
+  pole(joint,end,.0075,.006,8);
+  pole(end,node,.006,.004,6);
   const perch=joint.clone().lerp(end,.5).addScaledVector(up,.00675);
 
   // Fine sprays along both ends of the lookout frame a bare 15 cm of wood.
@@ -152,8 +160,8 @@ function grow(form,variant) {
     const crown=height*(.52+.365*tier+.034*random());
     const knee=start.clone().add(polar(yaw+.24,width*.16+(crown-start.y)*.31,width*.56));
     const fork=polar(yaw,crown-.13,width*.86);
-    stem(start,knee,.012,.008,5);
-    stem(knee,fork,.008,.0045);
+    pole(start,knee,.012,.008,5);
+    pole(knee,fork,.008,.0045);
     shoot(fork,polar(yaw,crown,width),yaw,i%3===0);
     for(const side of [-1,1]) {
       const base=knee.clone().lerp(fork,.34+.36*random());
@@ -168,7 +176,7 @@ function grow(form,variant) {
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-  return {geometry,perch};
+  return {geometry,perch,stems,sprays};
 }
 
 const plantIds={ranas:'viburnum-triphyllum',miconia:'miconia-salicifolia',casha:'hesperomeles-obtusifolia'};
@@ -178,14 +186,21 @@ function thicketKind({elevation=3600,forest=false,scrub=false}={}) {
 }
 export const thicketPlantId=habitat=>plantIds[thicketKind(habitat)];
 
-export function createThicket(seed=1,habitat) {
+export function thicketDetail(kind,variant,level,base){
+  const form=forms[kind];
+  return lookout(base??grow(form,variant),form,kind,variant,level);
+}
+
+export function createThicket(seed=1,habitat,detail=0) {
   const kind=thicketKind(habitat);
   const form=forms[kind];
   const variant=(seed>>>0)%3;
   const key=kind+variant;
   if (!meshes.has(key)) meshes.set(key,grow(form,variant));
-  const {geometry,perch}=meshes.get(key);
+  const base=meshes.get(key);
+  const {geometry,perch}=base;
   const mesh=new Mesh(geometry,material);
+  shrubSource(mesh,key,level=>thicketDetail(kind,variant,level,base),detail);
   mesh.name=form.name;
   mesh.userData.plantId=plantIds[kind];
   mesh.rotation.y=seed*2.39996%(Math.PI*2);

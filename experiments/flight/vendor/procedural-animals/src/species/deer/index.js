@@ -2,7 +2,7 @@
 // proportions: very slender long legs), large mobile ears, the white flag of a tail, antlers on bucks
 // (rigid bone-coloured geometry on the head, grown by age: spike yearling, 6-8 points, 8-10
 // points), spotted fawns, summer red-brown and winter grey-brown coats.
-import { deerRig, HEAD_O } from './rig.js';
+import { deerRig, HEAD_O, hl } from './rig.js';
 import { sculptDeer, EYE } from './sculpt.js';
 import { deerRegions } from './regions.js';
 import { deerCoat, COATS } from './coat.js';
@@ -76,12 +76,13 @@ export default {
       coatSeed: Math.floor(R() * 1e6),
       minThick: 0.004,
       warps: [
+        // Cajas. Scale the juvenile skull in its original head frame.
+        // After length and leg changes this centre fell near the nose.
+        ...(fawn ? [{ type: 'scaleAbout', c: hl([0, 0.009, -0.032]), k: 1.29, r0: 0.1, r1: .26 }] : []),
         { type: 'legs', k: (1 + 0.03 * g() - 0.02 * type) * (fawn ? 1.22 : 1), top: 0.5 },
         { type: 'length', k: (1 + 0.03 * g() + ({ prime: 0.02, mature: 0.04 }[ageClass] || 0)) * (fawn ? 0.86 : 1), z0: -0.5, z1: 0.35 },
         { type: 'girth', k: 1 + 0.045 * type + ({ yearling: 0.02, prime: 0.05, mature: 0.08 }[ageClass] || 0), cy: 0.68, z0: -0.55, z1: 0.42 },
-        fawn
-          ? { type: 'scaleAbout', c: HEAD_O, k: 1.28, r0: 0.1, r1: 0.26 }
-          : { type: 'scaleAbout', c: HEAD_O, k: 1 + 0.025 * g(), r0: 0.2, r1: 0.5 },
+        ...(fawn ? [] : [{ type: 'scaleAbout', c: HEAD_O, k: 1 + 0.025 * g(), r0: 0.2, r1: 0.5 }]),
       ],
     };
   },

@@ -1,3 +1,5 @@
+import {puyaFleece} from '../optical-puya.js';
+import {skimmer,reedTip} from '../llaviucu/micro-dragonfly.js';
 import * as THREE from '../../vendor/three.module.js';
 import { shoreStudy } from '../llaviucu/site.js';
 import { makeHike, bearing } from '../expedition-route.js';
@@ -69,67 +71,11 @@ export function reedObservation(world,origin,{includeCut=false,radius=1000}={}){
 
 // Local +X faces the midge, +Y up, root at the six feet. Four independently
 // hinged membranes share one material. Distances are illustrative metres.
-export function makeSkimmer() {
-  const group=new THREE.Group(), body=new THREE.Group(), hinges=[];
+export function makeSkimmer(software=false) {
+  const group=new THREE.Group(), body=new THREE.Group();
   group.add(body);
-  const vertices=[], colours=[];
-  function ellipsoid(x,y,z,rx,ry,rz,ink){
-    const shape=new THREE.SphereGeometry(1,10,6);
-    shape.scale(rx,ry,rz);shape.translate(x,y,z);
-    const rgb=new THREE.Color(ink);
-    const p=shape.attributes.position;
-    for(const i of shape.index.array){
-      vertices.push(p.getX(i),p.getY(i),p.getZ(i));
-      colours.push(rgb.r,rgb.g,rgb.b);
-    }
-    shape.dispose();
-  }
-  ellipsoid(0,0,0,.013,.009,.009,0xcf391a);
-  ellipsoid(.014,.002,0,.009,.008,.009,0x992b10);
-  for(const side of [-1,1])ellipsoid(.016,.004,side*.006,.005,.006,.005,0x5d230c);
-  for(const side of [-1,1])ellipsoid(.018,.007,side*.008,.0023,.002,.0019,0xe8a35d);
-  for(let i=0;i<10;i++){
-    const r=.0042-.00016*i;
-    ellipsoid(-.012-i*.007,0,0,.0046,r,r,i%3?0xe34017:0x902413);
-  }
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  geo.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
-  geo.computeVertexNormals();
-  body.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true})));
-  const legs=[];
-  const membrane=new THREE.MeshBasicMaterial({color:0xffe9ad,side:THREE.DoubleSide,transparent:true,opacity:.67,depthWrite:false});
-  const veins=new THREE.LineBasicMaterial({color:0x664828});
-  for(const side of [-1,1]){
-    for(let i=-1;i<=1;i++){
-      const mid=[i*.012+.003,-.006,side*.009];
-      legs.push(i*.005,0,0,...mid,...mid,i*.005,-.016,side*.001);
-    }
-    for(const front of [true,false]){
-      const hinge=new THREE.Group();
-      hinge.position.set(front?.004:-.006,.004,0);
-      body.add(hinge);
-      const wing=new THREE.Shape();
-      const lean=front?.017:-.031;
-      wing.moveTo(0,0);wing.bezierCurveTo(.013,.02,lean+.012,.061,lean,.065);
-      wing.bezierCurveTo(lean-.009,.064,-.014,.02,0,0);
-      const film=new THREE.Mesh(new THREE.ShapeGeometry(wing,9),membrane);
-      hinge.add(film,new THREE.Line(new THREE.BufferGeometry().setFromPoints(wing.getPoints(12)),veins));
-      const ribs=[];
-      for(let i=1;i<=7;i++){
-        const u=i/8,y=.065*u,x=lean*u;
-        ribs.push(0,0,.0001,x,y,.0001,x,y,.0001,x-.0055,y+.002,.0001);
-      }
-      const net=new THREE.BufferGeometry();
-      net.setAttribute('position',new THREE.Float32BufferAttribute(ribs,3));
-      hinge.add(new THREE.LineSegments(net,new THREE.LineBasicMaterial({color:0xa7864e,transparent:true,opacity:.58})));
-      hinges.push({hinge,side,front});
-    }
-  }
-  const wire=new THREE.BufferGeometry();
-  wire.setAttribute('position',new THREE.Float32BufferAttribute(legs,3));
-  body.add(new THREE.LineSegments(wire,veins));
-  const stem=new THREE.Mesh(new THREE.CylinderGeometry(.002,.005,1,6),new THREE.MeshLambertMaterial({color:0xb19c50}));
+  const {hinges,flex}=skimmer(body,software);
+  const stem=reedTip();
   const root=new THREE.Group();
   const swarm=new THREE.Group(), insects=[];
   let height=1, flight=0, wasCut;
@@ -175,12 +121,15 @@ export function makeSkimmer() {
       group.position.lerp(away,lift);
       group.position.y+=.16*Math.sin(lift*Math.PI);
     }
-    body.position.y=.016;
     const depart=THREE.MathUtils.smoothstep(flight,0,.19);
     const direction=THREE.MathUtils.lerp(Math.acos(THREE.MathUtils.clamp(facing,-1,1)),cut ? .55 : Math.PI+.55,depart);
+    const flap=Math.max(flying*k,depart);
+    // Rotate around the claws on the stem, then around the thorax in air.
+    const offset=.016*(1-flap)*Math.sin(pitch);
+    body.position.set(offset*Math.cos(direction),.016*(flap+(1-flap)*Math.cos(pitch)),-offset*Math.sin(direction));
     body.rotation.set(0,direction,-pitch+.13*(cut?1:-1)*depart,'YXZ');
+    flex(flap);
     for(const {hinge,side,front} of hinges){
-      const flap=Math.max(flying*k,depart);
       hinge.rotation.x=side*(1.37+.57*Math.sin(state.t*29+(front?0:-1.14))*flap-.61*state.conceal*(1-depart));
     }
     const inFlight=Math.floor(patch.midges)+(state.captured?1:0);
@@ -203,28 +152,34 @@ export function makeSkimmer() {
 // Both visitors leave a cluster on the bloom that received the pollen.
 // Batch all eight grains into one geometry, shared by the three flowers
 // and the carrier. The grains and liquid are enlarged for the field lens.
-export function flowerSigns(plant,traveller){
-  const grain=new THREE.IcosahedronGeometry(1,0);
-  const v=grain.attributes.position,positions=[],colors=[];
+export function flowerSigns(plant,traveller,small=false){
+  // Five shaded grains on a butterfly use the same triangle budget as
+  // the eight larger marks in the Puya study.
+  const grain=small?new THREE.OctahedronGeometry(1,1):new THREE.IcosahedronGeometry(1,0);
+  const v=grain.attributes.position,positions=[],colors=[],normals=[];
   const gold=new THREE.Color(0xffba28),light=new THREE.Color(0xffed95);
-  for(let i=0;i<8;i++){
+  for(let i=0;i<(small?5:8);i++){
     const r=.0019+.0007*Math.sin(i*7.2);
     const x=.004*Math.cos(i*2.4),y=.004*Math.sin(i*2.4),z=.007*i/8;
     const ink=i%3 ? gold : light;
     for(let j=0;j<v.count;j++){
       positions.push(x+r*v.getX(j),y+r*v.getY(j),z+r*v.getZ(j));
+      if(small)normals.push(v.getX(j),v.getY(j),v.getZ(j));
       colors.push(ink.r,ink.g,ink.b);
     }
   }
   const cluster=new THREE.BufferGeometry();
   cluster.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   cluster.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  const dust=new THREE.MeshBasicMaterial({vertexColors:true});
-  const liquid=new THREE.MeshBasicMaterial({color:light});
+  if(small)cluster.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  const dust=small?new THREE.MeshLambertMaterial({vertexColors:true}):new THREE.MeshBasicMaterial({vertexColors:true});
+  const droplet=small?new THREE.SphereGeometry(1,10,7):grain;
+  const liquid=small?new THREE.MeshLambertMaterial({color:0xf1bd51,transparent:true,opacity:.78,depthWrite:false}):new THREE.MeshBasicMaterial({color:light});
   const carrier=new THREE.Mesh(cluster,dust);
+  if(small)carrier.scale.setScalar(.17);
   traveller.add(carrier);
   const marks=Array.from({length:3},()=>{
-    const bloom=new THREE.Mesh(cluster,dust), nectar=new THREE.Mesh(grain,liquid);
+    const bloom=new THREE.Mesh(cluster,dust), nectar=new THREE.Mesh(droplet,liquid);
     plant.add(bloom,nectar);
     return {bloom,nectar};
   });
@@ -232,9 +187,10 @@ export function flowerSigns(plant,traveller){
     carrier.visible=carrying;
     for(const [i,{bloom,nectar}] of marks.entries()){
       bloom.visible=memory.pollen[i]>.03;
-      bloom.scale.setScalar(1.75*Math.sqrt(memory.pollen[i]));
+      bloom.scale.setScalar((small?.29:1.75)*Math.sqrt(memory.pollen[i]));
       nectar.visible=memory.nectar[i]>.15;
-      nectar.scale.setScalar(.006*memory.nectar[i]);
+      const size=(small?.00159:.006)*memory.nectar[i];
+      nectar.scale.set(size,size*(small?.78:1),size);
     }
   }
   return {marks,carrier,update};
@@ -263,9 +219,10 @@ export function fieldEncounters(scene,world,routes,{software=false}={}){
   function preparePlant(){
     if(!site || loading)return loading;
     plantStatus='loading';
-    loading=import('./puya.js').then(mod=>mod.loadSpike(2611)).then(model=>{
+    loading=import('./puya.js').then(mod=>mod.loadSpike(2611,undefined,!software)).then(model=>{
       const root=new THREE.Group(), stalk=new THREE.Group();
-      const flower=new THREE.Mesh(model.geometry,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true}));
+      const flower=new THREE.Mesh(model.geometry,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:!model.optical}));
+      if(model.optical)puyaFleece(flower.material);
       flower.rotation.y=model.spec.rotation;
       stalk.add(flower);
       const bird=fitVisitor(createBird('metaltail'));
@@ -296,7 +253,7 @@ export function fieldEncounters(scene,world,routes,{software=false}={}){
       if(top)near.push(top);
     }
     while(roosts.length<near.length){
-      const rig=makeSkimmer();
+      const rig=makeSkimmer(software);
       roosts.push(rig);
       group.add(rig.root);
     }

@@ -2,12 +2,13 @@
 import * as T from '../../vendor/three.module.js';
 import {feather,featherMaterial} from './plumage.js';
 import {createBird} from '../birds.js';
+import {NearSkin} from '../avifauna/anatomy.js';
 import {plantMesh,randomStream,v} from './mesh.js';
 
 const tint=(hex,gain=1)=>new T.Color(hex).multiplyScalar(gain);
 export const jayProfile={
   name:'Turquoise Jay',local:'Urraca turquesa',latin:'Cyanolyca turcosa',
-  visible:38,length:.32,halfSpan:.198,body:[.043,.046,.078],legHeight:.04,legWidth:.0036,
+  visible:38,openRemiges:true,length:.32,halfSpan:.198,body:[.043,.046,.078],legHeight:.04,legWidth:.0036,
   head:{r:.034,up:.023,forward:.018,neck:.027},
   beak:{length:.032,r:.0103,color:'#171c22'},
   wing:{rootChord:.088,tipChord:.068,sweep:.034,round:.86,inner:.47,camber:.011},
@@ -21,7 +22,11 @@ export const jayProfile={
     if((z<-.57 && y>-.21 && y<.58) || (Math.abs(x)>.36 && y<.43 && y>-.17+Math.min(0,-z*.47)))return tint(0x101d27);
     return tint(y>.34?0x89daec:0x77cddd,.94+.13*y);
   },
-  wingColor(u,w){return tint(w>.72||u>.65?0x125475:0x0c899e,1-.34*u);},
+  wingColor(u,w){
+    const sky=smooth(w+.27*u,.22,.96);
+    return tint(0x16879f,(1.08-.26*u)*(1-.065*Math.cos(27*u+2*w)))
+      .lerp(tint(0x104d6f,1-.17*u),.73*sky+.27*smooth(u,.32,.92));
+  },
   tailColor(u,w){return tint(0x104159,1.04-.38*u+.21*Math.cos(w*31));},
 };
 
@@ -111,11 +116,10 @@ function mantle(body,head,{sides,rings}){
   g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
   const material=featherMaterial();
   material.map=facePattern();
-  const plumage=new T.SkinnedMesh(g,material);
-  plumage.name='Mantle';
   // The existing body and head pivots also serve as the skin joints. The
   // bill and eyes stay rigid, and the breast follows the body independently.
-  plumage.bind(new T.Skeleton([body,head],[new T.Matrix4(),toFace]),new T.Matrix4());
+  const plumage=new NearSkin(g,material,[body,head],[new T.Matrix4(),toFace]);
+  plumage.name='Mantle';
   body.remove(body.children[0]);
   body.add(plumage);
 }
@@ -156,25 +160,26 @@ function foldedWing(m,side,roll,level){
     const n=level===detail.close?(row===0?9:11):7;
     for(let i=0;i<n;i++){
       const u=(i+.5)/n,offset=u-.5;
-      const start=-48+(level===detail.distant?0:row*15)+offset*12+roll()*3;
-      const tip=row===4?113-27*u-12*offset*offset:
-        3+row*19+8*Math.sin(u*3)+offset*5+roll()*5;
+      const start=-49+(level===detail.distant?0:row*14)+84*offset*offset+
+        (12-2*row)*offset+roll()*4;
+      const tip=row===4?111-18*u-19*offset*offset:
+        7+row*17+8*Math.sin(u*3)+offset*5+roll()*5;
       const hue=level===detail.distant?0x136f89:[0x168c9f,0x12859c,0x117994,0x116989,0x115575][row];
       const gain=.93+.19*roll();
       for(let k=0;k<=length;k++){
         const t=k/length,z=lerp(start,tip,t);
         const chord=1-.72*smooth(z,27,119);
-        const y=8-z*.36+offset*51*chord+3*Math.sin(t*Math.PI);
-        const half=(39/n)*chord*(.12+.88*Math.sin(Math.PI*t**1.5)**.42);
+        const y=8-z*.36+offset*51*chord+5*Math.sin(t*Math.PI)+row*.41;
+        const half=(42/n)*chord*(.29+.71*Math.sin(Math.PI*t**1.5)**.44);
         for(let col=0;col<=width;col++){
           const q=col*2/width-1,dy=q*half;
           const f=flank(y+dy,z);
           const rear=lerp(25,9,smooth(z,42,115))*(1-.2*offset);
           const edge=Math.max(f,rear*smooth(z,-24,39));
-          const rise=(2.4+.66*(4-row)+1.3*Math.sin(Math.PI*t)+.97*(1-q*q))
-            *smooth(t,0,.36)-1.4*(1-t);
+          const rise=(2.4+.91*(4-row)+1.13*Math.sin(Math.PI*t)+.86*(1-q*q))
+            *smooth(t,0,.51)-2.6*(1-t);
           const x=edge+rise+dy*.14;
-          const shade=(.79+.21*t+.12*u)*(1-.16*Math.abs(q)+(q===0?.13:0));
+          const shade=(.79+.21*t+.12*u)*(1-.119*Math.abs(q)+(q===0 ? .093:0));
           const p=m.point(local(side*x,y+dy,z+.35*dy),hue,gain*shade);
           if(k&&col)m.quad(p-width-2,p-1,p,p-width-1);
         }
@@ -224,7 +229,7 @@ function plumage(bird,level,gripRadius){
     }
     hip.children[0].geometry=foot.finish('Gripping toes');
   }
-  const up=v(0,1,0),across=v(1,0,0);
+  const up=v(0,1,0);
   for(const side of [-1,1]){
     foldedWing(body,side,roll,level);
     for(const [radius,mat,x,y,z] of [[.0051,iris,.031,.027,-.028],[.0036,pupil,.0328,.027,-.028],
@@ -234,10 +239,13 @@ function plumage(bird,level,gripRadius){
       eye.position.set(side*x,y,z);head.add(eye);eyes.push(eye);
     }
   }
-  for(let i=-4;i<=4;i++){
-    const edge=Math.abs(i);
-    feather(tail,v(i*.0038,.001-.0012*edge,0),v(i*.0065,-.008-.0031*edge,.127-.004*edge),.0064,
-      across,up,0x11536f,.84+.23*roll(),level.tail);
+  // Six overlapping pairs make a gently graduated, blue-black fan.
+  // The tip spacing remains tighter than the combined vane widths.
+  for(let i=5;i>=0;i--)for(const sign of [-1,1]){
+    const edge=(i+.5)/5.5;
+    feather(tail,v(.014*sign*edge,.001-.002*edge,0),
+      v(.026*sign*edge,-.008-.008*edge**2,.127-.016*edge**2),.0054,
+      v(1,-.58*sign*edge,0).normalize(),up,0x11536f,.86+.21*roll(),level.tail);
   }
   const trunk=bird.group.getObjectByName('Body');
   for(const side of ['Left wing','Right wing'])trunk.getObjectByName(side).visible=false;

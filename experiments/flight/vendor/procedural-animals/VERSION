@@ -1,3 +1,3 @@
 threejs-procedural-animals c95ae49346aa8e140a924376cec6cf0073d99512
 https://github.com/majidmanzarpour/threejs-procedural-animals
-Changes: bare 'three' imports point to ../vendor/three.module.js; shader patches for three.js r180 (sun-light blocks guarded, diffuseContribution -> diffuseColor, specularColorBlended line removed). See vendor-fauna.mjs.
+Changes: bare 'three' imports point to ../vendor/three.module.js; shader patches for three.js r180 (sun-light blocks guarded, diffuseContribution -> diffuseColor, specularColorBlended line removed). Deer sockets use the library’s apertureTiltAlong helper to keep the upper lid above the eye. Fawn skull proportions are set before leg and body warps. Cloven hoof tips are broader at game resolution. See vendor-fauna.mjs.

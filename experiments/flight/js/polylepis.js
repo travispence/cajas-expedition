@@ -2,9 +2,12 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 
+import {mountainBark} from './foliar-material.js';
+import {paperwoodStudy,readAxes} from './polylepis-detail.js';
+
 const assets = new URL('../data/polylepis/', import.meta.url);
 
-export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},strength={value:1}) {
+export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},strength={value:1},withSprays=true) {
   const loader = new THREE.TextureLoader();
   const textures = [];
   const results = await Promise.allSettled([
@@ -13,8 +16,23 @@ export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).
       const texture = await loader.loadAsync(new URL(name + '.webp', assets).href);
       texture.colorSpace = THREE.SRGBColorSpace;
       if (name !== 'leaves') texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = name === 'moss' ? 2 : 4;
       textures.push(texture);
       return texture;
+    }),
+    ...['shoots.webp','../flora/arbor-sprays.webp','../flora/arbor-grain.webp'].map(async name=>{
+      if(!withSprays)return null;
+      const sheet=await loader.loadAsync(new URL(name,assets).href).catch(()=>null);
+      if(sheet){
+        sheet.anisotropy=4;
+        if(name.endsWith('arbor-grain.webp')){
+          // Three independent mask channels. Preserve linear samples.
+          sheet.colorSpace=THREE.NoColorSpace;
+          sheet.wrapS=sheet.wrapT=THREE.RepeatWrapping;
+        }else sheet.colorSpace=THREE.SRGBColorSpace;
+        textures.push(sheet);
+      }
+      return sheet;
     }),
   ]);
   const failure = results.find(result => result.status === 'rejected');
@@ -23,7 +41,7 @@ export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).
     results[0].value?.scene.traverse(mesh => { mesh.geometry?.dispose(); mesh.material?.dispose(); });
     throw failure.reason;
   }
-  const [model, bark, moss, leaves] = results.map(result => result.value);
+  const [model, bark, moss, leaves, sprays, arbor, grain] = results.map(result => result.value);
   const forms = ['zigzag', 'leaning', 'reclining'].map(habit =>
     ['wood', 'crown'].map(part => {
       const geometry = model.scene.getObjectByName(habit + '_' + part).geometry;
@@ -31,6 +49,7 @@ export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).
       return geometry;
     }));
   const wood = new THREE.MeshBasicMaterial({map: bark, side: THREE.DoubleSide});
+  wood.customProgramCacheKey=()=> 'wood-grain-'+Boolean(grain);
   wood.onBeforeCompile = shader => {
     shader.uniforms.mossMap = {value: moss};
     shader.uniforms.uTreeSun = sun;
@@ -49,19 +68,35 @@ export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).
         vCover = _cover;
         vLight = _light * rootAo * mix(skyFill * .92, skyFill * (.68 + .64 * wrap), uTreeSunlight);
       `);
+    const nativeBark=grain?mountainBark(shader,grain):'';
     shader.fragmentShader = 'uniform sampler2D mossMap; varying float vCover, vLight;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', `
+        ${nativeBark||''}
         vec3 bark = texture2D(map, vMapUv).rgb;
-        vec3 moss = texture2D(mossMap, vMapUv * vec2(2., 7.)).rgb;
-        float cover = smoothstep(.18, .78, vCover + (moss.g - .15) * .6);
+        vec2 uv = vMapUv;
+        vec3 moss = texture2D(mossMap, uv * vec2(2., 7.)).rgb;
+        // Fine lines resolve on the trunk at reading range. Fade them
+        // on thin high branches according to texel footprint.
+        float closeGrain = 1. - smoothstep(.0035,.023,max(fwidth(uv.x),fwidth(uv.y)*3.));
+        if(closeGrain>.001){
+          vec2 flakeUV = uv * vec2(5., 1.71) + vec2(.034 * sin(uv.y*21.),.25);
+          vec3 plate = texture2D(map, flakeUV).rgb;
+          vec3 scale = texture2D(mossMap,uv*vec2(7.,27.)).rgb;
+          float lip = plate.g - texture2D(map,flakeUV-vec2(.003,.0005)).g;
+          vec3 warm = mix(bark,plate,.37)*vec3(1.25,1.,.86);
+          bark = mix(bark,warm*clamp(1.+2.1*lip,.48,1.5),closeGrain);
+          moss = mix(moss,mix(moss,scale,.47)*vec3(.94,1.,.87),closeGrain);
+        }
+        float cover = smoothstep(.23, .71, vCover + (moss.g - .15) * 1.3);
         diffuseColor.rgb *= mix(bark, moss, cover) * vLight;
+        ${nativeBark?'}':''}
       `);
   };
   const crown = new THREE.MeshBasicMaterial({map: leaves, side: THREE.DoubleSide, alphaTest: .2});
   crown.onBeforeCompile = shader => {
     shader.uniforms.uTreeSun = sun;
     shader.uniforms.uTreeSunlight = strength;
-    shader.vertexShader = 'uniform vec3 uTreeSun; uniform float uTreeSunlight; varying float vCrownLight;\n' +
+    shader.vertexShader = 'uniform vec3 uTreeSun; uniform float uTreeSunlight; varying float vCrownLight, vSpray;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 crownDir = vec3(position.x, max(.06, position.y - .38), position.z);
         vec3 leafNormal = normal;
@@ -78,13 +113,26 @@ export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).
         float facet = abs(dot(leafNormal, uTreeSun));
         vCrownLight = canopyAo * mix(.94, (.74 + .52 * sunSide) * (.90 + .20 * facet), uTreeSunlight);
       `);
-    shader.fragmentShader = 'varying float vCrownLight;\n' +
-      shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vCrownLight;');
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+       vec3 spray=mat3(viewMatrix*modelMatrix)*normal;
+       #ifdef USE_INSTANCING
+         spray=mat3(viewMatrix*modelMatrix*instanceMatrix)*normal;
+       #endif
+       vSpray=smoothstep(.078,.245,abs(dot(normalize(spray),normalize(mvPosition.xyz))));
+    `);
+    shader.fragmentShader = 'varying float vCrownLight, vSpray;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vCrownLight * vec3(1.12,1.15,.89); diffuseColor.a *= vSpray;');
   };
+  // Montane evergreen trees still use their own broadleaf sheet.
+  const paperCrown=sprays ? crown.clone() : crown;
+  if(sprays){paperCrown.map=sprays;paperCrown.onBeforeCompile=crown.onBeforeCompile;}
   const imported = new Set();
   model.scene.traverse(mesh => { if (mesh.material) imported.add(mesh.material); });
   for (const material of imported) material.dispose();
-  return {forms, wood, crown, textures, barkMaps:{bark,moss}};
+  const barkMaps={bark,moss,leaves,arbor,grain,sun,strength};
+  const detail=paperwoodStudy(forms,barkMaps);
+  textures.push(detail.observationMaterial.userData.felt);
+  return {forms,wood,crown,paperCrown,textures,barkMaps,...detail};
 }
 
 // Extend the *display* geometry only. Bird perches, mounted fungi and tree
@@ -127,16 +175,20 @@ export function woodlandDetail([wood,crown]){
   // The cached world model exports one independent quad per leaf cluster.
   // A differently packed asset keeps its original geometry.
   if(c.count%4 || !wood.index || !crown.index || !wood.attributes._light || !wood.attributes._cover)return [wood,crown];
-  const point=v(),base=v();
+  // Start inside a living section of an axis. A nearest surface vertex
+  // can be an almost weightless tip, which would put the square end of
+  // the new fork in clear air and make the shoot wider than its parent.
+  const rings=readAxes(wood).flat().filter(r=>r.radius>.0011);
+  const base=v();
   for(let n=0;n<44;n++){
     const first=4*Math.floor((n+roll())*c.count/(44*4));
     const center=v().fromBufferAttribute(c,first).lerp(v().fromBufferAttribute(c,first+2),.5);
     if(center.y<.16 || center.y>.88)continue;
     let best=.18**2;
-    for(let i=0;i<w.count;i+=3){
-      point.fromBufferAttribute(w,i);
-      const d2=point.distanceToSquared(center);
-      if(d2<best){best=d2;base.copy(point)}
+    let thickness=0;
+    for(const ring of rings){
+      const d2=ring.center.distanceToSquared(center);
+      if(d2<best){best=d2;base.copy(ring.center);thickness=ring.radius;}
     }
     if(best<.043**2 || best>=.18**2)continue;
     const axis=v().subVectors(center,base).normalize();
@@ -145,9 +197,10 @@ export function woodlandDetail([wood,crown]){
     bend.y-=.012;
     const fork=bend.clone().lerp(center,.55).addScaledVector(side,(n%2?1:-1)*(.023+.038*roll()));
     fork.y+=.019+.028*roll();
-    limb(base,bend,.0045,.0031);
-    limb(bend,center,.0032,.0011);
-    limb(bend,fork,.0027,.0009);
+    const radius=Math.min(.00184,thickness*.72,.00051+.014*Math.sqrt(best));
+    limb(base,bend,radius,radius*.66);
+    limb(bend,center,radius*.69,radius*.10);
+    limb(bend,fork,radius*.50,radius*.08);
     spray(first,center,fork,axis,.77+roll());
     spray(first,center,fork,axis,-.87-roll());
     spray(first,center,bend,axis,1.76);

@@ -48,7 +48,7 @@ function tuft() {
 
 const spacing=1.04, margin=5, maxRadius=21;
 const capacity=Math.ceil(Math.PI*((maxRadius+margin)/spacing+Math.SQRT2)**2);
-export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,ground,suitable,turf}) {
+export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,ground,suitable,turf,tread,views}) {
   const grid=plots('Peat hummocks',spacing,80,(x,z,i,rank)=>{
     const mat=mats?.at(x,z)??0;
     if((wetlands.field[i]<57 && mat<.34) || !suitable(x,z,i))return;
@@ -63,7 +63,11 @@ export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,gr
     if(dx*dx+dz*dz>.17**2)return;
     const seed=hash(Math.round(x*23)+829,Math.round(z*17));
     const radius=(.143+.52*mass*mass+.24*seed)*(.86+.23*lush);
-    return {dx,dz,radius,h:radius*(.12+.27*lush+.08*rank),angle:seed*6.28,
+    // Persistent small depressions around regular feeding scrapes. Only
+    // the turf relief changes. Every shoot, root, cut and wetness value
+    // remains at its original site as the camera moves away.
+    const relief=tread?tread(x,z,radius):1;
+    return {dx,dz,radius,h:radius*(.12+.27*lush+.08*rank)*relief,angle:seed*6.28,
       shade:.61+.51*seed+.14*mass,russet:clump>.71 || lush<.27,
       order:hash(Math.floor(x*13)+462,Math.floor(z*7)+179)};
   });
@@ -101,7 +105,19 @@ export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,gr
   mesh.count=0;
   mesh.visible=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  parent.add(mesh);
+  // The wet margin is a full disk for contacts, shade and regrowth.
+  // A narrow portrait used to submit all of it, even behind the lens.
+  // Only the displayed buffer is culled. Do not reapply the seeded
+  // shore density here or clip by the sink radius on a sloping bank.
+  const display=views?.add(mesh,{travel:.67,optical:true})??mesh;
+  display.userData.vegetationLayer='shore';
+  if(views){
+    // Three overlapping lobes with wobble extend less than 1.82
+    // radii horizontally. A fully settled tuft can dip 2.4 heights
+    // plus a ground slope of .17. Keep extra room for both.
+    display.geometry.boundingSphere=new T.Sphere(new T.Vector3(),2.73);
+  }
+  parent.add(display);
   const focus=new T.Vector3(Infinity,0,0),basis=new T.Matrix4(),color=new T.Color();
   let last=-1;
   function update(eye,height) {
@@ -148,5 +164,5 @@ export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,gr
       if(shade>0)mark(data[i+12],data[i+14],Math.hypot(data[i],data[i+2])*1.59,shade);
     }
   }
-  return {grid,mesh,update,roots};
+  return {grid,mesh,display,update,roots};
 }

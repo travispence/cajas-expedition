@@ -4,6 +4,7 @@ import * as T from '../../vendor/three.module.js';
 import {plantMesh,randomStream,tau,v} from './mesh.js';
 import {featherMaterial} from './plumage.js';
 import {gripRadius} from './guan-perch.js';
+import {NearSkin} from '../avifauna/anatomy.js';
 
 export const guanProfile={name:'Andean Guan',local:'Pava andina',latin:'Penelope montagnii',
   length:.56,halfSpan:.387,visible:39};
@@ -136,10 +137,9 @@ function mantle(body,neck,head,level,software){
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.496,.416),coat.g);`);
     };
   }
-  const skin=new T.SkinnedMesh(g,material);
-  skin.name='Mantle';skin.castShadow=skin.receiveShadow=true;
   const inverse=p=>new T.Matrix4().makeTranslation(-p.x,-p.y,-p.z);
-  skin.bind(new T.Skeleton([body,neck,head],[new T.Matrix4(),inverse(neckCenter),inverse(headCenter)]),new T.Matrix4());
+  const skin=new NearSkin(g,material,[body,neck,head],[new T.Matrix4(),inverse(neckCenter),inverse(headCenter)]);
+  skin.name='Mantle';skin.castShadow=skin.receiveShadow=true;
   body.add(skin);
 }
 
@@ -247,19 +247,22 @@ function tailFan(body,level,material){
     const t=j/n;
     for(let i=0;i<=n;i++){
       const a=i/n*2-1,phi=a*Math.PI,edge=Math.sin(phi);
-      const w=lerp(29,53,smooth(t,0,.54))*(1-.28*smooth(t,.85,1));
-      const x=w*edge,y=-4-21*edge**2*t+Math.cos(phi)*(13-8*t);
-      const k=m.point(mm(x,y,(233-15*edge**2)*t),0x3c3029,.64+.21*Math.cos(phi));
+      const w=lerp(29,53,smooth(t,0,.54))*(1-.138*smooth(t,.85,1));
+      const x=w*edge,y=-5-24*edge**2*t+Math.cos(phi)*(13-6*t);
+      const k=m.point(mm(x,y,(244-21*edge**2)*t),0x3c3029,.64+.21*Math.cos(phi));
       if(i&&j)m.quad(k-n-2,k-n-1,k,k-1);
     }
   }
   for(let i=-5;i<=5;i++){
     if(level===detail.distant && i%2===0)continue;
     const edge=Math.abs(i);
+    // Roll neighbouring vane edges around the same arc as the core.
+    // A horizontal outer web used to hang free in profile.
+    const rollAxis=v(1,-.18*i,0).normalize();
     vane(m,mm(i*4,1-edge,0),mm(i*10,-1.01*i*i-1,248-edge*5),
-      across,up,level===detail.distant?.021:.013,0x3c3128,.90+.28*roll(),level.vanes,.009);
+      rollAxis,up,level===detail.distant?.021:.013,0x3c3128,.90+.28*roll(),level.vanes,.009);
     vane(m,mm(i*4,-9-edge,0),mm(i*10,-13-.88*i*i,243-edge*5),
-      across,up,level===detail.distant?.021:.013,0x362d28,.85+.28*roll(),level.vanes,.002);
+      rollAxis,up,level===detail.distant?.021:.013,0x362d28,.85+.28*roll(),level.vanes,.002);
   }
   for(let i=-5;i<=5;i++){
     if(level===detail.distant && i%2===0)continue;

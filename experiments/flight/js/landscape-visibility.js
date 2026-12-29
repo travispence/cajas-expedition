@@ -125,7 +125,7 @@ export function createViewBatches(quality) {
   const angularMargin=Math.PI/90;
   const rotationLimit=Math.cos(angularMargin/2);
 
-  function add(source, { end, start, focus, layer, mixed=false, upright=false, fade=false, attribute, travel=.65, visibleFrom, shape=source.geometry, material=source.material, name=source.name } = {}) {
+  function add(source, { end, start, focus, layer, mixed=false, upright=false, fade=false, attribute, travel=.65, optical=false, visibleFrom, shape=source.geometry, material=source.material, name=source.name } = {}) {
     const kinds = source.geometry.attributes.plantKind;
     const capacity = source.instanceMatrix.count;
     let geometry = shareGeometry(shape);
@@ -144,7 +144,7 @@ export function createViewBatches(quality) {
     mesh.frustumCulled = false;
     mesh.count = 0;
     mesh.instanceMatrix?.setUsage(T.DynamicDrawUsage);
-    const batch = {source, mesh, end, start, focus, travel, visibleFrom, layer,mixed,extra,target:geometry.attributes[attribute],
+    const batch = {source, mesh, end, start, focus, travel, optical, visibleFrom, layer,mixed,extra,target:geometry.attributes[attribute],
       eye:new T.Vector3(Infinity,Infinity,Infinity), orientation:new T.Quaternion(),
       edge:fade ? new Uint8Array(capacity) : null,
       slots:new Uint32Array(capacity), blocks:[], skipped:0, lastFocus:new T.Vector3(Infinity,Infinity,Infinity)};
@@ -213,9 +213,9 @@ export function createViewBatches(quality) {
     attr.needsUpdate=true;
   }
 
-  function fill(batch, near, far) {
+  function fill(batch, near, far, paddingTravel, turnPad) {
     if(batch.source.userData.plantLimit && batch.source.count>batch.slots.length)enlargeView(batch);
-    const {source,mesh,focus,travel,slots,blocks,extra,target}=batch;
+    const {source,mesh,focus,slots,blocks,extra,target}=batch;
     const selection=batch.mixed&&quality?.filterGround?quality.ground:null;
     const share=quality?.share?.[batch.layer]??1;
     const from=source.instanceMatrix.array;
@@ -243,13 +243,13 @@ export function createViewBatches(quality) {
     const planes=frustum.planes, r=batch.radii,edge=batch.edge;
     const scale=far/255;
     // Include travel before the next refresh and two degrees of rotation.
-    const slack=travel+.05;
+    const slack=paddingTravel+.05;
     function intersects(x,y,z,radius,limit){
       const d2=(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2;
       if(d2>(limit+slack)**2)return false;
       const d=Math.sqrt(d2);
       if(d<near-radius-slack)return false;
-      const padding=radius+slack+d*.036;
+      const padding=radius+slack+d*turnPad;
       for(let j=0;j<6;j++){
         const p=planes[j],a=p.normal;
         if(a.x*x+a.y*y+a.z*z+p.constant < -padding)return false;
@@ -337,13 +337,20 @@ export function createViewBatches(quality) {
       const near=batch.start?.value??0, far=batch.end?.value??Infinity;
       if (!visible || far<=0) { mesh.visible=false; batch.dirty=true; continue; }
       const lens=Math.max(Math.abs(batch.angleX-angleX),Math.abs(batch.angleY-angleY));
-      const moved=projectionChanged || batch.eye.distanceToSquared(eye)>batch.travel**2 || lens>=angularMargin ||
-        Math.abs(batch.orientation.dot(orientation))<(lens ? Math.cos((angularMargin-lens)/2) : rotationLimit);
+      // At long focal lengths a six-metre padding ring can contain more
+      // grass than the entire visible meadow. Reduce the allowed motion
+      // AND its culling margin together. Refill as soon as the mode changes.
+      const narrow=batch.optical&&camera.isPerspectiveCamera&&Math.abs(m[5])>3.6;
+      const travel=narrow?Math.min(.45,batch.travel):batch.travel;
+      const allowance=narrow?.009:angularMargin;
+      const moved=projectionChanged || narrow!==batch.narrow || batch.eye.distanceToSquared(eye)>travel**2 || lens>=allowance ||
+        Math.abs(batch.orientation.dot(orientation))<(lens||narrow ? Math.cos((allowance-lens)/2) : rotationLimit);
       if (moved || batch.dirty || batch.policy!==quality?.version || batch.version!==source.instanceMatrix.version ||
           batch.colors!==source.instanceColor?.version || batch.kinds!==source.geometry.attributes.plantKind?.version ||
           batch.count!==source.count || batch.near!==near || batch.far!==far || batch.extraVersion!==batch.extra?.version ||
           batch.cast!==mesh.castShadow || (focus && mesh.castShadow && batch.lastFocus.distanceToSquared(focus.value)>.6**2)) {
-        fill(batch,near,far);
+        fill(batch,near,far,travel,narrow?.0091:.036);
+        batch.narrow=narrow;
         batch.angleX=angleX;batch.angleY=angleY;
         batch.dirty=false;
         batch.policy=quality?.version;

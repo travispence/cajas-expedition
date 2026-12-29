@@ -135,6 +135,7 @@ export function plantLookouts(world,stops) {
       for(const [index,id] of [[0,'orchid'],[1,'bromeliad'],[2,'lichen'],[0,'moss']]){
         const plant=contacts(attach(host,index,id));
         if(id==='orchid')host.aim=plant.aim=plant.flowers[0];
+        if(id==='bromeliad')plant.aim=plant.flowers[0];
         plants.push(plant);
       }
     }

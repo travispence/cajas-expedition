@@ -1,3 +1,4 @@
+import {grassLens} from './vegetation/blades.js';
 export { createGrassBlades } from './vegetation/blades.js';
 import {plantBuffer, moreSlots} from './vegetation/buffers.js';
 import {plantWind} from './landscape-weather.js';
@@ -756,14 +757,18 @@ export async function loadPlantArtwork(distanceMaterial, capacity, display) {
 // tussocks replace the crossed grass cards. Their interaction slots stay
 // on the original plants, so a cut never counts a second grass reward.
 const tuftState=new WeakMap();
-export function fillTussocks(mesh,sources,eye){
+export function fillTussocks(mesh,sources,eye,camera){
+  const focus=camera?.isPerspectiveCamera?grassLens(camera.projectionMatrix.elements[5]):0;
+  const reach=15+35*focus;
   let state=tuftState.get(mesh);
   const fresh=!state;
   if(fresh){
-    state={sources:[],eye:new THREE.Vector3()};
+    state={sources:[],eye:new THREE.Vector3(),orientation:new THREE.Quaternion(),frustum:new THREE.Frustum(),matrix:new THREE.Matrix4()};
     tuftState.set(mesh,state);
   }
-  let changed=fresh || state.sources.length!==sources.length || state.eye.distanceToSquared(eye)>1;
+  let changed=fresh || state.sources.length!==sources.length || state.eye.distanceToSquared(eye)>1 ||
+    state.focus!==focus || (focus && (Math.abs(state.orientation.dot(camera.quaternion))<.99996 ||
+    state.fov!==camera.projectionMatrix.elements[5]||state.width!==camera.projectionMatrix.elements[0]));
   for(let i=0;i<sources.length;i++){
     const source=sources[i],s=state.sources[i]??={};
     const active=source.visible && source.parent?.visible!==false;
@@ -779,6 +784,13 @@ export function fillTussocks(mesh,sources,eye){
   }
   state.sources.length=sources.length;
   if(!changed){mesh.visible=mesh.count>0;return;}
+  state.focus=focus;
+  if(focus){
+    state.orientation.copy(camera.quaternion);
+    state.fov=camera.projectionMatrix.elements[5];
+    state.width=camera.projectionMatrix.elements[0];
+    state.frustum.setFromProjectionMatrix(state.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  }
   state.eye.copy(eye);
   const to=mesh.instanceMatrix.array;
   if(!mesh.instanceColor)mesh.instanceColor=new THREE.InstancedBufferAttribute(
@@ -790,14 +802,25 @@ export function fillTussocks(mesh,sources,eye){
     // Only the fixed shore tiles keep a valid sphere between frames.
     // Three can cache the first position of a moving instance buffer for sorting.
     const sphere=source.frustumCulled && source.boundingSphere;
-    if(sphere && sphere.center.distanceToSquared(eye)>(15+sphere.radius)**2)continue;
+    if(sphere && sphere.center.distanceToSquared(eye)>(reach+sphere.radius)**2)continue;
     const {stemRoot,stemAxis,plantKind,instanceColor}=source.geometry.attributes;
     const from=(stemRoot??source.instanceMatrix).array,kinds=plantKind.array;
     const tint=(instanceColor??source.instanceColor)?.array;
-    for(let i=0;i<source.count && mesh.count<mesh.instanceMatrix.count;i++){
+    root: for(let i=0;i<source.count && mesh.count<mesh.instanceMatrix.count;i++){
       const kind=kinds[i],k=stemRoot?i*4:i*16+12;
       if(kind!==PLANT.straw && kind!==PLANT.green)continue;
-      if((from[k]-eye.x)**2+(from[k+1]-eye.y)**2+(from[k+2]-eye.z)**2>=15**2)continue;
+      if((from[k]-eye.x)**2+(from[k+1]-eye.y)**2+(from[k+2]-eye.z)**2>=reach**2)continue;
+      if(focus){
+        // Permit a full metre of travel and the entire rising seed head
+        // while rejecting clumps to either side of a narrow composition.
+        const h=stemRoot?Math.abs(from[k+3]):Math.hypot(from[k-8],from[k-7],from[k-6]);
+        const span=stemRoot?Math.hypot(stemAxis.getX(i),stemAxis.getY(i)):Math.hypot(from[k-12],from[k-11],from[k-10]);
+        for(const p of state.frustum.planes){
+          const n=p.normal;
+          const rim=1.32+1.25*span+Math.max(.23,2*n.y)*h;
+          if(n.x*from[k]+n.y*from[k+1]+n.z*from[k+2]+p.constant< -rim)continue root;
+        }
+      }
       const n=mesh.count++;
       if(stemRoot){
         const a=stemAxis.array,j=n*16;

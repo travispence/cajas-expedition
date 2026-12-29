@@ -15,7 +15,7 @@ Run `npm start` and open [Wildlife](./?watch=wildlife). In a WebGL outing use **
 
 The encounter uses the bundled MIT-licensed threejs-procedural-animals rigs. Fixed seeds, age, sex and coat settings distinguish the deer. The rabbit is an illustrative adaptation of the library’s European rabbit with shorter ears, smaller proportions and a darker agouti coat. Its field notebook entry leaves the scientific name blank. The groupings, positions, reactions and timing are game choices. They do not document sightings or establish field identification.
 
-Each group builds one member at a time, sharing its loading job with the journal. WebGL renders the closest animals with layered fur and simplifies distant coats. The software preview omits these mammals.
+Each group builds one member at a time, sharing its loading job with the journal. WebGL renders the closest animals with layered fur and simplifies distant coats. Through the field camera, the mammal nearest the centre can regain its moving eyes and fur as it fills the frame. Only one distant animal at a time receives these layers. The layer count depends on the graphics setting and mesh size. The software preview omits these mammals.
 
 
 ## Placing animals
@@ -82,7 +82,8 @@ Add a provider under the species in `data/fauna/models.json` and point `default`
 ## Temporary artwork and missing actions
 
 - **Spectacled bear:** the default is the supplied adult male with its baked mesh, skeleton, cream face markings and shell fur. The articulated model remains available for comparison.
-- **glTF horse and llama:** no eat, run or lie clips. Grazing holds the head as low as the rig allows (muzzle about 0.8 m up), running is the walk sped up to 2.6× (about 1.6 m/s), and resting is standing with the head lowered. They cannot paw at plants.
+- **Quaternius llama** uses the original CC0 glTF skeleton and clips under a generated fleece. The face, eye sockets and curved ears follow the same head and mouth anchors used by the camera. A shoulder, neck and head pose lowers the muzzle to grass height on level ground. It can miss short grass on uneven terrain.
+- **glTF horse and llama** have no dedicated eating, running or lying clips. Grazing overlays a pose on the idle clip. Running speeds the walk up to 2.6× (about 1.6 m/s). Resting keeps the animal standing with the head lowered. They cannot paw at plants.
 - **Edible puya:** the bear encounters and Mamamag use the supplied interactive flowering plant. Remaining food, damage and scraps belong to that plant. Wild scenery uses separate plant instances.
 
 ## Checking the guide

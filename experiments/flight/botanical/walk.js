@@ -1,3 +1,6 @@
+import { frameTissue, lensSettings, pickTissue, stepLens } from './focus.js';
+import { puyaFleece } from '../js/optical-puya.js';
+import { inspectionCache, specimenSurface, studyLift, studyFlower, opticalBark } from '../js/optical-plants.js';
 import { loadPlantGeometry } from '../js/plant-geometry.js';
 import * as THREE from '../vendor/three.module.js';
 import { createWorld } from '../js/world.js';
@@ -15,17 +18,26 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const scene = new THREE.Scene();
 const specimens = new THREE.Group();
 specimens.name = 'Botanical specimens';
-scene.add(specimens, new THREE.HemisphereLight(0xdce9ee, 0x837952, 1.7));
+const sky=new THREE.HemisphereLight(0xdce9ee,0xab987a,1.7);
+scene.add(specimens,sky);
 const sun = new THREE.DirectionalLight(0xffe4bf, 1.8);
-sun.position.set(-5, 7, -4);
+const sunDirection=new THREE.Vector3(-5,7,-4).normalize();
+sun.position.copy(sunDirection).multiplyScalar(10);
+scene.add(sun.target);
 scene.add(sun);
 scene.fog = new THREE.FogExp2(0xb4c3be, .00009);
 const camera = new THREE.PerspectiveCamera(49, 1, .08, 65000);
 const material = new THREE.MeshStandardMaterial({ vertexColors:true, flatShading:true, side:THREE.DoubleSide, roughness:1 });
+const detailMaterial=specimenSurface(),puyaMaterial=puyaFleece(specimenSurface(false));
+const closePlants=inspectionCache({onReady:()=>{dirty=true;}});
 const clamp = THREE.MathUtils.clamp;
 let world, hike, renderer, stops, onTrail, current = 0, along = 0, journey = null;
 let yaw = 0, tilt = .19, zoom = 1, elapsed = 0, last = 0, dirty = true, drag;
-const target = new THREE.Vector3(), eye = new THREE.Vector3();
+const target = new THREE.Vector3(), eye = new THREE.Vector3(), bloom = new THREE.Vector3();
+const flowerCentre=new THREE.Vector3();
+let focused=null,manual=false,magnification=1;
+function clearFocus(){focused=null;manual=false;}
+const study={kind:'botanical',target,radius:0};
 
 function site(plant) {
   const p = hike.at(plant.metres), ahead = hike.at(plant.metres + 1);
@@ -62,6 +74,7 @@ function prepare(stop) {
     mesh.visible = false;
     specimens.add(mesh);
     stop.mesh = mesh;
+    stop.original = geometry;
     stop.centre = mesh.localToWorld(mesh.geometry.boundingBox.getCenter(new THREE.Vector3()));
     stop.height = size.y;
     stop.span = Math.max(size.x, size.z);
@@ -82,6 +95,8 @@ function plantStand(stop,i) {
     if (world.sampleWater(x,z) || onTrail(x,z)) continue;
     prepare(neighbour).then(()=>{
       const copy=neighbour.mesh.clone();
+      copy.geometry=neighbour.original;
+      copy.material=material;
       setRoot(copy,x,z,neighbour.height<.25);
       copy.rotateY(side*2.3); copy.scale.setScalar(.82);
       copy.visible=true;
@@ -116,7 +131,8 @@ async function visit(i) {
   const stop = stops[current];
   journey = null;
   along = stop.metres;
-  yaw = stop.angle; tilt = .19; zoom = 1;
+  // The solitary butterwort corolla opens west, away from the path.
+  yaw = studyFlower[stop.id]?.yaw ?? stop.angle; tilt = .19; zoom = 1; clearFocus();drag=null;
   describe();
   $('record-tools').hidden = false;
   $('record').disabled = true;
@@ -131,6 +147,7 @@ async function visit(i) {
     if (stops[current] !== stop || journey) return;
     dirty = true;
     if (stop.height<.26) tilt=.68;
+    if(!renderer.isSoftwareRenderer)closePlants.request(stop.id);
     plantStand(stop,current);
     $('record').disabled = Boolean(stop.saving);
     const next = stops[current+1];
@@ -144,32 +161,116 @@ function inspectPose() {
   const stop = stops[current];
   target.copy(stop.centre || eye.set(stop.x,stop.y+.4,stop.z));
   const span = Math.max((stop.height || 1)*1.20, (stop.span || 1)/Math.min(1.6,camera.aspect)*1.02);
-  const radius = Math.max(.15, span*1.55)*zoom;
-  // Look just below centre, keeping the specimen above the field note.
-  target.y -= (stop.height || 1)*.095;
-  eye.set(Math.sin(yaw)*Math.cos(tilt), Math.sin(tilt), Math.cos(yaw)*Math.cos(tilt)).multiplyScalar(radius).add(target);
+  const focus=studyFlower[stop.id];
+  const optics=lensSettings(zoom,focus?.power);
+  const radius = Math.max(.15, span*1.55)*optics.distance;
+  camera.zoom=optics.lens;
+  magnification=Math.round(optics.magnification*1e4)/1e4;
+  const label=Number(magnification.toFixed(magnification<1?2:1))+'×';
+  if($('power').textContent!==label){
+    $('power').textContent=label;
+    $('whole').setAttribute('aria-label',label+' · Reset zoom and focus');
+  }
+  // Leave room for the field note, rising towards the inflorescence as
+  // the observer gets closer. Distance and origin are always canonical.
+  target.y += (stop.height || 1)*studyLift(stop.id,zoom);
+  flowerCentre.copy(stop.centre??target);
+  if(focus&&stop.mesh){
+    // The flower overhangs the plant. A vertical pan alone misses it
+    // after setting the specimen on the sloping ground.
+    const t=clamp((1-zoom)/.44,0,1);
+    stop.mesh.localToWorld(bloom.fromArray(focus.point));
+    flowerCentre.copy(stop.centre).lerp(bloom,t*t*(3-2*t));
+    bloom.y-=focus.drop;
+    target.lerp(bloom,t*t*(3-2*t));
+  }
+  let bearing=yaw,elevation=tilt;
+  if(focused){
+    // The tap is explicit. The automatic transition begins only beyond
+    // the original close view and eases into a surface instead of air.
+    const t=manual?clamp((1-zoom)/.36,0,1):clamp((.4-zoom)/.21,0,1);
+    const s=t*t*(3-2*t);
+    const q=focused.point;
+    bearing+=s*focused.yaw;
+    elevation+=s*focused.tilt;
+    flowerCentre.lerp(q,s);
+    bloom.copy(q);
+    // Leave the lower field note clear, especially in portrait.
+    bloom.y-=Math.min(.4*radius,.14*radius/camera.zoom);
+    target.lerp(bloom,s);
+  }
+  elevation=clamp(elevation,-.12,1.47);
+  eye.set(Math.sin(bearing)*Math.cos(elevation),Math.sin(elevation),Math.cos(bearing)*Math.cos(elevation)).multiplyScalar(radius).add(target);
   eye.y = Math.max(eye.y, world.sampleHeight(eye.x,eye.z)+Math.min(.22,radius*.22));
   camera.position.copy(eye);
   camera.lookAt(target);
   camera.near = clamp(radius*.06,.015,.4);
 }
 function trailPose() {
+  camera.zoom=1;
   const p = hike.at(along), q = hike.at(clamp(along+3*journey.direction,0,1000));
   camera.position.set(p.x,world.sampleHeight(p.x,p.z)+1.58,p.z);
   camera.lookAt(q.x,world.sampleHeight(q.x,q.z)+1.54,q.z);
   camera.near = .18;
+}
+// The trail normally uses the low scenery preset. During a stopped
+// examination fit just one shadow camera around the specimen. The plant
+// and its neighbours are static. Refresh on a new bake or a new stop,
+// never on each orbit or shutter visibility test.
+let shadowPlant,shadowForm,shadowCount;
+function contactLight(stop){
+  if(renderer.isSoftwareRenderer)return;
+  const m=stop.mesh;
+  if(journey||!m){
+    sun.shadow.intensity=0;
+    return;
+  }
+  const n=stop.stand?.children.length;
+  sun.shadow.intensity=.74;
+  if(shadowPlant===m&&shadowForm===m.geometry&&n===shadowCount)return;
+  shadowPlant=m;shadowForm=m.geometry;shadowCount=n;
+  const span=Math.max(.085,stop.span,stop.height);
+  const extent=span*.94,h=3.2*span;
+  sun.position.copy(stop.centre).addScaledVector(sunDirection,h);
+  sun.target.position.copy(stop.centre);
+  const ortho=sun.shadow.camera;
+  ortho.left=ortho.bottom=-extent;
+  ortho.right=ortho.top=extent;
+  ortho.near=.25*h;ortho.far=h*1.8;
+  ortho.updateProjectionMatrix();
+  sun.shadow.normalBias=Math.max(.00018,.00083*span);
+  sun.shadow.bias=-.00013;
+  sun.shadow.needsUpdate=true;
+  for(const s of stops)if(s.mesh){
+    s.mesh.castShadow=s===stop;
+    s.mesh.receiveShadow=true;
+    for(const c of s.stand?.children??[])c.castShadow=s===stop;
+  }
 }
 function draw(force=false) {
   if (journey) trailPose(); else inspectPose();
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
   for (const stop of stops) if (stop.mesh) {
+    // Promote only this plant. Neighbour copies and software previews
+    // retain the compact walk geometry and the same identity.
+    const detailed=!journey && stop===stops[current] && !renderer.isSoftwareRenderer &&
+      closePlants.request(stop.id);
+    stop.mesh.geometry=detailed||stop.original;
+    stop.mesh.material=!detailed?material:detailed.attributes.puyaSurface?puyaMaterial:detailMaterial;
     // Only nearby, legible specimens incur face work in the CPU renderer.
     const radius = renderer.isSoftwareRenderer ? Math.max(2,stop.height*8) : 85;
     if (stop.stand) stop.stand.visible = camera.position.distanceTo(stop.mesh.position)<(renderer.isSoftwareRenderer?7:35);
     stop.mesh.visible = (!journey && stop===stops[current]) || camera.position.distanceTo(stop.mesh.position)<radius;
   }
-  world.update(0,elapsed,camera,reduced.matches);
+  const stop=stops[current];
+  contactLight(stop);
+  const close=!journey&&stop.centre;
+  if(close){study.radius=clamp(.36+.34*stop.span,.42,.77);study.plant=stop;}
+  world.update(0,elapsed,camera,reduced.matches,journey?0:1,null,close?study:null);
+  // The sky side of a deep corolla is often in its own shadow. A broad
+  // diffuse fill retains the shape of the inner florets against a bright sky.
+  sky.intensity=close&&stop.height<1.8?2.7:1.7;
   renderer.render(scene,camera,force);
 }
 function frame(time) {
@@ -209,7 +310,32 @@ function walk() {
   $('record-tools').hidden = true;
   dirty = true;
 }
-function magnify(factor) { zoom = clamp(zoom*factor,.4,3.2); dirty = true; }
+function lockOn(point){
+  if(!point)return;
+  const axis=camera.position.clone().sub(point).normalize();
+  const delta=Math.atan2(axis.x,axis.z)-yaw;
+  focused={point,yaw:Math.atan2(Math.sin(delta),Math.cos(delta)),tilt:Math.asin(axis.y)-tilt};
+}
+function magnify(factor,stepped=true) {
+  if(journey)return;
+  const stop=stops[current];
+  const next=stepLens(zoom,factor,studyFlower[stop.id]?.power,stepped);
+  if(next<.4&&!focused&&stop.mesh)lockOn(frameTissue(stop.mesh,camera));
+  if(next>=(manual?1:.4))clearFocus();
+  zoom=next;
+  dirty=true;
+}
+function resetLens(){
+  if(journey)return;
+  clearFocus();zoom=1;dirty=true;
+}
+function pointLens(x=0,y=0){
+  if(journey)return;
+  const pick=pickTissue(stops[current].mesh,camera,x,y);
+  if(!pick)return;
+  lockOn(pick); manual=true;
+  zoom=Math.min(zoom,.64); dirty=true;
+}
 async function recordPlant() {
   const stop = stops[current];
   if (journey || !stop.mesh || stop.saving) return;
@@ -226,7 +352,10 @@ async function recordPlant() {
     const place = 'Ruta 1 · ' + stop.metres + ' m';
     const subjects = identifySubjects({
       subjects: [{ species: plantSubject(stop.id), origin: 'Botanical Walk', place,
-        objects: [stop.mesh], center: stop.centre, radius: stop.mesh.geometry.boundingSphere.radius }],
+        // The flower in a macro may be in view even when the woody base
+        // is outside the crop. The shutter still tests actual visible pixels.
+        objects: [stop.mesh], center: flowerCentre,
+        radius: stop.original.boundingSphere.radius }],
       camera, frame: { x: 0, y: 0, width: 1, height: 1 }, source, copy,
       redraw: () => renderer.render(scene, camera, true),
     });
@@ -234,7 +363,7 @@ async function recordPlant() {
       $('record-status').textContent = 'Move closer or turn the plant into view.';
       return;
     }
-    const takenAt = Date.now(), magnification = 1 / zoom;
+    const takenAt = Date.now();
     const images = await encodePhoto(copy);
     const {added,known,photoId}=await savePhoto({ ...images, subjects, place, takenAt, zoom: magnification,
       fileName: 'Cajas-' + stop.id + '-' + takenAt + '.png' });
@@ -266,6 +395,7 @@ function controls() {
   $('next').onclick = () => visit(current+1);
   $('walk').onclick = walk;
   index.onchange = () => visit(Number(index.value));
+  $('whole').onclick = resetLens;
   $('in').onclick = () => magnify(.8);
   $('out').onclick = () => magnify(1.25);
   $('record').onclick = recordPlant;
@@ -282,23 +412,36 @@ function controls() {
   };
   canvas.onpointerdown = e => {
     if (journey) return;
-    drag = {id:e.pointerId,x:e.clientX,y:e.clientY};
+    if(!e.isPrimary||e.button!==0){drag=null;return;}
+    drag = {id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = e => {
     if (!drag || e.pointerId!==drag.id) return;
+    if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;
+    drag.moved=true;
     yaw -= (e.clientX-drag.x)*.009;
     tilt = clamp(tilt+(e.clientY-drag.y)*.007,-.08,1.36);
     drag.x=e.clientX; drag.y=e.clientY; dirty=true;
   };
-  canvas.onlostpointercapture = ()=>{drag=null;};
+  canvas.onpointerup=e=>{
+    if(!drag||e.pointerId!==drag.id)return;
+    if(!drag.moved){
+      const r=canvas.getBoundingClientRect();
+      pointLens((e.clientX-r.left)*2/r.width-1,1-(e.clientY-r.top)*2/r.height);
+    }
+    drag=null;
+  };
+  canvas.onlostpointercapture = canvas.onpointercancel = ()=>{drag=null;};
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
-    if (!journey) magnify(Math.exp(clamp(e.deltaY,-100,100)*.003));
+    if (!journey) magnify(Math.exp(clamp(e.deltaY,-100,100)*.003),false);
   },{passive:false});
   canvas.onkeydown = e=>{
     if (journey) return;
     switch (e.key) {
+      case 'Home': resetLens(); break;
+      case 'Enter': pointLens(); break;
       case 'ArrowLeft': yaw-=.14; break;
       case 'ArrowRight': yaw+=.14; break;
       case 'ArrowUp': tilt=clamp(tilt+.1,-.08,1.36); break;
@@ -316,9 +459,16 @@ async function start() {
   } catch {
     renderer = new SoftwareRenderer();
   }
+  if(!renderer.isSoftwareRenderer){
+    renderer.shadowMap.type=THREE.PCFShadowMap;
+    renderer.shadowMap.enabled=true;
+    sun.castShadow=true;
+    sun.shadow.mapSize.set(1024,1024);
+    sun.shadow.autoUpdate=false;
+  }
   const canvas = renderer.domElement;
   canvas.tabIndex=0;
-  canvas.setAttribute('aria-label','Botanical landscape. Use arrow keys to orbit the selected plant.');
+  canvas.setAttribute('aria-label','Botanical landscape. Tap a detail to focus. Use arrow keys to orbit, plus or minus to zoom, Enter to focus the centre and Home to reset the lens.');
   $('landscape').append(canvas);
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.4));
@@ -329,6 +479,7 @@ async function start() {
   const routes = await fetch(new URL('../data/routes.json',import.meta.url)).then(r=>r.json());
   hike = makeHike(routes);
   world = await createWorld(scene,{trailData:routes,withPlantTextures:!renderer.isSoftwareRenderer});
+  if(world.barkMaps)opticalBark(detailMaterial,world.barkMaps);
   world.setQuality('low');
   world.setAtmosphere('day');
   if (!renderer.isSoftwareRenderer) scene.add(makeTrailSurface(routes.etapa.filter(r=>r.id===HIKE.routeId),world));

@@ -58,10 +58,11 @@ function snapshot(group) {
   const index = new Uint32Array(elements);
   const point = new Vector3(), normal = new Vector3(), transform = new Matrix3();
   const color = new Color(), texel = new Color();
-  let next = 0, start = 0;
+  let next = 0, start = 0, ventral;
   for (const mesh of meshes) {
     const {material, geometry} = mesh;
-    const {position, normal:normals, color:colors, uv} = geometry.attributes;
+    const {position, normal:normals, color:colors, uv, underwing} = geometry.attributes;
+    if (underwing) ventral ??= new Float32Array(vertices.length);
     transform.getNormalMatrix(mesh.matrixWorld);
     const texture = material.map?.image;
     for (let i=0; i<position.count; i++) {
@@ -82,6 +83,11 @@ function snapshot(group) {
         normal.fromBufferAttribute(normals,i).applyNormalMatrix(transform);
         const key = .34*normal.x + .78*normal.y - .52*normal.z;
         color.multiplyScalar(.76 + .13*normal.y + .53*Math.max(0,key));
+        if (underwing) {
+          ventral[k]=1;
+          texel.fromBufferAttribute(underwing,i).multiplyScalar(.76-.13*normal.y+.53*Math.max(0,-key))
+            .toArray(ventral,k+3);
+        }
       }
       color.toArray(vertices,k+3);
     }
@@ -90,7 +96,7 @@ function snapshot(group) {
     for (let i=0;i<n;i++) index[next++] = 6*(start+(indices ? indices.getX(i) : i));
     start += position.count;
   }
-  return {vertices, index, screen:new Float32Array(vertices.length)};
+  return {vertices, index, ventral, screen:new Float32Array(vertices.length)};
 }
 
 function project(model, width, height, angle, flying) {
@@ -125,13 +131,15 @@ const srgb = Uint8Array.from({length:4097},(_,i)=>{
 });
 const channel = x => srgb[Math.min(4096,Math.max(0,Math.round(x*4096)))];
 
-function raster({screen:p,index},width,height,depth,pixels) {
+function raster({screen:p,index,ventral},width,height,depth,pixels) {
   for (let i=0;i<index.length;i+=3) {
     const a=index[i], b=index[i+1], c=index[i+2];
     const x=p[a],y=p[a+1], bx=p[b],by=p[b+1], cx=p[c],cy=p[c+1];
     const abx=bx-x, aby=by-y, acx=cx-x, acy=cy-y;
     const area=abx*acy-aby*acx;
     if (Math.abs(area)<.0001) continue;
+    // Positive area is the reverse face in Y-down canvas coordinates.
+    const rgb = ventral && ventral[a] && area>0 ? ventral : p;
     const x0=Math.max(0,Math.ceil(Math.min(x,bx,cx)-.5));
     const x1=Math.min(width-1,Math.floor(Math.max(x,bx,cx)-.5));
     const y0=Math.max(0,Math.ceil(Math.min(y,by,cy)-.5));
@@ -147,9 +155,9 @@ function raster({screen:p,index},width,height,depth,pixels) {
         const z=w*p[a+2]+u*p[b+2]+v*p[c+2];
         if (z<=depth[k]) continue;
         depth[k]=z;
-        const r=channel(w*p[a+3]+u*p[b+3]+v*p[c+3]);
-        const g=channel(w*p[a+4]+u*p[b+4]+v*p[c+4]);
-        const blue=channel(w*p[a+5]+u*p[b+5]+v*p[c+5]);
+        const r=channel(w*rgb[a+3]+u*rgb[b+3]+v*rgb[c+3]);
+        const g=channel(w*rgb[a+4]+u*rgb[b+4]+v*rgb[c+4]);
+        const blue=channel(w*rgb[a+5]+u*rgb[b+5]+v*rgb[c+5]);
         pixels[k]=0xff000000 | (blue<<16) | (g<<8) | r;
       }
     }

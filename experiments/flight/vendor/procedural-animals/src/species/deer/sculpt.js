@@ -5,7 +5,7 @@
 // bone-coloured geometry on the head bone, meshed as their own region ('antler' part).
 import { HEAD_O, HZ, HY, hl, hdir, TAIL_SEGS, bz } from './rig.js';
 import { add, sub, mul, lerp, norm, cross, rng } from '../../core/math/vec.js';
-import { eyeFrameOf, sculptEyeSocket } from '../../core/sdf/eyeSocket.js';
+import { apertureTiltAlong, sculptEyeSocket } from '../../core/sdf/eyeSocket.js';
 
 // Eye (head-local centre -> offset from HEAD_O): globe ~27 mm, palpebral opening ~30 x 18 mm, set
 // high on the side of the skull, looking out and a little forward.
@@ -19,15 +19,7 @@ const EYE_BASE = {
   lid: 0.0017, R: 0.019, d: 0.009, off: -0.0006, tilt: 0, irisZ: 0.0082, irisR: 0.0116,
 };
 // roll the almond so its long axis follows the nasal line (inner corner toward the nose, lower)
-EYE_BASE.tilt = (() => {
-  let best = 0, bd = -2;
-  for (let t = -1.6; t <= 1.6; t += 0.005) {
-    const f = eyeFrameOf({ ...EYE_BASE, tilt: t }, HEAD_O, 1);
-    const d = f.x[0] * HZ[0] + f.x[1] * HZ[1] + f.x[2] * HZ[2];
-    if (d > bd) { bd = d; best = t; }
-  }
-  return best - 0.18;
-})();
+EYE_BASE.tilt = apertureTiltAlong(EYE_BASE, HEAD_O, HZ) - 0.18;
 export const EYE = EYE_BASE;
 
 const X = [1, 0, 0];
@@ -195,12 +187,12 @@ function sculptDigit(m, paw, hoof, group, M, C, T, w) {
   const heel = add(C, [0, -0.012, -0.012]);
   for (const s of [1, -1]) {
     // each claw: a round cone from the heel bulb to the pointed toe
-    m.cone({ tag: 'hoof', bone: hoof, group, a: add(heel, [0.0085 * s * w, 0.004, 0]), b: add(T, [0.006 * s * w, 0.002, -0.004]), ra: 0.0135 * w, rb: 0.005 * w, k: 0.006 });
+    m.cone({ tag: 'hoof', bone: hoof, group, a: add(heel, [0.0085 * s * w, 0.004, 0]), b: add(T, [0.008 * s * w, 0.0055, -0.007]), ra: 0.0135 * w, rb: 0.0085 * w, k: 0.006 });
   }
   m.cone({ tag: 'coronet', bone: hoof, group, a: add(C, [0, 0.008, -0.006]), b: add(C, mul(dir, 0.01)), ra: 0.016 * w, rb: 0.015 * w, k: 0.008 });
   m.sphere({ tag: 'heelbulb', bone: hoof, group, c: add(C, [0, -0.012, -0.018]), rad: 0.012 * w, k: 0.008 });
   // cleft between the claws, and the flat sole
-  m.ell({ tag: 'cleft', bone: hoof, group, c: add(lerp(C, T, 0.75), [0, -0.006, 0]), r: [0.0012, 0.02, 0.035], axis: dir, k: 0.002, carve: true });
+  m.ell({ tag: 'cleft', bone: hoof, group, c: add(lerp(C, T, 0.75), [0, -0.006, 0]), r: [0.0023, 0.021, 0.031], axis: dir, k: 0.002, carve: true });
   m.ell({ tag: 'sole', bone: hoof, group, c: [C[0], -0.2 + 0.0015, (C[2] + T[2]) * 0.5], r: [0.2, 0.2, 0.2], k: 0.002, carve: true });
 }
 

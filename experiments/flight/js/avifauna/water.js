@@ -1,6 +1,6 @@
 // ETAPA 2012 water, shore and stream birds. See docs/gameplay/birds/water.md
 // for field references, seasonal limits and the Llaviucu altitude exception.
-import { Color, CylinderGeometry, Float32BufferAttribute } from '../../vendor/three.module.js';
+import { BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute } from '../../vendor/three.module.js';
 
 const paint = hex => new Color(hex);
 const plain = hex => () => paint(hex);
@@ -14,108 +14,44 @@ function scallop(y, z, dark, light, spacing = 5) {
   return paint(Math.cos(phase * Math.PI * 2) + Math.sin(y * spacing * 5) > .48 ? light : dark);
 }
 
-// Replace the rig's overlapping breast/rump spheres with one continuous
-// contour. Swimmers carry their broadest section a little farther aft.
-function contour({ sp, headParts, bodyParts, legParts, beakGeometry, sphere, at, solid }) {
-  const { up, forward, neck, r } = sp.head;
-  const [w,h,l] = sp.body;
-  const hull = sphere(24, 15);
-  const p = hull.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const taper = 1 - z*(sp.swimmer ? .09 : .2);
-    p.setXYZ(i, x*taper, y*taper + .15*z*z - .03*z, z*1.1);
-  }
-  hull.computeVertexNormals();
-  for (const part of bodyParts) part.geometry.dispose();
-  bodyParts.length = 0;
-  bodyParts.push({ geometry:hull, matrix:at(0,0,0,w,h,l), paint:sp.bodyColor });
-  // Rings from the crown through the throat to the base of the neck.
-  // Both move with the same pivot, including the cheek and eye stripe.
-  const throat = up - .62*r;
-  const rings = [
-    [up+r, -forward, .025*r, .025*r],
-    [up+.95*r, -forward, .32*r, .4*r],
-    [up+.79*r, -forward, .59*r, .73*r],
-    [up+.56*r, -forward, .78*r, .93*r],
-    [up+.38*r, -forward, .87*r, 1.01*r],
-    [up+.22*r, -forward, .9*r, 1.08*r],
-    [up+.1*r, -forward, .92*r, 1.1*r],
-    [up, -forward, .92*r, 1.11*r],
-    [up-.17*r, -forward, .91*r, 1.08*r],
-    [up-.34*r, -forward+.06*r, .87*r, 1.05*r],
-    [throat, -forward+.19*r, .81*r, .99*r],
-    [throat*.55, -forward*.43, .83*neck, 1.04*neck],
-    [0, .11*r, neck, 1.2*neck],
-    [-.38*r, .44*r, 1.18*neck, 1.28*neck],
-    [-.71*r, .78*r, .9*neck, .91*neck],
-    [-.91*r, r, .18*neck, .21*neck],
-  ];
-  const head = new CylinderGeometry(1,1,1,20,rings.length-1);
-  const v = head.attributes.position;
-  for (let i=0; i<v.count; i++) {
-    const [y,center,rx,rz] = rings[Math.round((.5-v.getY(i))*(rings.length-1))];
-    v.setXYZ(i, rx*v.getX(i), y, center+rz*v.getZ(i));
-  }
-  head.computeVertexNormals();
-  // Replace the default neck, head and eyes, retaining the beak object
-  // so species-specific bill sculptors can reshape it below.
-  for (const part of headParts.splice(0)) {
-    if (part.geometry === beakGeometry) headParts.push(part);
-    else part.geometry.dispose();
-  }
-  headParts.push({ geometry:head, matrix:at(0,0,0), paint:(x,y,z) => {
-    if (sp.guide===3 && y < throat && y>0 && Math.cos(590*x)*Math.sin(390*y) > .41) return paint('#53331d');
-    return sp.headColor(x/r, (y-up)/r, (z+forward)/r);
-  }});
-  if (!sp.swimmer) {
-    // Narrow ankle below the feathered thigh. The foot and ankle travel
-    // together during a high step or a hop.
-    const { legHeight:d, legWidth:t } = sp;
-    legParts.push({
-      geometry:sphere(7,5), matrix:at(0,-.115*d,0,t*2.2,.26*d,t*2.45,-.15),
-      paint:() => sp.bodyColor(.4,-.9,.05),
-    },{
-      geometry:sphere(6,4), matrix:at(0,-d*.41,0,1.18*t,1.54*t,1.29*t), paint:solid(sp.legColor),
-    });
-  }
+// A tapered supercilium follows the eye and fades into the auriculars
+// rather than projecting beyond the silhouette in a frontal view.
+function sandpiperFace(x,y,z,spotted){
+  const base=paint(spotted?'#80664e':'#9f805e');
+  const cheek=paint(spotted?'#806754':'#af9571');
+  const light=paint(spotted?'#f7f4e7':'#ede3cc');
+  const dark=paint(spotted?'#4c3928':'#715746');
+  if(y>.57)return base;
+  const brow=Math.max(0,1-5.78*Math.abs(y-.372+z*.095));
+  const lore=Math.max(0,1-5.25*Math.abs(y-.103+.073*z));
+  const fade=Math.max(0,Math.min(1,(.91-z)*1.39));
+  const throat=Math.max(0,Math.min(1,-2.18*y+.34));
+  return cheek.lerp(light,throat).lerp(dark,lore*fade).lerp(light,Math.min(1,1.49*brow*fade));
 }
 
-function brow({ sp, headParts, at, sphere, solid }, color) {
-  const { r, up, forward } = sp.head;
-  for (const side of sides) headParts.push({
-    geometry:sphere(9, 5),
-    matrix:at(side*r*.72, up+r*.446, -forward-r*.06, r*.145, r*.083, r*.71, .13),
-    paint:solid(color),
-  });
+function sandpiperBill(ctx){
+  const {r,color,tip}=ctx.sp.beak;
+  bill(ctx,[
+    [-.12,1.06*r,.97*r,0],[.26,.741*r,.69*r,.092*r],[.78,.531*r,.551*r,.429*r],
+    [.93,.425*r,.393*r,.615*r],[1,.135*r,.17*r,.819*r],
+  ],(u,x,y)=>paint(u>.52&&tip?tip:color).multiplyScalar(y>0?.88:1));
 }
 
-function eyes({ sp, headParts, at, sphere, solid }) {
-  const { r, up, forward } = sp.head;
-  for (const side of sides) {
-    headParts.push({
-      geometry: sphere(9,6),
-      matrix: at(side*r*.757, up+.22*r, -forward-.48*r, .117*r, .178*r, .184*r, 0, side*.33),
-      paint: solid(sp.eye),
-    }, {
-      geometry: sphere(7, 5),
-      matrix: at(side*r*.841, up+.22*r, -forward-.513*r, .044*r, .118*r, .118*r, 0, side*.33),
-      paint: solid('#140e0b'),
-    }, {
-      geometry: sphere(5, 3),
-      matrix: at(side*r*.86, up+.27*r, -forward-.553*r, .029*r),
-      paint: solid('#fffae9'),
-    });
-  }
+export function lapwingBill(ctx){
+  const {r,color,tip}=ctx.sp.beak;
+  bill(ctx, [
+    [-.18,.91*r,1.12*r,0],[.37,.662*r,.627*r,.089*r],[.54,.51*r,.507*r,.131*r],
+    [.73,.45*r,.476*r,.177*r],[.926,.348*r,.309*r,.29*r],[1,.129*r,.137*r,.449*r],
+  ],(u,x,y)=>paint(u>.62?tip:color).multiplyScalar(y<-.191*r?.7:1));
 }
 
 // Give the ducks a broad nail and a thin lower mandible, and the snipe
 // a probe of nearly constant width. Coordinates are fractions of bill length.
-function bill({ sp, headParts, beakGeometry, at }, sections, color) {
+function bill({ sp, headParts, beakGeometry, at, portrait }, sections, color) {
   const { r, up, forward } = sp.head;
   const { length } = sp.beak;
   const part = headParts.find(p => p.geometry === beakGeometry);
-  const g = new CylinderGeometry(1, 1, length, 12, sections.length - 1).rotateX(Math.PI / 2);
+  const g = new CylinderGeometry(1, 1, length, portrait ? 24 : 12, sections.length - 1).rotateX(Math.PI / 2);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const row = Math.round((.5 - pos.getZ(i) / length) * (sections.length - 1));
@@ -129,46 +65,106 @@ function bill({ sp, headParts, beakGeometry, at }, sections, color) {
   part.paint = (x,y,z) => color(-z/length, Math.abs(x), y);
 }
 
-function duckBill(ctx) {
-  const { color, tip, r } = ctx.sp.beak;
+// The highland grebe's silvery auricular plumes trail from the eye
+// across the nape. Use narrow, curved vanes on the rigid cheek.
+export function grebeDetails(ctx) {
+  const {sp,headParts,at}=ctx,{r,up,forward}=sp.head;
   bill(ctx, [
-    [-.13, .87*r, .94*r, 0], [.22, 1.09*r, .61*r, .19*r],
-    [.62, 1.14*r, .42*r, .34*r], [.85, r, .32*r, .42*r],
-    [.97, .64*r, .27*r, .51*r], [1, .24*r, .15*r, .6*r],
-  ], (u, x, y) => {
-    if (u > .9 || (ctx.sp.guide === 3 && x < .47*r && y > 0)) return paint(tip);
-    return paint(color).multiplyScalar(y < -.46*r ? .58 : 1);
-  });
-  eyes(ctx);
+    [-.18,.0047,.0048,0],[.13,.0031,.0033,.0002],
+    [.69,.00185,.00167,.0007],[1,.00035,.00026,.0008],
+  ], (u,x,y)=>paint(y<-.001&&u<.85?'#465055':'#111620'));
+  const xyz=[],indices=[];
+  for(const side of sides)for(let i=0;i<7;i++){
+    const v=i/6;
+    for(let j=0;j<=4;j++)for(const edge of [-1,0,1]){
+      const t=j/4;
+      const z=-.371+(.97+.19*Math.sin(i*2.17))*t;
+      const y=.146+.062*t+.284*(1-v)*t+.061*edge*(1-t**4);
+      const x=.963*Math.sqrt(1-.715*z*z-.9*y*y)+.04*t-.014*Math.abs(edge)-.063*(1-t)**3;
+      xyz.push(side*x,y,z);
+      if(!j||edge===-1)continue;
+      const k=xyz.length/3-1;
+      indices.push(k-4,k-1,k,k-4,k,k-3);
+    }
+  }
+  const g=new BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  g.computeVertexNormals();
+  headParts.push({geometry:g,matrix:at(0,up,-forward,r),
+    paint:(x,y,z,i)=>paint(i%3===1?'#c9c8bf':'#a8aaa5').multiplyScalar(.93+.13*Math.sin(i*.44))});
+  sp.tuckedColor=(u,v,rank)=>paint(rank>0?'#727d88':'#596370');
 }
 
-// Rounded feather tracts on each side keep field marks visible in profile
-// while the flight panels are folded back against the body.
-function coverts({ sp, foldedParts, at, sphere }, color) {
-  const [w, h, l] = sp.body;
-  for (const side of sides) {
-    const patch = sphere(20, 12);
-    const p = patch.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const z = p.getZ(i);
-      p.setXYZ(i, p.getX(i)*(1-z*.32), p.getY(i)*(1-z*.5)+z*z*.14, z);
+export function gullDetails(ctx) {
+  bill(ctx, [
+    [-.14,.0076,.0085,0],[.19,.006,.0069,.0009],
+    [.73,.0049,.0065,.0024],[.932,.003,.0039,.0039],[1,.0006,.0007,.0059],
+  ],(u,x,y)=>paint(y<-.004?'#66242c':u>.84?'#843034':'#a33935'));
+}
+
+export function duckBill(ctx) {
+  const {sp,at,sphere,headParts,solid}=ctx;
+  const { color, tip, r, length } = sp.beak;
+  const crown=paint(color);
+  const pintail=sp.guide===3, stiff=sp.guide===4;
+  // Broad-based, pinched at the nares, with a distinct rounded nail.
+  bill(ctx, [
+    [-.21,.86*r,1.04*r,-.041*r],[.04,.98*r,.864*r,.061*r],
+    [.191,.95*r,.61*r,.19*r],[.396,.92*r,.47*r,.306*r],
+    [.659,1.084*r,.364*r,.368*r],[.84,1.036*r,.31*r,.403*r],
+    [.928,.855*r,.262*r,.474*r],[.983,.526*r,.211*r,.516*r],
+    [1,.181*r,.153*r,.55*r],
+  ], (u,x,y) => {
+    if (u>.966 || (u>.92 && x<.49*r) || (pintail && x<.39*r && y>-.084*r)) return paint(tip);
+    const ridge = x>.871*r&&y<-.18*r&&y>-.48*r;
+    return crown.clone().multiplyScalar(ridge?.55:y<-.46*r?.66:1+.23*y/r);
+  });
+  for(const side of sides){
+    headParts.push({geometry:sphere(7,4),
+      matrix:at(side*.578*r,sp.head.up-sp.head.r*.11+.181*r,-sp.head.forward-sp.head.r*.9-.227*length,
+        .094*r,.069*r,.098*length,-.241,.012*side,-side*.72),
+      paint:solid(stiff?'#1e293a':'#362e28')});
+  }
+}
+
+// Buff edges belong to each individual covert and follow it when the
+// wing folds. Only a narrow band of reflected green escapes the tertials.
+export function duckCoverts(pintail){
+  const edge=paint(pintail?'#cfb080':'#a59c86');
+  const veil=paint(pintail?'#6a4931':'#4b463d');
+  return (u,v,row,s,t)=>{
+    if(row<1){
+      if(u>.44&&u<.75&&v>.61)return paint(v>.875?'#d5ccb5':pintail?'#304337':'#27524b');
+      return paint(pintail?'#4b4038':'#433e38');
     }
-    patch.computeVertexNormals();
-    foldedParts.push({
-      geometry:patch,
-      matrix: at(side*w*.77, h*.27, l*.34, w*.31, h*.54, l*.96, .1, -side*.14),
-      paint: (x,y,z) => color(y,z),
-    });
-    // Overlapping secondary feathers, following the taper of each flank.
-    for (let i=0; i<4; i++) {
-      const f = i/3;
-      foldedParts.push({
-        geometry:sphere(7,4),
-        matrix:at(side*w*(.993-.069*f*f), h*(.013+.42*f), l*(.56+.11*f),
-          w*.067, h*.12, l*(.48+.027*f), .007+.11*f, -side*.19),
-        paint:(x,y,z) => sp.wingColor(.3+.23*z,.42+.06*i).multiplyScalar(y<-.18 ? .68 : 1.14),
-      });
+    const rim=(s===1?.37:s>.71?.019:0)+(t===0?.184:t===1?.172:.012);
+    return veil.clone().lerp(edge,Math.min(1,rim*(pintail?1:.59)));
+  };
+}
+
+// Retain the species' patch and speculum maps on the folded wing. The
+// row of pale-edged feathers over the flank follows its own paint function.
+function coverts({sp},color) {
+  sp.tuckedColor=(u,v,row)=>{
+    if(row<1)return sp.wingColor(u,v);
+    return color(1-2*v,2.1*u-.88);
+  };
+}
+
+export function flexPlumes(sp,head){
+  if(sp.plumeVertices){
+    // The plumes are the final component of the head. Keep the roots
+    // pinned and let the tips flex backwards under gravity in a strike.
+    const pos=head.attributes.position,rest=pos.clone();
+    const baseY=sp.head.up+.021, baseZ=.73*sp.head.r-sp.head.forward;
+    for(let i=pos.count-sp.plumeVertices;i<pos.count;i++){
+      const dz=pos.getZ(i)-baseZ,dy=pos.getY(i)-baseY;
+      const a=Math.min(1,dz/.128)*.724;
+      rest.setY(i,baseY+dy*Math.cos(a)-dz*Math.sin(a));
+      rest.setZ(i,baseZ+dz*Math.cos(a)+dy*Math.sin(a));
     }
+    head.morphAttributes.position=[rest];
   }
 }
 
@@ -216,12 +212,18 @@ function primaries({ sp, left, right }) {
 
 function cootDetails(ctx) {
   const { sp, headParts, legParts, at, sphere, solid } = ctx;
-  eyes(ctx);
-  // A bare shield rises from the base of the bill to the forehead.
+  // Continue the frontal shield onto the culmen, following the brow.
+  // The pale lower mandible tucks beneath the tip of the upper.
+  const pigment=paint(sp.beak.color),shield=paint(sp.shield);
+  bill(ctx, [
+    [-.20,.0112,.016,-.002],[.11,.0102,.0128,-.001],[.36,.008,.0088,.0011],
+    [.746,.0054,.006,.0037],[.932,.003,.0038,.0063],[1,.0006,.0011,.0094],
+  ], (u,x,y)=>pigment.clone().lerp(shield,u<.36&&y>.004?.78:0)
+    .multiplyScalar(y<-.0048?.65:y<-.002?.89:1));
   headParts.push({
-    geometry: sphere(10, 8),
-    matrix: at(0, sp.head.up + .011, -sp.head.forward - .038, .012, .021, .008, .29),
-    paint: solid(sp.shield),
+    geometry: sphere(9, 6),
+    matrix: at(0, sp.head.up + .0103, -sp.head.forward - .037, .0136, .0235, .0093, .42),
+    paint: (x,y,z)=>shield.clone().multiplyScalar(y<-.43?.78:Math.abs(x)>.91?.85:1),
   });
   // Each of the three forward toes has separate lobes rather than a web.
   for (const angle of [-.45, 0, .45]) for (const t of [.15, .29, .39]) {
@@ -232,18 +234,32 @@ function cootDetails(ctx) {
       paint: solid('#89935b'),
     });
   }
-  coverts(ctx, (y,z) => paint(z > .5 ? '#30353b' : y > .28 ? '#555b62' : '#40464e'));
+  coverts(ctx, (y,z) => paint(z > .5 ? '#30353b' : y > .28 ? '#444953' : '#393f48'));
 }
 
 function heronDetails(ctx) {
-  const { sp, headParts, at, sphere, solid } = ctx;
-  eyes(ctx);
-  // A pair of thin nape plumes on this adult.
-  for (const side of sides) headParts.push({
-    geometry: sphere(6, 7),
-    matrix: at(side*.009, sp.head.up + .014, .022, .0022, .0026, .067, .14, side*.07),
-    paint: solid('#fffdf0'),
-  });
+  const {sp,headParts,at}=ctx;
+  // A pair of attenuated white plumes trails down behind the black cap.
+  const {up,r,forward}=sp.head;
+  const xyz=[],indices=[];
+  for(const side of sides){
+    for(let j=0;j<=9;j++)for(let i=0;i<5;i++){
+      const t=j/9,a=i*2*Math.PI/5;
+      const width=.0021*(1-.94*t*t);
+      const x=side*(.008+.006*t+.002*Math.sin(5*t));
+      const y=.021-.002*t-.039*t*t;
+      xyz.push(x+width*Math.cos(a),y+width*Math.sin(a),.73*r+t*(side<0?.119:.129));
+      if(!j)continue;
+      const k=xyz.length/3-1,m=k+(i===4?-4:1);
+      indices.push(k-5,k,m,m,m-5,k-5);
+    }
+  }
+  const g=new BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  g.computeVertexNormals();
+  sp.plumeVertices=xyz.length/3;
+  headParts.push({geometry:g,matrix:at(0,up,-forward),paint:plain('#fffbed')});
   coverts(ctx, (y,z) => paint(z > .46 ? '#687587' : y > .35 ? '#abb7c5' : '#8995a6'));
   bill(ctx, [
     [-.13,.013,.017,0],[.18,.013,.014,.002],[.5,.01,.01,.006],[1,.001,.001,.014],
@@ -251,14 +267,16 @@ function heronDetails(ctx) {
 }
 
 function snipeDetails(ctx) {
-  eyes(ctx);
-  brow(ctx, '#f5d18d');
   bill(ctx, [
-    [-.08,.005,.005,0], [.21,.0036,.0034,.005], [.77,.0026,.0026,.018],
-    [.96,.0028,.0031,.023], [1,.0019,.0018,.024],
+    [-.08,.005,.005,0], [.21,.0036,.0034,.002], [.77,.0026,.0026,.005],
+    [.96,.0028,.0031,.006], [1,.0019,.0018,.0066],
   ], u => paint(u > .7 ? '#27221e' : '#715244'));
-  coverts(ctx, (y,z) => Math.abs(y + z*.38 - .24) < .13
-    ? paint('#e6bd77') : scallop(y,z,'#472722','#a55e36',6));
+  ctx.sp.tuckedColor=(u,v,row,t,edge)=>{
+    if(row<1)return paint('#49342b');
+    const stripe=Math.max(0,1-8*Math.abs(v-.22-.12*u));
+    const tip=t===1?.36:edge===1?.27:.056;
+    return paint('#4a2d24').lerp(paint('#a55e36'),tip).lerp(paint('#e8bc7b'),stripe*.89);
+  };
 }
 
 const cootBill = (color, shield) => ({ beak: { length:.032, r:.012, color }, shield });
@@ -275,13 +293,19 @@ export default function profiles(base) {
       wing:{ rootChord:.126, tipChord:.064, sweep:.082, round:.31, inner:.43, camber:.012 },
       tail:{ length:.091, root:.066, tip:.018, curve:.34 },
       eye:'#57361e', legColor:'#69634e',
-      headColor(x,y,z) { return paint(y > .34 ? '#765132' : y < -.28 ? '#c1935a' : '#a57344'); },
-      bodyColor(x,y,z) { return y > .35 ? scallop(y,z,'#443321','#c8a16e') : scallop(y,z,'#d3ac7b','#785132',7); },
+      duckSpots:true, spots:'#462f21',
+      headColor(x,y,z) {
+        return paint('#c49d72').lerp(paint('#755339'),Math.max(0,Math.min(1,(y+.26)*.91)));
+      },
+      bodyColor(x,y,z) {
+        const back=paint('#896746').lerp(paint('#674b36'),Math.min(1,Math.abs(x)*1.31));
+        return paint('#ceb187').lerp(back,Math.max(0,Math.min(1,(y+.21)*2.14+(z+.42)*.27)));
+      },
       wingColor(u,v) { return paint(u > .6 ? '#463c34' : v > .85 ? '#ead9b8' : v > .4 ? '#256054' : '#795c3d'); },
       tailColor(u,v) { return paint(Math.abs(v-.5) > .31 ? '#dac69f' : '#564333'); },
       detail(ctx) {
         duckBill(ctx);
-        coverts(ctx, (y,z) => z > .45 && y < .14 ? paint('#2e5547') : scallop(y,z,'#594732','#dbc093'));
+        ctx.sp.tuckedColor=duckCoverts(true);
       },
       stance:.045, float:.27, tailPitch:.17, social:[2,4],
     },
@@ -293,28 +317,34 @@ export default function profiles(base) {
       head:{ r:.043, up:.047, forward:.042, neck:.039 },
       beak:{ length:.048, r:.017, flat:true, color:'#66bff5', tip:'#294363' },
       wing:{ rootChord:.116, tipChord:.066, sweep:.04, round:.5, inner:.43, camber:.01 },
-      tail:{ length:.086, root:.037, tip:.055, curve:.18 },
+      tail:{ length:.087, root:.037, tip:.055, curve:.18 },
       eye:'#4d2717', legColor:'#525355',
-      headColor:plain('#161a23'),
-      bodyColor(x,y,z) { return paint(y < -.71 ? '#c29b77' : z > .65 ? '#643428' : y > .4 ? '#823e2c' : '#bd5029'); },
+      duckSpots:false,spots:null,stiffTail:true, headColor:plain('#161a23'),
+      bodyColor(x,y,z) {
+        return paint('#ab4927').lerp(paint('#603326'),Math.max(0,Math.min(1,y*.72+z*.65)))
+          .lerp(paint('#5c4941'),Math.max(0,Math.min(1,(-y-.52)*2.26)));
+      },
       wingColor(u,v) { return paint(u > .48 || v > .68 ? '#3c3232' : '#863728'); },
-      tailColor(u,v) { return paint(Math.cos(v * Math.PI * 6) > 0 ? '#3a3333' : '#201f25'); },
+      tailColor(u,v) { return paint(u>.67?'#241e22':'#30282a'); },
       variants:[{}, {
         female:true, beak:{ length:.048, r:.016, flat:true, color:'#625c59', tip:'#362e2c' },
-        headColor(x,y,z) { return paint(y > .23 || Math.abs(y+.04-z*.1)<.12 ? '#4f392f' : '#c5a681'); },
-        bodyColor(x,y,z) { return scallop(y,z,'#866850','#aa8968'); },
+        duckSpots:true,spots:'#3b3027',
+        headColor(x,y,z) {
+          const dark=Math.abs(y+.032-z*.048)<.113;
+          return paint(y > .257 || dark ? '#44312b' : y<-.31?'#b19679':'#9c8064');
+        },
+        bodyColor(x,y,z) { return paint(y>.236?'#705847':'#907458'); },
         wingColor(u,v) { return paint(u > .5 ? '#46342c' : '#6e533e'); },
       }],
       detail(ctx) {
         duckBill(ctx);
         const { female } = ctx.sp;
-        if (female) brow(ctx, '#d8c39c');
         coverts(ctx, (y,z) => paint(z > .43 ? '#45383a' : female ? '#715544' : '#913a22'));
       },
       stance:0, float:.12, tailPitch:1.04, social:[1,3], flush:17, flee:[8,18],
     },
     'night-heron': {
-      ...base.lapwing, guide:5, zone:'shore', brain:'ground', nocturnal:true, mob:false,
+      ...base.lapwing, guide:5, groundProbe:{period:.94,reach:.228,crouch:.78,depth:.001}, zone:'shore', brain:'ground', nocturnal:true, mob:false,
       name:'Black-crowned Night-Heron', local:'Garza nocturna coroninegra', latin:'Nycticorax nycticorax',
       notes:'Watch for a stocky silhouette at dusk. Adults have red eyes, a black cap and pale gray wings. This occasional visitor has been recorded at Llaviucu above the usual range in the guide.',
       length:.59, halfSpan:.54, body:[.092,.101,.16], legHeight:.142, legWidth:.008,
@@ -322,16 +352,21 @@ export default function profiles(base) {
       beak:{ length:.091, r:.016, color:'#292b2c', tip:'#121319' },
       wing:{ rootChord:.235, tipChord:.145, sweep:.045, round:.95, inner:.46, camber:.021 },
       tail:{ length:.108, root:.068, tip:.098, curve:.06 },
-      eye:'#c82622', legColor:'#dab543',
-      headColor(x,y,z) { return paint(y > .33-z*.19 ? '#16212a' : z < -.68 && y > -.1 ? '#9fa56e' : '#f2eee6'); },
+      eye:'#c82622', legColor:'#dab543', trailingFeet:.52,
+      browRows:true, orbitalRing:'#434742',
+      headColor(x,y,z) {
+        const crown=Math.min(1,Math.max(0,(y-.382+z*.257)*7.3));
+        const bare=Math.max(0,Math.min(1,(-z-.44)*3.3))*Math.max(0,1-2.65*Math.abs(y-.123));
+        return paint('#e5e5de').lerp(paint('#a8ac81'),bare).lerp(paint('#19212c'),crown);
+      },
       bodyColor(x,y,z) { return paint(y > .48 && z > -.56 ? '#182b35' : y > .16 && z > -.24 ? '#a8b1bd' : '#f0ece3'); },
       wingColor(u,v) { return paint(v > .69 || u > .75 ? '#788596' : '#a2afbc'); },
       tailColor:plain('#8992a0'), detail:heronDetails,
-      stance:.38, flight:'flapglide', speed:10, wingbeat:3.4, clearance:[5,15],
+      stance:.242, flight:'flapglide', speed:10, wingbeat:3.4, clearance:[5,15],
       gait:'walk', stride:.117, walkSpeed:.23, flush:19, flee:[48,85], social:[1,1], habitat:'shore', visible:215,
     },
     'andean-coot': {
-      ...base.grebe, guide:18, zone:'water', brain:'water',
+      ...base.grebe, grebe:false, guide:18, zone:'water', brain:'water',
       name:'Andean Coot', local:'Gallareta andina', latin:'Fulica ardesiaca',
       notes:'Look just above the bill for a bare patch called a shield. It can be red, yellow or white on birds sharing a lake. Lobes on the toes help this round-bodied swimmer dive.',
       length:.41, halfSpan:.335, body:[.081,.077,.146], legHeight:.088, legWidth:.007,
@@ -340,7 +375,7 @@ export default function profiles(base) {
       variants:[{}, cootBill('#faf4df','#e9ab2d'), cootBill('#f4eddf','#fff8e8')],
       wing:{ rootChord:.14, tipChord:.083, sweep:.04, round:.7, inner:.44, camber:.011 },
       tail:{ length:.05, root:.033, tip:.06, curve:.14 },
-      eye:'#b32221', legColor:'#868d4a',
+      orbitalRing:'#241f27', eye:'#ae221f', legColor:'#868d4a', trailingFeet:.68,
       headColor(x,y,z) { return paint(y > .24 ? '#252833' : '#191b24'); },
       bodyColor(x,y,z) { return paint(z < -.65 ? '#2c303b' : y > .5 ? '#383c42' : '#4a4e59'); },
       wingColor(u,v) { return paint(v > .92 && u < .55 ? '#c6c9cb' : u > .55 ? '#292b36' : '#404751'); },
@@ -348,7 +383,7 @@ export default function profiles(base) {
       stance:.055, float:.31, tailPitch:.35, flush:15, flee:[8,16], social:[1,3], visible:195,
     },
     'spotted-sandpiper': {
-      ...base.cinclodes, guide:19, zone:'shore', brain:'ground', months:[12,1,2,3,4],
+      ...base.cinclodes, guide:19, groundProbe:{period:.52,reach:.072,crouch:.59,depth:.0006}, zone:'shore', brain:'ground', months:[12,1,2,3,4],
       name:'Spotted Sandpiper', local:'Andarríos coleador', latin:'Actitis macularius',
       notes:'Follow the bobbing tail along a muddy bank. During its December to April visits the breast can be plain white. A pale wedge rises in front of the folded wing.',
       length:.187, halfSpan:.185, body:[.026,.027,.052], legHeight:.047, legWidth:.0025,
@@ -356,20 +391,28 @@ export default function profiles(base) {
       wing:{ rootChord:.068, tipChord:.039, sweep:.04, round:.24, inner:.39, camber:.006 },
       tail:{ length:.04, root:.023, tip:.035, curve:.04 },
       eye:'#392317', legColor:'#bea562',
-      headColor(x,y,z) { return paint(y < -.24 || y > .25 && y < .54 && z < .72 ? '#fbf6e8' : Math.abs(y-.1)<.16 ? '#4f3825' : '#8d7355'); },
+      browRows:true, orbitalRing:'#c4bca9', headColor:(x,y,z)=>sandpiperFace(x,y,z,true),
       bodyColor(x,y,z) { return paint(y > (z < -.36 && z > -.74 ? .51 : .04) ? '#80674e' : '#fff9ea'); },
       wingColor(u,v) { return paint(v > .62 && v < .83 && u < .77 ? '#f0eadb' : u > .68 ? '#51453d' : '#7b614d'); },
       tailColor(u,v) { return paint(Math.abs(v-.5) > .34 ? '#fff9ee' : '#655144'); },
       detail(ctx) {
-        eyes(ctx);
-        brow(ctx, '#fff9ee');
-        coverts(ctx, (y,z) => paint(z > .49 ? '#51473c' : y < -.25 ? '#6c553f' : '#846749'));
+        sandpiperBill(ctx);
+        ctx.sp.tuckedColor=(u,v,row,t)=>paint(u<.14&&v>.35?'#f7f4ea':
+          row<1?'#544638':t===1?'#957956':'#796149');
+      },
+      // Spotted Sandpipers nod the rump while standing and moving. Keep
+      // the bill approximately level through the roll of the trunk.
+      teeter(p,t,reduced) {
+        const angle=.129*Math.sin(11.42*t+.23*Math.sin(3.27*t))*(reduced?.18:1);
+        p.bodyPitch-=angle;
+        p.headPitch+=angle*.39;
+        p.tailPitch+=angle*.48;
       },
       stance:.06, flight:'flapglide', speed:9, wingbeat:8, clearance:[1,3],
       gait:'walk', stride:.05, walkSpeed:.54, flush:10, flee:[22,55], social:[1,1], visible:90,
     },
     'bairds-sandpiper': {
-      ...base.cinclodes, guide:20, zone:'shore', brain:'ground', months:[9,10,11], tailFlick:false,
+      ...base.cinclodes, guide:20, groundProbe:{period:.61,reach:.061,crouch:.55,depth:.0018}, zone:'shore', brain:'ground', months:[9,10,11], tailFlick:false,
       name:'Baird’s Sandpiper', local:'Playero de Baird', latin:'Calidris bairdii',
       notes:'Black legs and long folded wings distinguish this small migrant. Search exposed shorelines from September to November. The guide also mentions a possible March passage.',
       length:.175, halfSpan:.192, body:[.024,.025,.047], legHeight:.041, legWidth:.0024,
@@ -377,25 +420,26 @@ export default function profiles(base) {
       wing:{ rootChord:.056, tipChord:.031, sweep:.041, round:.22, inner:.38, camber:.005 },
       tail:{ length:.025, root:.019, tip:.029, curve:.11 },
       eye:'#382218', legColor:'#282628',
-      headColor(x,y,z) { return paint(y < -.28 || y > .19 && y < .47 ? '#f8e6c6' : y > .45 ? '#946e50' : '#c59d73'); },
-      bodyColor(x,y,z) { return y < -.15 || (z > -.25 && y < .1) ? paint('#fff7e8') : scallop(y,z,'#b68f69','#796250'); },
+      browRows:true, headColor:(x,y,z)=>sandpiperFace(x,y,z,false),
+      spots:'#624834',pattern:'streaks',markEnd:-.41,
+      bodyColor(x,y,z) {
+        return paint(y>.24?'#8f775e':z<-.56?'#cdb697':'#f7f1de');
+      },
       wingColor(u,v) { return u > .54 ? paint('#302a27') : scallop(u,v,'#6c5342','#d5b18c'); },
       tailColor:plain('#493d35'),
       detail(ctx) {
-        eyes(ctx);
-        brow(ctx, '#fff7e8');
-        coverts(ctx, (y,z) => scallop(y,z,'#785a47','#deba89'));
-        // Project the long folded primaries beyond the short tail.
-        for (const side of sides) ctx.foldedParts.push({
-          geometry:ctx.sphere(8,5), matrix:ctx.at(side*.013,.003,.058,.004,.0035,.029,.11,-side*.33),
-          paint:ctx.solid('#39302c'),
-        });
+        sandpiperBill(ctx);
+        ctx.sp.tuckedColor=(u,v,row,t,edge)=>{
+          if(row<1)return paint('#3d332e');
+          const line=t===1?.611:edge===1?.309:.026;
+          return paint('#67503e').lerp(paint('#d7bb94'),line);
+        };
       },
       stance:.075, speed:10, wingbeat:10, clearance:[1,5],
       gait:'run', stride:.043, walkSpeed:.64, flush:12, flee:[30,58], social:[1,4], visible:85,
     },
     'andean-snipe': {
-      ...base.cinclodes, guide:21, zone:'grass', brain:'ground', habitat:'ground', tailFlick:false,
+      ...base.cinclodes, guide:21, groundProbe:{period:.88,reach:.095,crouch:.57,depth:.028}, zone:'grass', brain:'ground', habitat:'ground', tailFlick:false,
       name:'Jameson’s Snipe', local:'Becasina de Jameson', latin:'Gallinago jamesoni',
       notes:'Watch the tussocks for a long straight bill and buff stripes down the back. The bird often stays crouched among the grass until a close approach sends it into flight.',
       length:.29, halfSpan:.221, body:[.045,.05,.077], legHeight:.056, legWidth:.0036,
@@ -404,11 +448,17 @@ export default function profiles(base) {
       wing:{ rootChord:.107, tipChord:.069, sweep:.033, round:.64, inner:.43, camber:.009 },
       tail:{ length:.041, root:.032, tip:.041, curve:.19 },
       eye:'#553524', legColor:'#706954',
-      headColor(x,y,z) { return paint(Math.abs(x)<.2 && y>.48 || y>.21 && y<.46 ? '#ebc382' : y<-.24 ? '#c5985d' : '#4d3025'); },
+      browRows:true, spots:'#71432e',pattern:'bars',markEnd:.71,
+      headColor(x,y,z) {
+        const stripe=Math.abs(x)<.211&&y>.54;
+        const brow=Math.abs(y-.373+.112*z)<.113;
+        const cheek=Math.abs(y+.084+.167*z)<.124;
+        return paint(stripe||brow?'#d3af73':cheek?'#8d603f':y<-.217?'#bb945d':'#493126');
+      },
       bodyColor(x,y,z) {
-        if (y > .35 && Math.abs(Math.abs(x)-.45) < .12) return paint('#f3d59a');
-        if (y < -.26) return paint(Math.cos(z*37) > .43 ? '#7d583b' : '#ddc294');
-        return scallop(y,z,'#422a23','#975333');
+        if(y<-.15)return paint('#c69765');
+        const stripe=Math.max(0,1-6.54*Math.abs(Math.abs(x)-.44));
+        return paint('#533021').lerp(paint('#efc785'),stripe);
       },
       wingColor(u,v) { return u > .67 ? paint('#513932') : scallop(u,v,'#502d1d','#ba713c'); },
       tailColor(u,v) { return paint(u > .76 ? '#bc7041' : '#473129'); },
@@ -428,11 +478,14 @@ export default function profiles(base) {
       eye:'#654233', legColor:'#2c2a2a',
       headColor(x,y,z) { return paint(y > .4 ? '#28262a' : '#3b3535'); },
       bodyColor(x,y,z) { return paint(y < -.03 && z > -.45 ? '#f8f4e9' : '#373536'); },
-      wingColor(u,v) { return paint(u < .56 && v > .67 ? '#f4eee5' : u > .62 ? '#242329' : '#454044'); },
+      wingColor(u,v) {
+        const tip=u<.47 && v>.925;
+        return paint(tip ? '#cccac4' : u>.58 ? '#242329' : '#454044');
+      },
       tailColor(u,v) { return paint(u > .87 && Math.abs(v-.5) > .32 ? '#ddd6ca' : '#29272d'); },
       detail(ctx) {
-        eyes(ctx);
-        coverts(ctx, (y,z) => paint(y < -.18 && y > -.46 && z < .51 ? '#f4eee5' : z > .48 ? '#242329' : '#3a3539'));
+        ctx.sp.tuckedColor=(u,v,row,end)=>paint(
+          row>0 && row<3 && end>.92 && v>.24 ? '#cbc6bd' : u>.48 ? '#242329' : '#3a3539');
         const { sp, headParts, at, sphere, solid } = ctx;
         headParts.push({ geometry:sphere(7,5), matrix:at(0,sp.head.up+.016,-.005,.009,.006,.015,.37), paint:solid('#2c292c') });
       },
@@ -453,7 +506,6 @@ export default function profiles(base) {
       wingColor(u,v) { return paint(v > .84 && u < .55 ? '#4f5657' : u > .57 ? '#1b1c20' : '#243137'); },
       tailColor:plain('#182027'),
       detail(ctx) {
-        eyes(ctx);
         coverts(ctx, (y,z) => paint(z > .38 ? '#12191e' : y > .18 ? '#2e4045' : '#1b222a'));
       },
       stance:.19, tailPitch:.37, speed:10, wingbeat:14, clearance:[.7,2.7],
@@ -461,8 +513,8 @@ export default function profiles(base) {
     },
   };
   for (const bird of Object.values(birds)) {
-    const detail = bird.detail;
-    bird.detail = ctx => { contour(ctx); detail(ctx); };
+    bird.waterForm=true;
+    bird.webbed=!!bird.beak.flat;
     bird.finishGeometry = primaries;
     bird.hingeOnly = true;
   }

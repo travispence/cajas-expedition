@@ -187,3 +187,28 @@ for(const software of [false,true])test((software?'Canvas':'WebGL')+' exposes on
   update();
   assert.equal(forest.group.visible,false);
 });
+test('optical tissue stays local to its stem and returns exactly after a shutter probe',()=>{
+  const w=ground(),forest=createValleyForest(w,false);
+  const layout=forest.prepare(),site=layout.stream.find(p=>p.id==='piper');
+  const camera=lens(w,'stream');
+  camera.lookAt(site.perches[0]);
+  camera.fov=3;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  forest.update(camera.position,true,w.vegetation.current,camera);
+  assert.ok(forest.diagnostics().inspection.includes('piper'));
+  const {mesh,slot}=site;
+  const actual=new Matrix4();
+  mesh.getMatrixAt(slot,actual);
+  const local=actual.toArray();
+  assert.ok(local.slice(12,15).every(v=>Math.abs(v)<.001));
+  const world=mesh.matrix.clone().multiply(actual);
+  assert.ok(world.toArray().every((v,i)=>Math.abs(v-site.matrix.elements[i])<.0000001));
+  const subject=[...forest.photoTargets(camera)].find(s=>s.objects[0]===site);
+  const restore=subject.hide();
+  mesh.getMatrixAt(slot,actual);
+  assert.equal(actual.determinant(),0);
+  restore();
+  mesh.getMatrixAt(slot,actual);
+  assert.deepEqual(actual.toArray(),local);
+});

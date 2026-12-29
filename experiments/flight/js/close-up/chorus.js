@@ -87,18 +87,77 @@ function pond(c,w,h) {
     if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke(p);}
   }
   // A single imaginary caller. Its shape never gives away the species.
-  paint('M-230 71 Q-40 20 184 55 L225 77 Q26 105-230 71','#1d3737');
-  paint('M-224 69Q-54 18 182 54Q72 34 -224 69','#98b480');
-  paint('M-105 32Q-94 -16 -30 -31Q-17 -88 53 -76Q77 -70 93 -46L129 -24Q141 -7 101 5L42 24 23 48-89 49Z','#566c40','#131f21');
-  paint('M-23 -13Q24 0 127 -15Q119 9 73 16L38 35-13 27Z','#dcbb78');
-  paint('M-24 -36 Q-23 -65 49 -73 Q-16 -73 -24 -36','#dec45f');
-  paint('M-105 27Q-100 -12-53 -12Q-1 -7-20 32L-54 39 -103 47 -118 39 -37 20Z','#879449','#1e3425');
-  paint('M36 -2Q53 14 5 42L77 49 M58 46L89 39 M44 45L59 57',null,'#9c9b52',9);
-  paint('M23 -26Q99 -13 129 -27',null,'#152328',4);
-  circle(61,-58,26,'#183127');circle(62,-58,20,'#e3b650');
-  paint('M43 -58Q62 -72 80 -58Q65 -44 43 -58','#101e1c');
-  circle(55,-65,4,'#ffffff');circle(112,-32,3,'#1c3523');
-  for(let i=0;i<13;i++)circle(-80+8*i,7-22*Math.sin(i*.28),3+i%5,'#354e2d');
+  // All marks are baked once when the sky is resized. Shadows borrow
+  // green from the blade. The moon catches the brow, spine and forearm.
+  function wash(top,bottom,...inks){
+    const g=c.createLinearGradient(0,top,0,bottom);
+    inks.forEach((ink,i)=>g.addColorStop(i/(inks.length-1),ink));
+    return g;
+  }
+  c.lineJoin='round';c.lineCap='round';
+  paint('M-236 79Q-69 13 133 50Q224 63 266 107Q157 68 52 78Q-148 82 -236 79',
+    wash(34,86,'#91b67e','#4b8056','#173e3b'));
+  paint('M-233 79Q-43 35 98 59Q -45 44 -233 79','#93b579');
+  for(let i=-6;i<=6;i++){
+    const x=i*25, y=52+.00048*x*x;
+    paint(`M${x} ${y} q18 1 41 12`,null,'#bae7af58',.83);
+  }
+  paint('M-123 49Q-64 28 80 43Q106 49 59 57Q5 64-123 49','#0b2526cb');
+  // Far hand and hind toes run under the belly.
+  paint('M43 3Q54 25 39 36L89 45L88 51L24 45Q14 20 11 12Z','#3b533a','#16292b',2);
+  paint('M-107 29C-98 1 -72 -17 -28 -38C-2 -53 6 -50 22 -65Q58 -99 87 -50Q112 -44 121 -33Q137 -25 125 -14Q112 2 81 13C54 38 -3 49 -73 45Z',
+    wash(-73,48,'#c7b961','#819459','#486346','#253f3a'),'#162f2b');
+  paint('M-68 30Q-8 -7 52 -8Q103 -11 129 -23Q117 0 85 13Q49 49-51 45Z',
+    wash(-16,46,'#efe4a1','#d9b577','#876a42','#414333'));
+  paint('M-99 22Q-69 -23 35 -58C17 -36 -72 -17 -99 22','#d2cc84');
+  paint('M-32 -15Q11 -35 35 -56L78 -51L114 -36Q82 -39 46 -29Q8 -13-32 -15',
+    wash(-57,-21,'#203931','#46613d','#304c35'));
+  paint('M-42 -4Q14 -26 36 -16Q86 -13 130 -22Q55 -6 29 -13Q11 -20 -42 -4','#d4bb7d');
+  paint('M28 -17Q78 -9 129 -22',null,'#23372b',2.1);
+  for(let i=0;i<39;i++){
+    const x=-67+((i*89)%93),y=-.55*x-21+18*Math.sin(i*9)**2;
+    circle(x,y,1+(i%6)*.72,i%3?'#264739ab':'#bdb87291');
+  }
+  // Folded thigh over a returning shin and long, spread toes.
+  paint('M-116 35Q-59 11-39 16Q-28 24-42 35Q-87 55-117 48Q-129 41-116 35',
+    wash(15,50,'#9ba45e','#486342','#2e4935'),'#1a322c',2);
+  paint('M-110 37Q-116 13 -88 -4Q-54 -22-28 6Q-17 16-34 24Q-82 24-110 37',
+    wash(-10,36,'#cfbc71','#819350','#46603d'),'#243c31',2);
+  paint('M-96 .1Q-95 10-72 18Q-79 3-77 -5 M-61 -10Q-62 9-42 15L-47 -3','#3b543ca8');
+  for(let i=0;i<4;i++){
+    const x=-67+i*13,y=43+10*Math.sin(i*1.21);
+    paint(`M-113 44Q-81 41 ${x-11} ${y-4}L${x} ${y}`,null,'#8a9051',3.7);
+    circle(x,y,2.65,'#b8ad67');
+  }
+  // Eye socket and crescent of reflected sky.
+  paint('M13 -57Q55 -104 84 -54Q75 -24 41 -32Q33 -42 13 -57',wash(-81,-33,'#dec977','#8c985b','#293f35'));
+  circle(58,-53,22,'#344630');
+  circle(58,-53,19,'#112720');
+  circle(59,-54,15.8,wash(-71,-38,'#894c25','#e3ad45','#b38739'));
+  for(let i=0;i<41;i++){
+    const a=i*2.4,r=10+(i%5);
+    circle(59+r*Math.cos(a),-54+r*Math.sin(a),.85,'#75452da1');
+  }
+  paint('M44 -54Q58 -66 74 -54Q61 -42 44 -54','#0d1d1d');
+  paint('M32 -60Q51 -94 80 -67Q52 -89 32 -60','#eee099');
+  circle(67,-61,3,'#fcf5ce');circle(63,-63,1.1,'#fcf5ce');
+  circle(110,-34,2.1,'#213931');
+  paint('M87 -47Q116 -40 122 -30',null,'#f0d590',1.5);
+  // Bent wrist bears the load. Different-length digits grip the blade.
+  paint('M25 2Q34 13 11 29Q1 37 19 44Q35 48 56 50Q65 47 57 40L32 34Q63 9 48 -3',
+    wash(0,49,'#c3b366','#80924d','#486243'),'#354b33',2.2);
+  paint('M26 34Q51 17 50 2Q57 17 26 34 M21 34Q44 37 56 43Q38 41 21 34','#d4c477');
+  for(const [x,y,k] of [[79,42,-5],[93,49,0],[85,56,5],[70,60,10]]){
+    const finger=`M53 45Q63 ${45+k} ${x-8} ${y-1}L${x} ${y}`;
+    paint(finger,null,'#192e28',4.35);
+    paint(finger,null,'#a7a962',3.1);
+    circle(x,y,2.9,'#c2b267');
+  }
+  paint('M43 41 Q49 37 62 44L61 50L49 49Z','#87934d');
+  for(let i=0;i<63;i++){
+    const x=(i*73)%178-83,y=x<30?18-.41*x:-.14*x+3;
+    circle(x,y-8*Math.sin(i*5.23),.45+i%4*.36,i%3?'#23372347':'#e4b36772');
+  }
   c.restore();
 }
 

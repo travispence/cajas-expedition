@@ -90,6 +90,7 @@ function featherGeometry(length, width, bend = .025) {
 function feather(parent, start, end, width, mat, name, bend = .025) {
   const a = new THREE.Vector3(...start), b = new THREE.Vector3(...end), direction = b.sub(a);
   const object = mesh(parent, featherGeometry(direction.length(), width, bend), mat, name, start);
+  object.userData.shaft=direction.length();
   object.quaternion.setFromUnitVectors(Z_AXIS, direction.normalize());
   object.userData.restQuaternion = object.quaternion.clone();
   return object;
@@ -97,7 +98,7 @@ function feather(parent, start, end, width, mat, name, bend = .025) {
 
 // Bake overlapping rows into a single draw per joint. The long primaries
 // stay separate so that each tip can flex and fold against the bird.
-function featherRow(parent, name, mat, count, shape) {
+function featherRow(parent, name, mat, count, shape, fit) {
   const positions=[], colors=[], indices=[];
   const point=new THREE.Vector3(), rotation=new THREE.Quaternion();
   for(let i=0;i<count;i++){
@@ -107,7 +108,9 @@ function featherRow(parent, name, mat, count, shape) {
     rotation.setFromUnitVectors(Z_AXIS,axis.normalize());
     const offset=positions.length/3, {position,color}=vane.attributes;
     for(let j=0;j<position.count;j++){
-      point.fromBufferAttribute(position,j).applyQuaternion(rotation).add(start).toArray(positions,positions.length);
+      point.fromBufferAttribute(position,j).applyQuaternion(rotation).add(start);
+      if(fit) fit(point);
+      point.toArray(positions,positions.length);
       point.fromBufferAttribute(color,j).multiplyScalar(1-.12*(i%2)).toArray(colors,colors.length);
     }
     for(const index of vane.index.array) indices.push(index+offset);
@@ -119,6 +122,22 @@ function featherRow(parent, name, mat, count, shape) {
   row.setIndex(indices);
   row.computeVertexNormals();
   mesh(parent,row,mat,name);
+}
+
+// Set the dorsal rows on the camber of their own wing segment. Without
+// this the tips stand clear of the wing in the rear gliding view.
+function upperRow(stations, clearance) {
+  return p=>{
+    const x=Math.abs(p.x);
+    let i=1;
+    while(i<stations.length-1&&x>stations[i][0])i++;
+    const a=stations[i-1],b=stations[i];
+    const t=clamp((x-a[0])/(b[0]-a[0]),0,1);
+    const front=mix(a[1],b[1],t),rear=mix(a[2],b[2],t);
+    const u=clamp((p.z-front)/(rear-front),0,1);
+    const arc=2*Math.min(u,1-u)*mix(a[3],b[3],t);
+    p.y=arc+.004*u+clearance+.27*p.y;
+  };
 }
 
 // Cambered inner/outer wing surfaces. Geometry is mirrored in its vertices rather
@@ -168,12 +187,121 @@ const FLARE = {
   bodyPitch:.26, headPitch:-.21, tailPitch:.35, fan:1, feet:1,
 };
 const PERCH = {
-  ...GLIDE, elevation:.36, sweep:1.68, chord:-.45, elbowElevation:.60, elbowSweep:2.85, elbowChord:1.50,
+  ...GLIDE, elevation:0, sweep:0, elbowElevation:0, elbowSweep:0,
   bodyPitch:.41, headPitch:-.33, headY:.022, tailPitch:.28, fan:-1, feet:1, fold:1,
 };
 const PREPARE = { ...FLARE, elevation:.50, sweep:.025, bodyPitch:.12, bodyY:-.047, headPitch:-.10, tailPitch:.20 };
 const mix = THREE.MathUtils.lerp;
 const ease = THREE.MathUtils.smoothstep;
+
+// Cross sections along the condor's axis, in millimetres. Columns are
+// back, centre height, half-width, half-height and the dorsal pigment.
+function condorContour(rows,n=24,ruffle=0) {
+  const colors=[],points=[],indices=[],tone=new THREE.Color();
+  for(const [j,[z,y,w,h,ink]] of rows.entries())for(let i=0;i<n;i++){
+    const a=TAU*i/n, x=Math.cos(a), top=Math.sin(a);
+    const vane=ruffle*Math.sin(11*a+.64*j);
+    points.push(.001*x*(w+vane),.001*(y+top*(h+vane)),.001*z);
+    tone.set(ink).multiplyScalar(.935+.185*top+.043*Math.cos(j+i*4));
+    tone.toArray(colors,colors.length);
+    if(j){
+      const k=j*n+i,l=j*n+(i+1)%n;
+      indices.push(k-n,l-n,k,l-n,l,k);
+    }
+  }
+  for(let i=1;i<n-1;i++)indices.push(0,i+1,i);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Two staggered rows of narrow white tips follow the continuous down
+// under the collar. The nape is fuller than the throat.
+function condorRuff() {
+  const points=[],colors=[],indices=[];
+  for(let row=0;row<2;row++)for(let feather=0;feather<23;feather++){
+    const base=(feather+.5*row)*TAU/23;
+    const root=points.length/3;
+    const offset=.008*Math.sin(feather*7.3+row*.6);
+    for(let j=0;j<=4;j++)for(let k=-1;k<=1;k++){
+      const u=j*.25;
+      const a=base+.215*k*(1-.55*u**4)+.092*u;
+      const y=Math.sin(a),x=Math.cos(a);
+      const r=.119+.035*u+.004*Math.sin(Math.PI*u)+offset*u+
+        .007*row+.006*(1-Math.abs(k))+.014*y;
+      const z=.046-.109*u+.041*row+.026*y+1.45*offset+.013*u*Math.abs(k);
+      points.push(r*x,r*y,z);
+      const gain=.58+.42*u+.065*Math.sin(feather)-.08*Math.abs(k);
+      colors.push(gain,gain,gain);
+      if(j&&k>-1){
+        const m=root+3*j+k+1;
+        indices.push(m-4,m-1,m,m-4,m,m-3);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+// The resting condor carries the ivory bar diagonally along the flank.
+// Fit each flight feather to the same curved envelope, retaining the
+// original shoulder, wrist and independently flexing outermost fingers.
+// At full tuck the joint frames are neutral. The rest target is expressed
+// in each mesh's local coordinates so the very same vanes unfurl on launch.
+function closeCondorWing(shoulder, side, fingers) {
+  const folded=[];
+  const p=new THREE.Vector3(), local=new THREE.Matrix4();
+  shoulder.updateWorldMatrix(true,true);
+  shoulder.traverse(m=>{
+    if(!m.isMesh)return;
+    const g=m.geometry, target=g.attributes.position.clone();
+    const finger=fingers.indexOf(m);
+    local.copy(m.matrixWorld).invert();
+    for(let i=0;i<target.count;i++){
+      p.fromBufferAttribute(g.attributes.position,i);
+      if(finger>=0){
+        // Stack the primaries lengthwise over the short fan. Their
+        // root sockets have different angles and heights in free flight.
+        const t=p.z/m.userData.shaft;
+        const edge=finger/6;
+        const y=.049-.102*edge-.055*t-side*p.x*.502;
+        const z=.122+.043*edge+t*(.339-.125*edge);
+        const x=.175-.126*t+.26*p.y-.012*edge-.015*edge*edge;
+        p.set(side*x,y,z).applyMatrix4(local);
+        target.setXYZ(i,p.x,p.y,p.z);
+        continue;
+      }
+      p.applyMatrix4(m.matrixWorld);
+      const u=clamp((side*p.x-.135)/1.57,0,1);
+      const v=clamp((p.z+.289)/.672,0,1);
+      const relief=p.y-.065;
+      const z=-.221+.627*u+.114*v;
+      const chord=.15+.85*Math.sqrt(Math.max(0,1-((u-.34)/.72)**2));
+      const y=.088+.291*(v-.51)*chord-.142*u;
+      const breadth=.207-.091*ease(z,.03,.541);
+      const root=.66+.34*ease(u,0,.144);
+      const x=(breadth*Math.sqrt(Math.max(.045,1-((y-.006)/.231)**2))+.39*relief)*root;
+      p.set(side*x,y,z).applyMatrix4(local);
+      target.setXYZ(i,p.x,p.y,p.z);
+    }
+    const temp=new THREE.BufferGeometry();
+    temp.setAttribute('position',target);
+    temp.setIndex(g.index);
+    temp.computeVertexNormals();
+    g.morphAttributes.position=[target];
+    g.morphAttributes.normal=[temp.attributes.normal];
+    m.updateMorphTargets();
+    folded.push(m);
+  });
+  return folded;
+}
 
 export function createCondor() {
   const group=new THREE.Group();group.name='Andean condor';group.userData.character='condor';
@@ -181,55 +309,97 @@ export function createCondor() {
   const plumage=material('#20222b'), coverts=material('#303745');
   const vane=color=>material(color,{vertexColors:true,roughness:.61});
   const flightFeather=vane('#222731'), slate=vane('#384354'), pearl=vane('#eee5cf');
-  const featherEdge=vane('#414958'), white=material('#e6e0cb'), ivory=material('#c7b58f');
-  const skin=material('#965e50'), beak=material('#a18c70'), eye=material('#11191c',{roughness:.28});
-  const sphere=new THREE.SphereGeometry(1,12,8), smallSphere=new THREE.SphereGeometry(1,8,6);
-  mesh(rig,sphere,plumage,'Deep feathered breast',[0,-.035,.025],[.18,.20,.38]);
-  mesh(rig,sphere,coverts,'Scapular mantle',[0,.10,-.025],[.195,.135,.29]);
-  mesh(rig,smallSphere,plumage,'Tapered rump',[0,-.015,.32],[.135,.11,.22]);
-
+  const featherEdge=vane('#414958'), white=material('#e6e0cb');
+  const bareLeg=material('#746768'), eye=material('#11191c',{roughness:.28});
+  const smallSphere=new THREE.SphereGeometry(1,8,6);
+  const lacquer=material(0xffffff,{vertexColors:true,roughness:.78});
+  mesh(rig,condorContour([
+    [-348,42,62,77,0x1f2028],[-317,11,107,134,0x232532],
+    [-245,-6,156,185,0x292c36],[-173,-5,181,218,0x292e3a],
+    [-72,-8,199,232,0x292b37],[33,-13,196,226,0x222633],
+    [127,-16,177,199,0x22242f],[211,-19,151,155,0x252a36],
+    [292,-24,127,103,0x252932],[366,-19,105,59,0x242632],
+    [401,-17,77,25,0x2e3442],[414,-17,0,0,0x2b3140],
+  ],32,1.2),lacquer,'Deep feathered breast');
   featherRow(rig,'Mantle feathers',slate,7,i=>{
     const t=(i-3)/3;
-    return [[t*.135,.229-t*t*.042,-.08],[t*.16,.025-t*t*.04,.405-.07*t*t],.076,t*.015];
+    return [[t*.128,.219-t*t*.054,-.075],[t*.105,.025-t*t*.04,.376-.07*t*t],.084,t*.015];
   });
   const headRig=new THREE.Group();headRig.name='Head and neck';headRig.position.set(0,.04,-.32);rig.add(headRig);
-  const neck=mesh(headRig,smallSphere,skin,'Bare neck',[0,.015,-.10],[.077,.085,.16]);
-  neck.rotation.x=-.10;
-  mesh(headRig,new THREE.TorusGeometry(.103,.044,8,20),white,'White neck ruff',[0,.015,-.005]);
-  // Feather tips break up the collar's circular outline.
-  for(let i=0;i<7;i++){
-    const a=i/7*TAU;
-    const tuft=mesh(headRig,smallSphere,white,'Ruff feather',[Math.cos(a)*.106,.015+Math.sin(a)*.106,.002],[.046,.052,.063]);
-    tuft.rotation.z=a;
-  }
-  mesh(headRig,smallSphere,skin,'Condor head',[0,.035,-.245],[.078,.078,.115]);
-  mesh(headRig,smallSphere,beak,'Hooked beak base',[0,.015,-.347],[.046,.044,.078]);
-  const hookCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,.012,-.375),new THREE.Vector3(0,-.012,-.41),new THREE.Vector3(0,-.051,-.405)]);
-  mesh(headRig,new THREE.TubeGeometry(hookCurve,5,.018,5,false),ivory,'Beak hook');
+  // Adult female. The crown is continuous with the bare neck. Slight
+  // folds sit behind a darker cheek and the arch of the orbit.
+  mesh(headRig,condorContour([
+    [-92,-5,31,38,0x51484a],[-71,2,55,59,0x674d4c],
+    [-50,6,67,69,0x7c5754],[-23,6,76,75,0x846158],
+    [4,2,78,78,0x886357],[38,-5,75,78,0x745455],
+    [67,-18,71,76,0x714f50],[79,-23,75,77,0x896159],
+    [85,-25,72,74,0x704849],[96,-27,75,81,0x895955],
+    [115,-29,76,86,0x956253],[123,-32,76,85,0x784844],
+    [134,-36,78,94,0x8e574e],[157,-35,81,97,0x94574d],
+    [177,-34,90,101,0x89534b],[209,-29,106,119,0x684649],
+    [270,-23,99,116,0x412d38],
+  ],24,.55),lacquer,'Condor head',[0,.042,-.239]);
+  mesh(headRig,condorContour([
+    [-72,0,94,109,0xb7b1a6],[-58,1,133,128,0xece9d7],
+    [-29,4,143,151,0xdbd9cb],[0,5,158,161,0xf1ead7],
+    [28,2,145,152,0xd4d3c9],[66,-3,125,130,0x9d9f9c],
+  ],48,3),lacquer,'White neck ruff',[0,.007,-.006]);
+  mesh(headRig,condorRuff(),pearl,'Ruff feathers',[0,.006,-.005]);
+  // A long dusky cere runs into a pale keratin cap. The shorter
+  // mandible sits just below the dark cutting edge of the upper jaw.
+  mesh(headRig,condorContour([
+    [-407,-38,1,2,0xa48560],[-408,-29,6,10,0xcdb98e],
+    [-403,-10,13,18,0xead9b0],[-396,4,18,20,0xeee0b5],
+    [-383,18,25,23,0xe6d3ac],[-367,25,30,24,0xdac7a0],
+    [-359,26,32,24,0xa69782],[-348,29,35,24,0x60514e],
+    [-322,33,41,27,0x574742],[-306,35,44,29,0x463c3b],
+    [-283,35,39,26,0x534243],
+  ],18),lacquer,'Beak hook');
+  mesh(headRig,condorContour([
+    [-390,-7,8,3,0xaf976c],[-378,-8,18,7,0xc8ae82],
+    [-353,-7,28,12,0x8f7e67],[-342,-7,32,14,0x4c3b39],
+    [-303,-8,41,19,0x403335],[-281,-12,47,21,0x5e4541],
+  ],16),lacquer,'Hooked beak base');
   for(const side of [-1,1]){
-    mesh(headRig,smallSphere,eye,'Dark eye',[side*.071,.058,-.269],[.011,.013,.013]);
+    const orbit=mesh(headRig,condorContour([
+      [-11,0,2,2,0x181a1c],[-10,0,6,6,0x17171b],
+      [-9,0,7,7,0xb7492d],[-7,0,10,10,0xa53b28],
+      [-6,0,11,11,0x361e1d],[-7,0,13,12,0x633e37],
+      [-6,0,16,14,0x785248],[1,0,20,18,0x473236],
+    ],18),lacquer,'Dark eye',[side*.075,.058,-.257]);
+    orbit.rotation.y=-side*1.34;
+    mesh(headRig,smallSphere,white,'Eye reflection',[side*.085,.062,-.258],[.0012,.0016,.0016]);
+    const nare=mesh(headRig,smallSphere,eye,'Nostril',[side*.038,.035,-.332],[.002,.0048,.0104]);
+    nare.rotation.y=side*.29;
   }
 
-  const tail=new THREE.Group();tail.name='Steering tail';tail.position.set(0,-.025,.30);rig.add(tail);
+  const tail=new THREE.Group();tail.name='Steering tail';tail.position.set(0,-.025,.238);rig.add(tail);
   const tailFeathers=[];
-  for(let i=0;i<7;i++){
-    const t=(i-3)/3;
-    tailFeathers.push(feather(tail,[t*.036,0,.035],[t*.235,-.012,.49-Math.abs(t)*.055],.104,i%2?flightFeather:slate,'Tail feather',t*.014));
+  for(let i=0;i<12;i++){
+    const t=(i-5.5)/5.5;
+    tailFeathers.push(feather(tail,[t*.057,-.014*t*t,.007],[t*.19,-.037*t*t,.307-t*t*.032],.066,i%2?flightFeather:slate,'Tail feather',t*.014));
   }
   // The legs follow the torso, while the feet can stay on the ground as it settles.
   const legs=[];
   for(const side of [-1,1]){
     const thigh=mesh(group,smallSphere,plumage,'Feathered thigh');
-    const tarsus=mesh(group,smallSphere,beak,'Condor tarsus');
+    const tarsus=mesh(group,smallSphere,bareLeg,'Condor tarsus');
     const foot=new THREE.Group();foot.name=side<0?'Left condor foot':'Right condor foot';group.add(foot);
-    mesh(foot,smallSphere,beak,'Foot pad',[0,.003,0],[.031,.017,.035]);
+    mesh(foot,smallSphere,bareLeg,'Foot pad',[0,.003,0],[.034,.017,.035]);
+    // Long middle toe and a shortened hallux. Thin, gently curved nails
+    // belong to each toe instead of sitting on it as separate black beads.
     for(const toe of [-1,0,1]){
-      const toeLength=toe===0?.052:.042;
-      const toeRig=new THREE.Group();toeRig.position.set(toe*.014,0,-.012);toeRig.rotation.y=-toe*.23;foot.add(toeRig);
-      mesh(toeRig,smallSphere,beak,'Condor toe',[0,.001,-toeLength*.5],[.010,.012,toeLength*.64]);
-      mesh(toeRig,smallSphere,eye,'Talon',[0,-.003,-toeLength],[.007,.010,.016]);
+      const length=toe===0?1:.82;
+      const claw=mesh(foot,condorContour([
+        [-104,-13,.4,.5,0x241d1b],[-98,-9,3,4,0x29262a],
+        [-88,-5,4,6,0x362d2c],[-81,-3,6,7,0x302722],
+        [-79,-3,7,8,0x867372],[-67,-3,9,10,0x96807e],
+        [-57,-4,8,8,0x685453],[-42,-2,9,10,0x8c7774],
+        [-29,0,8,10,0x705d5a],[-19,1,11,12,0x95817a],[0,3,12,10,0x776465],
+      ],8),lacquer,'Condor toe',[toe*.015,0,-.006],[1,1,length]);
+      claw.rotation.y=-toe*.34;
     }
-    mesh(foot,smallSphere,beak,'Rear toe',[0,0,.038],[.011,.011,.035]);
+    mesh(foot,smallSphere,bareLeg,'Rear toe',[0,0,.032],[.011,.011,.031]);
     legs.push({side,thigh,tarsus,foot});
   }
 
@@ -237,30 +407,33 @@ export function createCondor() {
   for(const side of [-1,1]){
     const shoulder=new THREE.Group();shoulder.name=side<0?'Left shoulder':'Right shoulder';shoulder.position.set(side*.135,.065,-.10);rig.add(shoulder);
     shoulder.rotation.order='YXZ';
-    mesh(shoulder,wingGeometry([[0,-.15,.29,.035],[.22,-.19,.35,.057],[.48,-.155,.37,.055],[.70,-.07,.29,.026]],side),plumage,'Broad inner wing');
+    const arm=[[0,-.15,.29,.035],[.22,-.19,.35,.057],[.48,-.155,.37,.055],[.70,-.07,.29,.026]];
+    mesh(shoulder,wingGeometry(arm,side),plumage,'Broad inner wing');
     featherRow(shoulder,'Secondary feathers',flightFeather,10,i=>{
       const x=.075+i*.063;
       return [[side*x,.022,.09],[side*(x+.042),.008,.475-i*.009],.105,side*.013];
     });
     featherRow(shoulder,'Pale upper-wing coverts',pearl,9,i=>{
       const x=.123+i*.062;
-      return [[side*x,.057,-.082],[side*(x+.052),.033,.318-i*.006],.107,side*.008];
-    });
+      const arc=Math.sin(i*.39);
+      return [[side*x,.031,-.049+.03*arc],[side*(x+.063),.044,.31-i*.008+.054*arc],.118,side*.009];
+    },upperRow(arm,.003));
     featherRow(shoulder,'Leading mantle',slate,9,i=>{
       const x=.078+i*.069;
-      return [[side*x,.017,-.146+.009*i],[side*(x+.04),.058,.075-.035*Math.sin(.45*i)],.114,side*.009];
-    });
+      return [[side*x,.019,-.146+.009*i],[side*(x+.04),.076,.076-.031*Math.sin(.45*i)],.129,side*.009];
+    },upperRow(arm,.006));
     const elbow=new THREE.Group();elbow.name=side<0?'Left outer wing':'Right outer wing';elbow.position.set(side*.67,.006,.005);shoulder.add(elbow);
     elbow.rotation.order='YXZ';
-    mesh(elbow,wingGeometry([[0,-.085,.275,.035],[.24,-.065,.275,.035],[.44,-.025,.245,.025],[.54,.005,.17,.008]],side),coverts,'Outer wing');
+    const hand=[[0,-.085,.275,.035],[.24,-.065,.275,.035],[.44,-.025,.245,.025],[.54,.005,.17,.008]];
+    mesh(elbow,wingGeometry(hand,side),coverts,'Outer wing');
     featherRow(elbow,'Wrist feathers',slate,7,i=>{
       const x=.014+i*.055;
       return [[side*x,.031,.017],[side*(x+.09),.009,.397+i*.013],.116,side*.016];
     });
     featherRow(elbow,'Ivory wrist bar',pearl,5,i=>{
       const x=.009+i*.051;
-      return [[side*x,.035,-.016],[side*(x+.074),.036,.259-i*.033],.105,side*.012];
-    });
+      return [[side*x,.022,-.026],[side*(x+.061),.049,.254-i*.033],.108,side*.012];
+    },upperRow(hand,.011));
     const fingers=[];
     const primaryShape=[
       [.40,-.045,.86,-.12,.077],
@@ -275,20 +448,14 @@ export function createCondor() {
       const [bx,bz,tx,tz,width]=primaryShape[i];
       fingers.push(feather(elbow,[side*bx,.012,bz],[side*tx,.035+Math.sin(i)*.007,tz],width*1.27,i===0?featherEdge:flightFeather,'Splayed primary feather',side*.02));
     }
-    // The folded primaries stack along each flank. Bring their pivots in
-    // from the splayed flight sockets as the elbow and shoulder close.
-    const foldedShoulder=new THREE.Quaternion().setFromEuler(new THREE.Euler(PERCH.chord,-side*PERCH.sweep,side*PERCH.elevation,'YXZ'));
-    const foldedElbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(PERCH.elbowChord,-side*PERCH.elbowSweep,side*PERCH.elbowElevation,'YXZ'));
-    const foldedWrist=elbow.position.clone().applyQuaternion(foldedShoulder).add(shoulder.position);
-    const toElbow=foldedShoulder.multiply(foldedElbow).invert();
-    const foldedFingers=fingers.map((finger,i)=>{
-      const t=i/(fingers.length-1);
-      const position=new THREE.Vector3(side*(.26-.037*t),.052-.115*t,.06+.15*t).sub(foldedWrist).applyQuaternion(toElbow);
-      const direction=new THREE.Vector3(-side*(.015+.035*t),.014-.045*t,1).applyQuaternion(toElbow).normalize();
-      return {openPosition:finger.position.clone(),position,quaternion:new THREE.Quaternion().setFromUnitVectors(Z_AXIS,direction)};
-    });
-    wings.push({side,shoulder,elbow,fingers,foldedFingers});
+    wings.push({side,shoulder,elbow,fingers,folded:closeCondorWing(shoulder,side,fingers)});
   }
+  const wingtips=wings.map(({fingers})=>{
+    const feather=fingers[1], points=feather.geometry.attributes.position;
+    let tip=0;
+    for(let i=1;i<points.count;i++)if(points.getZ(i)>points.getZ(tip))tip=i;
+    return {feather,index:tip,tip:new THREE.Vector3()};
+  });
   const life=lifecycle(group);
   const flexQuaternion=new THREE.Quaternion(), fanQuaternion=new THREE.Quaternion();
   const hip=new THREE.Vector3(), hock=new THREE.Vector3(), shin=new THREE.Vector3(), span=new THREE.Vector3();
@@ -394,8 +561,9 @@ export function createCondor() {
     const flap=Math.sin(wingbeat), upstroke=Math.max(0,Math.sin(wingbeat+.35));
     const steer=grounded?0:bank;
     const wingFlex=reduced||!freeFlight?0:Math.sin(elapsed*.86)*.012;
-    const tuck=ease(pose.fold,.42,1);
-    for(const {side,shoulder,elbow,fingers,foldedFingers} of wings){
+    const tuck=pose.fold;
+    for(const {side,shoulder,elbow,fingers,folded} of wings){
+      for(const vane of folded)vane.morphTargetInfluences[0]=tuck;
       shoulder.rotation.z=side*(pose.elevation+wingFlex+flapBlend*amplitude*flap)+steer*.15+.085*pressure;
       shoulder.rotation.y=-side*(pose.sweep+flapBlend*.05*upstroke);
       shoulder.rotation.x=pose.chord+flapBlend*.045*Math.cos(wingbeat);
@@ -407,20 +575,23 @@ export function createCondor() {
           (air?.turbulence||0)*.046*Math.sin(elapsed*8.1-i*.67+side);
         const flex=(freeFlight?ripple:0)+flapBlend*.07*Math.sin(wingbeat-.7-i*.10)
           -(.095*loading+.048*pressure*side)*(1-.076*i);
-        const spread=side*(3-i)*.045*pose.fan;
-        const finger=fingers[i], folded=foldedFingers[i];
-        finger.position.copy(folded.openPosition).lerp(folded.position,tuck);
+        const spread=side*(3-i)*.045*pose.fan*(1-tuck);
+        const finger=fingers[i];
         finger.quaternion.copy(finger.userData.restQuaternion)
           .premultiply(fanQuaternion.setFromAxisAngle(Y_AXIS,spread))
-          .multiply(flexQuaternion.setFromAxisAngle(X_AXIS,flex))
-          .slerp(folded.quaternion,tuck);
+          .multiply(flexQuaternion.setFromAxisAngle(X_AXIS,flex));
       }
     }
+    // The trail and inspector hold references to these two vectors.
+    // Keep them on the actual moving tips through a landing or launch.
+    for(const {feather,index,tip} of wingtips)feather.getVertexPosition(index,tip);
     rig.rotation.x=pose.bodyPitch;
     rig.position.y=pose.bodyY+(reduced?0:flapBlend*.022*Math.cos(wingbeat));
-    headRig.position.y=.04+pose.headY;
+    // Draw the neck back over the shoulders to rest on the ledge.
+    headRig.position.y=.04+pose.headY+.026*tuck;
+    headRig.position.z=-.32+.037*tuck;
     headRig.rotation.z=-steer*(air?.55:.12);
-    headRig.rotation.x=pose.headPitch-(grounded?0:pitch*.08);
+    headRig.rotation.x=pose.headPitch-.217*tuck-(grounded?0:pitch*.08);
     const gaze=phase==='perched'&&!reduced?.14*Math.sin(elapsed*.83):-steer*.11;
     headYaw=damp(headYaw,gaze,7,dt);
     headRig.rotation.y=headYaw;
@@ -430,7 +601,7 @@ export function createCondor() {
     for(let i=0;i<tailFeathers.length;i++){
       const feather=tailFeathers[i];
       feather.quaternion.copy(feather.userData.restQuaternion)
-        .premultiply(fanQuaternion.setFromAxisAngle(Y_AXIS,(i-3)*.063*pose.fan));
+        .premultiply(fanQuaternion.setFromAxisAngle(Y_AXIS,(i-5.5)*.053*pose.fan));
     }
 
     for(const {side,thigh,tarsus,foot} of legs){
@@ -440,8 +611,8 @@ export function createCondor() {
       hip.set(side*.096,-.119,.13).applyQuaternion(rig.quaternion).add(rig.position);
       shin.copy(foot.position);shin.y+=.018;
       hock.copy(hip).lerp(shin,.46);hock.z+=.048*extension;
-      poseLegBone(thigh,hip,hock,.030);
-      poseLegBone(tarsus,hock,shin,.015);
+      poseLegBone(thigh,hip,hock,.046);
+      poseLegBone(tarsus,hock,shin,.018);
     }
     let motionState=!activeFlight?'Paused':flapBlend>.35?'Flapping':'Soaring';
     if(phase==='dive')motionState='Diving';
@@ -459,12 +630,6 @@ export function createCondor() {
     return {motionState,flapAmount};
   }
   update(0,0,{});
-  const wingtips=wings.map(({fingers})=>{
-    const feather=fingers[1], points=feather.geometry.attributes.position;
-    let tip=0;
-    for(let i=1;i<points.count;i++)if(points.getZ(i)>points.getZ(tip))tip=i;
-    return {feather,tip:new THREE.Vector3().fromBufferAttribute(points,tip)};
-  });
   return {group,update,wingtips,dispose:life.dispose,stats:{...life.stats,wingspanMetres:3.41}};
 }
 
