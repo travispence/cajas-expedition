@@ -57,7 +57,7 @@ For the original renderer, controlled repeats, depth-tested triangle counts, vis
 1. [The world](js/world.js) supplies elevation, slope, moisture, tree cover, bank and trail masks. [Habitat cells](js/vegetation/cells.js) cache eligible sites in bounded grids. A site's coordinates and variation come from its seed. A cell can be evicted and rebuilt without storing an object in a save file.
 2. Existing blades, flowers, shrubs, trees and Taller models keep their locations. [Close growth](js/vegetation/ground.js) fills gaps in suitable patches. [Wildflower colonies](js/wild-flora.js) take their form from nearby plants, test the ground again and leave smaller openings in the grass. The observed flower remains registered with the field camera.
 3. [The view batches](js/landscape-visibility.js) reject groups of nearby slots before testing individual roots. The simulation retains the original slots for cutting and recovery. Only changed ranges of the compact visible buffers are uploaded. Upright plants need six floats for position, height and the horizontal axes. Trees and tilted artwork retain the complete transform.
-4. [Detail settings](js/vegetation/quality.js) select a stable fraction of each layer. The same rank follows a tree across trunk, crown and silhouette. Distance fades vary by root. Zoom keeps nearby shapes longer. [Rock plants](js/llaviucu-boulders.js) also use projected size to choose how much geometry the camera can resolve.
+4. [Detail settings](js/vegetation/quality.js) select a stable fraction of each layer. The same rank follows a tree across trunk, crown and silhouette. Distance fades vary by root and change the width or coverage of a plant, never its height. Zoom keeps nearby shapes longer. [Rock plants](js/llaviucu-boulders.js) also use projected size to choose how much geometry the camera can resolve.
 
 ### What happens ahead of the camera
 
@@ -66,6 +66,14 @@ A smoothed horizontal velocity places the **preload** region up to 0.24 seconds 
 At height the camera can skip the close meadow when the ground is outside its lower plane. The test samples terrain inside the short range and allows for tips and relief. A visible bank, a turn toward the slope or a downward view can bring it back.
 
 At longer range, overlapping tufts and the ground atlas give way to [two scales of grass texture](js/vegetation/hillside.js) in the turf map's alpha channel. Slope and habitat control the mix. This distant texture contributes no root or instance counts. A scene can look fuller even when fewer individual blades are drawn.
+
+### Walking up to a plant
+
+A plant keeps its height from the far slope to the hiker's boots. Three rules hold that steady:
+
+* **Blades** narrow toward their own centre line. Each vertex stores its offset from the middle of its blade, so the shader can thin a leaf without lowering its tip. Only the part within 0.8 m of the lens thins out of view.
+* **Cards** stay at full size until the modelled plant behind them is complete, and then dissolve by coverage. Anything drawn as a card needs a model to take over. The hillside clumps share the close tussocks for this reason.
+* **Forest models** overlap. In [the valley forest](js/llaviucu/forest.js) `detailBands` gives each level a range that crosses the next one, and both draw during the change. A model that loads late grows in from its own distance. `standDetail` keeps a dense stand within its triangle budget by moving every change a little nearer by the same share. That share drifts with the distance walked and ignores a turn of the head.
 
 ### Materials and movement
 

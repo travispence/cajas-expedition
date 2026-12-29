@@ -152,7 +152,7 @@ export const sampleLandGLSL=`
 `;
 
 export const landLightGLSL=`
-  uniform float uWoodCover,uUnderstoryActive,uCrownRange;
+  uniform float uWoodCover,uUnderstoryActive,uTreeShade,uCrownRange;
   ${sampleLandGLSL}
   vec4 terrainCover(vec2 uv){
     vec2 size=vec2(textureSize(uHabitat,0));

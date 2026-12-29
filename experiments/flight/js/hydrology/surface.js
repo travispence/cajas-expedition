@@ -21,10 +21,10 @@ export const shadowFragment = `
       if(light.shadowIntensity<=0.)return 0.;
       vec4 q=vDirectionalShadowCoord[0];
       vec3 t=q.xyz/q.w;
-      float edge=max(abs(t.x-.5),abs(t.y-.5));
-      if(edge>=.5 || t.z>1. || t.z<0.)return 0.;
-      return (1.-smoothstep(.39,.5,edge))*(1.-getShadow(directionalShadowMap[0],
-        light.shadowMapSize,light.shadowIntensity,light.shadowBias,light.shadowRadius,q));
+      if(t.z>1. || t.z<0.)return 0.;
+      // getShadow already fades out at the rim of the map.
+      return 1.-getShadow(directionalShadowMap[0],
+        light.shadowMapSize,light.shadowIntensity,light.shadowBias,light.shadowRadius,q);
     #else
       return 0.;
     #endif

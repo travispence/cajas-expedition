@@ -1,6 +1,6 @@
 import {
-  Color, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4,
-  Mesh, Quaternion, Ray, Sphere, Vector3,
+  Color, DoubleSide, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4,
+  InstancedBufferAttribute, Mesh, MeshBasicMaterial, Quaternion, Ray, Sphere, Vector3,
 } from '../../vendor/three.module.js';
 import { notebookPlant, plantSubject } from '../../botanical/plants.js';
 import { valleyBounds } from './geography.js';
@@ -11,6 +11,8 @@ import { rootRank } from '../vegetation/quality.js';
 import { createValleyPlots, plantLookouts } from './forest-plan.js';
 
 import {forestMaterial,wrapBark} from '../foliar-material.js';
+import {DRAW_ORDER,shareGeometry} from '../alpine-light.js';
+import {casterDepth,treeCaster} from '../tree-shadows.js';
 export {forestMaterial,wrapBark};
 
 // A root keeps its scaffold from the far layer through inspection. Rank
@@ -25,24 +27,26 @@ export function valleySeed(p){
 // Pool only shapes that reach the lens. The canvas painter needs ordinary
 // meshes. WebGL shares a single instanced draw per species, seed and detail.
 function nursery(world,group,software,atlas,bindSway) {
-  const material=forestMaterial(world,atlas,bindSway),forms=new Map();
+  const material=forestMaterial(world,atlas,bindSway,!software),forms=new Map();
   const tint=new Color(),offset=new Matrix4();
   const close=new Map();
   let built=0,pending=false;
+  const formKey=(p,level)=>p.id+':'+level+':'+valleySeed(p);
+  function ready(p,level){return level===0||forms.has(formKey(p,level));}
+  // Build the actual contact plants right away. During first entry, grow
+  // the surrounding stand from inexpensive silhouettes over several frames.
+  function request(p,level){
+    if(ready(p,level))return true;
+    if(!p.stop&&built>=2){pending=true;return false;}
+    model(p,level);
+    return true;
+  }
   function model(p,level) {
-    const seed=valleySeed(p);
-    const key=p.id+':'+level+':'+seed;
+    const seed=valleySeed(p),key=formKey(p,level);
     let form=forms.get(key);
     if(form){
       if(level===3){close.delete(key);close.set(key,form);}
       return form;
-    }
-    // Build the actual contact plants right away. During first entry, grow
-    // the surrounding stand from inexpensive silhouettes over several frames.
-    if(!p.stop&&level>0&&level<3&&built>=2){
-      pending=true;
-      // Hold the best already-grown scaffold when entering a denser plot.
-      return forms.get(p.id+':1:'+seed)??model(p,0);
     }
     if(level>0)built++;
     // Non-station roots sharing the watch seed also share its mesh.
@@ -53,19 +57,23 @@ function nursery(world,group,software,atlas,bindSway) {
     if(level===3)close.set(key,form);
     return form;
   }
-  function draw(p,form) {
+  // span: the four distances where this model fades in and out again
+  function draw(p,form,span) {
     const {geometry,pool}=form;
     const slot=software?form.count:0;
     let mesh=pool[slot];
     if(!mesh){
-      mesh=software?new Mesh(geometry,material):new InstancedMesh(geometry,material,form.level===3?2:384);
+      const capacity=form.level===3?2:384;
+      mesh=software?new Mesh(geometry,material):new InstancedMesh(shareGeometry(geometry),material,capacity);
       mesh.name='Llaviucu · '+p.id;
       mesh.matrixAutoUpdate=false;
       mesh.receiveShadow=true;
+      mesh.renderOrder=DRAW_ORDER.grove;
       if(!software){
         // Per-plant culling already happened against this camera.
         mesh.frustumCulled=false;
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        mesh.geometry.setAttribute('span',new InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(DynamicDrawUsage));
       }
       pool.push(mesh);
       group.add(mesh);
@@ -91,10 +99,10 @@ function nursery(world,group,software,atlas,bindSway) {
       // between stems. Keep field exemplars at the reference pigmentation.
       const sun=p.stop?0:.55*Math.sin(.18*p.x+.091*p.z)+.45*(2*p.rank-1);
       mesh.setColorAt(form.count,tint.setRGB(1+.16*sun,1+.09*sun,1-.045*sun));
+      mesh.geometry.attributes.span.array.set(span,4*form.count);
       mesh.count=form.count+1;
     }
-    p.slot=form.count++;
-    p.mesh=mesh;
+    p.stands.push({mesh,slot:form.count++});
     mesh.visible=true;
     return true;
   }
@@ -110,8 +118,7 @@ function nursery(world,group,software,atlas,bindSway) {
     for(const [key,form] of close){
       if(close.size<=8)break;
       if(form.count)continue;
-      for(const mesh of form.pool){group.remove(mesh);mesh.dispose();}
-      form.geometry.dispose();
+      for(const mesh of form.pool){group.remove(mesh);mesh.geometry.dispose();mesh.dispose();}
       forms.delete(key);close.delete(key);
     }
     for(const mesh of group.children)if(mesh.visible){
@@ -121,31 +128,112 @@ function nursery(world,group,software,atlas,bindSway) {
       mesh.instanceColor.clearUpdateRanges();
       mesh.instanceColor.addUpdateRange(0,mesh.count*3);
       mesh.instanceColor.needsUpdate=true;
+      const {span}=mesh.geometry.attributes;
+      span.clearUpdateRanges();
+      span.addUpdateRange(0,mesh.count*4);
+      span.needsUpdate=true;
     }
   }
-  return {model,draw,reset,flush,get pending(){return pending;}};
+  return {model,request,ready,draw,reset,flush,get pending(){return pending;}};
 }
 
 // Hide exactly this root for the shutter's second exposure. Moving the
 // whole batch would falsely credit flowers hidden behind neighbouring plants.
 const absent=new Matrix4().makeScale(0,0,0);
 function hide(p) {
-  const {mesh,slot}=p;
-  if(!mesh.visible)return null;
-  if(!mesh.isInstancedMesh){
-    mesh.visible=false;
-    return ()=>{mesh.visible=true;};
+  // During a change of detail the plant is on screen twice.
+  const stands=p.stands.filter(s=>s.mesh.visible);
+  if(!stands.length)return null;
+  const restore=stands.map(({mesh,slot})=>{
+    if(!mesh.isInstancedMesh){
+      mesh.visible=false;
+      return ()=>{mesh.visible=true;};
+    }
+    function put(matrix){
+      mesh.setMatrixAt(slot,matrix);
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+    // Restore the exact local transform, including a rebased inspection.
+    const saved=new Matrix4();
+    mesh.getMatrixAt(slot,saved);
+    put(absent);
+    return ()=>put(saved);
+  });
+  return ()=>{for(const undo of restore)undo();};
+}
+
+// Trees, tall shrubs and logs shade the floor through the same moving window
+// as the groves around them. Each keeps one plain scaffold in the shadow map,
+// whatever detail it shows on screen.
+const shadeLevel=1;
+function understoryShade(group,atlas,bindSway,collection){
+  const sheet=new MeshBasicMaterial({map:atlas,alphaTest:.26,side:DoubleSide});
+  const depth=casterDepth('valley',bindSway,`
+    if(position.y>4.){
+      vec3 crown=transformed;
+      swayCrown(crown,(modelMatrix*instanceMatrix[3]).xz);
+      transformed.xz+=(crown.xz-transformed.xz)*5.*smoothstep(4.,11.,position.y);
+    }`);
+  const casters=new Map(),stand=new Group();
+  stand.name='Llaviucu shade';
+  group.add(stand);
+  let filled='';
+  function fill(area,plants,version){
+    stand.visible=Boolean(area);
+    if(!area || filled===area.revision+':'+version)return;
+    filled=area.revision+':'+version;
+    for(const caster of casters.values())caster.clear();
+    for(const p of plants){
+      if(!area.covers(p.x,p.y,p.z,p.form.height*p.size))continue;
+      if(!collection.request(p,shadeLevel))continue;
+      const form=collection.model(p,shadeLevel);
+      if(!casters.has(form)){
+        const caster=treeCaster(form.geometry,sheet,depth,48,'Llaviucu shade · '+p.id);
+        casters.set(form,caster);
+        stand.add(caster.mesh);
+      }
+      casters.get(form).add(p.matrix);
+    }
+    for(const caster of casters.values())caster.commit();
   }
-  function put(matrix){
-    mesh.setMatrixAt(slot,matrix);
-    mesh.instanceMatrix.clearUpdateRanges();
-    mesh.instanceMatrix.needsUpdate=true;
+  return {fill};
+}
+
+// Plants change model by distance alone, never by what else is in view, so
+// turning around cannot swap a leaf. Neighbouring models overlap: the new one
+// is complete before the old one starts to thin, and no gap opens between.
+//   near: below this distance the closest model is complete
+//   mid: below this distance the walking model is complete
+//   reach: the plant is gone
+const always=[-2,-1,1e6,2e6];
+// Typical triangles in the closest and the walking model
+const closeModel=4900,walkingModel=830;
+export function detailBands(near,mid,reach){
+  const a=Math.min(5,Math.max(1.2,.32*near)),b=Math.min(9,Math.max(1.5,.26*mid));
+  const edge=[reach-Math.min(14,.28*reach),reach];
+  const bands=[];
+  const far=mid>.7*reach;
+  if(near>0)bands.push({level:2,span:[-2,-1,...(near+a<edge[0]?[near+a/2,near+a]:edge)]});
+  if(near+a<reach && mid>0)bands.push({level:1,span:[...(near>0?[near,near+a/2]:[-2,-1]),...(far?edge:[mid+b/2,mid+b])]});
+  if(!far)bands.push({level:0,span:[...(mid>0?[mid,mid+b/2]:[-2,-1]),...edge]});
+  return bands;
+}
+// Keep a dense stand within its budget by drawing every change of model a little
+// nearer, all by the same share. The load counts the plants on all sides, so it
+// drifts as the hiker walks and stays put as they turn.
+// Each entry of steps is the triangles added once the share reaches its slot.
+const slots=48,leanest=.34;
+export function standDetail(steps,budget){
+  let sum=0;
+  for(let i=0;i<slots;i++){
+    sum+=steps[i];
+    if(sum>budget)return leanest+(1-leanest)*i/slots;
   }
-  // Restore the exact local transform, including a rebased inspection.
-  const saved=new Matrix4();
-  mesh.getMatrixAt(slot,saved);
-  put(absent);
-  return ()=>put(saved);
+  return 1;
+}
+function addStep(steps,share,triangles){
+  if(share<1)steps[Math.max(0,Math.floor((share-leanest)/(1-leanest)*slots))]+=triangles;
 }
 
 const ranges={tree:81,shrub:34,log:32,vine:34,epiphyte:23,fern:23,wetland:23,herb:23};
@@ -270,16 +358,24 @@ export function createValleyForest(world,software,atlas,bindSway) {
   const probeEye=distant.clone(),probeRotation=new Quaternion();
   let garden=false;
   const projection=new Matrix4(),bounds=new Sphere();
-  let layout,plots,collection,lastVersion,lastFov,lastAspect;
+  let layout,plots,collection,lastVersion,lastFov,lastAspect,lastZoom;
   const featured=[],visible=[],shade=[];
   const focus=inspection(),examined=[];
   let triangles=0,pass=0;
+  // The share of full detail that the present stand can afford
+  let thrift=0,settling=false,shadeVersion=0;
+  const steps=new Float64Array(slots);
+  const step=.05;
+  const understory=software || !world.vegetationGroup ? null : new Group();
+  if(understory)world.vegetationGroup.add(understory);
+  let floorShade;
   function prepare(){
     if(!layout){
       layout=plantLookouts(world,stops);
       featured.push(...Object.values(layout).flat());
       plots=createValleyPlots(world,stops,layout);
       collection=nursery(world,group,software,atlas,bindSway);
+      if(understory&&atlas)floorShade=understoryShade(understory,atlas,bindSway,collection);
     }
     return layout;
   }
@@ -309,7 +405,7 @@ export function createValleyForest(world,software,atlas,bindSway) {
       group.visible=false;
       return;
     }
-    if(group.visible&&!collection.pending&&lastVersion===quality.version&&previous.distanceToSquared(eye)<.36&&
+    if(group.visible&&!collection.pending&&!settling&&lastVersion===quality.version&&previous.distanceToSquared(eye)<.36&&
       (!camera||lastFov===camera.fov&&lastAspect===camera.aspect&&Math.abs(rotation.dot(camera.quaternion))>.9999)){
       // The usual 1.62° pan threshold can cross most of a 24× frame.
       // Check the existing visible list at a finer interval near a mount.
@@ -323,6 +419,7 @@ export function createValleyForest(world,software,atlas,bindSway) {
     }
     prepare();
     group.visible=true;
+    const walked=Math.min(2,previous.distanceTo(eye));
     previous.copy(eye);
     lastVersion=quality.version;
     if(camera){
@@ -335,12 +432,11 @@ export function createValleyForest(world,software,atlas,bindSway) {
     }
     const {share,lod}=quality;
     const reach=software?.38:Math.min(1.22,quality.reach??1);
-    const detail=camera?.fov<=35;
-    const budget=software?5200:Math.round((detail?134000:79000)*lod);
-    const zoom=detail?Math.min(4,70/camera.fov):1;
+    const zoom=software?1:Math.max(1,Math.min(4,70/(camera?.fov??70)));
     collection.reset();
     visible.length=shade.length=0;
     triangles=0;
+    steps.fill(0);
     function consider(p){
       const {x,y,z,form,size,layer,host,rank,stop}=p;
       if(!(share[layer]>0)||(!stop&&rank>=share[layer]))return;
@@ -348,8 +444,14 @@ export function createValleyForest(world,software,atlas,bindSway) {
       const d=Math.hypot(x-eye.x,y-eye.y,z-eye.z);
       const reachHere=stop?(p.perches.length?290:software?28:64):ranges[form.kind]*reach;
       if(d>reachHere)return;
-      if(!software&&d<64&&(form.kind==='tree'||form.kind==='log'))shade.push(p);
       const h=form.height*size;
+      if(!software&&d<64&&(form.kind==='tree'||form.kind==='log'||h>1.4&&form.kind!=='vine'&&!host))shade.push(p);
+      if(!software){
+        const span=zoom*Math.max(form.height,form.radius)*size*lod;
+        // Stations keep their detail, and count from the start.
+        addStep(steps,stop?0:d*.075/(1.12*span),walkingModel);
+        addStep(steps,d/(1.15*Math.min(17*lod*zoom,span/.24)),closeModel-walkingModel);
+      }
       if(camera){
         bounds.center.set(x,y+h*.5,z);
         // Include the motion tolerated above and overhanging branches.
@@ -378,30 +480,81 @@ export function createValleyForest(world,software,atlas,bindSway) {
     visible.sort((a,b)=>Number(focus.chosen(b))-Number(focus.chosen(a))||Number(!!b.stop)-Number(!!a.stop)||a.order-b.order);
     pass++;
     let count=0;
+    settling=false;
+    const coverage=p=>zoom*Math.max(p.form.height,p.form.radius)*p.size;
+    function paint(p){
+      const level=p.stop?1:0;
+      const model=collection.model(p,level);
+      if(!p.stop&&triangles+model.triangles>5200)return false;
+      p.stands=[];
+      if(!collection.draw(p,model))return false;
+      if(level&&p.form.kind==='tree')p.branches=pass;
+      triangles+=model.triangles;
+      return true;
+    }
+    // Grow a model in once it exists. Never swap it in on one frame.
+    function grow(p,key,ready){
+      const known=p[key];
+      if(known===undefined)p[key]=Number(ready);
+      else if(ready&&known<1){p[key]=Math.min(1,known+step);settling=true;}
+      return p[key];
+    }
+    function plant(p){
+      p.stands=[];
+      if(focus.chosen(p)){
+        const model=collection.model(p,3);
+        if(!collection.draw(p,model,always))return false;
+        p.near=p.mid=1;
+        examined.push(p.id);
+        if(p.form.kind==='tree')p.branches=pass;
+        triangles+=model.triangles;
+        return true;
+      }
+      const size=coverage(p),d=p.distance;
+      const limit=p.stop?(p.perches.length?290:64):ranges[p.form.kind]*reach;
+      let near=thrift*Math.min(17*lod*zoom,size*lod/.24),mid=thrift*size*lod/.075;
+      if(p.stop){near=Math.max(near,27);if(p.perches.length)mid=1e4;}
+      // Start on the next model a few strides before it is due.
+      const walking=d<mid+12&&collection.request(p,1);
+      const closest=walking&&d<near+12&&collection.request(p,2);
+      if(d<mid+12)mid*=grow(p,'mid',walking);
+      if(d<near+12)near*=grow(p,'near',closest);
+      if(mid>0)mid=Math.max(mid,near+Math.min(5,Math.max(1.2,.32*near)));
+      else near=0;
+      let drawn=false;
+      for(const {level,span} of detailBands(near,mid,limit)){
+        // Allow for the walk to the next refresh.
+        if(d<span[0]-1||d>span[3]+1||!collection.ready(p,level))continue;
+        const model=collection.model(p,level);
+        if(!collection.draw(p,model,span))continue;
+        drawn=true;
+        triangles+=model.triangles;
+        if(level&&p.form.kind==='tree')p.branches=pass;
+      }
+      return drawn;
+    }
+    if(!software){
+      // Two thirds of this load reach the view. Do not measure the view
+      // itself, or a turn of the head would change the detail.
+      const target=standDetail(steps,115000*lod);
+      // A new lens can change at once. On foot the share drifts.
+      if(!thrift||lastZoom!==zoom)thrift=target;
+      else if(Math.abs(target-thrift)>.004){
+        const drift=.004+.03*walked;
+        thrift+=Math.max(-drift,Math.min(drift,target-thrift));
+        settling=true;
+      }
+      lastZoom=zoom;
+    }
     for(const p of visible){
       if(p.host&&p.host.branches!==pass)continue;
-      const size=Math.max(p.form.height,p.form.radius)*p.size;
-      const coverage=zoom*size/Math.max(.3,p.distance);
-      let level;
-      if(software)level=p.stop?1:0;
-      else if(focus.chosen(p))level=3;
-      else if(p.stop&&p.distance<27)level=2;
-      else if(p.stop&&p.perches.length)level=1;
-      else if(p.distance<17*lod*zoom&&coverage>.24/lod)level=2;
-      else level=coverage>.075/lod?1:0;
-      if(!p.stop&&triangles>=budget)level=0;
-      let model=collection.model(p,level);
-      if(!p.stop){
-        while(level>0&&triangles+model.triangles>budget)model=collection.model(p,--level);
-        if(software&&triangles+model.triangles>budget)continue;
-      }
-      if(!collection.draw(p,model))continue;
+      if(!(software?paint(p):plant(p)))continue;
       if(!software&&p.host&&p.distance<14)garden=true;
-      if(model.level===3)examined.push(p.id);
-      if(model.level&&p.form.kind==='tree')p.branches=pass;
-      triangles+=model.triangles;
+      // The nearest model leads. Anchors and the shutter refer to it.
+      ({mesh:p.mesh,slot:p.slot}=p.stands[0]);
       visible[count++]=p;
     }
+    shadeVersion++;
     visible.length=count;
     collection.flush();
   }
@@ -461,5 +614,10 @@ export function createValleyForest(world,software,atlas,bindSway) {
       instances:visible.length,draws:group.visible?group.children.filter(m=>m.visible).length:0,inspection:[...examined],
       plants:[...new Set(visible.map(p=>p.id))]};
   }
-  return {group,update,prepare,guidePlant,photoTargets,diagnostics,roots};
+  // area: the shadow window ahead of the lens, or nothing to cast no shade
+  function cast(area){
+    floorShade?.fill(group.visible?area:null,shade,shadeVersion);
+  }
+  const treesNear=(x,z,radius)=>group.visible&&shade.some(p=>p.form.kind==='tree'&&(p.x-x)**2+(p.z-z)**2<=radius*radius);
+  return {group,update,prepare,guidePlant,photoTargets,diagnostics,roots,cast,treesNear};
 }

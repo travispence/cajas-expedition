@@ -4,7 +4,7 @@
 import * as T from '../../vendor/three.module.js';
 import {plantBuffer, moreSlots} from './buffers.js';
 import {createGrassBlades,grassLens,focusGrass} from './blades.js';
-import {freezeStatic} from '../alpine-light.js';
+import {freezeStatic,DRAW_ORDER} from '../alpine-light.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const mix=(a,b,t)=>a+(b-a)*t;
 const band=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
@@ -88,7 +88,7 @@ export function createGroundLayers({parent,views,light,plots,wind,focus,sun,sunl
     buffer.receiveShadow=category!=='tussock';
     const limit={value:end};
     const mesh=views.add(buffer,{end:limit,travel,upright:'tinted',fade:true,optical:true});
-    mesh.renderOrder=-1;
+    mesh.renderOrder=DRAW_ORDER.turf;
     mesh.userData.vegetationLayer=category;
     parent.add(mesh);
     sources.push([buffer,'grass']);

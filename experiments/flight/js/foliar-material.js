@@ -95,7 +95,45 @@ const veins=`
 `;
 
 
-export function forestMaterial(world,atlas,bindSway) {
+// Thin a plant out between two detail levels, so every leaf keeps its place.
+// With MSAA the plant dissolves in quarter steps of a pixel, and a little grain
+// smooths those. By default the distance to the root drives it, through the
+// four distances in span. With timed set, each instance carries its own share.
+export function blendModels(material,sampleCoverage={value:0},timed=false){
+  material.alphaToCoverage=true;
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+(timed?'-timed':'-bands');
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    shader.uniforms.uSampleCoverage=sampleCoverage;
+    if(timed)shader.vertexShader='attribute float stand; varying float vStand;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvStand=stand;');
+    else shader.vertexShader='attribute vec4 span; varying float vStand;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      vStand=1.;
+      #ifdef USE_INSTANCING
+        float away=distance(cameraPosition,(modelMatrix*instanceMatrix[3]).xyz);
+        vStand=smoothstep(span.x,span.y,away)*(1.-smoothstep(span.z,span.w,away));
+      #endif
+      #include <project_vertex>
+      if(vStand<=0.)gl_Position=vec4(2.,2.,2.,1.);
+    `);
+    shader.fragmentShader='varying float vStand; uniform float uSampleCoverage;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',`
+      #ifdef USE_ALPHATEST
+        if(diffuseColor.a<alphaTest)discard;
+      #endif
+      diffuseColor.a=1.;
+      if(vStand<.995){
+        float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+        if(uSampleCoverage>.5){
+          diffuseColor.a=clamp(vStand+.25*(grain-.5),0.,1.);
+          if(diffuseColor.a<.1)discard;
+        }else if(grain>=vStand)discard;
+      }
+    `);
+  };
+}
+
+export function forestMaterial(world,atlas,bindSway,blend=false) {
   // The shared sheet supplies the distant cut-out leaf clusters. Only
   // mature bark gets the existing repeating wood and lichen textures.
   // Modelled flowers and leaves keep their own pigment.
@@ -262,6 +300,7 @@ export function forestMaterial(world,atlas,bindSway) {
       `).replace('#include <color_fragment>','#include <color_fragment>\n'+bark+veins);
     };
   }
+  if(blend)blendModels(material,world.sampleCoverage);
   world.lightPlants(material,{leaf:.69,facets:true});
   return material;
 }

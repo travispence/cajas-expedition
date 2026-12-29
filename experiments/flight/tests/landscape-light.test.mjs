@@ -220,18 +220,51 @@ test('air map exposes half-float texture with extension fallback and player shad
     sampleHeight:()=>0,
     sampleBase:()=>0,
     treesNear:()=>nearTrees,
-    setTreeShadows:(active,p)=>treeShadowCalls.push([active,p?.x]),
+    setTreeShadows:(active,area,strength)=>treeShadowCalls.push([active,area.active,area.covers(42,0,-10,1),strength]),
   };
   const update=playerShadows(renderer,scene,sun,world,{group:condorGroup},{group:hikerGroup});
   hikerGroup.position.set(42,0,-10);
   update(new THREE.Vector3(-40,30,0),true);
   assert.equal(sun.shadow.camera.right,5);
-  assert.deepEqual(treeShadowCalls.at(-1),[false,42]);
+  assert.deepEqual(treeShadowCalls.at(-1).slice(0,2),[false,false]);
 
   nearTrees=true;
   for(let i=0;i<36;i++)update(new THREE.Vector3(-40,30,0),true);
-  assert.equal(sun.shadow.camera.right,16);
-  assert.deepEqual(treeShadowCalls.at(-1),[true,42]);
+  assert.equal(sun.shadow.camera.right,18);
+  assert.deepEqual(treeShadowCalls.at(-1),[true,true,true,1]);
+
+  // A capable renderer sees further, at about the same size of texel.
+  const texel=2*sun.shadow.camera.right/sun.shadow.mapSize.x;
+  world.fineShadows=true;
+  for(let i=0;i<60;i++)update(new THREE.Vector3(-40,30,0),true);
+  assert.equal(sun.shadow.camera.right,32);
+  assert.equal(sun.shadow.mapSize.x,2048);
+  assert.ok(Math.abs(2*32/2048-texel)<.005);
+});
+
+test('the shade of a tree is settled long before the hiker reaches it',()=>{
+  const renderer={shadowMap:{}},scene=new THREE.Scene(),sun=new THREE.DirectionalLight();
+  const parent=new THREE.Group(),hiker=new THREE.Group(),bird=new THREE.Group();
+  parent.add(hiker,bird);
+  bird.visible=false;
+  const camera=new THREE.PerspectiveCamera();
+  camera.lookAt(1,0,0);
+  camera.updateMatrixWorld();
+  let area,strength;
+  const world={fineShadows:true,sampleHeight:()=>0,sampleBase:()=>0,treesNear:()=>true,setTreeShadows:(on,a,s)=>{area=a;strength=s;}};
+  const update=playerShadows(renderer,scene,sun,world,{group:bird},{group:hiker},camera);
+  const seen=[];
+  // An 8 m tree stands at the origin. Walk up to it from 60 m away.
+  for(let x=-60;x<=-1;x+=.5){
+    hiker.position.set(x,0,0);
+    sun.shadow.map??={dispose(){}};
+    update(new THREE.Vector3(-30,45,12),true,null,true);
+    seen.push([-x,area.covers(0,0,0,8),strength]);
+  }
+  const first=seen.find(([,on])=>on);
+  assert.ok(first[0]>38,'the tree casts from '+first[0]+' m');
+  // Once it casts it never lets go, and the darkness stays the same.
+  for(const [d,on,s] of seen)if(d<=first[0]){assert.ok(on,d+' m');assert.equal(s,1);}
 });
 
 test('first person can receive grove shadows without rendering a hiker in open terrain or under a hidden parent',()=>{
@@ -246,7 +279,10 @@ test('first person can receive grove shadows without rendering a hiker in open t
   const day=new THREE.Vector3(-6,6,-4);
   update(day,true,null,true);
   assert.equal(casting,true);
-  assert.equal(sun.shadow.needsUpdate,true);
+  // Only the wind moves this shade, so every second frame reuses the map.
+  const drawn=[sun.shadow.needsUpdate];
+  for(let i=0;i<3;i++){update(day,true,null,true);drawn.push(sun.shadow.needsUpdate);}
+  assert.ok(drawn[0]!==drawn[1]&&drawn[1]!==drawn[2]&&drawn[2]!==drawn[3]);
   assert.equal(hiker.visible,false);
   for(const state of [[true,true,false,true],[false,true,true,true],[true,false,true,true],[true,true,true,false]]){
     const [visible,enabled,near,walking]=state;

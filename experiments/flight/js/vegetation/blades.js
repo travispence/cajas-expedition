@@ -30,6 +30,8 @@ export const grassPortraitGLSL=`
     return mix(1.,keep,uPortrait.w*overlap*need*shelter);
   }
 `;
+// The furthest any vertex lies from the middle of its blade, in blade units.
+const spineReach=.5;
 const shapes={
   // leaves, segments, full range, end, mode, flexibility
   meadow:  [10,2,14,20,0,1.08],
@@ -43,6 +45,8 @@ const shapes={
   fern:    [6,2,8,16,0,.42],
   rush:    [8,2,11,29,0,.72],
 };
+// A modeled tussock is complete inside this distance, times .68 to 1 by site.
+export const tuftFull=shapes.tussock[2];
 function grassGeometry(form,magnified=false){
   const [leaves,joints]=shapes[form];
   const tussock=form==='tussock',fine=form==='fine'||form==='short',far=form==='stand',reeds=form==='rush';
@@ -51,8 +55,14 @@ function grassGeometry(form,magnified=false){
   const fans=[];
   let seed=412+leaves*331;
   const roll=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  // Each vertex also keeps its offset from the middle of its own blade. The
+  // shader thins a blade by drawing its edges in, and never changes its height.
+  const spine=[],middle=[0,0,0];
+  const centreOn=(x,y,z)=>{middle[0]=x;middle[1]=y;middle[2]=z;};
   function vertex(x,y,z,color,light){
     points.push(x,y,z);
+    for(const e of [x-middle[0],y-middle[1],z-middle[2]])spine.push(Math.round(Math.max(-1,Math.min(1,e/spineReach))*32767));
+    spine.push(0);
     pigment.push(...[color.r,color.g,color.b].map(c=>Math.round(Math.min(1,c*light)*255)));
   }
   function strip(start,n){
@@ -87,12 +97,14 @@ function grassGeometry(form,magnified=false){
       for(let j=0;j<=6;j++){
         const t=j/6,r=t*length,y=t*(2.1-1.34*t)*height-.018;
         const w=magnified?.0035-.00275*t:.004;
+        centreOn(x*r,y,z*r);
         for(const sign of j===6?[0]:[-1,1])vertex(x*r+w*z*sign,y,z*r-w*x*sign,tint,.35+.58*t);
       }
       strip(back,6);
       for(let j=1;j<6;j++){
         const t=j/6,r=t*length,y=t*(2.1-1.34*t)*height-.018;
         const size=length*.24*Math.sin(t*2.6+.53);
+        centreOn(x*r,y,z*r);
         for(const sign of [-1,1]){
           const k=points.length/3;
           if(magnified){
@@ -134,6 +146,7 @@ function grassGeometry(form,magnified=false){
           const f=l/7,t=(5+f)/6;
           const r=t*length,y=t*(2.1-1.34*t)*height-.018;
           const w=(l%2?.83:1.14)*.034*length*Math.sin(.028+3.1*f);
+          centreOn(x*r,y,z*r);
           for(const s of l===7?[0]:[-1,0,1])
             vertex(x*r+z*w*s,y-Math.abs(s)*.22*w,z*r-x*w*s,tint,s===0?1.54:.98+s*.18);
         }
@@ -160,9 +173,14 @@ function grassGeometry(form,magnified=false){
       // Broad basal fans viewed across a ridge or overhead. Lift the outer
       // shoulder so the whole triangle never disappears below a steep slope.
       const foot=.076*ring,tip=.02+.15*roll();
+      const end=[x*spread+z*twist,height,z*spread-x*twist];
+      // A thin fan folds its shoulder down to the foot. Left halfway up, the
+      // bend in the wind would open the triangle again.
+      centreOn(x*foot,-.047,z*foot);
       vertex(x*foot-z*thickness,-.047,z*foot+x*thickness,tint,.18);
       vertex(x*.19+z*thickness,.17+tip,z*.19-x*thickness,tint,.49);
-      vertex(x*spread+z*twist,height,z*spread-x*twist,tint,1.03);
+      centreOn(...end);
+      vertex(...end,tint,1.03);
       indices.push(start,start+1,start+2);
       fans.push({a,foot,spread,height,twist,tint:tint.clone()});
       continue;
@@ -192,6 +210,7 @@ function grassGeometry(form,magnified=false){
       // The stalk keeps its original joints so that the seed head stays on it.
       const curlSide=stalk?0:side*(arch?.19+.64*t:.82*t);
       const flat=Math.sqrt(1-curlSide*curlSide);
+      centreOn(x*reach*(arch?1.26:1)+z*twist*t*t,rise,z*reach*(arch?1.26:1)-x*twist*t*t);
       for(const sign of j===segments?[0]:fold?[-1,0,1]:[-1,1]){
         const offset=width*sign*flat+twist*t*t;
         const depth=reach*(arch?1.26:1)+width*(sign*curlSide+(!sign&&fold?(magnified&&tussock?.83:.49):0));
@@ -217,6 +236,7 @@ function grassGeometry(form,magnified=false){
         const joint=Math.floor(along),weight=along-joint;
         const on=k=>at(joint,k)*(1-weight)+at(joint+1,k)*weight;
         const u=on(0),v=on(1),d=on(2);
+        centreOn(u,v,d);
         const a=j*2.4+.7*pr(),dx=Math.sin(a),dz=Math.cos(a);
         const length=(.026+.047*(1-f))*(.46+.54*pr());
         const h=.021+.056*(1-f)+.023*pr();
@@ -253,6 +273,7 @@ function grassGeometry(form,magnified=false){
         };
         const onStem=k=>at(joint,k)*(1-weight)+at(joint+1,k)*weight;
         const u=onStem(0),v=onStem(1),d=onStem(2);
+        centreOn(u,v,d);
         const a=j*2.399963+.67*roll(),dx=Math.sin(a),dz=Math.cos(a);
         const span=(.012+.028*(1-f))*(.75+.5*roll());
         const rise=.035+.034*roll()-.016*f,width=.0021+.0028*roll();
@@ -287,6 +308,7 @@ function grassGeometry(form,magnified=false){
         const t=j/steps,reach=fan.foot*(1-t)+outward*t*(.48+.52*t);
         const rise=tall*t*(1.44-.44*t)-.047*(1-t)-(dry?.128:0)*t*t*t;
         const w=width*(1-.66*t);
+        centreOn(x*reach+z*twist*t*t,rise,z*reach-x*twist*t*t);
         for(const edge of j===steps?[0]:[-1,1]){
           const dx=twist*t*t+edge*w*(1-.41*t);
           const r=reach+edge*w*t*.64;
@@ -299,6 +321,7 @@ function grassGeometry(form,magnified=false){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
   geometry.setAttribute('color',new T.Uint8BufferAttribute(pigment,3,true));
+  geometry.setAttribute('spine',new T.Int16BufferAttribute(spine,4,true));
   // One static byte per vertex, shared by every instance of the shape.
   const plume=new Uint8Array(points.length/3);
   if(panicle>=0)plume.fill(1,panicle);
@@ -374,7 +397,7 @@ float bladeLight(){
           texture2DCompare(directionalShadowMap[0],uv+vec2(stepUV.x,0.),p.z),w.x),
       mix(texture2DCompare(directionalShadowMap[0],uv+vec2(0.,stepUV.y),p.z),
           texture2DCompare(directionalShadowMap[0],uv+stepUV,p.z),w.x),w.y);
-    return mix(1.,lit,sun.shadowIntensity);
+    return mix(1.,lit,sun.shadowIntensity*shadowReach(p.xy));
   #else
     return getShadowMask();
   #endif
@@ -400,6 +423,7 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new T.Vect
       uWildlife:focus,uPortrait:focus.portrait??{value:new T.Vector4(0,0,0,-1)},uFlower:focus.flower??{value:new T.Vector4(0,0,0,0)},uGrassSun:sun,uGrassSunlight:sunlight,uDamp:wind.wetness??{value:0}});
     shader.vertexShader=plantWind(shader,wind)+`
       attribute float plume;
+      attribute vec4 spine;
       uniform float uBreeze,uGrassSunlight,uDamp,uLift,uPigment;
       uniform vec3 uGrassSun;
       uniform vec4 uWildlife,uBladeRange,uFlower,uPortrait;
@@ -412,14 +436,21 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new T.Vect
       float seed=fract(dot(fract(root.xz*vec2(.371,.163)),vec2(31.85,19.74)));
       float fieldLens=${grassLensGLSL};
       float effectiveDistance=uBladeRange.z==1. ? rootDist/(1.+2.5*fieldLens) : rootDist;
-      float fade=uLift*(1.-smoothstep(uBladeRange.x*(.68+.32*seed),uBladeRange.y*(.78+.22*seed),effectiveDistance));
-      bool grassCulled=fade<=.001;
+      // Distance changes the width of a blade and never its height, so a
+      // clump neither sprouts nor sinks as the hiker walks up to it.
+      float slim=1.-smoothstep(uBladeRange.x*(.68+.32*seed),uBladeRange.y*(.78+.22*seed),effectiveDistance);
+      // The broad far fans are plain up close. Narrow them to fine stems that
+      // stand among the modeled blades.
+      if(uBladeRange.z==3.)slim*=(plume>1.5 ? fieldLens : 1.-fieldLens)*mix(.045,1.,smoothstep(3.5+seed*2.,13.+seed*5.,rootDist));
+      float fade=uLift;
+      bool grassCulled=fade*slim<=.001;
       if(!grassCulled){
-        if(uBladeRange.z==3.){
-          float detail=fieldLens;
-          float scale=plume>1.5 ? detail : 1.-detail;
-          fade*=scale*smoothstep(3.5+seed*2.,13.+seed*5.,rootDist);
+        if((uBladeRange.z==1. || uBladeRange.z==3.) && rootDist<3.4){
+          // Only the part of a blade right at the lens thins out of view.
+          vec3 near=root+mat3(modelMatrix*instanceMatrix)*transformed-cameraPosition;
+          slim*=smoothstep(.09,.6,dot(near,near));
         }
+        transformed-=${spineReach.toFixed(1)}*spine.xyz*(1.-slim);
         float gust=windGust(root.xz,uBreeze);
         if(uBladeRange.z==4. && plume>.5){
           float ripe=smoothstep(.24,.72,fract(seed*3.73));
@@ -469,7 +500,6 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new T.Vect
             fade*=mix(.028,1.,smoothstep(.63*uFlower.w,uFlower.w+.36,side));
           }else fade*=1.-.84*pressure;
         }
-        if(uBladeRange.z==1.)fade*=smoothstep(.53,2.1,max(distance(root.xz,cameraPosition.xz),abs(root.y-cameraPosition.y)-1.6));
         transformed*=fade;
       }
     `).replace('#include <project_vertex>',`

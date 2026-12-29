@@ -4302,7 +4302,7 @@ async function init(){
         unavailable:wildlifeUnavailable,enable:enableWildlife,study:id=>closeUps.open(id)});
     }
     buildCharacters();
-    updateShadows=fullScenery ? playerShadows(renderer,scene,sun,world,condor,hiker) : ()=>{};
+    updateShadows=fullScenery ? playerShadows(renderer,scene,sun,world,condor,hiker,camera) : ()=>{};
     descent=createDescent(world,pilot,routeData);
     populatePlaces();populateRoutes();setupControls();syncPreferencesUI();
     atmosphere(preferences.atmosphere);setQuality(preferences.quality);applyDistances();world.setVegetation(preferences.vegetation);

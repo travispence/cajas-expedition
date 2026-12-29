@@ -1,6 +1,21 @@
 import {cloudGLSL} from './landscape-weather.js';
 import {cloudFogGLSL,volumeGLSL} from './weather-volume.js';
 import * as THREE from '../vendor/three.module.js';
+import {createShadowWindow} from './shadow-window.js';
+
+// Let the shadow map end in a soft rim everywhere it is read. The painted
+// shade under distant trees takes over across the same few metres.
+// shadowReach is 1 inside the map and 0 past its edge.
+const lookup='return mix( 1.0, shadow, shadowIntensity );';
+const shadowChunk=THREE.ShaderChunk.shadowmap_pars_fragment;
+if(!shadowChunk.includes(lookup))throw Error('Three.js changed its shadow lookup.');
+THREE.ShaderChunk.shadowmap_pars_fragment=shadowChunk
+  .replace('float getShadow(',`float shadowReach(vec2 at){
+    vec2 rim=abs(at-.5);
+    return 1.-smoothstep(.39,.5,max(rim.x,rim.y));
+  }
+  float getShadow(`)
+  .replace(lookup,'return mix( 1.0, shadow, shadowIntensity*shadowReach(shadowCoord.xy) );');
 
 export function shareGeometry(source) {
   const geometry=new THREE.BufferGeometry();
@@ -11,6 +26,12 @@ export function shareGeometry(source) {
   for(const group of source.groups)geometry.addGroup(group.start,group.count,group.materialIndex);
   return geometry;
 }
+
+// Three draws the lowest number first. Leaves are cut out of their cards in the
+// fragment shader, so the GPU can only skip a hidden one if whatever covers it
+// is already drawn. Work outwards from the lens, then fill what is left with
+// the costly ground and sky. All of these test depth, so only speed depends on it.
+export const DRAW_ORDER={turf:-1,tree:-.8,grove:-.7,infill:-.5,rock:.5,canopy:.6,woodland:.7,skyline:.8,ground:5,sky:6};
 
 export function freezeStatic(object) {
   object.updateMatrix();
@@ -453,25 +474,42 @@ export function ridgeSunlight(sampleGround,point,ray) {
   return 1-THREE.MathUtils.smoothstep(crest,ray.y-.055,ray.y+.05);
 }
 
-// A small moving shadow frustum resolves feet and feather tips without
-// drawing the entire massif into a shadow map. Ridges use the DEM above.
-export function playerShadows(renderer,scene,sun,world,condor,hiker) {
+// A moving shadow frustum resolves feet and feather tips without drawing the
+// entire massif into a shadow map. Ridges use the DEM above.
+// Among trees it widens and slides ahead of the lens. Shade is then already
+// on the ground when it comes into view, instead of growing in on approach.
+const closeSpan=5, woodLead=15;
+const upright=new THREE.Vector3(0,1,0);
+export function playerShadows(renderer,scene,sun,world,condor,hiker,camera) {
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFShadowMap;
   sun.castShadow=true;
   scene.add(sun.target);
   const shadow=sun.shadow;
-  shadow.mapSize.set(1024,1024);
-  let span=5;
-  Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:1,far:118});
-  shadow.camera.updateProjectionMatrix();
   shadow.normalBias=.022;
-  shadow.bias=-.00016;
   shadow.autoUpdate=false;
   shadow.needsUpdate=true;
   shadow.intensity=0;
-  const direction=new THREE.Vector3();
-  const focus=new THREE.Vector3();
+  let span=closeSpan,depth=0,resting=false;
+  function setSize(size){
+    if(shadow.mapSize.x===size)return;
+    shadow.mapSize.set(size,size);
+    shadow.map?.dispose?.();
+    shadow.map=null;
+  }
+  function frame(size,distance){
+    span=size;depth=distance;
+    Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:1,far:2*depth+30});
+    shadow.camera.updateProjectionMatrix();
+    // The bias is a fraction of the depth range. Keep it at 19 mm.
+    shadow.bias=-.019/(shadow.camera.far-1);
+  }
+  shadow.mapSize.set(1024,1024);
+  frame(closeSpan,44);
+  const direction=new THREE.Vector3(),cast=new THREE.Vector3(0,1,0);
+  const focus=new THREE.Vector3(),centre=new THREE.Vector3();
+  const right=new THREE.Vector3(),up=new THREE.Vector3();
+  const woods=createShadowWindow();
   return (light,enabled,subject,firstPerson=false)=>{
     const actor=condor.group.visible?condor.group:hiker.group;
     const p=subject ? focus.set(subject.x,subject.y,subject.z) : actor.position;
@@ -480,24 +518,49 @@ export function playerShadows(renderer,scene,sun,world,condor,hiker) {
     // In the walking lens the avatar is deliberately hidden. Its position
     // remains the focus for the canopy, with no invisible hiker caster.
     const walk=firstPerson && !subject && !condor.group.visible && actor.parent.visible;
-    const nearby=enabled && !condor.group.visible && Boolean(world.treesNear?.(p.x,p.z,16));
+    // Look past the edge of the shadow window, so it is never seen to open.
+    const nearby=enabled && !condor.group.visible && Boolean(world.treesNear?.(p.x,p.z,58) || world.valleyForest?.treesNear?.(p.x,p.z,58));
     const active=enabled && (subject || (actor.visible && actor.parent.visible) || (walk && nearby)) &&
       altitude<28 && direction.y>.15;
     const lit=active ? ridgeSunlight(world.sampleBase,p,direction) : 0;
     const intensity=lit>.005 ? .83*lit*(1-THREE.MathUtils.smoothstep(altitude,16,28)) : 0;
     const woodland=intensity>0 && nearby;
-    world.setTreeShadows?.(woodland,p);
-    const targetSpan=woodland ? 16 : 5;
-    if(Math.abs(targetSpan-span)>.02){
-      span+=(targetSpan-span)*(intensity>0 ? .18 : 1);
-      if(Math.abs(targetSpan-span)<=.02)span=targetSpan;
-      Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span});
-      shadow.camera.updateProjectionMatrix();
+    const fine=world.fineShadows ?? false;
+    // Half the width of the window. Both sizes keep about 3 cm to a texel.
+    const wide=fine ? 32 : 18;
+    setSize(woodland && fine ? 2048 : 1024);
+    const target=woodland ? wide : closeSpan;
+    // Ease between the two only while a shadow is already on screen.
+    const next=!shadow.intensity || Math.abs(target-span)<=.02 ? target : span+(target-span)*.18;
+    // Hold the light still between steps too small to see. Together with whole
+    // texel steps below, this keeps the edges of the shade from crawling.
+    if(cast.dot(direction)<1-1e-6)cast.copy(direction);
+    // At a low sun the window lies along the ground, and needs more depth.
+    const reach=Math.max(44,Math.min(230,next/Math.tan(Math.asin(Math.min(.999,cast.y)))+26));
+    if(next!==span || Math.abs(reach-depth)>1)frame(next,reach);
+    centre.copy(p);
+    if(woodland && camera && !subject){
+      camera.getWorldDirection(focus).setY(0);
+      if(focus.lengthSq()>1e-6)centre.addScaledVector(focus.normalize(),woodLead*wide/32);
+      centre.y=world.sampleBase(centre.x,centre.z);
     }
+    right.crossVectors(upright,cast).normalize();
+    up.crossVectors(cast,right);
+    const texel=2*span/shadow.mapSize.x;
+    for(const axis of [right,up]){
+      const at=centre.dot(axis);
+      centre.addScaledVector(axis,Math.round(at/texel)*texel-at);
+    }
+    if(woodland)woods.place(centre,cast,span);
+    woods.active=woodland;
+    world.setTreeShadows?.(woodland,woods,intensity/.83);
     shadow.radius=woodland ? 1.45 : 1;
     shadow.intensity=intensity;
-    shadow.needsUpdate=intensity>0 || !shadow.map;
-    sun.target.position.copy(p);
-    sun.position.copy(p).addScaledVector(direction,44);
+    // In the first person only the wind stirs this map. Redraw it on every
+    // second frame. The old one stays registered with the ground until then.
+    resting=walk && woodland && next===wide && shadow.map && !resting;
+    shadow.needsUpdate=intensity>0 && !resting || !shadow.map;
+    sun.target.position.copy(centre);
+    sun.position.copy(centre).addScaledVector(cast,depth);
   };
 }

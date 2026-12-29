@@ -7,6 +7,7 @@ import {cuticle} from './plant-cuticle.js';
 import {puyaFleece} from './optical-puya.js';
 import {inspectionCache,inspectionSite,specimenSurface,opticalBark} from './optical-plants.js';
 import { treeHabit } from './plant-art.js';
+import { blendModels } from './foliar-material.js';
 
 // Illustrative associations within the simulator's existing terrain classifications.
 const associations = {
@@ -27,7 +28,7 @@ const rootUp=new THREE.Vector3(0,1,0);
 const shrubs = new Set(['salvia','vallea','barnadesia','chuquiraga-shrub','lupine-shrub','berberis-shrub','gynoxys-corymbs',
   'brachyotum-bells','oreocallis-racemes','gaultheria-shoots','valeriana-microphylla']);
 
-export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees, canvasHabit=treeHabit, light = material => material,qualityState,colonyGround,activity,wind,brush,barkMaps}) {
+export function createWildFlora({parent, software, scatter, habitatAt, ground, hash, cuts, canvasSites, canvasTrees, canvasHabit=treeHabit, light = material => material,sampleCoverage,qualityState,colonyGround,activity,wind,brush,barkMaps}) {
   const group=new THREE.Group();
   group.name='Wild páramo flora';
   parent.add(group);
@@ -72,6 +73,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
   const closeMaterial=specimenSurface(false),spikeMaterial=specimenSurface(false);
   closeMaterial.onBeforeCompile=spikeMaterial.onBeforeCompile=leafMaterial.onBeforeCompile;
   if(!software){
+    blendModels(leafMaterial,sampleCoverage,true);
     light(leafMaterial,{facets:true});
     light(closeMaterial,{facets:true});
     light(spikeMaterial,{facets:true});
@@ -90,6 +92,15 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), bounds=new THREE.Sphere();
   const previousRotation=new THREE.Quaternion();
   let lastAspect=0,lastFov=0, lastQuality='', meshTriangles=0;
+  // How much of each plant shows, while its card and its model trade places
+  const shares=n=>new THREE.InstancedBufferAttribute(new Float32Array(n),1).setUsage(THREE.DynamicDrawUsage);
+  let settling=false;
+  function stand(mesh,share){
+    const i=mesh.count++;
+    mesh.setMatrixAt(i,transform.matrix);
+    mesh.geometry.attributes.stand?.setX(i,share);
+    return {mesh,instance:i};
+  }
   function buildCards(image) {
     const texture=new THREE.Texture(image);
     texture.colorSpace=THREE.SRGBColorSpace; texture.needsUpdate=true;
@@ -104,10 +115,12 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
         mvPosition.xyz += mat3(modelViewMatrix)*vec3(instanceMatrix[1].x,0.,instanceMatrix[1].z)*position.y;
         gl_Position=projectionMatrix*mvPosition;`);
     };
+    blendModels(cardMaterial,sampleCoverage,true);
     light(cardMaterial);
     const quad=new THREE.PlaneGeometry(1,1).translate(0,.375,0);
     tiles=new THREE.InstancedBufferAttribute(new Float32Array(MAX_SITES*2),2);
     quad.setAttribute('atlasCell',tiles);
+    quad.setAttribute('stand',shares(MAX_SITES));
     cards=new THREE.InstancedMesh(quad,cardMaterial,MAX_SITES);
     cards.frustumCulled=false; cards.count=0; group.add(cards);
   }
@@ -150,6 +163,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
         revision++;
         return;
       }
+      geometry.setAttribute('stand',shares(16));
       const mesh=new THREE.InstancedMesh(geometry,leafMaterial,16);
       mesh.count=0; mesh.frustumCulled=false; group.add(mesh);
       models.set(form,mesh); revision++;
@@ -330,7 +344,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     }
     return Math.sqrt(best);
   }
-  function update(camera, enabled, quality) {
+  function update(camera, enabled, quality, dt=0) {
     group.visible=enabled;
     if(!enabled){visible.length=0;visibleForms.length=0;previous.x=Infinity;return;}
     if(!atlas){if(!pending && performance.now()>=retryAt)loadAtlas();return;}
@@ -347,7 +361,7 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     const tight=camera.fov<25;
     const viewStable=previous.distanceToSquared(eye)<(tight?.008:1) &&
       Math.abs(previousRotation.dot(camera.quaternion))>(tight?.999998:.99985);
-    if(viewStable && renderedRevision===revision && lastFov===camera.fov && lastAspect===camera.aspect && lastQuality===quality)return;
+    if(viewStable && !settling && renderedRevision===revision && lastFov===camera.fov && lastAspect===camera.aspect && lastQuality===quality)return;
     if(Math.abs(eye.x-originX)>16 || Math.abs(eye.z-originZ)>16)scatterSites(eye.x,eye.z);
     previous.copy(eye);renderedRevision=revision;lastFov=camera.fov;lastQuality=quality;
     const zoom=1/Math.tan(camera.fov*Math.PI/360);
@@ -383,8 +397,11 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
     const detail=specimen || camera.fov<=35;
     const budget=detail?195000:quality==='low'?40000:quality==='high'?Math.round(102000*lod):70000;
     let reserved=0;
+    settling=false;
     for(const s of visible) {
       const form=s.form;
+      let model=null;
+      s.twin=null;
       if(s===choice || (s.cover>(detail?.057:.076/lod) && reserved+form.triangles<=budget)){
         reserved+=form.triangles;
         loadForm(form);
@@ -409,18 +426,32 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
           mesh=inspection;
         }
         if(mesh && mesh.count<mesh.instanceMatrix.count){
-          setTransform(s);
-          s.mesh=mesh; s.instance=mesh.count;
-          mesh.setMatrixAt(mesh.count++,transform.matrix);
+          model=mesh;
           meshTriangles+=promote?detailed.index.count/3:form.triangles;
-          continue;
         }
       }
+      // Never trade a card for its model on one frame. The arriving one is
+      // whole by half way, and only then does the other start to thin.
+      const goal=Number(!!model),was=s.solid??goal;
+      s.solid=dt>0?THREE.MathUtils.clamp(was+(goal?dt:-dt)*2.6,0,1):goal;
+      if(s.solid!==goal){
+        settling=true;
+        const plain=models.get(form);
+        if(!model && plain && plain.count<plain.instanceMatrix.count)model=plain;
+      }
+      let solid=null;
+      if(model && s.solid>0){
+        setTransform(s);
+        solid=stand(model,Math.min(1,2*s.solid));
+        Object.assign(s,solid);
+      }
+      if(solid && s.solid===1)continue;
       const size=form.side*s.scale*(s.shoot ? Math.min(1,(48-Math.hypot(s.x-eye.x,s.y-eye.y,s.z-eye.z))*.115):1);
       transform.position.set(s.x,s.y,s.z);transform.quaternion.identity();transform.scale.set(s.flip*size,size,1);transform.updateMatrix();
       tiles.setXY(cards.count,form.tile%atlas.columns,atlas.rows-1-Math.floor(form.tile/atlas.columns));
-      s.mesh=cards; s.instance=cards.count;
-      cards.setMatrixAt(cards.count++,transform.matrix);
+      const card=stand(cards,solid?Math.min(1,2-2*s.solid):1);
+      if(solid && goal)s.twin=card;
+      else{s.twin=solid;Object.assign(s,card);}
     }
     // A turn can reorder the entire pool. Keep that upload when a cut also
     // changes a single instance before the next draw.
@@ -429,6 +460,11 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
       mesh.instanceMatrix.needsUpdate=true;
+      const share=mesh.geometry.attributes.stand;
+      if(!share)continue;
+      share.clearUpdateRanges();
+      share.addUpdateRange(0,mesh.count);
+      share.needsUpdate=true;
     }
     if(cards.count){
       tiles.clearUpdateRanges();
@@ -443,14 +479,20 @@ export function createWildFlora({parent, software, scatter, habitatAt, ground, h
       site.photoHidden = true;
       return () => { site.photoHidden = false; };
     }
-    const { mesh, instance } = site, original = new THREE.Matrix4();
-    mesh.getMatrixAt(instance, original);
-    mesh.setMatrixAt(instance, new THREE.Matrix4().makeScale(0, 0, 0));
-    mesh.instanceMatrix.clearUpdateRanges();
-    mesh.instanceMatrix.needsUpdate = true;
-    return () => {
-      mesh.setMatrixAt(instance, original);
+    // While a card and its model trade places, both are on screen.
+    const drawn = [{ mesh: site.mesh, instance: site.instance }, site.twin].filter(Boolean).map(({ mesh, instance }) => {
+      const original = new THREE.Matrix4();
+      mesh.getMatrixAt(instance, original);
+      mesh.setMatrixAt(instance, new THREE.Matrix4().makeScale(0, 0, 0));
+      mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.needsUpdate = true;
+      return { mesh, instance, original };
+    });
+    return () => {
+      for (const { mesh, instance, original } of drawn) {
+        mesh.setMatrixAt(instance, original);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
       // The temporary write changed the buffer version. Restore the upright
       // transforms before the cut system rebinds any neighbouring plants.
       revision++;

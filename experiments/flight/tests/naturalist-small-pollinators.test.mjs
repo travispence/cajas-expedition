@@ -146,7 +146,7 @@ test('wind yields gradually on the free host and never steals the observed speci
   const scene=new T.Group(),wind={value:0,gain:{value:1}};
   const flora=createWildFlora({parent:scene,wind,software:false});
   const a=new T.Vector3(5,2,1),b=new T.Vector3(2,4,-8);
-  const shader={uniforms:{},vertexShader:'#include <begin_vertex>'};
+  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <alphatest_fragment>'};
   flora.materials[0].onBeforeCompile(shader);
   const contact=shader.uniforms.uBrace.value;
   assert.equal(contact.z,0);

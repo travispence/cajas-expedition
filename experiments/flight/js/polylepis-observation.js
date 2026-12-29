@@ -123,17 +123,24 @@ export function observationGrove(parent,trees,material,cut){
     choices.sort((a,b)=>a.score-b.score);
     for(const m of batches.values())m.count=0;
     const next=new Map();
-    for(let i=0;i<Math.min(choices.length,count);i++){
-      const choice=choices[i],{root,id,key}=choice;
-      const mesh=batches.get(key);
-      if(!mesh){if(!busy)grow(choice);continue;}
-      const fade=dt>0?Math.min(1,(active.get(id)??0)+dt*5.6):1;
-      next.set(id,fade);
+    function show(choice,fade){
+      const {root,id,key}=choice,mesh=batches.get(key);
+      if(mesh.count===UP_LIMIT)return;
+      next.set(id,{choice,fade});
       mesh.setMatrixAt(mesh.count,root.matrix);mesh.setColorAt(mesh.count,root.color);
       mesh.geometry.attributes.paperGrowth.setX(mesh.count++,fade);
       stats.living++;stats.triangles+=mesh.geometry.index.count/3;
     }
-    active.clear();for(const [id,f] of next)active.set(id,f);
+    const ease=dt*2.4;
+    for(let i=0;i<Math.min(choices.length,count);i++){
+      const choice=choices[i];
+      if(!batches.has(choice.key)){if(!busy)grow(choice);continue;}
+      show(choice,dt>0?Math.min(1,(active.get(choice.id)?.fade??0)+ease):1);
+    }
+    // A tree that lost its place lets go of the detail as gently as it came.
+    if(dt>0)for(const [id,{choice,fade}] of active)
+      if(!next.has(id)&&fade>ease&&!cut(choice.root)?.felled)show(choice,fade-ease);
+    active.clear();for(const [id,entry] of next)active.set(id,entry);
     for(const m of batches.values()){
       m.visible=m.count>0;
       if(!m.visible)continue;

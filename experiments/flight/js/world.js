@@ -16,7 +16,7 @@ import { createDigging } from './digging.js';
 import { expeditionTerrain, makeGround } from './terrain/ground.js';
 import { prepareTerrain } from './terrain/detail.js';
 import { skyExposure, includeHighGround, terrainLightAtlas, landLightGLSL, sampleLandGLSL, rockBedsGLSL } from './terrain/daylight.js';
-import { mountainLight, alpineGLSL, landscapeLight, shareGeometry, freezeStatic, finishOpaqueFrame } from './alpine-light.js';
+import { mountainLight, alpineGLSL, landscapeLight, shareGeometry, freezeStatic, finishOpaqueFrame, DRAW_ORDER } from './alpine-light.js';
 import { cloudFogGLSL, createCloudVolume, volumeGLSL, volumeUniforms } from './weather-volume.js';
 import { canopyRain } from './canopy-rain.js';
 import { cloudGLSL, windGLSL, crownWindGLSL, rainRippleGLSL, wetTreadGLSL } from './landscape-weather.js';
@@ -38,9 +38,10 @@ import { guanPerches } from './montane/guan-perch.js';
 import { canopyNames, forestBelt, forestTree, infillSprays, jayBoughs } from './montane/trees.js';
 import { cushionHabitat } from './montane/wetland.js';
 import { loadPolylepis, woodlandDetail } from './polylepis.js';
+import { casterDepth, treeCaster } from './tree-shadows.js';
 import { observationGrove } from './polylepis-observation.js';
 import {herbLayer,herbLayerGLSL,woodFloorLightGLSL} from './vegetation/litter.js';
-import {focusGrass,grassLensGLSL,grassPortraitGLSL} from './vegetation/blades.js';
+import {focusGrass,grassLensGLSL,grassPortraitGLSL,tuftFull} from './vegetation/blades.js';
 import { closeTree, createGrassBlades, createLandscapePlants, loadPlantArtwork, PLANT, treeHabit, fillTussocks } from './plant-art.js';
 import { BED_DIVISIONS, COVER, COVER_NAMES, GROUND_STYLES, buildHillRelief, streambedSurface, buildSummitCrags, createRockGeometry, createRockSurface, createSurfaceTextures, loadGroundTexture, loadLandCover, loadSceneryManifest, nonVegetated, prefetchScenery, woodlandSuitability } from './scenery.js';
 import { makeLakeMargin, lakeEdgeGLSL, lakeSampleGLSL } from './lake-margin.js';
@@ -239,7 +240,7 @@ export function makeSky() {
     `,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(54000, 28, 16), material);
-  mesh.name = 'High Andean sky'; mesh.frustumCulled = false; mesh.renderOrder = -100;
+  mesh.name = 'High Andean sky'; mesh.frustumCulled = false; mesh.renderOrder = DRAW_ORDER.sky;
   return { mesh, uniforms };
 }
 
@@ -632,7 +633,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   // and stone footprints. Shade changes need no extra draw or depth pass.
   const shadeEnabled={value:0};
   Object.assign(alpine,{uUnderstory:{value:floorTexture},uUnderstoryOrigin:floorCenter,
-    uUnderstoryScale:{value:1/floorSpan},uUnderstoryActive:shadeEnabled});
+    uUnderstoryScale:{value:1/floorSpan},uUnderstoryActive:shadeEnabled,uTreeShade:{value:0}});
   // Keep the coarse root shade and the much finer blade contacts in
   // independent channels. Each follows the same buffer as its plants.
   const meadowSpan=52;
@@ -893,7 +894,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
             float spots=smoothstep(.18,.77,.50*tuft+.33*hummock+.17*broad);
             float direct=leaves*(.48+.45*spots)*uWeatherLight;
             float stone=texture2D(uFloor,floorUv+ray*.85).a;
-            canopyShade=proximity*min(.83,.31*contacts.b+direct*mix(.42,.82,smoothstep(7.,19.,groundDistance)));
+            float stamp=mix(.42,.82,smoothstep(7.,19.,groundDistance));
+            #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+              // Where the trees cast real shade, leave only the soft part.
+              stamp=mix(stamp,.42,uTreeShade*shadowReach(vDirectionalShadowCoord[0].xy));
+            #endif
+            canopyShade=proximity*min(.83,.31*contacts.b+direct*stamp);
             rootShade+=(1.-rootShade)*stone*.74*proximity*uWeatherLight;
           }
         }
@@ -1109,6 +1115,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     terrainTriangles += chunk.triangleCount;
     const mesh = freezeStatic(new THREE.Mesh(geometry, terrainMaterial));
     mesh.receiveShadow=true;
+    mesh.renderOrder=DRAW_ORDER.ground;
     mesh.name = `Terrain ${sx},${sy}`;
     if (ridges) {
       geometry.computeBoundingBox();
@@ -1230,6 +1237,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
 
   if (eastRidges && withTerrainMesh && !previewTerrain) {
     const backdrop=valleySkyline(meta,eastRidges,gridToWorld,BASE,colors,terrainMaterial);
+    backdrop.renderOrder=DRAW_ORDER.ground;
     terrainGroup.add(freezeStatic(backdrop));
   }
   onProgress(48, 'Filling the real lake outlines');
@@ -1248,7 +1256,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   onProgress(60, 'Preparing woodland across the whole landscape');
   // The resident woodland carries the landscape at every height. Its two
   // detail levels cross-fade at fixed tree positions.
-  let vegetationEnabled = true, quality = 'high', scenery=sceneryQuality('high');
+  let vegetationEnabled = true, fineShadows = true, quality = 'high', scenery=sceneryQuality('high');
   let viewDistance = 28000, forestDistance = 2000;
   let artwork, artworkLoading, artworkRequested = false;
   const distanceUniforms = {
@@ -1447,17 +1455,17 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         ? 'instDist > uGrassInfillEnd + instRad'
         : 'instDist > uVegetationView + instRad';
       shader.vertexShader = rootVarying + treeVarying + `varying float vVegetationDistance;
-        ${card ? 'varying float vGrassFilter;' : ''}
+        ${card ? 'varying float vGrassFilter,vCardKeep;' : ''}
         ${foliage ? 'uniform vec3 uCrownSun;' : ''}
         ${isFar && views ? 'attribute float crownLimit; uniform float uCrownRange;' : ''}
-        uniform float uWalkingCameraClearance,uCardEnd,uCardInfill,uRosetteEnd; uniform vec4 uWildlife;
+        uniform float uCardEnd,uCardInfill,uRosetteEnd; uniform vec4 uWildlife;
         ${grassLayer?'uniform vec4 uFlower,uPortrait;\n'+grassPortraitGLSL:''}
         uniform float uVegetationView, uForestStart, uForestEnd, uGrassEnd, uShoreGrassEnd;
         uniform float uPlantArtwork, uGroundArtRange, uTreeArtRange;
         uniform float uGrassInfillEnd, uTreeInfillEnd, uNativeTrees, uFieldStart, uFieldEnd, uModelStart, uModelEnd, uRockEnd, uSampleCoverage;\n` + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
         bool instCulled = false;
-        ${card ? 'vGrassFilter=0.;' : ''}
+        ${card ? 'vGrassFilter=0.;vCardKeep=1.;' : ''}
         #ifdef USE_INSTANCING
           {
             vec3 instRoot = (modelMatrix * instanceMatrix[3]).xyz;
@@ -1521,11 +1529,21 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
               float end=uCardEnd*(.67+.33*phase);
               // Ease each fan down into its own patch of coloured turf.
               float weight=1.-smoothstep((.30+.19*site+.07*band)*uCardEnd,end,d);
+              // The modeled rosette has reached its full size by .60. Dissolve
+              // the card around it after that. Never shrink one into the other.
               if(uCardInfill>.5 && plantKind==3.)
-                weight*=smoothstep(.50*uRosetteEnd,.89*uRosetteEnd,d);
+                vCardKeep=smoothstep(.40*uRosetteEnd,.58*uRosetteEnd,d);
               if(uCardInfill<.5 && uPlantArtwork>.0)
                 weight*=1.-uPlantArtwork*(1.-smoothstep(.65*uGroundArtRange,uGroundArtRange,d));
-              if(weight<.003)instCulled=true;
+              ${views ? `
+              // Likewise, a modeled tussock is complete at tuft. The card
+              // keeps its size and dissolves over the next few strides.
+              if(plantKind<2.0 && uPlantArtwork<.5){
+                float tuft=${tuftFull.toFixed(1)}*(.68+.32*site)*(1.+2.5*${grassLensGLSL});
+                vCardKeep*=smoothstep(.60*tuft,.97*tuft,d);
+              }
+              ` : ''}
+              if(weight<.003 || vCardKeep<=0.)instCulled=true;
               transformed.xz*=sqrt(weight);
               transformed.y*=weight*(1.32-.32*weight);
             }
@@ -1568,23 +1586,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
                   float d = distance(instRoot.xz,cameraPosition.xz+ray.xz*section);
                   transformed *= smoothstep(.22,uWildlife.w+.6,d);
                 }
-                ${views && material.isMeshBasicMaterial ? `
-                if(plantKind<2.0 && uPlantArtwork<.5)
-                  {
-                    float phase=fract(dot(fract(instRoot.xz*vec2(.371,.163)),vec2(31.85,19.74)));
-                    float tuftRange=1.+2.5*${grassLensGLSL};
-                    transformed*=smoothstep(3.8+1.6*phase,11.+3.*phase,distance(cameraPosition,instRoot)/tuftRange);
-                  }
-                ` : ''}
                 if(uFlower.w>.35){
                   float studyGap=distance(instRoot.xz,uFlower.xz);
                   transformed*=smoothstep(uFlower.w*.63,uFlower.w+ .38,studyGap);
-                }
-                if (uWalkingCameraClearance > 0.0) {
-                  // Nearby individual blades replace the camera-facing
-                  // tussock artwork before it fills the walking lens.
-                  ${material.isMeshBasicMaterial ? 'if(plantKind<2.0)transformed*=smoothstep(.82,3.95,distance(cameraPosition.xz,instRoot.xz));' : ''}
-                  transformed *= smoothstep(.65, 2.1, length(cameraPosition-instRoot));
                 }
               }
             ` : ''}
@@ -1602,7 +1606,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         ${treeLayer ? 'vTreeEye = mvPosition.xyz;' : ''}
       `);
       shader.fragmentShader = rootVarying + (treeLayer ? hikerSightlineGLSL : '') + `varying float vVegetationDistance;
-        ${card ? 'varying float vGrassFilter;' : ''}
+        ${card ? 'varying float vGrassFilter,vCardKeep;' : ''}
+        ${grassLayer ? 'uniform float uWalkingCameraClearance;' : ''}
         uniform float uVegetationView, uForestStart, uForestEnd, uGrassEnd, uShoreGrassEnd;
         uniform float uPlantArtwork, uGroundArtRange, uTreeArtRange;
         uniform float uGrassInfillEnd, uTreeInfillEnd, uNativeTrees, uFieldStart, uFieldEnd, uModelStart, uModelEnd, uRockEnd, uSampleCoverage;\n` + shader.fragmentShader;
@@ -1658,7 +1663,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
             if(uSampleCoverage>.5){
               // The two crowns have different shapes. Let their silhouettes
               // overlap around the middle, then ease away the outgoing one.
-              treeCoverage=smoothstep(.04,.80,balance);
+              // The new crown is whole before the old one starts to thin.
+              treeCoverage=smoothstep(0.,.5,balance);
               if(treeCoverage<=0.)discard;
             } else if(vegetationDither ${fieldLayer ? '<' : '>='} simpleTree) discard;
           }` : ''}
@@ -1686,9 +1692,21 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         // near-black stems. Reduce scintillation without thinning roots.
         ${card ? 'diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vColor.rgb*vec3(.203,.184,.083),.52*vGrassFilter);' : ''}
         ${fieldTransition ? 'diffuseColor.a*=treeCoverage;' : ''}
+        ${grassLayer ? `
+        // Plants keep their size. Only what touches the walking lens, or has
+        // a finished model inside it, dissolves.
+        float keep=${card ? 'vCardKeep' : '1.'};
+        if(uWalkingCameraClearance>0.)keep*=smoothstep(.3,.8,vVegetationDistance);
+        if(keep<.995){
+          if(uSampleCoverage>.5){
+            diffuseColor.a*=clamp(keep+.25*(vegetationDither-.5),0.,1.);
+            if(diffuseColor.a<.1)discard;
+          }else if(vegetationDither>=keep)discard;
+        }
+        ` : ''}
       `);
     };
-    material.customProgramCacheKey = () => `cajas-vegetation-distance-v9-${card?'ground-atlas':layer}-${Boolean(fieldTrees)}-${!!rockReach}-${Boolean(nativeModel&&arborMap)}`;
+    material.customProgramCacheKey = () => `cajas-vegetation-distance-v10-${card?'ground-atlas':layer}-${Boolean(fieldTrees)}-${!!rockReach}-${Boolean(nativeModel&&arborMap)}`;
     if (rockLayers.has(layer)) return lightRocks(material);
     // Plant cards and models share the weather tint at every distance.
     // Lambert artwork already takes its colour from the scene lights.
@@ -1709,7 +1727,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     worldStyle?.bind(material, options?.stone ? 'stone' : options?.ground ? 'trail' : 'plant');
     return material;
   }
-  const lightRocks = material => lightPlants(material, {stone:true});
+  const stones=new Set();
+  const lightRocks = material => {stones.add(material);return lightPlants(material, {stone:true});};
   const lightTrails = material => lightPlants(material, {ground:true});
   // Ahead of the frame's first draw, so no half-drawn frame is set aside for it.
   const vegetation=createPlantQuality(),growing=vegetation.current;
@@ -1749,6 +1768,11 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
         }
       }
       for (const tile of rockTiles) tile.visible=tile.userData.inRange && inSight(camera.position,tile.boundingBox);
+      // The sculpted shore is 75,000 triangles. Skip it behind a ridge.
+      for (const {mat} of togllacocha?.patches??[]) {
+        if(!mat.geometry.boundingBox)mat.geometry.computeBoundingBox();
+        mat.visible=inSight(camera.position,mat.geometry.boundingBox);
+      }
     }
     if(views && vegetationEnabled)for(const tile of forestTiles){
       tile.group.visible=(tile.nearCrowns.visible || tile.farCrowns.visible) && (!ridges || inSight(camera.position,tile.bounds));
@@ -2342,6 +2366,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     if(limits)farCrowns.geometry.setAttribute('crownLimit',new THREE.InstancedBufferAttribute(limits,1));
     const tileGroup = freezeStatic(new THREE.Group()); tileGroup.name = `Resident woodland ${data.tx},${data.tz}`;
     nearCrowns.name='Woodland silhouettes';farCrowns.name='Distant woodland silhouettes';
+    nearCrowns.renderOrder=DRAW_ORDER.woodland;farCrowns.renderOrder=DRAW_ORDER.skyline;
     for (let j=0;j<count;j++) {
       const {x,y,z,h,r,turn,local}=data.trees[j];
       position.set(x,y,z);rotation.setFromAxisAngle(up,turn);scale.setScalar(h);
@@ -2403,6 +2428,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     hillside.userData.vegetationLayer='tussock';
     const sides=drawBatch(hillside,distanceUniforms.uSwardEnd,{upright:true,travel:12});
     sides.userData.vegetationLayer='tussock';
+    // These clumps also need modeled blades up close, or they vanish there.
+    tuftSources.push(sides);
     detailGroup.add(sides);
   }
   const infillTussocks = groundBatch(MAX_INFILL.grass, 'grass-infill');
@@ -2420,39 +2447,12 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     bufferedMesh(g, modelMaterial, treeCapacity, i>=firstLower
       ? 'Montane woodland '+canopyNames[i-firstLower] : `Forked Polylepis ${i + 1}`),
   );
-  const shadowFocus = { value: new THREE.Vector3() };
-  function makeTreeDepthMaterial(leafMap) {
-    const mat = new THREE.MeshDepthMaterial({
-      depthPacking: THREE.RGBADepthPacking,
-      map: leafMap ?? null,
-      alphaTest: leafMap ? .2 : 0,
-      side: THREE.DoubleSide,
-    });
-    mat.customProgramCacheKey = () => leafMap ? 'polylepis-crown-depth' : 'polylepis-wood-depth';
-    mat.onBeforeCompile = shader => {
-      bindSway(shader);
-      shader.uniforms.uShadowFocus = shadowFocus;
-      shader.vertexShader = 'uniform vec3 uShadowFocus;\n' +
-        shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-          #ifdef USE_INSTANCING
-            swayCrown(transformed,(modelMatrix*instanceMatrix[3]).xz);
-            transformed *= 1.0 - smoothstep(10.2, 15.2, distance((modelMatrix * instanceMatrix[3]).xz, uShadowFocus.xz));
-          #endif
-        `);
-    };
-    return mat;
-  }
-  // Keep montane sprays and their shadow silhouettes on the same sheet.
   // The Polylepis fallback may still share the original crown material.
   const evergreenCrown=arborMap?fieldTrees.crown.clone():fieldTrees?.crown;
   if(arborMap){
     evergreenCrown.map=arborMap;
     evergreenCrown.onBeforeCompile=fieldTrees.crown.onBeforeCompile;
   }
-  const treeDepthMaterials = fieldTrees ? [
-    makeTreeDepthMaterial(null), makeTreeDepthMaterial(evergreenCrown.map),
-    makeTreeDepthMaterial(fieldTrees.paperCrown.map),
-  ] : null;
   // Keep the bark and moss shader before adding the instanced distance pass.
   const barkShader=fieldTrees?.wood.onBeforeCompile;
   const fieldMaterials = fieldTrees ? [distanceMaterial(fieldTrees.wood, 'field-wood'), distanceMaterial(evergreenCrown, 'field-crown')] : [];
@@ -2466,7 +2466,6 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const label=i<firstLower ? `Taller Polylepis ${i+1}` : 'Montane woodland '+canopyNames[i-firstLower];
     const pinnate=j===1 && i<firstLower;
     const batch = bufferedMesh(g, pinnate?compoundCrown:fieldMaterials[j], fieldCapacity, label+' '+['wood','crown','epiphytes'][j]);
-    batch.customDepthMaterial = treeDepthMaterials[pinnate?2:j===1?1:0];
     return batch;
   })) ?? [];
   const fieldGroup = freezeStatic(new THREE.Group());
@@ -2475,7 +2474,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     const shapes=views && i<firstLower && woodlandDetail(fieldTrees.forms[i]);
     for(const [j,batch] of fieldBatches[i].entries()){
       const shape=shapes?shapes[j]:batch.geometry;
-      const display=drawBatch(batch,distanceUniforms.uFieldEnd,{focus:shadowFocus,shape});
+      const display=drawBatch(batch,distanceUniforms.uFieldEnd,{shape});
+      display.renderOrder=DRAW_ORDER.tree;
       fieldGroup.add(display);
     }
   }
@@ -2520,13 +2520,47 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   for(const mesh of puyas)infillGroup.add(drawBatch(mesh,distanceUniforms.uRosetteEnd,{travel:3,layer:'puya'}));
   const canopyMaterial = views && distanceMaterial(plants.material('woodland'),'tree-canopy');
   for (const mesh of modeledTrees) {
-    infillGroup.add(drawBatch(mesh,distanceUniforms.uModelEnd,fieldTrees ? {start:distanceUniforms.uFieldStart} : undefined));
-    if (views) infillGroup.add(drawBatch(mesh,distanceUniforms.uTreeInfillEnd,{
+    const stand=drawBatch(mesh,distanceUniforms.uModelEnd,fieldTrees ? {start:distanceUniforms.uFieldStart} : undefined);
+    stand.renderOrder=DRAW_ORDER.infill;
+    infillGroup.add(stand);
+    if (!views) continue;
+    const canopy=drawBatch(mesh,distanceUniforms.uTreeInfillEnd,{
       start:distanceUniforms.uModelStart,shape:plants.woodland,material:canopyMaterial,name:'Polylepis canopy',
-    }));
+    });
+    canopy.renderOrder=DRAW_ORDER.canopy;
+    infillGroup.add(canopy);
   }
   vegetationGroup.add(infillGroup, fieldGroup);
   fieldGroup.visible = false;
+  // The plain infill trees cast all of the shade, at every distance.
+  const casterSheet=views && fieldTrees && new THREE.MeshBasicMaterial({map:plants.texture,alphaTest:.25,side:THREE.DoubleSide});
+  const casterDepthMaterial=casterSheet && casterDepth('grove-'+Boolean(arborMap),bindSway,
+    'swayCrown(transformed,(modelMatrix*instanceMatrix[3]).xz);',arborMap && (shader=>{
+      // Negative U marks a montane spray, on its own sheet.
+      shader.uniforms.uMontaneSprays={value:arborMap};
+      shader.fragmentShader='uniform sampler2D uMontaneSprays;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        if(vMapUv.x<0.)diffuseColor*=texture2D(uMontaneSprays,vec2(-vMapUv.x,vMapUv.y));
+        else{
+          #include <map_fragment>
+        }
+      `);
+    }));
+  const treeCasters=casterSheet ? plants.trees.map((geometry,i)=>
+    treeCaster(geometry,casterSheet,casterDepthMaterial,256,'Tree shade '+(i+1))) : [];
+  const casterGroup=freezeStatic(new THREE.Group());
+  casterGroup.name='Tree shade';casterGroup.visible=false;
+  casterGroup.add(...treeCasters.map(c=>c.mesh));
+  vegetationGroup.add(casterGroup);
+  let castFrom=-1,castCuts=-1;
+  function fillCasters(area){
+    castFrom=area.revision;castCuts=plantCuts.revision;
+    for(const caster of treeCasters)caster.clear();
+    for(const tree of fieldCandidates){
+      if(!area.covers(tree.x,tree.y,tree.z,tree.h) || plantCuts.cutAt(tree)?.felled)continue;
+      treeCasters[tree.habit].add(tree.matrix);
+    }
+    for(const caster of treeCasters)caster.commit();
+  }
   let treeShadowsActive = false;
   function canopyCover(x,z) {
     if (!vegetationEnabled || !fieldGroup.visible) return 0;
@@ -2546,12 +2580,13 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     return false;
   }
-  function setTreeShadows(active, focusPoint) {
-    if (focusPoint) shadowFocus.value.copy(focusPoint);
-    const next = Boolean(active && vegetationEnabled && fieldGroup.visible && scenery.shadows);
-    if (next === treeShadowsActive) return;
-    treeShadowsActive = next;
-    for (const batch of fieldGroup.children) batch.castShadow = next;
+  // area: the window that playerShadows keeps ahead of the lens
+  function setTreeShadows(active, area, strength=1) {
+    treeShadowsActive = Boolean(active && vegetationEnabled && fieldGroup.visible && scenery.shadows);
+    casterGroup.visible = treeShadowsActive;
+    alpine.uTreeShade.value = treeShadowsActive && casterSheet ? strength : 0;
+    world.valleyForest?.cast(treeShadowsActive ? area : null);
+    if (treeShadowsActive && (castFrom!==area.revision || castCuts!==plantCuts.revision)) fillCasters(area);
   }
 
   let infillX = Infinity, infillZ = Infinity, loadedGrassRange = 0;
@@ -2725,7 +2760,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
       const i=Math.round((depth/2-z)/cell)*nx+Math.round((x+origin)/cell);
       const sheltered=colonyHabitat(i,false);
       const fungus=hash(x,z) < .08+.50*sheltered ? Math.floor(hash(x+143,z+331)*barkForms.length) : -1;
-      fieldCandidates.push({x, y, z, habit, fungus, matrix: matrix.clone(), color: color.clone()});
+      fieldCandidates.push({x, y, z, h, habit, fungus, matrix: matrix.clone(), color: color.clone()});
     }
   }
 
@@ -3124,6 +3159,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     rootsDirty=true;
     nativeTussocks=0;
     fieldCandidates.length = 0;
+    castFrom=-1;
     lastFieldEye.set(Infinity, Infinity, Infinity);
     const grass=distanceUniforms.uGrassInfillEnd.value,trees=distanceUniforms.uTreeInfillEnd.value;
     loadedGrassRange=grass;
@@ -3200,7 +3236,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     layer.receiveShadow=true;
     const display=form==='tussock' ? layer : drawBatch(layer,{value:form==='short' ? 10 : end},{travel:2,optical:true,layer:'meadow',upright:form==='meadow'?'tinted':false});
     // Opaque blades write depth before the cutout-heavy distant crowns.
-    display.renderOrder=-1;
+    display.renderOrder=DRAW_ORDER.turf;
     vegetationGroup.add(display);
     grassDraws.push({shape:display.geometry,source:geometry,blades,count:blades});
     return layer;
@@ -3215,7 +3251,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     lightPlants(fringe.material,{tips:true});
     fringe.mesh=drawBatch(meadow,fringeLimit,{layer:'meadow',upright:'tinted',shape:fringe.geometry,material:fringe.material,name:'Meadow seed heads'});
     fringe.mesh.userData.vegetationLayer='meadow';
-    fringe.mesh.renderOrder=-1;
+    fringe.mesh.renderOrder=DRAW_ORDER.turf;
     vegetationGroup.add(fringe.mesh);
   }
   // One draw for the close blades in the ground, infill and shoreline
@@ -3389,7 +3425,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
   }
 
   const florist=plots('Flower sites',floraSpacing,190,(x,z,i,roll)=>roll<=.48?{i}:null,8);
-  const wildFlora = withWildFlora ? createWildFlora({
+  const wildFlora = withWildFlora ? createWildFlora({sampleCoverage:distanceUniforms.uSampleCoverage,
     parent:vegetationGroup, software:!withPlantTextures, ground:floraGround, hash,qualityState:growing,brush,wind,
     barkMaps:fieldTrees?.barkMaps,
     scatter(cx,cz,range,spacing,place,buffer=INFILL_BUFFER){
@@ -3543,6 +3579,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     scenery=sceneryQuality(quality,preferences);
     vegetation.follow(['photo','ultra'].includes(preferences.vegetationDetail)?preferences.vegetationDetail:scenery.vegetation);
     waterMaterial.uniforms.uDetail.value=scenery.water==='low'?0:1;
+    fineShadows=scenery.shadows && (quality==='high' || preferences.shadowDetail==='high');
     if (!scenery.shadows) setTreeShadows(false);
     distanceUniforms.uShoreGrassEnd.value = scenery.vegetation==='low' ? 125 : 195;
     if (previous.vegetation===scenery.vegetation) return;
@@ -3765,7 +3802,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     }
     if(wildFlora) {
       const lowEnough=camera.position.y-sampleBase(camera.position.x,camera.position.z)<120;
-      wildFlora.update(camera,vegetationEnabled && lowEnough && (!withPlantTextures || growing.density.flower>0),scenery.vegetation);
+      wildFlora.update(camera,vegetationEnabled && lowEnough && (!withPlantTextures || growing.density.flower>0),scenery.vegetation,dt);
       if(lowEnough&&vegetationEnabled&&growing.density.flower>0)lead.warm(florist,152,1,20);
     }
     if(!withPlantTextures) {
@@ -3979,7 +4016,8 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     waterMaterial.uniforms.uBanks.value.dispose();
     waterMaterial.uniforms.uRidges.value.dispose();
     shoreTexture.dispose();habitatTexture.dispose();landTexture?.dispose();floorTexture.dispose();surfaces.turf?.dispose();surfaces.stone?.dispose();plants.texture?.dispose();
-    for (const depthMat of treeDepthMaterials ?? []) depthMat.dispose();
+    for (const caster of treeCasters) caster.mesh.dispose();
+    casterSheet?.dispose();casterDepthMaterial?.dispose();
     const geometries=new Set(),materials=new Set();
     for (const tile of rockTiles) {
       if (tile.userData.nearGeometry) {
@@ -4036,7 +4074,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     field,localZone,wetlands,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,centerX,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleCoverClass,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     vegetation,plantCuts,rockSmash,digging,shoreHabitat,shoreReedSites,wetlandFringe,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},get localShadows(){return scenery.shadows;},
     llaviucuBoulders,streamBoulders,summitGroup,outcrops:crags.outcrops??[],fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,
-    terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,lightPlants,lightRocks,lightTrails,trackSurface,treesNear,canopyCover,setTreeShadows,
+    terrainPatch,terrainElevation:hills.elevation,terrainMaterial,groundFit,lightPlants,lightRocks,lightTrails,trackSurface,treesNear,canopyCover,setTreeShadows,get fineShadows(){return fineShadows;},sampleCoverage:distanceUniforms.uSampleCoverage,
     terrainGroup,vegetationGroup,waterGroup,update,setAtmosphere,setLivingSky,get livingSky(){return livingSky;},setNightSky,get nightSky(){return nightSky;},setVegetation,setPlantArtwork,setGroundStyle,setQuality,setRenderDistances,getRenderSettings,dispose,
     groundImageryAvailable, landCoverAvailable: Boolean(landCover), get groundStyle() { return groundStyle; },
     stats:{mireCells:mats?.counts,terrainVertices:nx*ny,terrainTriangles,lakes:lakes.length,globalTrees,groves:groves?.stats,globalRocks,summitCrags:crags.summits.length,mountainGroups,mountainBlocks,ridgeStats},
@@ -4060,6 +4098,9 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     worldStyle.bind(terrainMaterial, 'terrain');
     worldStyle.bind(waterMaterial, 'lake');
     if (streamMesh) worldStyle.bind(streamMesh.material, 'stream');
+  }
+  for(const group of [terrainGroup,vegetationGroup]){
+    group.traverse(o=>{if(stones.has(o.material))o.renderOrder=DRAW_ORDER.rock;});
   }
   onProgress(90, 'The Cajas world is ready');
   await yieldFrame();

@@ -171,6 +171,21 @@ export function createViewBatches(quality) {
   // Adjacent slots come from adjacent terrain cells. Reject a run of 32
   // roots at once before testing the individual bounds along the edge.
   const stride=32;
+  // Draw the nearest runs first, so a trunk or tussock in front hides the
+  // leaves behind it before they are shaded. Rings widen with distance: a
+  // step along the trail then moves few runs, and most slots stay uploaded.
+  let runs=new Uint32Array(256);
+  function nearestRuns(blocks,seen){
+    if(blocks.length>runs.length)runs=new Uint32Array(blocks.length*2);
+    let n=0;
+    for(let i=0;i<blocks.length;i++){
+      const b=blocks[i];
+      if(!seen(b))continue;
+      const gap=Math.sqrt((b.x-eye.x)**2+(b.y-eye.y)**2+(b.z-eye.z)**2)-b.radius;
+      runs[n++]=Math.min(2047,Math.floor(2*Math.sqrt(Math.max(0,gap))))*2**21+i;
+    }
+    return runs.subarray(0,n).sort();
+  }
   function index(batch,edit) {
     const {source,mesh,blocks,edge}=batch;
     const card=Boolean(source.geometry.attributes.plantKind);
@@ -260,48 +275,45 @@ export function createViewBatches(quality) {
     const shadows = focus && mesh.castShadow;
     batch.casters = 0;
     if (shadows) batch.lastFocus.copy(focus.value);
-    for (let pass = shadows ? 0 : 1; pass <= 1; pass++) {
-      for(let i=0; i<source.count; i++){
-        if(pass===1 && !(i%stride) && source.count>=128){
-          const b=blocks[i/stride];
-          if(!intersects(b.x,b.y,b.z,b.radius,far+b.radius)){
-            batch.skipped+=Math.min(stride,source.count-i);
-            i+=stride-1;
-            continue;
-          }
-        }
-        const k=i*16,x=from[k+12],y=from[k+13],z=from[k+14];
-        if(shadows){
-          const caster=(x-focus.value.x)**2+(z-focus.value.z)**2<=16**2;
-          if(caster!==(pass===0))continue;
-        }
-        if(pass===1&&!intersects(x,y,z,r[i],edge?edge[i]*scale:far+r[i]))continue;
-        if(batch.visibleFrom && !batch.visibleFrom(i,eye))continue;
-        if(selection || share<1){
-          // A shore tile has both a habitat switch and individual species.
-          // Intersect the two masks using the same rank at every distance.
-          const probability=selection?Math.min(share,selection[kinds[i]]):share;
-          if(probability<=0 || (probability<1 && rootRank(x,z)>=probability))continue;
-        }
-        if(changed || slots[count]!==i+1 || (local && k>=edit.first && k<edit.limit)){
-          first=Math.min(first,count);
-          last=count+1;
-          slots[count]=i+1;
-          if(stemRoot){
-            const r=count*4;
-            to[r]=x;to[r+1]=y;to[r+2]=z;to[r+3]=from[k+5];
-            axis[count*2]=from[k];axis[count*2+1]=from[k+2];
-          }else for(let j=0;j<16;j++)to[count*16+j]=from[k+j];
-          if(colors)for(let j=0;j<3;j++)targetColors[count*3+j]=colors[i*3+j];
-          if(kinds)targetKinds[count]=kinds[i];
-          if(extra){
-            const n=extra.itemSize;
-            for(let j=0;j<n;j++)target.array[count*n+j]=extra.array[i*n+j];
-          }
-        }
-        count++;
+    const pick=(i,close)=>{
+      const k=i*16,x=from[k+12],y=from[k+13],z=from[k+14];
+      if(shadows && ((x-focus.value.x)**2+(z-focus.value.z)**2<=16**2)!==close)return;
+      if(!close&&!intersects(x,y,z,r[i],edge?edge[i]*scale:far+r[i]))return;
+      if(batch.visibleFrom && !batch.visibleFrom(i,eye))return;
+      if(selection || share<1){
+        // A shore tile has both a habitat switch and individual species.
+        // Intersect the two masks using the same rank at every distance.
+        const probability=selection?Math.min(share,selection[kinds[i]]):share;
+        if(probability<=0 || (probability<1 && rootRank(x,z)>=probability))return;
       }
-      if (pass===0) batch.casters = count;
+      if(changed || slots[count]!==i+1 || (local && k>=edit.first && k<edit.limit)){
+        first=Math.min(first,count);
+        last=count+1;
+        slots[count]=i+1;
+        if(stemRoot){
+          const r=count*4;
+          to[r]=x;to[r+1]=y;to[r+2]=z;to[r+3]=from[k+5];
+          axis[count*2]=from[k];axis[count*2+1]=from[k+2];
+        }else for(let j=0;j<16;j++)to[count*16+j]=from[k+j];
+        if(colors)for(let j=0;j<3;j++)targetColors[count*3+j]=colors[i*3+j];
+        if(kinds)targetKinds[count]=kinds[i];
+        if(extra){
+          const n=extra.itemSize;
+          for(let j=0;j<n;j++)target.array[count*n+j]=extra.array[i*n+j];
+        }
+      }
+      count++;
+    };
+    if(shadows){
+      for(let i=0;i<source.count;i++)pick(i,true);
+      batch.casters=count;
+    }
+    const few=source.count<128;
+    batch.skipped=source.count;
+    for(const run of nearestRuns(blocks,b=>few || intersects(b.x,b.y,b.z,b.radius,far+b.radius))){
+      const start=(run%2**21)*stride,end=Math.min(source.count,start+stride);
+      batch.skipped-=end-start;
+      for(let i=start;i<end;i++)pick(i,false);
     }
     mesh.count = batch.total = count;
     if(stemRoot)mesh.geometry.instanceCount=count;

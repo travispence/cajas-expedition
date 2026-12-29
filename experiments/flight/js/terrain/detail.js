@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.js';
-import { freezeStatic } from '../alpine-light.js';
+import { freezeStatic, DRAW_ORDER } from '../alpine-light.js';
 import { refineCell } from './contact.js';
 import { bankAtlas } from './ground.js';
 import { bankTextures, blendGround } from './materials.js';
@@ -91,6 +91,7 @@ function localGround(world, field, levels) {
     geometry.setIndex(data.ids);
     const mesh = freezeStatic(new T.Mesh(geometry, world.terrainMaterial));
     mesh.receiveShadow = true;
+    mesh.renderOrder = DRAW_ORDER.ground;
     mesh.name = 'Terrain detail ' + id;
     const unbind = levels?.terrain(geometry);
     const { index } = part.geometry, saved = index.array.slice(start,end);
