@@ -21,14 +21,27 @@ function lakeAtBank(world,bank) {
     inside(x,y,l.outline) && !l.islands?.some(r => inside(x,y,r)));
 }
 
+function edgeDistanceSq(seg,p) {
+  const dx=p.x-seg.x,dz=p.z-seg.z;
+  const t=clamp(dx*seg.ux+dz*seg.uz,0,seg.end-seg.start);
+  return (dx-t*seg.ux)**2+(dz-t*seg.uz)**2;
+}
+
 function shoreDistance(segments,p) {
   let best=Infinity;
-  for(const seg of segments) {
-    const dx=p.x-seg.x,dz=p.z-seg.z;
-    const t=clamp(dx*seg.ux+dz*seg.uz,0,seg.end-seg.start);
-    best=Math.min(best,(dx-t*seg.ux)**2+(dz-t*seg.uz)**2);
-  }
+  for(const seg of segments) best=Math.min(best,edgeDistanceSq(seg,p));
   return Math.sqrt(best);
+}
+
+// A point within R of the centre can be at most R farther from its
+// nearest edge. An edge over 2R beyond the centre's nearest edge can
+// never win. This keeps the moving kayak grid exact on large lakes.
+function nearbyBanks(lake,meta,bank,nx,nz) {
+  if(!lake)return [];
+  const segments=[lake.outline,...(lake.islands??[])].flatMap(ring=>shoreRingSegments(ring,meta).segments);
+  const mid=bank.point((nz-1)*cell/2,0);
+  const reach=shoreDistance(segments,mid)+Math.hypot(nx-1,nz-1)*cell;
+  return segments.filter(seg=>edgeDistanceSq(seg,mid)<=reach*reach);
 }
 
 // Local metres. The angler is at the origin, -Z points into the lake.
@@ -81,14 +94,13 @@ export class LakePool extends Habitat {
     const lake = lakeAtBank(world,bank);
     this.lake = lake;
     this.profile = lakeProfile(lake);
-    const banks = lake ? [lake.outline,...(lake.islands??[])].flatMap(ring=>
-      shoreRingSegments(ring,world.meta).segments) : [];
     const d = bank.mid - 1.5;
     this.near = Math.max(2.15, d - 4);
     this.far = d + 7;
     this.width = Math.min(6.4, bank.spread * 1.85);
     const nx = this.nx = Math.ceil(this.width / cell) * 2 + 1;
     const nz = Math.ceil(this.far / cell) + 1;
+    const banks = nearbyBanks(lake,world.meta,bank,nx,nz);
     const field = this.field = new Float32Array(nx * nz);
     const depths = this.depths = new Float32Array(nx * nz);
     // Casts from different banks and kayaks share a depth estimate at

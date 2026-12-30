@@ -18,7 +18,7 @@ export function paddling({world,pilot,camera,root,notice,clear,place,reduced,sou
   }
   function splash(q){
     if(!boat || world.sampleWaterLevel(q.x,q.z)!==boat.level)return;
-    world.disturbances?.add(q.x,q.z,boat.level,.55);
+    world.disturbances?.splash(q.x,q.z,boat.level,.55);
     if(clock-prevSplash>.48){sound.plink(1);prevSplash=clock;}
   }
   function reset(){
@@ -156,5 +156,5 @@ export function paddling({world,pilot,camera,root,notice,clear,place,reduced,sou
   $('boat-land').onclick=()=>leave(true);
   $('boat-fish').onclick=cast;
   $('boat-search').onclick=search;
-  return {start,frame,control,pause,message,get boat(){return boat;}};
+  return {start,frame,control,pause,message,get boat(){return boat;},get paused(){return paused;}};
 }

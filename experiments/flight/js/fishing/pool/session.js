@@ -1,6 +1,10 @@
 import {Vector3} from '../../../vendor/three.module.js';
 import {clamp} from '../../motion.js';
 import {fish,lures} from '../round.js';
+import {conditions} from '../../wilderness/angler.js';
+import {fishingBank} from '../bank.js';
+import {NearbyTrout} from './shoal.js';
+import {troutDisplay} from './trout.js';
 import {Angling} from './game.js';
 import {sceneAtBank} from './scene.js';
 import {paintWater} from './view.js';
@@ -33,17 +37,96 @@ export function castingStand(world,bank) {
   return {...bank,mid,eye,spread:mid*.36,point:(d,x)=>bank.point(d+lean,x)};
 }
 
-export function createPoolSession({scene,software,world,camera,bank,angler,reduced,sound,canvas}) {
-  bank=castingStand(world,bank);
-  const game=new Angling({world,bank,angler,reduced});
+// The lake owns the swimmers. Bringing out the rod only adds the tackle,
+// changes the camera and hands the same fish to the angling simulation.
+export function createTroutWater({scene,software,world,camera,reduced,sound,sky}) {
+  const life=new NearbyTrout(world,reduced,inView);
+  const display=troutDisplay(scene,world.lakeShadows,software,reduced);
+  const surface=new Vector3();
+  // A vertical phone often sees only the middle of the pool. Prefer a
+  // feeding fish the observer could actually see in the current frame.
+  function inView(p){
+    surface.copy(p).project(camera);
+    return Math.abs(surface.x)<.84 && Math.abs(surface.z)<1 && surface.y>-.42 && surface.y<.78;
+  }
+  let visible=false, afloat=false, checkIn=0, light;
+  function hide(){
+    if(visible)display.hide();
+    visible=false;
+    checkIn=0;
+  }
+  function watch(dt,observer,boat){
+    if((checkIn-=dt)<=0){
+      const a=conditions('',observer.heading,sky());
+      light=a.light;
+      if(!visible || boat!==afloat || life.needsBank(observer)){
+        const site=fishingBank(world,observer,boat);
+        if(site){
+          life.settle(castingStand(world,site),a);
+          visible=true;
+          afloat=boat;
+        }else if(visible){
+          // Looking across a rocky bank can briefly lose the cast prompt.
+          // Leave these fish in place until the observer moves on.
+          const bank=life.school.habitat.bank;
+          if(boat!==afloat || Math.hypot(observer.x-bank.originX,observer.z-bank.originZ)>8 ||
+            (boat?observer.level!==bank.level:observer.y-bank.level>7)) hide();
+        }
+      }
+      checkIn=.28;
+    }
+    if(!visible)return;
+    life.watch(dt,observer);
+    display.show(life,light);
+  }
+  function start({bank,angler,canvas}){
+    hide();
+    const school=life.settle(castingStand(world,bank),angler,{watching:false});
+    return createPoolSession({scene,software,world,camera,reduced,sound,canvas,angler,life,display,school});
+  }
+  function diagnostics(){
+    if(!visible)return null;
+    const {school,ring}=life, {lake,bank}=school.habitat;
+    return {time:school.time,lakeId:lake?.sourceId,afloat,
+      ring:ring && {...ring,age:school.time-ring.at},
+      trout:school.fish.map(f=>{
+        const p=bank.point(-f.pos.z,f.pos.x);
+        return {id:f.id,tag:f.tag,kind:f.sp.id,length:Math.round(100*f.length),state:f.state,
+          x:p.x,y:p.y+f.pos.y,z:p.z,heading:f.yaw-bank.heading,roseAt:Number.isFinite(f.roseAt)?f.roseAt:null};
+      })};
+  }
+  if(world.disturbances)world.disturbances.onSplash=(x,z,level,strength)=>{
+    if(visible && life.school.habitat.level===level)life.splash(x,z,strength*.4);
+  };
+  return {start,watch,hide,diagnostics};
+}
+
+function createPoolSession({scene,software,world,camera,angler,reduced,sound,canvas,life,display,school}) {
+  const {bank}=school.habitat;
+  const game=new Angling({world,bank,angler,reduced,school});
   const s=game.state, gear=game.gear, pool=game.pool;
-  const stage=sceneAtBank({scene,game,software,shadows:world.lakeShadows});
+  const stage=sceneAtBank({scene,game,software});
   const overlay=paintWater(canvas,game,camera,software);
   const keys=new Set(), ray=new Vector3(),up=new Vector3(0,1,0);
   const origin=bank.point(0,0);
   const near=camera.near;
-  let padX=0,padZ=0,pointer=0,pan=0,tilt=0,touchStart=null;
+  const feeder=school.fish[s.rise]?.pos;
+  const riseYaw=feeder?Math.atan2(feeder.x,-feeder.z):0;
+  let padX=0,padZ=0,pointer=0,pan=panFor(game.aim),tilt=0,touchStart=null;
   let lastSound=-1;
+
+  function panFor(focus){
+    const limit=Math.atan(Math.max(.26,.32*camera.aspect));
+    const yaw=Math.atan2(focus.x,-focus.z);
+    // Leaning out from a bank can put the rise beyond a phone's edge.
+    // Frame both ends of the presentation. Keep that bearing fixed while
+    // the trout swims away so a tap still lands where the player aimed.
+    if(s.rise>=0 && (s.phase==='aim' || s.phase==='load')){
+      const low=Math.max(yaw,riseYaw)-limit, high=Math.min(yaw,riseYaw)+limit;
+      return low>high?(yaw+riseYaw)/2:clamp(0,low,high);
+    }
+    return yaw-clamp(yaw,-limit,limit);
+  }
 
   function applyCamera(){
     camera.position.set(origin.x,bank.eye,origin.z);
@@ -113,16 +196,15 @@ export function createPoolSession({scene,software,world,camera,bank,angler,reduc
     if(!s.paused) {
       const follow=['fight','wait','bite','release'].includes(s.phase);
       const focus=s.phase==='release'?game.school.fish[s.fishId].pos:follow?gear.float:game.aim;
-      const limit=Math.atan(Math.max(.26,.32*camera.aspect));
-      const yaw=Math.atan2(focus.x,-focus.z);
-      const target=yaw-clamp(yaw,-limit,limit);
+      const target=panFor(focus);
       const dip=follow?Math.max(0,Math.atan2(pool.height,-focus.z)-Math.atan2(pool.height,bank.mid-1.9)-.016):0;
       const amount=reduced?1:1-Math.exp(-7*dt);
       pan+=(target-pan)*amount;
       tilt+=(dip-tilt)*amount;
     }
     applyCamera();
-    stage.update(camera.aspect);
+    const hand=stage.update(camera.aspect);
+    display.show(life,angler.light,s,hand);
     for(const e of game.events) {
       if(e.kind==='click'||e.kind==='drag')sound.fishing(e.kind);
       if(e.kind==='cast')sound.fishing('cast');
@@ -156,14 +238,14 @@ export function createPoolSession({scene,software,world,camera,bank,angler,reduc
     const reel=tap?'Tap to reel':'Hold to reel';
     const details=pool.profile?pool.profile.code+' · Survey max '+pool.profile.max.toFixed(1)+' m · Modeled here '+depth:'Local depths simulated';
     switch(s.paused?'paused':s.phase){
-      case 'aim':return [stage,'Cast ahead of a trout',cast,'Cast','Change lure'];
+      case 'aim':return [stage,s.rise>=0 && s.time<6?'Cast ahead of the rise':'Cast ahead of a trout',cast,'Cast','Change lure'];
       case 'load':return [stage,'Release to cast','Aim just ahead. A splash on top will spook it.','Release','Cancel'];
       case 'cast':return [title,'Line out','Watch where it lands.','Casting…'];
       case 'wait': {
         const following=game.school.fish[s.follower];
         const take=following?.state==='take';
         const lure=angler.lure===1?'spinner':'fly';
-        const needsPull=following && (angler.lure===1 || angler.lure===0 && following.sp.sulks)
+        const needsPull=following && (angler.lure===1 || angler.lure===0 && following.sp.sulks && school.time-following.roseAt>=10)
           && game.twitchAge>3.4;
         const hint=(!following && s.feedback) || (take?'Strike when the float dips.':
           s.held && following?'Stop winding and let it take.':
@@ -198,7 +280,7 @@ export function createPoolSession({scene,software,world,camera,bank,angler,reduc
   function diagnostics() {
     return {angler:{...angler},aim:{...game.aim},float:gear.float.toArray(),tip:gear.tip.toArray(),
       strain:gear.strain,profile:pool.profile && {...pool.profile},estimatedDepth:estimate(),cover:pool.cover && {...pool.cover},
-      trout:game.school.fish.map(f=>({id:f.id,kind:f.sp.id,length:Math.round(100*f.length),
+      trout:game.school.fish.map(f=>({id:f.id,tag:f.tag,world:bank.point(-f.pos.z,f.pos.x),kind:f.sp.id,length:Math.round(100*f.length),
         state:f.state,x:f.pos.x,y:f.pos.y,z:f.pos.z,heading:f.yaw,screen:overlay.fishScreen(f)})),
       target:overlay.screen(game.aim)};
   }
@@ -210,6 +292,7 @@ export function createPoolSession({scene,software,world,camera,bank,angler,reduc
     resetPointer(){pointer=0;touchStart=null;},
     dispose(){
       clear();stage.dispose();
+      life.putAway();display.hide();
       camera.near=near;
       camera.updateProjectionMatrix();
     },

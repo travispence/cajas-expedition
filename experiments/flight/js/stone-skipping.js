@@ -200,7 +200,7 @@ export function createSkipping({root,world,camera,hiker,reduced,splash}){
   }
   function impact(s){
     effects.land(s);
-    world.disturbances?.add(s.x,s.z,s.level,1);
+    world.disturbances?.splash(s.x,s.z,s.level,1);
     splash(s.count);
     if(s.count>high){
       high=s.count;newBest=true;showRecord();

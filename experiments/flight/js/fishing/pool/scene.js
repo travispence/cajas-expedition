@@ -1,6 +1,5 @@
 import * as T from '../../../vendor/three.module.js';
 import {makeGlove} from '../../butterflies.js';
-import {troutMeshes} from './trout.js';
 import {rng} from '../../../vendor/river-morning/habitat.js';
 
 function reeds({x,z,r}) {
@@ -131,9 +130,8 @@ function dressRod(rod) {
   };
 }
 
-// All transforms are relative to the bank, so a single root puts the
-// rod, trout and vegetation in the same frame as the existing lake.
-export function sceneAtBank({scene,game,software,shadows}) {
+// All tackle is relative to the same bank as the free-swimming school.
+export function sceneAtBank({scene,game,software}) {
   const group=new T.Group();
   const {bank,height}=game.pool;
   const origin=bank.point(0,0);
@@ -141,15 +139,13 @@ export function sceneAtBank({scene,game,software,shadows}) {
   group.position.copy(origin);
   group.rotation.y=-bank.heading;
   group.add(game.rod.root);
-  let swimmers,gloves,thread;
+  let gloves,thread;
   const hand=new T.Vector3();
   if(!software) {
     scene.add(group);
     group.updateMatrixWorld(true);
     thread=dressRod(game.rod);
-    const light=game.state.angler.light==='night'?.13:game.state.angler.light==='day'?1:.82;
     if(game.pool.cover)group.add(reeds(game.pool.cover));
-    swimmers=troutMeshes(group,game,light);
     gloves=[-1,1].map(sign=>{
       const g=makeGlove(true).group;
       g.scale.x=sign;
@@ -174,13 +170,10 @@ export function sceneAtBank({scene,game,software,shadows}) {
       g.position.z+=.059;
       g.position.y-=.062;
     }
-    shadows?.update(bank,game.school.fish);
-    swimmers.update(s,hand);
+    return hand;
   }
   function dispose() {
-    shadows?.clear();
     group.removeFromParent();
-    swimmers?.dispose();
     const materials=new Set(),geometries=new Set();
     group.traverse(m=>{
       if(m.material)materials.add(m.material);

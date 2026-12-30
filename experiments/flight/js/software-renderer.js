@@ -1756,6 +1756,7 @@ export class SoftwareRenderer {
     else daylightSky(this,camera,fogColor);
     paintActors(scene.getObjectByName('Thermal currents'),false,true);
     ctx.putImageData(this.image, 0, 0);
+    this.world.lakeShadows?.paint?.(this,camera);
     if(focus>0)this.focusBackground(focus,band);
     if(weather)weatherOverlay(this,camera,weather);
     this.info.render.calls = 1;

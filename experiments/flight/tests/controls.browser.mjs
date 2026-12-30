@@ -556,6 +556,71 @@ test('Free Explore fishing opens the live lake from E or Fish, without a backpac
   assert.deepEqual(await fishingPose(page),start);
 });
 
+test('watching a fishing rise on foot leads the same fish and returns it to the lake',async t=>{
+  const page=await player(t,'?watch=toreadora-stones');
+  const key=value=>page.keyboard.press(value);
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().watching?.ring?.kind==='rise');
+  const before=await fishing(page), {trout,ring}=before.watching;
+  assert.equal(before.active,false);
+  assert.equal(before.watching.afloat,false);
+  const feeding=trout.find(f=>f.tag===ring.tag);
+  assert.ok(Math.hypot(feeding.x-ring.x,feeding.z-ring.z)<.4);
+  await key('e');
+  await waitForFish(page,'aim');
+  const aim=await fishing(page);
+  assert.equal(aim.watching,null);
+  assert.deepEqual(aim.trout.map(f=>f.tag),trout.map(f=>f.tag));
+  const target=aim.trout[aim.rise];
+  assert.equal(target.tag,feeding.tag);
+  assert.ok(Math.hypot(target.world.x-feeding.x,target.world.z-feeding.z)<.35);
+  assert.ok(Math.hypot(target.x-aim.aim.x,target.z-aim.aim.z)>.4);
+  await key('ArrowLeft');
+  assert.equal((await fishing(page)).rise,-1);
+  await key('Escape');
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().watching);
+  assert.deepEqual((await fishing(page)).watching.trout.map(f=>f.tag),trout.map(f=>f.tag));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('cajas-angler-log-v1')),null);
+  await page.locator('#pause-toggle').click();
+  await page.locator('#game-settings').click();
+  await page.locator('#settings-nav [data-group="wildlife"]').click();
+  await page.locator('label[for="wildlife-toggle"]').click();
+  // Settings freezes the last rendered frame. Resume to see the change.
+  await key('Escape');
+  await key('Escape');
+  await page.waitForFunction(()=>!window.cajasExplorer.getFishing().watching);
+  await page.locator('#fish-call').waitFor();
+});
+
+test('kayak fishing keeps the trout spotted after paddling out and drifting to a stop',async t=>{
+  const page=await player(t,'?watch=wilderness&site=kayak',{reducedMotion:'no-preference'});
+  const key=value=>page.keyboard.press(value);
+  await page.locator('#wild-strip').waitFor();
+  await key('Enter');
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().watching?.afloat);
+  await page.keyboard.down('w');
+  try{await page.waitForFunction(()=>window.cajasExplorer.getWilderness().boat.distance>4);}
+  finally{await page.keyboard.up('w');}
+  await page.waitForFunction(()=>window.cajasExplorer.getWilderness().boat.velocity<.12 &&
+    window.cajasExplorer.getFishing().watching?.ring?.kind==='rise' &&
+    window.cajasExplorer.getFishing().watching.ring.age<.6);
+  const {watching}=await fishing(page);
+  assert.equal(watching.lakeId,4554);
+  const observed=watching.trout.find(f=>f.tag===watching.ring.tag);
+  await key('e');
+  await waitForFish(page,'aim');
+  const aboard=await fishing(page);
+  assert.equal(aboard.mode,'pool');
+  const fish=aboard.trout.find(f=>f.tag===observed.tag);
+  assert.ok(fish,'the rising trout is still in casting range');
+  assert.ok(Math.hypot(fish.world.x-observed.x,fish.world.z-observed.z)<.4);
+  await key('Escape');
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().watching?.afloat);
+  const back=await fishing(page);
+  assert.deepEqual(back.watching.trout.map(f=>f.tag),aboard.trout.map(f=>f.tag));
+  await key('Escape');
+  await page.waitForFunction(()=>window.cajasExplorer.getFishing().watching?.afloat===false);
+});
+
 test('Go fishing from Lake discoveries returns to the original Free Explore outing',async t=>{
   const page=await player(t);
   await page.locator('#book-free').click();

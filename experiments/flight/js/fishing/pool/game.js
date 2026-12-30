@@ -4,6 +4,7 @@ import {buildProceduralRod} from '../../../vendor/river-morning/rod.js';
 import {Tackle,step} from '../../../vendor/river-morning/tackle.js';
 import {clamp} from '../../motion.js';
 import {LakePool} from './habitat.js';
+import {leadRise} from './shoal.js';
 
 const up = new Vector3(0,1,0);
 const gap = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
@@ -13,9 +14,12 @@ const approach = rate => 1-Math.exp(-step*rate);
 // Nothing in this module depends on refresh rate, viewport size or a UI
 // clock. Fish live throughout the visit, including between consecutive casts.
 export class Angling {
-  constructor({world,bank,angler,seed=Math.floor(Math.random()*4294967296),reduced=false}) {
-    this.pool = new LakePool(bank,world,angler,seed);
-    this.school = new FishSim(this.pool,{seed,fightDrain:3.15});
+  constructor({world,bank,angler,seed=Math.floor(Math.random()*4294967296),reduced=false,school}) {
+    this.pool = school?.habitat ?? new LakePool(bank,world,angler,seed);
+    this.school = school ?? new FishSim(this.pool,{seed,fightDrain:3.15});
+    this.school.scouting=false;
+    this.school.quiet=reduced;
+    this.school.playerSpeed=0;
     this.school.setPlayer({x:0,y:this.pool.height,z:0});
     this.gear = new Tackle();
     this.rod = buildProceduralRod();
@@ -35,7 +39,9 @@ export class Angling {
     this.steering=0;
     this.nudge=0;
     this.twitchAge=Infinity;
-    this.aimAt(-.76,-bank.mid+2.14);
+    const lead=leadRise(this.school);
+    this.aimAt(lead?.x??-.76,lead?.z??(-bank.mid+2.14));
+    this.state.rise=lead?.id??-1;
     this.school.onBite = e => {
       const s=this.state;
       s.fishId=e.fishId;
@@ -50,6 +56,7 @@ export class Angling {
   aimAt(x,z) {
     if (!['aim','load'].includes(this.state.phase) || this.state.paused) return;
     this.aim=this.pool.target(x,z);
+    this.state.rise=-1;
   }
 
   steer(x) {
@@ -158,6 +165,7 @@ export class Angling {
     this.school.setLure(null);
     this.enter('aim');
     s.fishId=s.follower=-1;
+    s.rise=-1;
     s.kind=s.reason=null;
     s.length=s.weight=s.window=0;
     s.precise=false;
@@ -258,7 +266,8 @@ export class Angling {
       if (this.speed>.75 && !spinner) return false;
       if (a.lure===2) return true;
       if (spinner) return this.twitchAge<3.4 || a.rain;
-      return !f.sp.sulks || (this.twitchAge<3.4 && this.speed<.4);
+      // A brown already taking insects will also take a well-placed dry fly.
+      return !f.sp.sulks || (this.speed<.4 && (this.twitchAge<3.4 || school.time-f.roseAt<10));
     };
     school.setLure({x:p.x,y,z:p.z,kind:spinner?'lure':'fly',speed:this.speed,accept});
     if (!active) return;
@@ -280,7 +289,8 @@ export class Angling {
         const front=(Math.sin(f.yaw)*dx+Math.cos(f.yaw)*dz)/Math.max(.01,d);
         const range=(spinner?2.2:a.grass && a.lure===2?2.9:2.35)
           + (this.twitchAge<2 ? 1 : 0) + (a.rising?.42:0) + (spinner && a.rain?.42:0);
-        const interest=(range-d)*(.85+f.sp.boldness*.4)*f.hunger + .23*front;
+        const feeding=school.time-f.roseAt<8 && d<1.5;
+        const interest=(range-d)*(.85+f.sp.boldness*.4)*f.hunger + .23*front + (feeding?1.2:0);
         if (d<range && interest>score) {score=interest;best=f;}
       }
       if (best) school.inspect(best);

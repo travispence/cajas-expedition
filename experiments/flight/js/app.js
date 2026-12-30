@@ -258,7 +258,7 @@ function syncWildlife() {
   lagoonWildlife?.setEnabled(available || !!tealCameraObserver);
   if (!available) stopWatch();
   text('wildlife-note', sceneAtmosphere === 'sky' ? 'Return to daylight to watch wildlife' :
-    wildlife ? 'Show land animals, birds and lagoon flocks' : trailBirds ? 'Show wild birds and lagoon flocks' : 'Show lagoon flocks in the Canvas preview');
+    wildlife ? 'Show land animals, birds, lagoon flocks and trout' : trailBirds ? 'Show wild birds, lagoon flocks and trout' : 'Show lagoon flocks and trout in the Canvas preview');
 }
 function wildlifeUnavailable() {
   if (sceneAtmosphere === 'sky') return {message:'Wildlife is resting for the night.',label:'Return to daylight'};
@@ -3960,6 +3960,7 @@ function animate(time){
   fordControls?.follow(weather.frame);
   const pad = pollController(dt, overlay);
   if(slalom.active || fishing.airborne){
+    fishing.observe(false,0);
     trailContact.update(pilot,dt,{walking:false});
     if(fishing.airborne)fishing.frame(rawDt);
     else slalom.frame(Math.min(.25,rawDt),mergeGamepadInput('flight',inputState(),pad));
@@ -4083,6 +4084,11 @@ function animate(time){
   const practicing=practicingTrail();
   const exploring=!practicing && !expedition.active && !travel.phase && sceneAtmosphere!=='sky' && !thermalPractice;
   const covered=overlay || mapOn || expedition.inBook || watch || skyLook || fieldCamera.active;
+  const kayak=wilderness?.boat;
+  const observing=exploring && pilot.mode==='walk' && !watch && !skyLook && !expedition.inBook &&
+    !lens.active && !wilderness?.climbing && preferences.wildlife && preferences.encounters;
+  const still=mapOn || (kayak?.boat?kayak.paused:overlay && !fieldCamera.active);
+  fishing.observe(observing,still?0:dt,kayak?.boat);
   if(smallWildlife){
     const active=lens.active || exploring && !watch && !skyLook && !tealCameraObserver && !expedition.inBook &&
       preferences.wildlife && preferences.encounters && world.vegetationEnabled && pilot.mode==='walk';

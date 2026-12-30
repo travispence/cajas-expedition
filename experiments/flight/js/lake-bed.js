@@ -34,18 +34,20 @@ export function lakeRows(lakes, directions, horizons) {
   return rows;
 }
 
-// Only a live fishing visit supplies moving shadows. Positions, wave
-// normals and bed detail all use metres in the lake's world coordinates.
+// The one nearby school supplies moving shadows and recent feeding rings.
+// Positions and bed detail all use metres in the lake's world coordinates.
 const maxFish=5;
 export function lakeShadows(){
   const shapes=Array.from({length:maxFish},()=>new Vector4());
-  const count={value:0},level={value:0};
+  const count={value:0},level={value:0},rise=new Vector4(0,0,0,0);
   return {
-    uniforms:{uShoal:{value:shapes},uShoalCount:count,uShoalLevel:level},
-    clear(){count.value=0;},
-    update(bank,fish){
+    uniforms:{uShoal:{value:shapes},uShoalCount:count,uShoalLevel:level,uTroutRing:{value:rise}},
+    clear(){count.value=0;rise.w=0;},
+    update(bank,fish,ring,time){
       count.value=0;
       level.value=bank.level;
+      if(ring && time-ring.at<2.45)rise.set(ring.x,ring.z,time-ring.at,ring.power);
+      else rise.w=0;
       for(const f of fish){
         if(f.state==='held'||count.value===shapes.length)continue;
         const {x,z}=bank.point(-f.pos.z,f.pos.x);
@@ -58,8 +60,32 @@ export function lakeShadows(){
 
 export const lakeBedGLSL=`
   uniform vec4 uShoal[${maxFish}];
+  uniform vec4 uTroutRing;
   uniform float uShoalLevel;
   uniform int uShoalCount;
+
+  // A feeding trout dimples the film and leaves two widening wave fronts.
+  // Shade the dark trough and broken reflected edge on the lake itself,
+  // so grasses, rocks, the hull and islands naturally interrupt the rings.
+  vec3 feedingRing(vec3 col,vec2 slope,float footprint,float light){
+    if(uTroutRing.w==0. || abs(uShoalLevel-vWorld.y)>.05)return col;
+    vec2 q=vWorld.xz-uTroutRing.xy;
+    if(dot(q,q)>3.25)return col;
+    float t=uTroutRing.z,k=uTroutRing.w;
+    float r=length(q+.085*slope);
+    float width=.013+min(.041,footprint*.48);
+    float size=.63+.39*k;
+    float front=r-.042-size*sqrt(t);
+    float back=r-.021-size*sqrt(max(0.,t-.24));
+    float wake=min(abs(front),mix(1.,abs(back),smoothstep(.24,.37,t)));
+    float trough=1.-smoothstep(width,2.8*width,wake);
+    float shine=1.-smoothstep(0.,width,wake);
+    float fade=(1.-smoothstep(.54,2.45,t))*(1.-smoothstep(.055,.16,footprint));
+    float crest=clamp(.68+dot(slope,vec2(1.14,1.35)),.25,1.);
+    col*=1.-.48*trough*fade;
+    col+=vec3(.79,.98,.91)*light*shine*fade*crest;
+    return col;
+  }
 
   float bedHash(vec2 p){
     vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));

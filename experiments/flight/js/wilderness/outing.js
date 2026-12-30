@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import {ahead,climbPose,dry,headingTo,ledge,range} from './land.js';
-import {createPoolSession} from '../fishing/pool/session.js';
+import {createTroutWater} from '../fishing/pool/session.js';
 import {createCamp} from './camp.js';
 import {createHands,details,names} from './hands.js';
 import {createTraces,caches} from './traces.js';
@@ -32,7 +32,7 @@ export function createWilderness(options){
   function fish(platform){
     if(settings.mode==='naturalist')return notice('Switch to Sandbox to fish.');
     if(!encountersOn())return notice('Enable Free Explore encounters in Wildlife settings.');
-    if(!fishing.open(false,{...platform,createPool:createPoolSession})){
+    if(!fishing.open(false,{...platform,createWater:createTroutWater})){
       notice('Face open water on a low bank. Try Trips → Trout rises.');
       return false;
     }

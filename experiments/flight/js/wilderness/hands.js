@@ -143,7 +143,7 @@ export function createHands({world,root,pilot,camera,hiker,notice,sound,record})
           item.flight=null;
           item.mesh.rotation.set(.09,spin,.07);
           if(impact==='splash'){
-            world.disturbances?.add(x,z,y,1);
+            world.disturbances?.splash(x,z,y,1);
             sound.plink(2);
             if(item.kind==='wood'||item.kind==='grass'){
               item.floating=true;

@@ -77,6 +77,7 @@ export class Fish {
   alarm = 0;
   hunger;
   nextFeed;
+  roseAt = -Infinity;
   /** slow sway phases while holding or hovering */
   sway;
   refugeP = new THREE.Vector3();
@@ -362,13 +363,18 @@ export class FishSim {
   // Unprompted rises and jumps while scouting the pool.
   scheduleSurfaceLife(t) {
     if (!this.lure && t >= this.nextRise) {
-      this.nextRise = t + 2.5 + this.r() * 3.5;
-      const c = this.fish.filter((f) => f.calm && f.spookedUntil < t && this.habitat.depthAt(f.pos.x, f.pos.z) < 1.7);
-      const seen = this.playerOn ? c.filter((f) => Math.hypot(f.pos.x - this.player.x, f.pos.z - this.player.z) < 16) : [];
-      const from = seen.length && this.r() < 0.75 ? seen : c;
+      this.nextRise = t + (this.scouting ? 5.5 + this.r() * 5 : 2.5 + this.r() * 3.5);
+      // In open lake water a trout suspended near the surface can feed
+      // even when the bottom lies well out of sight below the kayak.
+      const c = this.fish.filter((f) => f.calm && f.spookedUntil < t &&
+        (this.scouting ? f.pos.y > -.96 && t-f.roseAt>10 : this.habitat.depthAt(f.pos.x, f.pos.z) < 1.7));
+      const framing = this.scouting && this.inView;
+      const seen = framing ? c.filter(framing) : this.playerOn ?
+        c.filter((f) => Math.hypot(f.pos.x - this.player.x, f.pos.z - this.player.z) < 16) : [];
+      const from = seen.length && (framing || this.r() < 0.75) ? seen : c;
       if (from.length) this.startRise(from[Math.floor(this.r() * from.length)]);
     }
-    if (!this.lure && t >= this.nextJump) {
+    if (!this.lure && !this.quiet && t >= this.nextJump) {
       this.nextJump = t + 22 + this.r() * 23;
       const c = this.fish.filter((f) => f.calm && f.spookedUntil < t && this.habitat.depthAt(f.pos.x, f.pos.z) > 0.5);
       let total = 0;
@@ -426,6 +432,7 @@ export class FishSim {
       return;
     }
     f.spookedUntil = Math.max(f.spookedUntil, this.time + seconds * .17);
+    f.roseAt = -Infinity;
     if ((f.state === 'jump' || f.state === 'hooked') && f.hasFlag(F_SURFACED) && !f.hasFlag(F_ENTERED)) {
       // in the air (a leap, or off the line mid-leap): it bolts once it is back in the water
       if (f.state === 'hooked') this.setState(f, 'jump', 3);
@@ -446,7 +453,8 @@ export class FishSim {
   }
 
   startle(f, x, z) {
-    if (!f.calm && f.state !== 'inspect') return;
+    if (!f.calm && f.state !== 'inspect' && f.state !== 'rise') return;
+    f.roseAt = -Infinity;
     let ax = f.pos.x - x, az = f.pos.z - z;
     const l = Math.hypot(ax, az) || 1;
     ax /= l;
@@ -589,7 +597,8 @@ export class FishSim {
           const m = this.mouthNow(f);
           if (m.y >= w.waterY - 0.03 || f.stateT > 3) {
             f.setFlag(F_SURFACED, true);
-            this.outbox.push({ x: m.x, z: m.z, strength: 0.06 + 0.12 * clamp((f.length - 0.2) / 0.3, 0, 1), kind: 'rise', size: f.length });
+            f.roseAt=t;
+            this.outbox.push({ x: m.x, z: m.z, strength: 0.06 + 0.12 * clamp((f.length - 0.2) / 0.3, 0, 1), kind: 'rise', size: f.length, fishId:f.id });
             f.stateT = 0;
             f.stateDur = 0.5;
           }
@@ -974,7 +983,7 @@ export class FishSim {
         f.vel.y = f.tgt.y;
         f.airT = 0;
         this.outbox.push({ x: f.pos.x, z: f.pos.z, strength: 0.55 + 0.35 * clamp(f.weight, 0, 1), kind: 'exit', size: f.length,
-          dx: f.vel.x, dz: f.vel.z });
+          dx: f.vel.x, dz: f.vel.z, fishId: f.id });
       }
       // never through the bed while it gathers speed
       if (f.pos.y < w.bedY + 0.05) f.pos.y = w.bedY + 0.05;
@@ -995,7 +1004,7 @@ export class FishSim {
       }
       if (f.vel.y < 0 && f.pos.y < surf) {
         f.setFlag(F_ENTERED, true);
-        this.outbox.push({ x: f.pos.x, z: f.pos.z, strength: 0.8 + 0.4 * clamp(f.weight, 0, 1), kind: 'entry', size: f.length });
+        this.outbox.push({ x: f.pos.x, z: f.pos.z, strength: 0.8 + 0.4 * clamp(f.weight, 0, 1), kind: 'entry', size: f.length, fishId: f.id });
       }
       return true;
     }

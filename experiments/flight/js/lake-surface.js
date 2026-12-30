@@ -33,6 +33,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
   }]);
   Object.assign(uniforms,disturbances.uniforms,shadows.uniforms);
   uniforms.uWaves={value:waveSlopes()};
+  shadows.surface={uTime:uniforms.uTime,uWaves:uniforms.uWaves};
   uniforms.uMilfoilRow={value:-1};
   uniforms.uBanks = { value: banks };
   uniforms.uRidges = { value: ridges };
@@ -320,6 +321,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         if(abs(vLake.z-uMilfoilRow)<.00001){
           col=floatingBeds(col,p,footprint,directSun,gradient);
         }
+        col=feedingRing(col,gradient,footprint,.6*skyLight+.52*directSun);
         col*=mix(vec3(1.),vec3(.34,.47,.61),shade);
         col+=splash*(.51+.88*hail)*uSky;
         col=valleyLight(col,vWorld,uSun,uTime);

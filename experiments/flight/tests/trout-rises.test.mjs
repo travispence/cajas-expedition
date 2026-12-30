@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {conditions} from '../js/wilderness/angler.js';
+import {fishingBank} from '../js/fishing/bank.js';
+import {NearbyTrout,leadRise} from '../js/fishing/pool/shoal.js';
 import {Angling} from '../js/fishing/pool/game.js';
 import {LakePool} from '../js/fishing/pool/habitat.js';
 import {modeledDepth} from '../js/lake-bed.js';
@@ -217,10 +219,129 @@ test('freezing the reel on or off can lose fish even on a clear lake',()=>{
   assert.equal(g.state.reason,'slack');
 });
 
+function watching(seed,afloat=false,reduced=false){
+  const observer={mode:'walk',x:0,z:afloat?-35:0,heading:0,level:917,y:918.85};
+  const wakes=[];
+  const local={...world,sampleWater:()=>false,disturbances:{add:(...args)=>wakes.push(args)}};
+  const site=fishingBank(local,observer,afloat);
+  const life=new NearbyTrout(local,reduced);
+  const school=life.settle(site,dawn(),{seed});
+  return {life,school,site,observer,wakes};
+}
+
+test('a quiet observer sees swimming and real surface sips from the bank and in deep water',()=>{
+  for(const boat of [false,true]){
+    const {life,school,site,observer,wakes}=watching(23,boat,true);
+    const start=school.fish.map(f=>f.pos.clone());
+    if(boat)assert.ok(school.habitat.depthAt(0,-8,school.habitat.depths)>2);
+    for(let i=0;i<30*65;i++){
+      const last=wakes.length;
+      life.watch(1/30,observer);
+      if(wakes.length===last)continue;
+      const {ring}=life;
+      assert.equal(ring.kind,'rise','reduced motion suppresses jumps');
+      const f=school.fish.find(o=>o.tag===ring.tag);
+      assert.ok(school.mouthNow(f).y>-.06,'a rise must come from a trout at the surface');
+      const p=site.point(-f.pos.z,f.pos.x);
+      assert.ok(Math.hypot(ring.x-p.x,ring.z-p.z)<.34);
+      assert.deepEqual(wakes.at(-1),[ring.x,ring.z,site.level,ring.power]);
+      assert.equal(f.roseAt,ring.at);
+      assert.equal(school.lure,null);
+    }
+    assert.ok(wakes.length>=3 && wakes.length<=11);
+    assert.ok(school.fish.some((f,i)=>f.pos.distanceTo(start[i])>1));
+    const time=school.time;
+    life.watch(0,observer);
+    assert.equal(school.time,time);
+  }
+});
+
+test('a turn and a short paddle preserve position, heading, fright, and a leap in progress',()=>{
+  const {life,school,site,observer}=watching(4,true);
+  life.watch(.4,observer);
+  const f=school.fish[2],p=site.point(-f.pos.z,f.pos.x),heading=f.yaw-site.heading;
+  life.splash(p.x,p.z,.4);
+  assert.equal(f.state,'startle');
+  const jumping=school.fish[0];
+  school.startJump(jumping,2.7);
+  const direction=jumping.tgt.length();
+  observer.x+=.32;observer.z-=.64;observer.heading=.18;
+  assert.equal(life.needsBank(observer),false);
+  assert.deepEqual(site.point(-f.pos.z,f.pos.x),p,'the bank must not follow the boat');
+  const other=fishingBank(world,observer,true);
+  const next=life.settle(other,dawn(),{seed:14});
+  const now=other.point(-f.pos.z,f.pos.x);
+  assert.equal(next.fish[f.id],f);
+  assert.equal(f.state,'startle');
+  assert.ok(Math.hypot(now.x-p.x,now.z-p.z)<1e-6);
+  assert.ok(Math.abs(Math.sin(f.yaw-other.heading-heading))<1e-6);
+  assert.ok(Math.abs(jumping.tgt.length()-direction)<1e-6);
+  assert.equal(next.time,school.time);
+  observer.z-=30;
+  assert.ok(life.needsBank(observer));
+  const distant=life.settle(fishingBank(world,observer,true),dawn(),{seed:22});
+  assert.ok(distant.fish.every(o=>!next.fish.includes(o)));
+  assert.equal(life.ring,null);
+});
+
+test('a rise near the side of the pool can be led until a splash scatters the fish',()=>{
+  const {life,school,site}=watching(12);
+  const f=school.fish[4];
+  f.pos.set(4.09,-.11,-8.61);
+  f.yaw=.86;
+  f.roseAt=school.time;
+  const p=leadRise(school);
+  assert.equal(p.id,f.id);
+  assert.ok(school.habitat.clear(p.x,p.z,.26));
+  assert.ok(Math.hypot(p.x-f.pos.x,p.z-f.pos.z)>.56);
+  assert.ok(Math.abs(p.x)>-p.z*.44);
+  const impact=site.point(-f.pos.z,f.pos.x+.15);
+  life.splash(impact.x,impact.z,.4);
+  assert.equal(f.state,'startle');
+  assert.equal(leadRise(school),null);
+  // The nearest cast is a few centimetres beyond a fish facing shore.
+  // A sideways presentation is still safe and keeps the fly in water.
+  const close=school.fish[0];
+  close.pos.set(-1.49,-.09,-school.habitat.near-.96+.00001);
+  close.roseAt=school.time;
+  close.yaw=0;
+  const side=leadRise(school);
+  assert.equal(side.id,close.id);
+  assert.ok(Math.abs(side.x-close.pos.x)>.56);
+  assert.ok(school.habitat.clear(side.x,side.z,.26));
+});
+
+test('a timely cast leads the rising trout and putting away the rod leaves it free',()=>{
+  for(const [seed,leave] of [[1,'bite'],[5,'hooked'],[9,'held']]){
+    const {life,school,observer,site}=watching(seed);
+    for(let i=0;i<210 && !life.ring;i++)life.watch(1/30,observer);
+    const trout=school.fish.find(f=>f.tag===life.ring.tag);
+    const goal=leadRise(school);
+    assert.equal(goal.id,trout.id);
+    const g=new Angling({bank:site,world,angler:dawn(),school:life.settle(site,dawn())});
+    assert.equal(g.school,school);
+    assert.equal(g.state.rise,trout.id);
+    assert.ok(Math.hypot(g.aim.x-trout.pos.x,g.aim.z-trout.pos.z)>.5);
+    g.press(true);until(g,'bite');
+    assert.equal(g.state.fishId,trout.id);
+    if(leave!=='bite')g.press();
+    if(leave==='held')school.land(trout.id);
+    assert.equal(trout.state,leave);
+    life.putAway();
+    life.watch(.2,observer);
+    assert.ok(!['held','bite','hooked'].includes(trout.state));
+    assert.equal(leadRise(school),null);
+    assert.equal(school.onBite,null);
+    assert.equal(school.onLoose,null);
+    assert.equal(school.lure,null);
+    assert.equal(school.scouting,true);
+  }
+});
+
 test('the launcher contains the outing modules and the River Morning notice',async()=>{
   const files=JSON.parse(await readFile(new URL('../../../files.json',import.meta.url),'utf8'));
   const base='/experiments/flight/';
-  for(const name of ['session','scene','game','habitat','trout','view'])
+  for(const name of ['session','shoal','scene','game','habitat','trout','view'])
     assert.ok(files.includes(base+'js/fishing/pool/'+name+'.js'),name);
   for(const name of ['lake-bed','lake-survey'])
     assert.ok(files.includes(base+'js/'+name+'.js'),name);

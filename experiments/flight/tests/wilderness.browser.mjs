@@ -134,7 +134,7 @@ test('a desktop outing from Free Explore returns the walker and keeps discoverie
   // A random keepsake can replace the prompt while the crystal is still
   // moving. Check the prompt when it appears, then continue to the kayak.
   await Promise.all([
-    page.locator('#toast').filter({hasText:/Put down/}).waitFor({state:'visible'}),
+    wait(()=>!document.getElementById('toast').hidden && /Put down/.test(document.getElementById('toast').textContent)),
     hold('c',()=>cajasExplorer.getWilderness().items.some(i=>i.kind==='crystal'&&!i.moving)),
   ]);
   assert.equal((await state()).held,'stone');
@@ -189,7 +189,7 @@ test('a desktop outing from Free Explore returns the walker and keeps discoverie
       const s=cajasExplorer.getFishing();
       if(++frames>5000 || !s.active || s.phase==='miss'||s.phase==='landed'){
         if(held)press(false);
-        resolve({phase:s.phase,reason:s.reason,length:s.length});
+        resolve({phase:s.phase,reason:s.reason,length:s.length,kind:s.kind});
         return;
       }
       if((s.phase==='bite'||s.phase==='fight') && held===s.ease){
@@ -208,12 +208,17 @@ test('a desktop outing from Free Explore returns the walker and keeps discoverie
   await key('Escape');
   await key('u');
   await click('#backpack [data-page=finds]');
-  assert.match(await page.locator('#pack-content').innerText(),new RegExp('Rainbow trout · '+result.length+' cm'));
+  // Either species may take a fly now that the kayak and bank share fish.
+  const species={rainbow:'Rainbow trout',brown:'Brown trout'}[result.kind];
+  assert.ok(species);
+  assert.ok((await page.locator('#pack-content').innerText()).includes(species+' · '+result.length+' cm'));
   await click('#pack-stow');
   await frame();
   assert.deepEqual(await pose(),home);
   assert.equal(await page.evaluate(()=>localStorage.getItem('cajas-fishing-v1')),null);
   const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-angler-log-v1')));
+  assert.equal(stored[0].kind,result.kind);
+  assert.equal(stored[0].length,result.length);
   assert.equal(stored[0].lure,'Grass fly');
   assert.deepEqual(errors,[]);
 });

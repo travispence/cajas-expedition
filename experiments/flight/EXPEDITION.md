@@ -129,9 +129,9 @@ These appear as you explore. Keep walking or flying to pass them by. **Tools →
 
 ### Fishing
 
-In Free Explore, stand still on a low bank facing open water and choose **Fish** or press **E**. You can also fish from a kayak. Start beside the lake at **Simulations → Lake discoveries → [Go fishing](./?watch=fishing)**. Look for the shallows along the bank. Stones are easier to see underfoot than across the water.
+In Free Explore, watch for trout from a [low bank](./?watch=toreadora-stones) or a [kayak](./?watch=wilderness&site=kayak). A flash of a flank and a widening ring mark a feeding fish. Stop facing open water and choose **Fish** or press **E**. For a direct start, use **Simulations → Lake discoveries → [Go fishing](./?watch=fishing)**.
 
-1. The first cast is lined up ahead of a moving rainbow trout. Aim with the mouse or arrow keys. Hold and release **Space** or the mouse button to cast. On a phone, drag on the lake and lift.
+1. If you spotted a recent rise, your aim starts just ahead of that trout when it’s within reach. Aim with the mouse or arrow keys. Hold and release **Space** or the mouse button to cast. On a phone, drag on the lake and lift.
 2. Wait for a rise or tap to twitch the fly. Strike when the float dives. Hold to reel and let go when the line turns red. Steer with **← / →** or drag sideways to turn a fish away from the reeds.
 3. Press **C** to save a picture and **Space** to release. Keep casting to the same school or press **Esc** to put the rod away. The [fishing guide](../../docs/gameplay/WILDERNESS.md#make-a-fly-and-fish-for-trout) covers lures, controller play and estimated depths.
 

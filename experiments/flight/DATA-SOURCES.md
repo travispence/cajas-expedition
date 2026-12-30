@@ -86,6 +86,8 @@ Condor fishing is a fantasy game. Its two flight paths follow open water on the 
 
 ### Trout rises
 
+The cruising rainbow and brown trout, their surface rises and their responses to movement are simulated. A sighting in Free Explore is a gameplay cue. The lake surveys describe basin shape and provide no evidence of trout at a particular lake or location.
+
 Free Explore fishing, including the Wilderness rod and kayak, uses one school per visit on the existing lake. The fish simulation, habitat queries, line constraints, launch and drag equations, rod articulation and swim deformation adapt MIT-licensed code by Prasenjit from [River Morning at revision 916a3e7](https://github.com/StarKnightt/river-morning/tree/916a3e7562ec350352f5736330538be9c5c95235/src). The [license and copyright notice](vendor/river-morning/LICENSE.txt) accompany the code. The trout use Cajas field guide illustrations on procedural meshes. The gloves, reeds, water layers and sound cues are drawn or synthesized in Cajas. No River Morning model, texture, recording or music file is included.
 
 The [Mosquera et al. (2017) Cajas massif lake inventory](https://doi.org/10.5061/dryad.sn058) is available under CC0. Its morphometry sheet supplies lake area, volume and maximum depth for 202 surveys. [The importer](../../tools/build-fishing-depths.py) matches 112 surveys to game lakes by point containment, with islands excluded. It requires a single match in each direction, elevation within 8 m and a survey-to-map area ratio between 0.55 and 1.85. It skips the invalid longitude at CJ-089. Only [the derived summaries](js/lake-survey.js) ship in the player. To rebuild them, pass the original workbook path to `python3 tools/build-fishing-depths.py`. The importer verifies the file checksum.

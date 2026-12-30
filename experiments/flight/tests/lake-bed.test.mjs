@@ -43,7 +43,7 @@ test('all lake rows retain the horizon and encode the fishing depth model alongs
 
 test('only fish in the water shade the lake, and no shadow survives the visit',()=>{
   const shadows=lakeShadows();
-  const {uShoal,uShoalCount,uShoalLevel}=shadows.uniforms;
+  const {uShoal,uShoalCount,uShoalLevel,uTroutRing}=shadows.uniforms;
   const bank={point:(d,s)=>({x:10+d,z:4+s}),heading:Math.PI/2,level:917};
   const fish={pos:{x:1,z:-3},yaw:Math.PI/2,length:.4};
   shadows.update(bank,[{...fish,state:'held'},fish]);
@@ -52,6 +52,13 @@ test('only fish in the water shade the lake, and no shadow survives the visit',(
   assert.deepEqual(uShoal.value[0].toArray(),[13,5,0,.4]);
   shadows.update(bank,Array(8).fill(fish));
   assert.equal(uShoalCount.value,uShoal.value.length);
+  const ring={x:11,z:3,at:7,power:.37};
+  shadows.update(bank,[fish],ring,7.5);
+  assert.deepEqual(uTroutRing.value.toArray(),[11,3,.5,.37]);
+  shadows.update(bank,[fish],ring,10);
+  assert.equal(uTroutRing.value.w,0);
+  shadows.update(bank,[fish],ring,7.6);
   shadows.clear();
+  assert.equal(uTroutRing.value.w,0);
   assert.equal(uShoalCount.value,0);
 });

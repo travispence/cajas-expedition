@@ -8,9 +8,11 @@ export function fishingBank(world, pilot, afloat=false) {
   const target = skipTarget(world,pilot);
   if (!target || (afloat && target.level!==pilot.level)) return null;
   const {dx,dz,level,d} = target;
+  // Keep this frame fixed in the lake when the walker or kayak moves on.
+  const {x:originX,z:originZ}=pilot;
   const point = (forward,side) => ({
-    x:pilot.x + dx*forward - dz*side,
-    z:pilot.z + dz*forward + dx*side,
+    x:originX + dx*forward - dz*side,
+    z:originZ + dz*forward + dx*side,
     y:level,
   });
   function clear(forward,side) {
@@ -30,6 +32,6 @@ export function fishingBank(world, pilot, afloat=false) {
   let near=d;
   const limit=Math.max(2.8,(eye-level)/((eye-level)/mid+.14));
   while (near-.5>=limit && [-1,0,1].every(i=>clear(near-.5,i*spread/2))) near-=.5;
-  return {point, eye, level, near, far, mid, spread, heading:pilot.heading,
+  return {point, originX, originZ, eye, level, near, far, mid, spread, heading:pilot.heading,
     pitch:-Math.atan2(eye-level,mid)-.025};
 }

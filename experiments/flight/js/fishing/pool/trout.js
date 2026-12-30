@@ -1,4 +1,5 @@
 import * as T from '../../../vendor/three.module.js';
+import {FLOW} from '../../weather-field.js';
 import {drawFish} from '../fish.js';
 
 // Wrap the field guide's own trout illustration around a tapered body.
@@ -72,7 +73,7 @@ const vertexShader=`
   uniform vec4 motion;
   uniform float water,clock,held;
   attribute float fin;
-  varying vec2 skin;
+  varying vec2 skin,film;
   varying vec3 vN,point;
   varying float depth;
   float envelope(float s){return s*(s*1.3-.45)+.15;}
@@ -88,22 +89,37 @@ const vertexShader=`
     point=(modelMatrix*vec4(p,1.)).xyz;
     depth=max(0.,water-point.y);
     vec3 apparent=point;
-    if(depth>0.){
-      // At an opaque lake, draw each submerged vertex where its refracted
-      // ray meets the surface. Reeds in front still win the depth test.
-      vec3 eye=normalize(cameraPosition-point);
-      vec3 beam=refract(-eye,vec3(0.,1.,0.),.751);
-      apparent.xz-=beam.xz*depth/max(.55,-beam.y);
-      apparent.y=water+.028;
+    vec3 centre=modelMatrix[3].xyz;
+    float below=max(0.,water-centre.y);
+    if(below>0.){
+      // A low eye sees the back of the fish through a much steeper
+      // underwater ray. Refract the central ray and tilt the body into
+      // that view: flattening all vertices onto the film hides its fins.
+      vec3 eye=normalize(cameraPosition-centre);
+      vec3 wet=-refract(-eye,vec3(0.,1.,0.),.751);
+      vec2 toward=eye.xz/max(.001,length(eye.xz));
+      float ca=dot(eye,wet);
+      float sa=length(eye.xz)*wet.y-length(wet.xz)*eye.y;
+      vec3 offset=point-centre;
+      float along=dot(offset.xz,toward);
+      float tilt=.62*smoothstep(.005,.17,below);
+      apparent.xz+=wet.xz*below/wet.y+toward*((ca-1.)*along+sa*offset.y)*tilt;
+      apparent.y=water+offset.y+((ca-1.)*offset.y-sa*along)*tilt;
       float wave=sin(14.*point.x+3.*clock)+sin(20.*point.z-4.1*clock);
       apparent.xz+=vec2(.008,.015)*wave*min(depth*4.,1.);
+      // Stop at the ray's intersection with the opaque lake, preserving
+      // depth testing against the kayak, rocks and emergent vegetation.
+      float lift=max(0.,water+.028-apparent.y);
+      apparent=mix(apparent,cameraPosition,lift/max(.15,cameraPosition.y-apparent.y));
     }
+    film=apparent.xz;
     gl_Position=projectionMatrix*viewMatrix*vec4(apparent,1.);
   }`;
 const fragmentShader=`
-  uniform sampler2D coat;
-  uniform float clock,light,held;
-  varying vec2 skin;
+  uniform sampler2D coat,uWaves;
+  uniform float uTime;
+  uniform float clock,light,held,visibility,glint;
+  varying vec2 skin,film;
   varying vec3 vN,point;
   varying float depth;
   void main(){
@@ -117,44 +133,173 @@ const fragmentShader=`
     float band=sin(12.*point.x+clock)+cos(8.*point.z-clock*.6);
     float lens=pow(1.-min(1.,abs(band)*.94),5.);
     vec3 attenuation=exp(-depth*vec3(2.12,.99,.82));
-    color=mix(vec3(.012,.041,.037),color*(.89+lens*.48),attenuation);
+    color=mix(vec3(.005,.024,.023),color*(.78+lens*.60),attenuation);
+    // A darker back against reflected sky, a narrow catch of silver
+    // along the flank. Preserve the painted coat out of the water.
+    float immersed=smoothstep(0.,.14,depth);
+    color*=1.-.46*immersed*smoothstep(.53,.78,skin.y);
+    color+=immersed*vec3(.13,.16,.14)*pow(1.-abs(N.z),4.)*attenuation;
     color*=mix(.52,1.,light);
-    gl_FragColor=vec4(color,mix(1.,.69,clamp(depth,0.,1.)));
+    color+=vec3(.26,.32,.30)*glint*light*(.24+.76*gloss)*(1.-smoothstep(.03,.28,depth));
+    // Let moving reflections wash over the back. Share the lake's wave
+    // map and clock so a crest travels straight across the silhouette.
+    const vec2 wind=vec2(${FLOW.x},${FLOW.z});
+    vec2 q=vec2(dot(film,wind),dot(film,vec2(-wind.y,wind.x)));
+    float chop=texture2D(uWaves,(q-vec2(uTime*.76,0.))*.319).x-.5;
+    float through=.80-.29*smoothstep(.23,1.65,depth)+.42*chop;
+    float alpha=mix(1.,clamp(through,.32,.95)*mix(.37,1.,light),immersed);
+    gl_FragColor=vec4(color,visibility*alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 
-export function troutMeshes(group,game,light) {
+// Keep the same skin textures and body geometry when the camera changes
+// from the walker or kayak to the end of the rod and back.
+function troutMeshes(group,school,reduced,surface) {
   const shape=troutBody(), coats={rainbow:paint('rainbow'),brown:paint('brown')};
   const clock={value:0};
-  const fish=game.school.fish.map(f=>{
-    const uniforms={motion:{value:new T.Vector4()},clock,light:{value:light},
-      held:{value:0},water:{value:game.pool.level},coat:{value:coats[f.sp.id]}};
+  const fish=school.fish.map(f=>{
+    const uniforms={...surface,motion:{value:new T.Vector4()},clock,light:{value:1},visibility:{value:1},glint:{value:0},
+      held:{value:0},water:{value:school.habitat.level},coat:{value:coats[f.sp.id]}};
     const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,
       side:T.DoubleSide,transparent:true,depthWrite:true,forceSinglePass:true});
     const mesh=new T.Mesh(shape,material);
     mesh.name=f.sp.name;
+    // The surface intersection can be several body lengths from the fish.
     mesh.frustumCulled=false;
     mesh.renderOrder=23;
     group.add(mesh);
     return mesh;
   });
   return {
-    update(s,hand) {
-      clock.value=game.reduced?0:game.school.time;
+    update(school,light,s,hand) {
+      clock.value=reduced?0:school.time;
       fish.forEach((m,i)=>{
-        const f=game.school.fish[i], u=m.material.uniforms;
-        const held=f.state==='held'||(i===s.fishId && s.lift>0);
-        const amp=game.reduced?.2:1;
+        const f=school.fish[i], u=m.material.uniforms;
+        const held=f.state==='held'||(i===s?.fishId && s.lift>0);
+        const amp=reduced?.2:1;
+        const roll=held || reduced?0:Math.sin(Math.PI*Math.min(1,(school.time-f.roseAt)/.85));
+        u.water.value=school.habitat.level;
+        u.light.value=light;
+        u.visibility.value=s?1:Math.min(1,(school.time-f.appearedAt)*1.6);
+        u.glint.value=roll;
         u.motion.value.set(f.phase,amp*f.amp,amp*f.bend,f.finPhase);
         u.held.value=held?1:0;
         m.position.copy(held?hand:f.pos);
-        m.rotation.set(held?-.022:-f.pitch,held?-1.58:f.yaw,held?-.12:f.roll,'YXZ');
+        m.rotation.set(held?-.022:-f.pitch,held?-1.58:f.yaw,held?-.12:f.roll+.54*roll,'YXZ');
         // A slight enlargement keeps the flanks readable against glints.
-        m.scale.setScalar(f.length*(held?1:1.43));
+        m.scale.setScalar(f.length*(held?1:1.57));
         m.renderOrder=held?30:23;
       });
     },
-    dispose(){for(const t of Object.values(coats))t.dispose();}
+    dispose(){
+      for(const t of Object.values(coats))t.dispose();
+      for(const m of fish)m.material.dispose();
+      shape.dispose();
+    }
   };
+}
+
+// In the Canvas preview the depth buffer is still available after the
+// landscape has been painted. Test the surface intersection against it so
+// a nearby boulder, boat or reed can hide a swimming trout.
+function drawSwimmers(target,camera,school,ring,light) {
+  const {width,height,depth,context:c}=target;
+  const {bank,level}=school.habitat, point=new T.Vector3();
+  function screen(x,y,z){
+    point.set(x,y,z).applyMatrix4(camera.matrixWorldInverse);
+    const d=-point.z;
+    if(d<.25)return null;
+    point.applyMatrix4(camera.projectionMatrix);
+    const u=width*(.5+.5*point.x),v=height*(.5-.5*point.y);
+    if(u<0 || v<0 || u>=width || v>=height)return null;
+    if(depth[Math.floor(v)*width+Math.floor(u)]*(d-.27)>1)return null;
+    return {x:u,y:v,d};
+  }
+  c.save();
+  for(const f of school.fish){
+    const q=bank.point(-f.pos.z,f.pos.x), y=level+Math.max(.025,f.pos.y);
+    const b=f.yaw-bank.heading;
+    const p=screen(q.x,y,q.z);
+    if(!p)continue;
+    const nose=screen(q.x+Math.sin(b)*f.length,y,q.z+Math.cos(b)*f.length);
+    if(!nose)continue;
+    const size=height*camera.projectionMatrix.elements[5]*.69*f.length/p.d;
+    const length=Math.max(size*.36,1.36*Math.hypot(nose.x-p.x,nose.y-p.y));
+    c.save();
+    c.translate(p.x,p.y);
+    c.rotate(Math.atan2(nose.y-p.y,nose.x-p.x));
+    c.scale(length,size);
+    c.globalAlpha=light*Math.min(.91,.8+f.pos.y*.24,school.time-f.appearedAt);
+    c.fillStyle=f.sp.sulks?'#392e18':'#102d2d';
+    const tail=Math.sin(f.phase)*Math.min(.14,.03+f.amp*.72);
+    c.beginPath();c.moveTo(.41,0);
+    c.quadraticCurveTo(.24,-.16,-.40,tail-.019);
+    c.lineTo(-.57,tail-.089);c.lineTo(-.54,tail);c.lineTo(-.57,tail+.089);
+    c.lineTo(-.40,tail+.019);c.quadraticCurveTo(.24,.16,.41,0);c.fill();
+    c.strokeStyle=f.state==='rise'?'#ffecc6':f.sp.sulks?'#9d8351':'#8ca698';
+    c.lineWidth=.037;
+    c.beginPath();c.moveTo(.31,-.03);c.quadraticCurveTo(.10,-.085,-.28,tail*.75);c.stroke();
+    c.restore();
+  }
+  if(ring){
+    for(const delay of [0,.24]){
+      const age=school.time-ring.at-delay;
+      if(age<=0 || age>2.45)continue;
+      const radius=.04+Math.sqrt(age)*(.63+.39*ring.power);
+      c.beginPath();
+      let start=true;
+      for(let i=0;i<=48;i++){
+        const a=i*Math.PI/24,p=screen(ring.x+Math.sin(a)*radius,level+.025,ring.z+Math.cos(a)*radius);
+        if(!p){start=true;continue;}
+        if(start)c.moveTo(p.x,p.y);
+        else c.lineTo(p.x,p.y);
+        start=false;
+      }
+      c.globalAlpha=Math.max(0,.82-.37*age)*light;
+      c.lineWidth=2.2;c.strokeStyle='#0d343d88';c.stroke();
+      c.lineWidth=.95;c.strokeStyle='#edf8dc';c.stroke();
+    }
+  }
+  c.restore();
+}
+
+export function troutDisplay(scene,water,software,reduced) {
+  const group=new T.Group();
+  group.name='Lake trout';
+  group.visible=false;
+  let swimmers,shoal,light;
+  function draw(target,camera) {
+    drawSwimmers(target,camera,shoal.school,shoal.ring,light);
+  }
+  function hide(){
+    group.visible=false;
+    if(water){water.paint=null;water.clear();}
+  }
+  function show(life,period,state,hand) {
+    const {school,ring}=life, {bank}=school.habitat;
+    light=period==='night'?.13:period==='day'?1:.82;
+    if(software){
+      shoal=life;
+      // The active rod view already draws the school with the tackle.
+      if(water)water.paint=state?null:draw;
+      return;
+    }
+    if(!swimmers){
+      swimmers=troutMeshes(group,school,reduced,water.surface);
+      scene.add(group);
+    }
+    group.visible=true;
+    group.position.copy(bank.point(0,0));
+    group.rotation.y=-bank.heading;
+    swimmers.update(school,light,state,hand);
+    water?.update(bank,school.fish,ring,school.time);
+  }
+  function dispose(){
+    hide();
+    group.removeFromParent();
+    swimmers?.dispose();
+  }
+  if(water)water.dispose=dispose;
+  return {show,hide};
 }

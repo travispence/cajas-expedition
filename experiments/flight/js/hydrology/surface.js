@@ -66,7 +66,14 @@ export function lakeDisturbances() {
     }
     count.value=j;
   }
-  return {uniforms:{uRingCount:count,uRings:{value:rings}},add,trail,update};
+  return {uniforms:{uRingCount:count,uRings:{value:rings}},add,trail,update,
+    // Report a physical impact even if motion preferences hide the waves.
+    // Ordinary wakes (including a trout's own ripples) use add directly.
+    splash(x,z,y,power){
+      add(x,z,y,power);
+      this.onSplash?.(x,z,y,power);
+    },
+  };
 }
 
 // Step only through the live rings, and test distance with a plain if. A fixed

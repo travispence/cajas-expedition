@@ -35,11 +35,14 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
   track.style.setProperty('--high',100*GREEN[1]+'%');
   const defaultDevice=androidTv?'remote':'local';
   let live=null,view,bank,s,owner,platform,device=defaultDevice,probeIn=0,layoutWidth=0,layoutHeight=0;
-  let load,createPool,pending=false;
+  let load,water,pending=false,lookIn=0;
+  function install(factory){
+    return water??=factory({world,scene,camera,software,reduced,sky,sound});
+  }
   // Warm the tackle at a fishable shore. Walkers elsewhere and pilots
   // only need the shared lake surface, never a fish simulation.
   function prepare(){
-    return load??=import('./pool/session.js').then(module=>createPool=module.createPoolSession).catch(error=>{
+    return load??=import('./pool/session.js').then(module=>install(module.createTroutWater)).catch(error=>{
       console.warn('Could not load Trout rises',error);
       return null;
     });
@@ -270,6 +273,15 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     if(from!==s.phase || dt===0 || s.phase==='load' || s.phase==='fight' || s.phase==='spot' ||
        layoutWidth!==innerWidth || layoutHeight!==innerHeight || device!==dialog.dataset.device)render();
   }
+  function observe(enabled,dt,boat){
+    if(dialog.open)return;
+    if(!enabled){water?.hide();return;}
+    if(water)return water.watch(dt,boat??pilot,!!boat);
+    if(!load && (lookIn-=dt)<=0){
+      lookIn=.32;
+      if(boat || fishingBank(world,pilot))void prepare();
+    }
+  }
   function probe(enabled,dt,pad) {
     if(!enabled || dialog.open) {
       if(!call.hidden || !fly.hidden)call.hidden=fly.hidden=true;
@@ -282,7 +294,7 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     const flying=pilot.mode==='flight';
     fly.hidden=!flying || !courseBelow(world,pilot);
     call.hidden=flying || !fishingBank(world,pilot);
-    if(!call.hidden && !guided() && !load)void prepare();
+    if(!call.hidden && !guided() && !load && !water)void prepare();
     if(!fly.hidden)label(fly.querySelector('kbd'),pad?'D-pad ↓':'K');
     if(!call.hidden)label(call.querySelector('kbd'),pad?currentPad().descend:'E');
   }
@@ -317,8 +329,8 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     if(asCondor || pilot.mode==='flight' || guided())return start(asCondor);
     const site=outing?.bank??fishingBank(world,pilot);
     if(dialog.open || !site)return false;
-    const create=outing?.createPool??createPool;
-    if(create)return start(false,site,create,outing?.boat);
+    const pools=outing?.createWater?install(outing.createWater):water;
+    if(pools)return start(false,site,pools.start,outing?.boat);
     // A direct link or a very fast first press can beat the preload.
     // Recheck the current pose and overlays before taking the camera.
     if(!pending){
@@ -348,8 +360,9 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     airborne=!!route || asCondor;
     firstFlight=!airborne;
     const p=platform??pilot;
-    live=bank && !airborne && create ? create({world,scene,software,camera,bank,
-      angler:conditions('',p.heading,sky(),grass()),reduced,sound,canvas}) : null;
+    water?.hide();
+    live=bank && !airborne && create ? create({bank,
+      angler:conditions('',p.heading,sky(),grass()),canvas}) : null;
     // A neighbouring pond can have a closer centre than the lake being
     // fished. Keep the survey, HUD, notebook and catch log on one basin.
     if(live)live.state.angler.place=place(p,live.lake);
@@ -549,14 +562,14 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     });
   }
   action.onclick=e=>{if(!e.detail)act('click');};
-  return {open,fiveCasts:()=>start(false),probe,frame,applyCamera,control,remote,pause,
+  return {open,fiveCasts:()=>start(false),probe,observe,frame,applyCamera,control,remote,pause,
     get active(){return dialog.open;},
     get airborne(){return airborne;},
     get speed(){return airborne && s.phase==='run' && !s.paused?s.course.speed:0;},
     get live(){return !!live;},
     get underwater(){return dialog.open && !live && underwaterPhase(s.phase);},
     get available(){return !call.hidden || !fly.hidden;},
-    diagnostics:()=>({active:dialog.open,mode:airborne?'condor':live?'pool':'bank',available:!call.hidden || !fly.hidden,tapReel,records:{...book},
+    diagnostics:()=>({active:dialog.open,watching:water?.diagnostics()??null,mode:airborne?'condor':live?'pool':'bank',available:!call.hidden || !fly.hidden,tapReel,records:{...book},
       ...(airborne?flight.diagnostics():dialog.open?{...s,...live?.diagnostics(),catches:s.catches.map(c=>({...c}))}:{})}),
   };
 }

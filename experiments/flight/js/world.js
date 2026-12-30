@@ -4018,6 +4018,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     cloudVolume?.dispose();
     if (reliefLight) { reliefLight.dispose(); scene.onBeforeRender = () => {}; }
     if(views)scene.onAfterRender=()=>{};
+    lakeMesh.userData.lakeShadows.dispose?.();
     waterMaterial.uniforms.uWaves.value.dispose();
     waterMaterial.uniforms.uBanks.value.dispose();
     waterMaterial.uniforms.uRidges.value.dispose();

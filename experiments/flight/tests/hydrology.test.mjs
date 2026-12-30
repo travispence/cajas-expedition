@@ -109,6 +109,12 @@ test('moving rings follow the water clock, give priority to skips and clear on r
   field.add(1,0,0,1);
   field.update(.6,eye,true);
   assert.equal(uRingCount.value,0);
+  const hits=[];
+  field.onSplash=(...hit)=>hits.push(hit);
+  field.add(4,0,0,.3);
+  field.splash(2,3,0,1);
+  assert.deepEqual(hits,[[2,3,0,1]]);
+  assert.equal(uRingCount.value,0);
 });
 
 test('rendering keeps the raw network, route indices, wetland outlets and actual continuations',async()=>{
