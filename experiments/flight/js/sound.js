@@ -678,6 +678,7 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   // Share the soundscape's noise buffer and mute control. The wind rises
   // through a dive, where the reel and water sounds have a sharp attack.
   const fishingCues={
+    cast:{duration:.38,hz:2480,q:1.6,level:.14},
     click:{duration:.028,hz:2300,q:2,level:.075},
     drag:{duration:.14,hz:1660,q:4,level:.15},
     splash:{duration:.30,hz:640,q:.8,level:.28},
@@ -692,9 +693,10 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     filter.type='bandpass';
     filter.frequency.setValueAtTime(hz,t);
     if(cue==='swoop')filter.frequency.exponentialRampToValueAtTime(1380,t+duration);
+    if(cue==='cast')filter.frequency.exponentialRampToValueAtTime(680,t+duration);
     filter.Q.value=q;
     gain.gain.setValueAtTime(0,t);
-    gain.gain.linearRampToValueAtTime(level,t+(cue==='swoop'?.57:.004));
+    gain.gain.linearRampToValueAtTime(level,t+(cue==='swoop'?.57:cue==='cast'?.085:.004));
     gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
     source.connect(filter).connect(gain).connect(master);
     source.start(t,0,duration);

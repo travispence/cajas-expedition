@@ -4,10 +4,11 @@ import { milfoilGLSL } from './illincocha/milfoil.js';
 import { cloudFogGLSL } from './weather-volume.js';
 import { alpineGLSL, freezeStatic } from './alpine-light.js';
 import { lakeEdgeGLSL, lakeJoinGLSL } from './lake-margin.js';
+import { bedRange, lakeBedGLSL, lakeRows, lakeShadows } from './lake-bed.js';
 import * as THREE from '../vendor/three.module.js';
 
-function dataTexture(bytes, width, height) {
-  const texture = new THREE.DataTexture(bytes, width, height, THREE.RedFormat);
+function dataTexture(bytes, width, height, format=THREE.RedFormat) {
+  const texture = new THREE.DataTexture(bytes, width, height, format);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
@@ -20,15 +21,17 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
     throw new Error('The water atlas does not match the fitted lake polygons.');
   }
   const banks = dataTexture(new Uint8Array(buffer, 0, shoreBytes), width, height);
-  const ridges = dataTexture(new Uint8Array(buffer, shoreBytes), layout.directions, count);
+  const rows = lakeRows(meta.lakes, layout.directions, new Uint8Array(buffer, shoreBytes));
+  const ridges = dataTexture(rows, layout.directions, count, THREE.RGFormat);
   ridges.wrapS = THREE.RepeatWrapping;
   const disturbances=lakeDisturbances();
+  const shadows=lakeShadows();
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.lights,THREE.UniformsLib.fog, {
     uTime: {value: 0}, uDeep: {value: new THREE.Color('#154b4c')},
     uSky: {value: new THREE.Color('#adccd0')}, uSun: {value: new THREE.Vector3(-.53, .69, -.49).normalize()},
     uSunStrength: {value: 1}, uRidgeOffset: {value: .5 / layout.directions},
   }]);
-  Object.assign(uniforms,disturbances.uniforms);
+  Object.assign(uniforms,disturbances.uniforms,shadows.uniforms);
   uniforms.uWaves={value:waveSlopes()};
   uniforms.uMilfoilRow={value:-1};
   uniforms.uBanks = { value: banks };
@@ -65,6 +68,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       ${rainRippleGLSL}
       ${windGLSL}
       ${alpineGLSL}
+      ${lakeBedGLSL}
       #ifdef LAKE_MARGIN
         uniform sampler2D uLakeStone,uReedShade;
         uniform vec3 uReedWindow;
@@ -109,6 +113,11 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         fetch*=1.+.23*onshore;
         float shelfNoise=n2(p*.085+19.)*.64+n2(p*.241)*.36;
         float shelf=smoothstep(.01,.82,bank*(.58+1.24*shelfNoise)+.32*smoothstep(.3,10.,coast));
+        // R follows the horizon around a full circle. G is a clamped
+        // transect, indexed by the distance to a bank on this lake.
+        float section=mix(uRidgeOffset,1.-uRidgeOffset,clamp(coast/30.,0.,1.));
+        float bedDepth=texture2D(uRidges,vec2(section,vLake.z)).g*${bedRange.toFixed(1)};
+        shelf=mix(shelf,smoothstep(.07,2.85,bedDepth),.48*(1.-smoothstep(90.,550.,d)));
         float rain=uRain,hail=uHail;
         if(uCell.w==-1.){
           vec4 band=weatherBand(p);
@@ -251,6 +260,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         openWater*=.86+.16*shelfNoise+.13*gust;
         vec3 col=mix(mix(bed,openWater,shelf),reflection,fresnel);
         col*=1.-(.17+.15*shelfNoise)*wetEdge;
+        col=throughLake(col,V,N,bedDepth,d,footprint,fresnel,directSun,skyLight,sediment);
         float sun=pow(max(dot(N,normalize(V+uSun)),0.0),mix(100.0,220.0,resolved));
         col+=vec3(1.0,.90,.75)*sun*directSun*(.18+.38*resolved)*(.72+.42*gust);
         float sparkle=pow(max(dot(N,normalize(V+uSun)),0.),1250.);
@@ -259,7 +269,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
           if(shore.w>0.) {
             // Submerged shingle stays put while the view through it shifts.
             float edge=max(0.,coast+.22*(lineNoise-.73)+.069*shoreWave);
-            float depth=edge*(.18+.29*shelfNoise);
+            float depth=max(0.,bedDepth+(edge-coast)*.25);
             vec2 under=p+refract(-V,N,.751).xz*min(.7,depth);
             float clear=exp(-depth*(1.68+.94*sediment)/max(.51,V.y+.37));
             vec3 gravel=lakeSediment(under,uLakeStone,d)*vec3(.65,.82,.79)*sqrt(uSky);
@@ -342,6 +352,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
   const mesh = freezeStatic(new THREE.Mesh(geometry, material));
   mesh.receiveShadow=true;
   mesh.userData.disturbances=disturbances;
+  mesh.userData.lakeShadows=shadows;
   mesh.userData.atlasSpacing=layout.spacing;
   mesh.name = 'Mapped Cajas lakes'; mesh.renderOrder = 1;
   return mesh;

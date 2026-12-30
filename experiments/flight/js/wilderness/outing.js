@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import {ahead,climbPose,dry,headingTo,ledge,range} from './land.js';
-import {conditions,recordCatch} from './angler.js';
+import {createPoolSession} from '../fishing/pool/session.js';
 import {createCamp} from './camp.js';
 import {createHands,details,names} from './hands.js';
 import {createTraces,caches} from './traces.js';
@@ -32,9 +32,7 @@ export function createWilderness(options){
   function fish(platform){
     if(settings.mode==='naturalist')return notice('Switch to Sandbox to fish.');
     if(!encountersOn())return notice('Enable Free Explore encounters in Wildlife settings.');
-    const p=platform?.boat??pilot;
-    const angler=conditions(location(p),p.heading,sky(),hands.grass);
-    if(!fishing.open(false,{...platform,angler,recordCatch})){
+    if(!fishing.open(false,{...platform,createPool:createPoolSession})){
       notice('Face open water on a low bank. Try Trips → Trout rises.');
       return false;
     }
@@ -261,6 +259,7 @@ export function createWilderness(options){
     get interactive(){return !strip.hidden;},
     get inspecting(){return hands.inspecting;},
     get rod(){return settings.tool==='rod';},
+    get grass(){return hands.grass;},
     diagnostics:()=>({...settings,held:hands.held,inspect:hands.inspecting,grass:hands.grass,
       items:hands.stats(),camp:camp.pad?{...camp.pad}:null,bench:camp.seated,lamp:camp.lamp,trace:traces.stats(),
       boat:boat.boat?{...boat.boat,launch:{...boat.boat.launch}}:null,climbing:!!climb,finds:log.list(),

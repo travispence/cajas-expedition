@@ -242,3 +242,40 @@ body:has(#fishing[open]) :is(#hud,#lake-label-layer,#toast) {visibility:hidden}
   #fishing[data-phase=ready] #fish-stage {display:block;font-size:.64rem}
   #fishing[data-phase=ready] #fish-record {display:none}
 }
+
+/* On a live bank, leave the centre of the water and the rod tip clear.
+   Keep the reel under the same thumb from cast through strike and landing. */
+#fishing[data-mode=pool] {--shade:#0b2724dc}
+#fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {
+  inset:auto 0 0;width:auto;max-width:none;transform:none;
+  grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:end;
+  background:linear-gradient(transparent,#03171492 30%,#041a18df 87%);border:0;border-radius:0;box-shadow:none;
+  padding:55px max(var(--pad),env(safe-area-inset-right)) max(var(--pad),env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left));
+  pointer-events:none;overflow:visible;
+}
+#fishing[data-mode=pool]:not([data-phase=paused]) .fish-copy {text-shadow:0 1px 5px #071614}
+#fishing[data-mode=pool]:not([data-phase=paused]) #fish-buttons {
+  display:flex;flex-direction:row-reverse;align-items:stretch;grid-column:auto;grid-row:auto;gap:10px;
+  min-width:0;
+}
+#fishing[data-mode=pool] #fish-buttons button {pointer-events:auto}
+#fishing[data-mode=pool] #fish-action {min-width:188px}
+#fishing[data-mode=pool]:not([data-phase=paused]) #fish-action:focus-visible {outline:2px solid #fff7df}
+#fishing[data-mode=pool] #fish-action[aria-disabled=true] {background:var(--shade);color:#fff6d6;cursor:default}
+#fishing[data-mode=pool] #fish-hint {display:block;color:#f1f5e8}
+#fishing[data-mode=pool] #fish-stage {display:block}
+@media(max-width:890px) {
+  #fishing[data-mode=pool] #fish-buttons kbd {display:none}
+  #fishing[data-mode=pool] #fish-action {min-width:128px}
+}
+@media(max-width:660px) and (orientation:portrait) {
+  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {grid-template-columns:1fr;padding:42px 16px max(18px,env(safe-area-inset-bottom))}
+  #fishing[data-mode=pool]:not([data-phase=paused]) #fish-buttons button {width:calc(50% - 5px)}
+  #fishing[data-mode=pool] #fish-hint {min-height:2.8em}
+}
+@media(max-height:475px) {
+  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {padding-top:27px;gap:8px}
+  #fishing[data-mode=pool] #fish-buttons button {font-size:.88rem;min-height:46px;padding-inline:10px}
+  #fishing[data-mode=pool] #fish-action {min-width:112px}
+  #fishing[data-mode=pool] #fish-hint {font-size:.79rem}
+}

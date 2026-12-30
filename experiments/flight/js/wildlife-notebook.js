@@ -644,6 +644,7 @@ export function makeWildlifeNotebook({recordings,volume,watchBird,canWatch,visit
       valley && !entry.stop && !entry.shrubWatch && entry.habitat!=='Catch and release'?['Visit Llaviucu',visitLink(valley,id)]:
       entry.stop?['Visit this stop','botanical/index.html?plant='+encodeURIComponent(entry.stop)]:
       id==='red-dragonfly'?['Try Reed patrol','?watch=dragonfly']:
+      id==='prenadilla'?['Try Five casts','?watch=five-casts']:
       entry.habitat==='Catch and release'?['Try fishing','?watch=fishing']:
       entry.habitat==='High wetland'?['Visit the wetland','?watch=cushions']:
       entry.group==='plants' && entry.habitat==='Montane forest'?['Visit the forest',id==='plant:barnadesia'?'?watch=montane-edge':'?watch=montane']:null;

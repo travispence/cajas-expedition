@@ -41,7 +41,11 @@ A swing stops **Follow trail**. Press **Enter** to resume. In the field camera, 
 
 Under **Simulations → Close encounters**, photograph a hover and a flower visit in [Hummingbird watch](experiments/flight/?watch=puya), time an interception in [Reed patrol](experiments/flight/?watch=dragonfly), or match six recordings in [Frog chorus](experiments/flight/?watch=frogs). Start with the regular camera at the [Puya](experiments/flight/?watch=puya-field) or [reed bed](experiments/flight/?watch=reed-bed) to find these subjects while exploring.
 
-**[Go fishing at Toreadora](experiments/flight/?watch=fishing)** or face the water from a low bank on foot and press **E**. Cast into a ripple, hook when the float dives, then hold and release to keep the line in the green. Try for both trout in five casts. Watch for the preñadilla when you release your first fish.
+Look down from [Toreadora’s bank](experiments/flight/?watch=toreadora-stones) to see the stones under the ripples. The shallows follow each lake’s [estimated depth](experiments/flight/DATA-SOURCES.md#trout-rises) as you walk or paddle. Look across the water for reflections of the surrounding ridges.
+
+**[Go fishing at Toreadora](experiments/flight/?watch=fishing)** or choose **Fish** (**E**) at a low, open bank in Free Explore. The same trout fishing is available from a kayak or on the [dawn trip](experiments/flight/?watch=wilderness&site=fishing). Cast ahead of a moving trout, twitch the lure and let it settle. Strike when the float dives. Give line when the rod bends hard, then steer the fish out of the reeds. The [field guide](docs/gameplay/WILDERNESS.md#make-a-fly-and-fish-for-trout) covers controls, lures and estimated lake depths.
+
+**[Five casts at Toreadora](experiments/flight/?watch=five-casts)** is the scored challenge in **Simulations → Lake discoveries**. Cast into a ripple, hook when the float dives, then hold and release to keep the line in the green. Try for both trout in five casts. Watch for the preñadilla when you release your first fish.
 
 **[Fish as the condor](experiments/flight/?watch=condor-fishing)** in a fantasy flight over Toreadora or Luspa. Steer with the mouse or **A / D** and click or press **Space** when the ripple turns gold. Catch five trout in a row to build a streak. You can also press **K** while flying low over either lake in Free Explore.
 

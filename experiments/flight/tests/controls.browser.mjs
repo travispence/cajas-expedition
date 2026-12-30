@@ -515,14 +515,15 @@ async function reel(page, hold) {
   assert.equal((await fishing(page)).phase,'landed');
 }
 
-test('fishing frees mouse look, saves three notebook pictures, awards Two trout and returns to the walker', async t=>{
-  const page=await player(t,'?watch=toreadora-stones');
-  const key=value=>page.keyboard.press(value);
-  const walker=()=>page.evaluate(()=>{
+const fishingPose=page=>page.evaluate(()=>{
     const {mode,x,y,z,heading,walkFirstPerson}=window.cajasExplorer.getState();
     return {mode,x,y,z,heading,walkFirstPerson};
-  });
-  const start=await walker();
+});
+
+test('Free Explore fishing opens the live lake from E or Fish, without a backpack trip',async t=>{
+  const page=await player(t,'?watch=toreadora-stones');
+  const key=value=>page.keyboard.press(value);
+  const start=await fishingPose(page);
   await page.locator('#fish-call').waitFor();
   // A click on the water itself is already the quick stone throw.
   await clickLandscape(page,460,155);
@@ -530,6 +531,59 @@ test('fishing frees mouse look, saves three notebook pictures, awards Two trout 
   await key('e');
   await lockState(page,false);
   await waitForFish(page,'aim');
+  const first=await fishing(page);
+  assert.equal(first.mode,'pool');
+  assert.equal(first.profile.code,'CJ-003');
+  assert.equal(first.angler.place,'Toreadora');
+  assert.equal(first.trout.length,5);
+  assert.equal(await page.locator('#fish-lanes').isVisible(),false);
+  await key('Space');
+  await reel(page,down=>down?page.keyboard.down('Space'):page.keyboard.up('Space'));
+  assert.equal((await fishing(page)).angler.count,1);
+  await key('Space');
+  await waitForFish(page,'aim');
+  await key('Escape');
+  await settle(page);
+  assert.deepEqual(await fishingPose(page),start);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('cajas-fishing-v1')),null);
+  const log=await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-angler-log-v1')));
+  assert.equal(log.length,1);
+  assert.equal(log[0].place,first.angler.place);
+  await page.locator('#fish-call').click();
+  await waitForFish(page,'aim');
+  assert.equal((await fishing(page)).mode,'pool');
+  await key('Escape');
+  assert.deepEqual(await fishingPose(page),start);
+});
+
+test('Go fishing from Lake discoveries returns to the original Free Explore outing',async t=>{
+  const page=await player(t);
+  await page.locator('#book-free').click();
+  await page.locator('#journey-book').waitFor({state:'hidden'});
+  await settle(page);
+  const origin=await fishingPose(page);
+  await page.locator('#pause-toggle').click();
+  await page.locator('#game-simulations').click();
+  await page.locator('#sim-choices button[data-option=explore]').click();
+  await page.locator('#sim-explore a[href="?watch=fishing"]').click();
+  await waitForFish(page,'aim');
+  const trip=await fishing(page);
+  assert.equal(trip.mode,'pool');
+  assert.equal(trip.angler.place,'Toreadora');
+  assert.equal(page.url(),url);
+  await page.locator('#fish-exit').click();
+  await page.locator('#visit-back').click();
+  await page.locator('#visit-back').waitFor({state:'hidden'});
+  assert.deepEqual(await fishingPose(page),origin);
+  assert.equal((await fishing(page)).active,false);
+});
+
+test('Five casts fishing saves three notebook pictures, awards Two trout and returns to the walker', async t=>{
+  const page=await player(t,'?watch=five-casts');
+  const key=value=>page.keyboard.press(value);
+  const start=await fishingPose(page);
+  await waitForFish(page,'aim');
+  assert.equal((await fishing(page)).mode,'bank');
   await key('Space');
   await waitForFish(page,'wait');
   await key('p');
@@ -585,7 +639,7 @@ test('fishing frees mouse look, saves three notebook pictures, awards Two trout 
   assert.equal((await fishing(page)).casts,0);
   await key('Escape');
   await settle(page);
-  assert.deepEqual(await walker(),start);
+  assert.deepEqual(await fishingPose(page),start);
   await clickLandscape(page,460,155);
   await lockState(page,true);
   await key('j');
@@ -604,9 +658,58 @@ test('fishing frees mouse look, saves three notebook pictures, awards Two trout 
   await page.locator('#gallery-grid button').nth(2).waitFor();
   assert.equal(await page.locator('#gallery-grid button').count(),3);
   await page.reload({timeout:120000});
-  await page.locator('#fish-call').waitFor({timeout:120000});
+  await page.locator('#fishing[open]').waitFor({timeout:120000});
   assert.equal((await fishing(page)).records.best,score);
   assert.ok(await page.evaluate(()=>window.cajasExplorer.getChallenge().earned.includes('trout')));
+});
+
+test('phone fishing in Trout rises uses a drag on the lake and preserves the school after release',async t=>{
+  const page=await player(t,'?watch=fishing',{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await waitForFish(page,'aim');
+  const first=await fishing(page);
+  assert.equal(first.mode,'pool');
+  assert.equal(first.trout.length,5);
+  await page.locator('#fish-pause').tap();
+  assert.match(await page.locator('#fish-hint').innerText(),/CJ-003.*29\.2 m.*Modeled here/);
+  await page.locator('#fish-action').tap();
+  const touch=await page.context().newCDPSession(page);
+  const send=(type,...touchPoints)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const {x,y}=first.target;
+  await send('touchStart',{x:x+75,y});
+  await waitForFish(page,'load');
+  assert.ok((await fishing(page)).aim.x>first.aim.x+.25);
+  await send('touchMove',{x,y});
+  await send('touchEnd');
+  await waitForFish(page,'wait');
+  const cast=await fishing(page);
+  assert.ok(Math.abs(cast.float[0]-first.aim.x)<.15);
+  await reel(page,async down=>{
+    if(!down)return send('touchEnd');
+    const rect=await page.locator('#fish-action').boundingBox();
+    await send('touchStart',{x:rect.x+rect.width/2,y:rect.y+20});
+  });
+  const landed=await fishing(page);
+  assert.equal(landed.length,first.trout[landed.fishId].length);
+  assert.equal(landed.angler.count,1);
+  await page.setViewportSize({width:844,height:390});
+  await page.locator('#fish-action').tap();
+  await waitForFish(page,'aim');
+  const next=await fishing(page);
+  assert.deepEqual(next.trout.map(f=>f.length),first.trout.map(f=>f.length));
+  await page.locator('#fish-extra').tap();
+  assert.equal((await fishing(page)).angler.lure,1);
+  // Even the closest cast needs to clear the text when held sideways.
+  await send('touchStart',{x:335,y:195});
+  await send('touchMove',{x:335,y:380});
+  await settle(page);
+  const loaded=await fishing(page);
+  assert.equal(loaded.phase,'load');
+  assert.ok(loaded.target.y+12<(await page.locator('#fish-stage').boundingBox()).y);
+  await send('touchCancel');
+  await waitForFish(page,'aim');
+  assert.equal((await fishing(page)).casts,1);
+  await page.locator('#fish-exit').tap();
+  assert.equal((await fishing(page)).active,false);
 });
 
 test('phone fishing works from Lake discoveries through release and back to Free Explore in software mode',async t=>{
@@ -614,7 +717,7 @@ test('phone fishing works from Lake discoveries through release and back to Free
   const picker=page.locator('#simulations-panel .chapter-picker select');
   const option=await picker.locator('option').filter({hasText:'Lake discoveries'}).innerText();
   await picker.selectOption({label:option});
-  await page.locator('#sim-explore a[href="?watch=fishing"]').tap();
+  await page.locator('#sim-explore a[href="?watch=five-casts"]').tap();
   await page.locator('#fishing[open]').waitFor({timeout:120000});
   await page.locator('#fish-lanes button').last().tap();
   const touch=await page.context().newCDPSession(page);
@@ -633,7 +736,8 @@ test('phone fishing works from Lake discoveries through release and back to Free
   assert.equal((await fishing(page)).phase,'aim');
   await page.locator('#fish-exit').tap();
   await page.locator('#fish-call').tap();
-  assert.equal((await fishing(page)).phase,'aim');
+  await waitForFish(page,'aim');
+  assert.equal((await fishing(page)).mode,'pool');
   await lockState(page,false);
 });
 

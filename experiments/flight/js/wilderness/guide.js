@@ -1,7 +1,7 @@
 export const sites={
   shore:{title:'Low shore',hint:'Pick up a striped pebble. Inspect it, then aim across the water and throw.',pose:[2872.43,-2440.79,3.11,-.57],tool:'hand'},
   kayak:{title:'Kayak launch',hint:'Paddle south in search of the floating tin.',pose:[2872.43,-2440.79,3.126,-.14],tool:'kayak'},
-  fishing:{title:'Trout rises',hint:'Choose a fly or spinner. Release the cast in green, then wait for the float to dive.',pose:[2872.43,-2440.79,3.11,-.14],tool:'rod'},
+  fishing:{title:'Trout rises',hint:'Cast ahead of a trout. Twitch the fly, pause and strike when the float dives.',pose:[2872.43,-2440.79,3.11,-.14],tool:'rod'},
   meadow:{title:'Deer meadow',hint:'Read a pair of hoofprints. Follow the toes and keep an eye on the hillside.',pose:[3047,-2522,0,-.51],tool:'track'},
   camp:{title:'Lakeside camp',hint:'Pitch a tent. Open the backpack again to sleep until dusk, night or dawn.',pose:[2946.01,-2402.43,1.38,-.18],tool:'camp'},
   night:{title:'Night walk',hint:'Try the lamp on the grass. Watch for moths in the light.',pose:[2946.01,-2402.43,1.38,-.26],tool:'lamp'},

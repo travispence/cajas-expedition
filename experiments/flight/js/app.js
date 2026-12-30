@@ -2372,6 +2372,7 @@ async function openBackpack(start=false,site=start?params.get('site'):null){
     }
   }
   if(start || site)wilderness.visit(site||'shore');
+  if(site==='fishing' && wilderness.rod)wilderness.action();
   if(!site)wilderness.open();
 }
 function setupControls(){
@@ -3330,9 +3331,14 @@ function setupExpedition(rawRoutes) {
       {x:8799.6,z:4253.3}, // Right verge beside the guan viewpoint
     ],
     chime:(n,accent)=>soundscape.chime(n,accent),splash:n=>soundscape.plink(n)});
-  fishing=createFishing({world,camera,pilot,condor,hiker,reduced:motionPref,challenge,sound:soundscape,androidTv,
+  fishing=createFishing({world,scene,camera,pilot,condor,hiker,reduced:motionPref,challenge,sound:soundscape,androidTv,
+    software:!!renderer.isSoftwareRenderer,sky:()=>weather.frame,grass:()=>!!wilderness?.grass,toast,
+    guided:()=>expedition.active,
+    canStart:()=>canOpenBackpack() && !wilderness?.naturalist,
     openRecord:(id,photoId)=>notebook.open(id,photoId),
-    place:()=>nearbyLakeLabel(pilot),
+    place:(point=pilot,lake)=>lake?.name && lake!==fieldAtlas?.mysteryLake
+      ? (lake.sourceId===illincochaId?illincochaName:lake.name)
+      : nearbyLakeLabel(point),
     clear:()=>{
       stopFlight();
       encounters.reset();
@@ -4059,6 +4065,7 @@ function animate(time){
   soundscape?.update(dt,{camera,speed:pilot.mode==='walk'?walkingSpeed:pilot.actualSpeed,atmosphere:sceneAtmosphere,timeScale:wildlife?.timeScale??1,
     observer:pilot.mode==='walk'?{x:pilot.x,y:pilot.y-1.85,z:pilot.z}:camera.position,frogs:preferences.wildlife});
   updateCamera(movementDt);
+  if(fishing.live)fishing.frame(rawDt);
   world.brush?.animals(fauna?.animals,camera.position,dt,motionPref);
   const canSweep=!pilot.jump && !wilderness?.climbing && (expedition.active || !wilderness?.naturalist) && pilot.mode==='walk' && !controlsCovered && !watch && !skyLook && !travel.phase && !encounters.busy;
   if(!pad?.actions.flap)keys.delete('PadCut');
@@ -4152,7 +4159,7 @@ function animate(time){
   lab?.frame(camera);
   fieldPhotos?.frame(elapsed, !practicing && !document.body.classList.contains('cinematic') && !watch && !mapOn && !travel?.phase && !skyLook && !expedition?.inBook, motionPref);
   drawFrame(rawDt);
-  if(fishing.active)fishing.frame(rawDt);
+  if(fishing.active && !fishing.live)fishing.frame(rawDt);
   redrawPause=false;
   const liningUp=travel.phase==='guide' || travel.phase==='approach';
   soaring.landing(camera,pilot,liningUp && hudVisible && !covered && !expedition.active ? travel.site : null);
@@ -4469,7 +4476,7 @@ async function init(){
     const plantVisit=closeStart==='puya' || (fieldStart && bankKey==='puya-field');
     const reeds=closeStart==='dragonfly' || (fieldStart && bankKey==='reed-bed');
     const site=plantVisit ? smallWildlife?.site : reeds ? smallWildlife?.prepareReeds() : null;
-    const fishStart=bankKey==='fishing' || bankKey==='condor-fishing';
+    const fishStart=['fishing','five-casts','condor-fishing'].includes(bankKey);
     const atStones=!skyControls.direct && (wildStart || fishStart || bankKey==='toreadora-stones' || (reeds && !site) || closeStart==='frogs');
     if(site){
       placePilot(site.pose,plantVisit?fieldLessons.puya:fieldLessons.shore);
@@ -4485,6 +4492,10 @@ async function init(){
       if(wildStart)preferences.walkFirstPerson=params.get('walkView')!=='follow';
       const x=2872.43,z=-2440.79;
       placePilot({mode:'walk',x,z,y:world.sampleHeight(x,z)+1.85,heading:3.11,pitch:-.14},fieldLessons.shore);
+    }
+    function startFishing(kind){
+      if(kind==='five-casts')fishing.fiveCasts();
+      else if(kind!=='toreadora-stones')fishing.open(kind==='condor-fishing');
     }
     if(atStones)visitFishingBank();
     // Ordinary walk starts beside the existing scenery. Keep the separate close-up
@@ -4836,9 +4847,9 @@ async function init(){
           case 'teals':
             if(!watchTeals())back();
             break;
-          case 'toreadora-stones':case 'fishing':case 'condor-fishing':
+          case 'toreadora-stones':case 'fishing':case 'five-casts':case 'condor-fishing':
             visitFishingBank();
-            if(kind!=='toreadora-stones')fishing.open(kind==='condor-fishing');
+            startFishing(kind);
             break;
           default:
             if(bank)visitBoulderBank(bank,streamBankStops.find(([name])=>name===kind)?.[2]);
@@ -5011,7 +5022,7 @@ async function init(){
       else if (!(jays?world.jayTree:world.guanSite)) toast('Check the native woodland or return after the trees regrow.',7000);
       else if (trailBirds) toast('Open Camera and choose 6× to see the '+(jays?'Turquoise Jays.':'Andean Guan.'),6000);
     }
-    if(atStones && fishStart)fishing.open(bankKey==='condor-fishing');
+    if(atStones && fishStart)startFishing(bankKey);
     if(atStones && wildStart)void openBackpack(true);
     if(atLlaviucu && (valleySite??params.get('site'))==='lake')void closeUps.open('below-llaviucu',{x:pilot.x,z:pilot.z,subject:params.get('view')});
     else if(atIllincocha && params.get('site')==='shallows')void closeUps.open('shallows');

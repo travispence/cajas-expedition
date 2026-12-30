@@ -18,9 +18,9 @@ export const simulations = [
   {id:'walks', name:'Field walks', title:'Follow the water', art:'hike',
     text:'Study a plant along Ruta 1 or follow the river through Llaviucu. Return to your spot after a close look, or step onto the trail in Free Explore.'},
   {id:'wild', name:'Wilderness', title:'A backpack for the wild', art:'hike',
-    text:'Paddle across Toreadora, read deer tracks or sleep by the lake. Choose a start in Trips or take your gear anywhere on foot. A fictional sandbox for Free Explore.'},
+    text:'Cast ahead of a trout, paddle across Toreadora or read deer tracks. Choose a start in Trips or take your gear anywhere on foot. A fictional sandbox for Free Explore.'},
   {id:'explore', name:'Lake discoveries', title:'Along the shore', art:'atlas',
-    text:'Fish for trout at Toreadora, skip a stone, follow the wind roses or find butterflies among the rocks. Each trip starts in Free Explore.'},
+    text:'Cast ahead of a moving trout or try the Five casts challenge. Skip stones, follow the wind roses or find butterflies among the rocks in Free Explore.'},
 ];
 
 export const lessons = [

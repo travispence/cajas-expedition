@@ -11,7 +11,7 @@ test('Free Explore keeps the player for supported activities and respects explic
   assert.equal(player('?watch=atmosphere').kind,'atmosphere');
   assert.equal(player('?watch=water&site=bog').params.get('site'),'bog');
   assert.equal(player('?watch=outcrop&rock=abc').params.get('rock'),'abc');
-  for(const kind of ['cascade','wetland','streambed','riverbend','gravelbar','confluence',
+  for(const kind of ['fishing','five-casts','condor-fishing','cascade','wetland','streambed','riverbend','gravelbar','confluence',
     'montane','ridges','groves','cushions','toreadora-staircase','soldados-headwater',
     'coles-surcu-cascades','rio-cajas-meadow','llaviucu-flight','togllacocha-condor','puya-field']){
     assert.equal(player('?watch='+kind).kind,kind);

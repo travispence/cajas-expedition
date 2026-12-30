@@ -245,6 +245,7 @@ test('Canvas uses packed lake positions to refine the bank and carry the inlet t
   const lake=new Mesh(geometry);
   lake.material.uniforms={
     uBanks:{value:{image:{data:new Uint8Array(64).fill(82),width:8,height:8}}},
+    uRidges:{value:{image:{data:new Uint8Array([128,0,140,255]),width:2,height:1}}},
     uWaves:{value:{image:{data:new Uint8Array(128*128*4).fill(120)}}},
   };
   lake.userData.atlasSpacing=5;
@@ -263,6 +264,15 @@ test('Canvas uses packed lake positions to refine the bank and carry the inlet t
     return renderer.pixels[i];
   };
   const open=sample();
+  const curve=renderer.waterSurface.curves[0];
+  assert.equal(curve[32],0);
+  assert.equal(curve[248],4);
+  assert.ok(curve[82]>.92 && curve[82]<.93);
+  const depth=curve[82];
+  curve[82]=4;
+  assert.notEqual(sample(),open,'bed is visible in shallow water');
+  curve[82]=depth;
+  assert.equal(sample(),open);
   coast.fill(0);
   const shallow=sample();
   assert.notEqual(shallow,open);

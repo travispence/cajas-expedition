@@ -14,7 +14,7 @@ export function conditions(place,heading,sky,grass=false) {
   const exposure=place.includes('Luspa')?1.28:place.includes('Llaviucu')?.62:1;
   const cross=wind?(wind.x*Math.cos(heading)+wind.z*Math.sin(heading))*(wind.speed??0):0;
   return {place,light,rising,wind:clamp(cross*exposure/15,-1,1),rain:rainHere>.1,
-    range:exposure,grass,lure:grass?2:0,rod:0,power:0,count:0,wariness:[0,0]};
+    grass,lure:grass?2:0,count:0};
 }
 export function readAnglerLog(){
   if(session)return session;

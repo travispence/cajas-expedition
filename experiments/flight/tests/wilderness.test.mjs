@@ -11,7 +11,7 @@ import {createTraces} from '../js/wilderness/traces.js';
 import {allowedTool,discoveries,gear,sites,tripFor} from '../js/wilderness/guide.js';
 import {createDigging} from '../js/digging.js';
 import {fishingBank} from '../js/fishing/bank.js';
-import {newRound,press,advance,sweetSpot,runSide} from '../js/fishing/round.js';
+import {Angling} from '../js/fishing/pool/game.js';
 import {shelter,campSeat,specimen,kayak,hoofprints,dispose} from '../js/wilderness/models.js';
 
 const level=120;
@@ -222,38 +222,42 @@ test('three scoops share one site and one reward layer. Water drains then return
   dig.dispose();
 });
 
-test('free angling responds to light, bank, cast, tackle and rest, continues past five catches',()=>{
-  const s=newRound();
-  s.angler=conditions('Near Luspa',0,{hour:6,rainHere:.1,wind:{x:1,z:0,speed:13}},true);
-  assert.equal(s.angler.light,'dawn');assert.ok(s.angler.rising && s.angler.wind>0);
-  s.bonusOffered=true;
-  const aim=sweetSpot(s);s.lane=1;assert.ok(sweetSpot(s)>aim);
-  s.angler.lure=1;assert.ok(sweetSpot(s)<aim+.28);
-  const until=phase=>{
-    for(let k=0;k<300 && s.phase!==phase;k++)advance(s,.04);
-    assert.equal(s.phase,phase);
-  };
-  const cast=power=>{
-    press(s);assert.equal(s.phase,'load');
-    advance(s,.1);assert.ok(s.angler.power>0);
-    s.angler.power=power;
-    press(s,()=>.42);assert.equal(s.phase,'cast');
-  };
-  cast(.01);const missed=s.wait;assert.ok(!s.precise);
-  until('wait');press(s);press(s);
+test('free angling keeps the same school, catch log and kit past five releases',()=>{
+  const angler=conditions('Near Luspa',0,{hour:6,rainHere:.1,wind:{x:1,z:0,speed:13}},true);
+  assert.equal(angler.light,'dawn');assert.ok(angler.rising && angler.wind>0);
+  assert.equal(angler.lure,2);
+  const game=new Angling({world:lake,bank:fishingBank(lake,walker),angler,seed:6});
+  const s=game.state;
+  const school=game.school.fish.slice();
   for(let i=0;i<7;i++){
-    s.lane=i%2;cast(sweetSpot(s));assert.ok(s.precise);
-    if(i===1)assert.ok(s.wait<missed);
-    until('bite');press(s);
-    for(let j=0;s.phase==='fight'&&j<1800;j++){
-      s.angler.rod=-runSide(s);
-      s.held=!s.ease;
-      advance(s,.016);
+    const f=school.find(f=>f.calm && f.spookedUntil<game.school.time && !f.lureCooldown);
+    game.aimAt(f.pos.x+(f.pos.x>0?-.96:.96),f.pos.z-.34);
+    game.press();assert.equal(s.phase,'load');
+    game.release();assert.equal(s.phase,'cast');
+    for(let step=0;step<700 && s.phase!=='landed' && s.phase!=='miss';step++) {
+      if(s.phase==='bite')game.press();
+      if(s.phase==='fight'){
+        if(s.ease)game.release();else game.press();
+        game.steer(s.warning==='reeds'?-1:s.counter);
+      }
+      game.advance(.04);
     }
-    assert.equal(s.phase,'landed');
-    press(s);until('aim');
+    assert.equal(s.phase,'landed',s.reason);
+    const caught=school[s.fishId];
+    assert.equal(caught.state,'held');
+    assert.equal(s.kind,caught.sp.id);
+    assert.equal(s.length,Math.round(100*caught.length));
+    game.press();assert.equal(s.phase,'release');
+    assert.equal(caught.state,'flee');
+    for(let j=0;j<100 && s.phase!=='aim';j++)game.advance(.04);
+    assert.equal(s.phase,'aim');
+    assert.equal(game.school.fish[caught.id],caught);
   }
-  assert.equal(s.angler.count,7);assert.equal(s.casts,8);
+  assert.equal(s.angler.count,7);
+  assert.equal(s.casts,7);
+  assert.equal(s.catches.length,7);
+  assert.equal(new Set(s.catches.map(c=>c.kind)).size,2);
+  assert.equal(s.score,undefined);
 });
 
 test('discovery saves are local, bounded to known IDs and resilient to broken storage',()=>{

@@ -1,4 +1,5 @@
 import { softwareBeds } from './illincocha/milfoil.js';
+import { bedRange } from './lake-bed.js';
 import { boltSegments } from './lightning.js';
 import { drawWildFlora } from './wild-flora.js';
 import { paintSoftwareSky } from './night-renderer.js';
@@ -41,6 +42,36 @@ const waterColors = Array.from({length: 256}, (_, i) => {
   const wetEdge = 1 - t * t * (3 - 2 * t);
   return mix([91 - 65*shelf, 119 - 56*shelf, 106 - 31*shelf], [62, 66, 52], wetEdge * .8);
 });
+
+// The software rasterizer already computes an 8-bit shore-distance index.
+// Decode the horizon texture's second channel once, outside the pixel loop.
+function bedCurves(rows) {
+  if(!rows)return null;
+  const {data,width,height}=rows;
+  return Array.from({length:height},(_,id)=>Float32Array.from({length:256},(_,i)=>{
+    const u=clamp((i-32)/216,0,1)*(width-1), x=Math.floor(u), k=(id*width+x)*2+1;
+    const depth=data[k]+(u-x)*(data[x<width-1?k+2:k]-data[k]);
+    return depth*bedRange/255;
+  }));
+}
+
+// Reuse one tile of submerged stones on every lake. Ripple displacement
+// comes from the same wave samples as the highlights above them.
+function lakeStones() {
+  const tile=new Uint8Array(256*256);
+  let state=30491;
+  const random=()=>((state=Math.imul(1664525,state)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<1380;i++){
+    const x=Math.floor(random()*256),z=Math.floor(random()*256);
+    const light=10+random()*16,stretch=.58+random()*1.18,r=2.4+random()*3.5;
+    for(let v=-8;v<=8;v++)for(let u=-8;u<=8;u++){
+      const k=(((z+v)&255)<<8)+((x+u)&255);
+      const tone=light*(1-(u*u/stretch+v*v*stretch)/(r*r));
+      if(tone>tile[k])tile[k]=tone;
+    }
+  }
+  return tile;
+}
 const packed = color => (255 << 24) | (clamp(Math.round(color[2]), 0, 255) << 16) | (clamp(Math.round(color[1]), 0, 255) << 8) | clamp(Math.round(color[0]), 0, 255);
 
 // A small tile of periodic value noise for the Canvas sky. Sampling along
@@ -848,6 +879,19 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv, shade, d
       const g=clamp(((color>>8)&255)+k*(light+4.),0,255);
       const b=clamp(((color>>16)&255)+k*(light+11.),0,255);
       pixels[i]=(255<<24)|(b<<16)|(g<<8)|r;
+      if(water.curve && iz>.05 && shore>32){
+        const metres=water.curve[shore];
+        const clear=clamp((3.3-metres)*.44,0,1)*Math.min(1,(iz-.05)*22,metres*4);
+        if(clear>0){
+          const bend=Math.min(1.8,metres)*.022;
+          const tx=(water.bedX+water.spacing*x)*42+(swell-120)*bend;
+          const tz=(water.bedZ-water.spacing*y)*42+wave*bend;
+          const lens=Math.max(0,5-Math.abs(wave*.18+(swell-120)*.07));
+          const tone=Math.round(sampleTile(water.stones,tx,tz)+lens);
+          const bed=tintPixel(water.gravel[tone],water.tint,Math.min(.86,.33*metres));
+          pixels[i]=tintPixel(pixels[i],bed,.44*clear);
+        }
+      }
     }else pixels[i]=color;
     if(water.beds && iz>.0015) {
       const amount=water.beds(water.bedX+water.spacing*x,water.bedZ-water.spacing*y);
@@ -1233,7 +1277,9 @@ export class SoftwareRenderer {
         coords[j + 1] = coords[j + 1] * atlas.height - .5;
       }
       const {shoreEdges:edges,atlasSpacing:spacing}=mesh.userData;
-      this.waterSurface = { atlas: atlas.data, width: atlas.width, coords, offset: offset * 3,edges,spacing };
+      const curves=bedCurves(mesh.material.uniforms.uRidges?.value.image);
+      this.waterSurface = { atlas: atlas.data, width: atlas.width, coords, offset: offset * 3,edges,spacing,
+        curves,stones:curves && lakeStones() };
       // Repeat the two 128² slope layers into the Canvas sampling layout.
       const waves=mesh.material.uniforms.uWaves.value.image.data;
       const tile=channel=>Uint8Array.from({length:65536},(_,i)=>waves[4*((i&127)+((i>>1)&16256))+channel]);
@@ -1362,6 +1408,10 @@ export class SoftwareRenderer {
     if (lighting !== this.waterLighting) {
       this.waterLighting = lighting;
       this.waterPalettes = [];
+      if(water?.curves){
+        water.gravel=Uint32Array.from({length:32},(_,i)=>shade(mix([36,51,44],[161,149,103],i/31),[0,1,0],false,5));
+        water.tint=shade([17,78,76],[0,1,0],false,5);
+      }
     }
     const palettes = this.waterPalettes;
     const paletteAt = distance => {
@@ -1427,6 +1477,8 @@ export class SoftwareRenderer {
       const fill = surface ? 0 : coverage ? packed(color) : shade(color, normal, false, average);
       if (surface) {
         clippedWater.cx=surface.cx; clippedWater.cz=surface.cz;
+        clippedWater.curve=surface.curve; clippedWater.beds=surface.beds;
+        clippedWater.bedX=surface.bedX; clippedWater.bedZ=surface.bedZ;
         clippedWater.jet=surface.jet;
         clippedWater.atlas=surface.atlas; clippedWater.width=surface.width;
         clippedWater.gravel=surface.gravel; clippedWater.wrap=surface.wrap; clippedWater.scroll=surface.scroll;
@@ -1475,7 +1527,11 @@ export class SoftwareRenderer {
         const surface=face.water ? water : texturedStream ? stream : null;
         if(face.water) {
           water.beds=face.milfoil && this.world.vegetationEnabled && !this.world.nightSky && (water.cover??=softwareBeds());
-          if(water.beds){
+          // Canvas always requests low scenery. Its inexpensive tiled bed
+          // replaces the hardware shader and only runs close to the camera.
+          const nearWater=Math.min(da,db,dc)<20 && water.curves;
+          water.curve=nearWater && water.curves[Math.floor(water.coords[a-water.offset+2]*water.curves.length)];
+          if(water.beds || water.curve || this.tread?.coast){
             water.bedX=points[a]-water.coords[a-water.offset]*water.spacing;
             water.bedZ=points[a+2]+water.coords[a-water.offset+1]*water.spacing;
           }
@@ -1483,8 +1539,8 @@ export class SoftwareRenderer {
         if(face.water && this.tread?.coast) {
           // Points were packed into XYZ triples when the scene loaded.
           water.jet=jet && Math.abs(points[a+1]-jet.site.level)<.8 ? jet : null;
-          water.cx=points[a]-water.coords[a-water.offset]*water.spacing-this.tread.x;
-          water.cz=points[a+2]+water.coords[a-water.offset+1]*water.spacing-this.tread.z;
+          water.cx=water.bedX-this.tread.x;
+          water.cz=water.bedZ-this.tread.z;
         }
         if (texturedStream) {
           const level=stages?.[4*face.response]??runoff;

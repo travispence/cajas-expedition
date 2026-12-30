@@ -129,7 +129,15 @@ These appear as you explore. Keep walking or flying to pass them by. **Tools →
 
 ### Fishing
 
-Stand still on a low bank facing open water and choose **Fish** or press **E**. You can fish while walking on your own during the guided expedition, too. For a ready spot, open **Simulations → Lake discoveries → [Go fishing](./?watch=fishing)** at Toreadora.
+In Free Explore, stand still on a low bank facing open water and choose **Fish** or press **E**. You can also fish from a kayak. Start beside the lake at **Simulations → Lake discoveries → [Go fishing](./?watch=fishing)**. Look for the shallows along the bank. Stones are easier to see underfoot than across the water.
+
+1. The first cast is lined up ahead of a moving rainbow trout. Aim with the mouse or arrow keys. Hold and release **Space** or the mouse button to cast. On a phone, drag on the lake and lift.
+2. Wait for a rise or tap to twitch the fly. Strike when the float dives. Hold to reel and let go when the line turns red. Steer with **← / →** or drag sideways to turn a fish away from the reeds.
+3. Press **C** to save a picture and **Space** to release. Keep casting to the same school or press **Esc** to put the rod away. The [fishing guide](../../docs/gameplay/WILDERNESS.md#make-a-fly-and-fish-for-trout) covers lures, controller play and estimated depths.
+
+### Five casts
+
+Choose **Simulations → Lake discoveries → [Five casts](./?watch=five-casts)** for the score challenge. This is also the fishing game at a low bank while walking on your own in the guided expedition.
 
 1. Tap or click the rainbow or brown trout ripple. With a keyboard, choose with **← / →** and cast with **Space**. A gold ripple adds 30 points.
 2. A nibble makes the float wobble. When it dives, press the mouse button, the action button or **Space**. Hold to reel. Let go when the line gets tight and hold again as the marker falls. A rainbow trout can jump and a brown trout can dive.
@@ -148,7 +156,7 @@ Open **Simulations → Condor flight → [Condor fishing](./?watch=condor-fishin
 2. When the ripple turns gold, click, tap **Swoop** or press **Space** once. You can keep steering as you dive. The condor lifts the trout, then lets it go as you climb.
 3. A well-timed catch near the middle earns 65 extra points. Each consecutive catch adds another 25. The game keeps separate high scores for the two lakes in this browser.
 
-While fishing on foot, choose **Condor** or press **F** between casts. You can also pause with **P** and switch games without losing your place. **C** selects the other lake before or after a flight. **Esc** leaves fishing.
+During **Five casts**, choose **Condor** or press **F** between casts. You can also pause with **P** and switch games without losing your place. **C** selects the other lake before or after a flight. **Esc** leaves fishing.
 
 Flying low over Toreadora or Luspa in Free Explore also brings up **Fish**. Press **K** to play there. Leaving returns you to your original flight, paused. On a controller, use D-pad down over the lake, the left stick to steer and the bottom face button to swoop. The top button switches games from bank fishing and the left button changes lakes.
 

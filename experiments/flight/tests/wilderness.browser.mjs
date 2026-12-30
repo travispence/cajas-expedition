@@ -131,9 +131,13 @@ test('a desktop outing from Free Explore returns the walker and keeps discoverie
   await key('Enter');
   assert.equal((await state()).held,'stone');
   await trip('rock');
-  await hold('c',()=>cajasExplorer.getWilderness().items.some(i=>i.kind==='crystal'&&!i.moving));
+  // A random keepsake can replace the prompt while the crystal is still
+  // moving. Check the prompt when it appears, then continue to the kayak.
+  await Promise.all([
+    page.locator('#toast').filter({hasText:/Put down/}).waitFor({state:'visible'}),
+    hold('c',()=>cajasExplorer.getWilderness().items.some(i=>i.kind==='crystal'&&!i.moving)),
+  ]);
   assert.equal((await state()).held,'stone');
-  assert.match(await page.locator('#toast').textContent(),/Put down/);
   await key('u');
   await page.getByRole('button',{name:'Put down',exact:true}).click();
   await wait(()=>!cajasExplorer.getWilderness().items.some(i=>i.moving));
@@ -153,7 +157,10 @@ test('a desktop outing from Free Explore returns the walker and keeps discoverie
   await shot('paddle');
   await key('e');
   await page.locator('#fishing[open]').waitFor();
-  assert.equal(await page.evaluate(()=>cajasExplorer.getFishing().angler.lure),2);
+  const afloat=await page.evaluate(()=>cajasExplorer.getFishing());
+  assert.equal(afloat.mode,'pool');
+  assert.equal(afloat.profile.code,'CJ-003');
+  assert.equal(afloat.angler.lure,2);
   await shot('grass-fly');
   await key('Escape');
   assert.ok((await state()).boat);
@@ -163,7 +170,14 @@ test('a desktop outing from Free Explore returns the walker and keeps discoverie
   await trip('fishing');
   await key('Enter');
   await page.locator('#fishing[open]').waitFor();
+  const shore=await page.evaluate(()=>cajasExplorer.getFishing());
+  assert.equal(shore.mode,'pool');
+  assert.equal(shore.profile.code,afloat.profile.code);
+  assert.ok(shore.estimatedDepth>0 && shore.estimatedDepth<afloat.estimatedDepth);
+  assert.equal(await page.locator('#fish-lanes').isVisible(),false);
+  assert.ok(shore.target.x>0 && shore.target.x<1280 && shore.target.y>0 && shore.target.y<800);
   await key('ArrowLeft');
+  assert.ok(await page.evaluate(()=>cajasExplorer.getFishing().aim.x)<shore.aim.x);
   await key('Space');
   // Respond to the hold/release cue on the browser clock. Slow external
   // test runners should not change the timing of the hook and reel.
@@ -186,6 +200,8 @@ test('a desktop outing from Free Explore returns the walker and keeps discoverie
     reel();
   }));
   assert.equal(result.phase,'landed',result.reason);
+  await wait(()=>cajasExplorer.getFishing().lift===1);
+  assert.equal(await page.locator('#fish-gauges').isVisible(),false);
   await shot('landed');
   await key('Space');
   await wait(()=>cajasExplorer.getFishing().phase==='aim');

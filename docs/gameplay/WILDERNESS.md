@@ -14,11 +14,18 @@ The field boxes, rewards, campsite, angling and excavations are fictional elemen
 
 ## Make a fly and fish for trout
 
-1. At [Reed fringe](../../experiments/flight/?watch=wilderness&site=reeds) press **C** or **Enter** to cut. A grass fly joins your kit. Equip **Hand** if you want to inspect the bundle.
-2. Take the [Trout rises](../../experiments/flight/?watch=wilderness&site=fishing) trip and press **Enter**. **C** changes lures. Try a dry fly at the near rise or a spinner at the far rise and in rain. The grass fly works on both sides. Change sides when fish grow wary.
-3. Aim with **← / →**. Hold **Space** and release in the green zone. Click a ripple for an assisted cast. With reduced motion or tap controls, tap to cast. Wind shifts the float. An imperfect cast can still get a bite.
-4. Ignore small taps. When the float dives, hold **Space**. Let go when the line tightens and hold again as the gauge drops. Use the indicated arrow to lean against a run. **P** pauses and offers tap controls.
-5. A landed trout goes into **Finds**. **C** saves an optional illustration to the gallery. **Space** releases the fish for another cast. **Esc** returns to your walk or kayak. The [five-cast challenge](../../experiments/flight/?watch=fishing) keeps its scores separate.
+In Free Explore, stand still facing open water on a low bank and choose **Fish** or press **E**. You can leave the rod in your backpack. Start at **Simulations → Lake discoveries → [Go fishing](../../experiments/flight/?watch=fishing)** or use **Wilderness → [Trout rises](../../experiments/flight/?watch=wilderness&site=fishing)** to fish at dawn. In a Sandbox outing you can also press **Enter** with the rod equipped. From a kayak use **E**. The school stays in the water between casts.
+
+1. **Look for a moving fish.** The opening aim is a little ahead of a rainbow. Point with the mouse or move the ring with the arrow keys. Hold **Space** or the mouse button and release to cast. On a phone, drag across the water and lift. Landing on a trout can scare it away.
+2. **Try a short pull.** Let a dry fly drift or tap **Space** to twitch it. Try a spinner near a big brown. Pull it away from the reeds, then pause. Watch the approaching fish and the float. **C** retrieves a cast while you wait or changes lures while you aim.
+3. **Strike when the float goes under.** Hold **Space** to reel. When the line turns red, let go. Use **← / →** to turn the fish across a run. Steer left if it heads for the reeds. Start winding again when the rod relaxes. A strong fish can make one more run near shore.
+4. **Release your catch.** The backpack records the last 30 catches in **Finds**. **C** saves an optional illustration to the gallery. **Space** releases the fish for another cast. **Esc** returns to your walk or kayak. The [five-cast challenge](../../experiments/flight/?watch=five-casts) keeps its scores separate.
+
+On a phone, steer by sliding sideways on the water during the fight. Use the reel button with your other thumb. On a controller, aim and steer with the left stick. The lower face button casts, strikes and reels. The left face button changes lures or retrieves. **P** or **Pause** lets you switch between hold and tap controls.
+
+For a grass fly, start at [Reed fringe](../../experiments/flight/?watch=wilderness&site=reeds) and press **C** or **Enter** to cut. Select **U → Trips → Trout rises** on the same page and press **Enter**. The grass fly can tempt either species while it drifts.
+
+**Estimated depth** at the aiming ring uses the nearest mapped bank or island and the [lake survey model](../../experiments/flight/DATA-SOURCES.md#trout-rises). Pause to see the survey code and lake maximum. At other sites the game uses a simulated shelf. Farther from the bank, try a spinner along a drop in depth where a brown may be patrolling. The fish and reed beds are fictional. You can see the same changes in the shallows while walking or paddling with the rod put away.
 
 ## Take something back to camp
 
@@ -65,7 +72,7 @@ The entry point in [app.js](../../experiments/flight/js/app.js) loads [outing.js
 
 | Area | Source under `experiments/flight/js` | Next experiment |
 | --- | --- | --- |
-| Fishing | `wilderness/angler.js` and `fishing/` | Try the same lure at dawn and midday on two banks. Tune the wait penalty before adding lures. Keep scored rounds independent. |
+| Fishing | `wilderness/angler.js` and `fishing/pool/` | Try the same cast straight back and with side pressure. Compare a dry fly with a short pull on the spinner. Check for refusals, escapes into cover and a second run near shore. |
 | Hands and harvesting | `wilderness/hands.js`, `land.js`, `models.js` and the tool callbacks in `app.js` | Let a floating cutting catch on a reed bed and be recovered by kayak. |
 | Digging | `digging.js` | Compare clay under dry and rainy skies. A future soil experiment could sample the wetland field as a read-only input. The local display changes neither the elevation mesh nor regional hydrology. |
 | Tracking and field boxes | `wilderness/traces.js` | The approach to a resident deer is staged. New prints use the moving animal. Try retaining actual tracks before the tool is equipped and compare visibility after rain. |
@@ -75,11 +82,12 @@ The entry point in [app.js](../../experiments/flight/js/app.js) loads [outing.js
 Use the read-only `window.cajasExplorer` diagnostics, especially `getWilderness()`, `getFishing()` and `getGrassCuts()`. Exercise the actions in the player. Check the rendered scene again after a cold start.
 
 ```sh
-node --test --test-concurrency=1 experiments/flight/tests/{wilderness,fishing,condor-fishing,digging,grass-cut,grass-finds,rock-smash,game-menu,walk-motion,free-roam-save}.test.mjs
+node --test --test-concurrency=1 experiments/flight/tests/{wilderness,trout-rises,lake-bed,hydrology,fishing,condor-fishing,digging,grass-cut,grass-finds,rock-smash,game-menu,walk-motion,free-roam-save,explore-visits}.test.mjs
 ```
 
 For the desktop check, start the local player first. With Chrome and Playwright available to Node, run the following from the repository root. The test uses an isolated browser profile. Set `CAJAS_WILDERNESS_CAPTURE` to a local directory to save review images.
 
 ```sh
-CAJAS_PORT=8931 node --test experiments/flight/tests/wilderness.browser.mjs
+CAJAS_PORT=8931 node --test --test-concurrency=1 experiments/flight/tests/{wilderness,water}.browser.mjs
+CAJAS_PORT=8931 node --test --test-name-pattern='fishing' experiments/flight/tests/controls.browser.mjs
 ```

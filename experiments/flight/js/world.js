@@ -4076,7 +4076,7 @@ export async function createWorld(scene, { onProgress = () => {}, withGroundImag
     get jayTree(){return jayTree && lookout.living() ? jayTree : null;},
     get guanSite(){return guanSite && feeding.living() && shelter.living() ? guanSite : null;},
     get windTime(){return wind.value;},
-    onTrail,canGraze,brush,shallowsAt,disturbances,
+    onTrail,canGraze,brush,shallowsAt,disturbances,lakeShadows:lakeMesh.userData.lakeShadows,
     field,localZone,wetlands,streams,mappedReaches,mappedWalkViews,streamMesh,bankFringe,streamBanks,ford,togllacocha,meta,width,depth,centerX,baseElevation:BASE,sampleBase,sampleHeight,sampleWater,sampleWaterLevel,perchesNear,sampleCoverClass,sampleLandCover,sampleGroundColor,gridToWorld,worldToGeo,lakes,
     vegetation,plantCuts,rockSmash,digging,shoreHabitat,shoreReedSites,wetlandFringe,trailPlantTiles,wildFlora,get vegetationEnabled(){return vegetationEnabled;},get localShadows(){return scenery.shadows;},
     llaviucuBoulders,streamBoulders,summitGroup,outcrops:crags.outcrops??[],fungiOnStone,hasRock:rockSurface.hasRock,nearbyBoulders:rockSurface.nearbyBoulders,

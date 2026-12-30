@@ -23,6 +23,8 @@ export function rise(time, lane) {
   return (time + lane * 1.7) % 3.4;
 }
 
+export const lures=['Dry fly','Spinner','Grass fly'];
+
 const initialLine = {
   kind:null, length:0, points:0, reason:null, pattern:0, wait:0,
   precise:false, quick:false, clean:true, tension:0, danger:0, ease:false, progress:0,
@@ -43,8 +45,8 @@ function miss(s, reason) {
   enter(s, 'miss');
 }
 function next(s) {
-  if (!s.angler && s.casts === CASTS) return enter(s, 'summary');
-  if (!s.angler && s.catches.length === 1) s.lane = s.catches[0].kind === 'brown' ? 0 : 1;
+  if (s.casts === CASTS) return enter(s, 'summary');
+  if (s.catches.length === 1) s.lane = s.catches[0].kind === 'brown' ? 0 : 1;
   Object.assign(s, initialLine);
   enter(s, 'aim');
 }
@@ -52,14 +54,7 @@ function next(s) {
 export function press(s, rng = Math.random) {
   if (s.paused) return;
   switch (s.phase) {
-    case 'aim':
-      if(s.angler){
-        s.angler.power=0;
-        enter(s,'load');
-        break;
-      }
-      // The original five-cast challenge casts immediately.
-    case 'load': {
+    case 'aim': {
       s.casts++;
       const kind = trout[s.lane], spec = fish[kind];
       s.kind = kind;
@@ -67,7 +62,6 @@ export function press(s, rng = Math.random) {
       s.precise = rise(s.time,s.lane) < 1;
       s.wait = 1.55 + (kind === 'brown' ? .45 : 0) + rng() * 1.35;
       s.pattern = rng() * .72;
-      if(s.angler)present(s);
       enter(s,'cast');
       break;
     }
@@ -117,10 +111,7 @@ export function pull(s) {
 function fight(s,dt) {
   const brown = s.kind === 'brown';
   const surge = pull(s);
-  const steady=s.angler && s.angler.rod===-runSide(s);
-  // An outing leaves more time to follow a surge, particularly when a
-  // player is learning to aim the rod and feather the reel together.
-  const effort = ((s.held ? .4 : -.435) + surge * (brown ? .64 : .55)*(steady?.73:1))*(s.angler?.76:1);
+  const effort = (s.held ? .4 : -.435) + surge * (brown ? .64 : .55);
   s.tension = Math.max(0,Math.min(1,s.tension + effort*dt));
   // Give each instruction some travel. Otherwise a small change at one
   // threshold alternates Hold and Release several times a second.
@@ -128,10 +119,10 @@ function fight(s,dt) {
   const danger = s.tension >= .98 || s.tension <= .02;
   if (danger) s.clean = false;
   s.danger = danger ? s.danger+dt : 0;
-  if (s.danger >= (s.angler?.9:.6)) return miss(s,s.tension > .5 ? 'snap' : 'slack');
+  if (s.danger >= .6) return miss(s,s.tension > .5 ? 'snap' : 'slack');
   const sweet = s.tension >= GREEN[0] && s.tension <= GREEN[1];
   const size = (s.length - fish[s.kind].min) / (fish[s.kind].max - fish[s.kind].min);
-  const gain = s.held && sweet ? .48 - size*.08 + (steady?.13:0) : 0;
+  const gain = s.held && sweet ? .48 - size*.08 : 0;
   s.progress = Math.max(0,Math.min(1,s.progress + dt * (gain - .062*surge - (danger ? .08 : 0))));
   if (s.progress < 1) return;
   s.streak++;
@@ -139,10 +130,6 @@ function fight(s,dt) {
     (s.clean ? 20 : 0) + 25*(s.streak-1);
   s.score += s.points;
   s.catches.push({cast:s.casts,kind:s.kind,length:s.length,points:s.points});
-  if(s.angler){
-    s.angler.count++;
-    if(s.catches.length>30)s.catches.shift();
-  }
   enter(s,'landed');
 }
 
@@ -154,7 +141,6 @@ export function advance(s, seconds) {
     const dt = Math.min(left,1/120);
     s.time += dt;
     switch (s.phase) {
-      case 'load': s.angler.power=powerAt(s.time); break;
       case 'cast': if (s.time >= CAST_TIME) enter(s,'wait'); break;
       case 'wait': if (s.time >= s.wait) enter(s,'bite'); break;
       case 'bite': if (s.time >= BITE_TIME) miss(s,'late'); break;
@@ -171,31 +157,4 @@ export function advance(s, seconds) {
         break;
     }
   }
-}
-
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-
-export const lures=['Dry fly','Spinner','Grass fly'];
-export function sweetSpot(s){
-  const {wind,lure,range}=s.angler;
-  return clamp((s.lane?.74:.46)+(range-1)*.27+Math.abs(wind)*.085-(lure===1?.085:0),.24,.87);
-}
-export const powerAt=t=>1-Math.abs(1-(t*.92)%2);
-
-export function present(s){
-  const a=s.angler;
-  const delta=a.power-sweetSpot(s);
-  // An off-target cast costs time. Even a very short cast can get a bite.
-  const matched=a.lure===2 || (a.lure===0 ? (a.rising||s.lane===0) : (s.lane===1||a.rain));
-  s.precise=Math.abs(delta)<=.13;
-  s.wait=clamp(s.wait+Math.abs(delta)*5+(matched?-.62:1.25)+a.wariness[s.lane]-
-    (a.rising?.44:0),1.05,7.2);
-  a.wariness[s.lane]=Math.min(2.2,a.wariness[s.lane]+(s.precise?.2:.72));
-  a.wariness[1-s.lane]*=.26;
-  a.rod=0;
-  a.drift=clamp(a.wind*(a.lure===1?.12:.26),-.25,.25);
-  a.offset=clamp(delta*.98,-.65,.65);
-}
-export function runSide(s){
-  return Math.sin(s.pattern*7+s.time*(s.kind==='brown'?1.74:2.37))>0?1:-1;
 }
