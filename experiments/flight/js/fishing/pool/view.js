@@ -8,7 +8,7 @@ import {paintCradle} from './cradle.js';
 const tau=2*Math.PI;
 const ink='#0b2525', paper='#fffad5', gold='#ffdc83', red='#ff845f';
 
-export function paintWater(canvas,game,camera,software) {
+export function paintWater(canvas,game,camera,software,paintRod) {
   const c=canvas.getContext('2d');
   const s=game.state,g=game.gear,bank=game.pool.bank,school=game.school;
   const project=new Vector3(), rings=[];
@@ -228,7 +228,6 @@ export function paintWater(canvas,game,camera,software) {
     const tip=screen(g.tip), bob=screen(g.float);
     const fighting=s.phase==='fight', bite=s.phase==='bite', ready=['aim','load'].includes(s.phase);
     const turned=fighting && s.recovery>0 && !s.ease;
-    if(software)rod(c,w,h,tip,g.bend,g.turns);
     c.save();
     c.beginPath();
     c.moveTo(tip.x,tip.y);
@@ -279,6 +278,7 @@ export function paintWater(canvas,game,camera,software) {
     c.lineJoin=c.lineCap='round';
     if(s.phase==='landed'||s.lift>0){
       if(software){
+        paintRod?.(c,w,h);
         // Bound the one-off depth and colour buffers on high-DPI screens.
         const scale=Math.min(1,Math.sqrt(1200000/(canvas.width*canvas.height)));
         const cw=Math.round(canvas.width*scale),ch=Math.round(canvas.height*scale);
@@ -293,8 +293,12 @@ export function paintWater(canvas,game,camera,software) {
     for(const f of school.fish)feeding(f);
     if(software && game.pool.cover)reedBed(game.pool.cover);
     waves();
+    if(s.phase==='release')return;
+    if(!paintRod?.(c,w,h) && software)
+      rod(c,w,h,screen(g.tip),g.bend,game.rod.crankAngle);
+    if(s.phase==='miss' || s.phase==='retrieve')return;
     if(!s.paused && ['aim','load','cast'].includes(s.phase))marker();
-    if(!['release','miss','retrieve'].includes(s.phase))line(key,tap);
+    line(key,tap);
   }
 
   return {screen,fishScreen,impact,draw};

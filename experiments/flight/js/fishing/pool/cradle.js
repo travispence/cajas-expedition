@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three.module.js';
 import {drawFish} from '../fish.js';
-import {poseGrip} from './grip.js';
+import {poseGrip,tackleGrip} from './grip.js';
 
 // Stations along the painted fish. At each fraction of the full length
 // the same half width and belly radius shape the mesh and locate the palms.
@@ -383,7 +383,7 @@ function sleeve(cage,base,axis,fitted=false){
       const tuck=.74*Math.sin(3*a+dist*.04)+.76*Math.sin(6*a-dist*.08)+.44*Math.sin(9*a+dist*.025);
       const crease=dist>92?Math.cos(2*a+.09*dist)*Math.sin(5*a-.063*dist):0;
       const fold=dist>90?1+tuck*.047+.051*crease:1;
-      const fit=fitted ? .91+.09*T.MathUtils.smoothstep(dist,55,89) : 1;
+      const fit=fitted ? .96+.04*T.MathUtils.smoothstep(dist,55,89) : 1;
       const q=V(...base).addScaledVector(along,dist-(fitted?51:44)+(dist>90?5:1.5)*tuck+(dist>91?8*side*v:0))
         .addScaledVector(across,r*fit*fold*u).addScaledVector(up,r*.81*fit*fold*v);
       ring.push(point(q,col,dist<81&&k%2===0?.83:1,u,v,dist,3));
@@ -397,7 +397,7 @@ function sleeve(cage,base,axis,fitted=false){
 // once, then orient the opening along the forearm and ease the elbow
 // back towards the camera. Each catch owns its bent copy.
 let pattern;
-function fitSleeve(wrist,axis,width){
+function fitSleeve(wrist,axis,width,tackle,cover){
   if(!pattern){
     const cage=sculpture(1,V(),1,false);
     sleeve(cage,[0,0,0],[0,1,0],true);
@@ -405,12 +405,28 @@ function fitSleeve(wrist,axis,width){
   }
   const geo=pattern.clone();
   const frame=new T.Matrix4().makeBasis(width,axis,V().crossVectors(width,axis)).setPosition(wrist);
+  function bend(p,mm){
+    p.applyMatrix4(frame);
+    const d=Math.max(0,mm-146)*.001;
+    // In the angler's view +Z is toward the camera. On the rod +Y
+    // points down the blank and +Z is the top of the cork.
+    if(tackle){
+      p.y-=.28*d;
+      p.z-=(tackle==='cork'?.58:.43)*d*T.MathUtils.smoothstep(d,0,.17);
+    }else p.z+=.44*d;
+    return p;
+  }
+  // Continue the water mask past the cuff along the bent cloth.
+  // The fitted pattern starts 51 mm up the sleeve.
+  if(cover){
+    for(let mm=55;mm<=720;mm+=mm<225?34:51){
+      const r=mm<89?.045:mm<150?.055:Math.min(.094,.05+mm*.00009);
+      cover.push({p:bend(V(0,(mm-51)*.001,0),mm),r});
+    }
+  }
   const {position,detail}=geo.attributes,p=V();
   for(let i=0;i<position.count;i++){
-    p.fromBufferAttribute(position,i).applyMatrix4(frame);
-    const d=Math.max(0,detail.getZ(i)-146)*.001;
-    p.z+=.44*d;
-    if(axis.z<.23)p.y-=.28*d*T.MathUtils.smoothstep(d,0,.179);
+    bend(p.fromBufferAttribute(position,i),detail.getZ(i));
     position.setXYZ(i,p.x,p.y,p.z);
   }
   geo.computeVertexNormals();
@@ -561,6 +577,7 @@ function handMaterial(){
       float exposure=clamp(.5+.7*v,0.,1.);
       float moisture=0.;
       float sheen=0.;
+      float palm=(1.-smoothstep(.0,.83,piece))*smoothstep(.08,.79,-v)*smoothstep(1.1,2.6,t);
       if(piece>2.5){
         // Turned knit, gold piping, and a felled seam along the shell.
         float a=atan(t,u);
@@ -577,6 +594,11 @@ function handMaterial(){
         float marks=0.;
         if(piece<.12){
           float inward=smoothstep(.18,.89,-v);
+          float crown=exp(-3.7*(u+.54)*(u+.54)-.85*(t-3.84)*(t-3.84));
+          float heel=exp(-6.*(u-.56)*(u-.56)-.74*(t-3.45)*(t-3.45));
+          float hollow=exp(-4.8*(u-.02)*(u-.02)-1.75*(t-4.43)*(t-4.43));
+          diffuseColor.rgb*=vec3(1.)+palm*(1.-smoothstep(.0,.12,piece))*(vec3(.10,-.065,-.065)*(crown+heel)
+            -vec3(.088,.11,.14)*hollow);
           float palmLine=t-5.24-.21*u+.49*u*u+.066*sin(6.2*u+.8);
           float base=t-2.42-.27*u*u+.19*u;
           float pad=u+.04+.102*(t-3.85)*(t-3.85);
@@ -587,8 +609,12 @@ function handMaterial(){
             +.18*crease(base+.48+.11*u+.035*sin(7.2*u),.049)*(1.-smoothstep(.2,.79,abs(u-.13)))
             +.10*crease(base+.74+.07*u,.061)*smoothstep(-.3,.42,u)
             +.12*crease(pad-.093+.035*sin(t*9.),.019)*smoothstep(2.8,3.8,t)*(1.-smoothstep(4.,4.5,t))
-            +.085*crease(t-3.6+.49*u+.11*sin(5.*u),.045));
+            +.11*crease(t-3.6+.49*u+.11*sin(5.*u),.045)
+            +.17*crease(t-4.71+.71*u-.13*sin(4.6*u),.044)*(1.-smoothstep(.22,.78,abs(u-.1)))
+            +.12*crease(t-4.92+.47*u+.16*cos(4.1*u),.035)*smoothstep(-.12,.51,u)
+            +.09*crease(u-.245+.19*sin(t*2.1),.024)*smoothstep(3.1,4.,t)*(1.-smoothstep(4.55,5.4,t)));
           marks+=exposure*.09*crease(t-5.4-.12*cos(12.57*u),.1);
+          marks*=1.-smoothstep(.0,.12,piece);
         }else if(piece>.93&&piece<1.1){
           float fold=t-.131*u*u-.044*u-.016*sin(u*9.+t*2.);
           float joint=min(abs(fold-1.02),abs(fold-2.06));
@@ -607,16 +633,19 @@ function handMaterial(){
         float grain=(mottle(p*1.16)-.5)*rolloff;
         diffuseColor.rgb*=1.+.131*grain+.067*(fleck-.5);
         // Wet fingertips catch more light than the wrist inside the cuff.
-        float wet=mix(.32,1.,smoothstep(.35,1.,piece));
+        float wet=mix(.28,1.,smoothstep(.35,1.,piece));
         moisture=piece>1.5?.86:.23+wet*(.41*fleck+.16*grain);
         sheen=piece>1.5?.74:wet*smoothstep(.65,.96,fleck+.69*grain)*(.45+.46*exposure);
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=piece>2.5?.88:.735-.51*moisture;
+      roughnessFactor=piece>2.5?.88:.75-.51*moisture;
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       if(piece<2.5){
+        // The fish and the curled fingers shade the hollow of the palm.
+        reflectedLight.directDiffuse*=1.-.32*palm;
+        reflectedLight.directSpecular*=1.-.63*palm;
         float rim=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
         float sky=pow(max(0.,dot(normal,vec3(-.24,.61,.755))),22.);
         totalEmissiveRadiance+=vec3(.168,.15,.136)*diffuseColor.rgb;
@@ -675,9 +704,28 @@ function frameHold(group,length,native,height,aspect,lift=1,time=0){
     -distance*(Math.cos(angle)+.22*lowering));
   const turn=Math.sin(time*1.25)*.026*lift;
   const solo=length<.345;
-  const angleX=native?.09:solo?.07:.043;
-  const angleZ=native?-.039:solo?-.237:-.071;
-  group.rotation.set(angleX+breath*.018,-.047+turn,angleZ-.013*Math.sin(time*1.74)*lift,'YXZ');
+  const angleX=native?.09:solo?-.016:-.084;
+  const angleZ=native?-.024:solo?-.122:-.058;
+  group.rotation.set(angleX+breath*.018,-.115+turn,angleZ-.013*Math.sin(time*1.74)*lift,'YXZ');
+}
+
+function sleeveFor(material,tackle){
+  return (wrist,axis,width,cover)=>{
+    const mesh=new T.Mesh(fitSleeve(wrist,axis,width,tackle,cover),material);
+    mesh.name='Sleeve';
+    return mesh;
+  };
+}
+
+export function makeTackleHands(rig){
+  const fabric=handMaterial(),contacts=[];
+  const cork=tackleGrip('cork',fabric,sleeveFor(fabric,'cork'),contacts,rig);
+  if(!cork){
+    fabric.dispose();
+    return;
+  }
+  const reel=tackleGrip('reel',fabric,sleeveFor(fabric,'reel'),null,rig);
+  return {cork,reel,contacts};
 }
 
 function support(plan,material,pads,rig,animate=true){
@@ -688,12 +736,7 @@ function support(plan,material,pads,rig,animate=true){
     const gap=(Math.hypot((.99281*z-.11971*dy)/h.width,(.11971*z+.99281*dy)/h.radius)-1)*h.width;
     return .29+.71*T.MathUtils.smoothstep(gap,-.004,.022);
   };
-  const cuff=(wrist,axis,width)=>{
-    const mesh=new T.Mesh(fitSleeve(wrist,axis,width),material);
-    mesh.name='Sleeve';
-    return mesh;
-  };
-  const posed=poseGrip(plan,material,pads,shade,cuff,rig);
+  const posed=poseGrip(plan,material,pads,shade,sleeveFor(material),rig);
   if(posed)return posed;
   const root=new T.Mesh(model(plan,animate,pads),material);
   return {root,flex(open){root.morphTargetInfluences[0]=open;}};
@@ -803,39 +846,76 @@ export function paintCradle(width,height,kind,cm){
     ctx.fillStyle=shadow;
     ctx.fillRect(0,0,width,height);
   }
-  const image=ctx.getImageData(0,0,width,height),rgba=image.data;
+  const image=ctx.getImageData(0,0,width,height);
+  softwareMesh(image)(pose,lens,plane);
+  freeSupport(pose);
+  fabric.dispose();
+  ctx.putImageData(image,0,0);
+  return art;
+}
+
+// The catch and the moving tackle use the same CPU depth buffer. A
+// negative scale mirrors the left hand and reverses triangle winding.
+// Keep immutable geometry for WebGL and for future poses of this hand.
+function softwareMesh(image){
+  const {width,height,data:rgba}=image;
   const depth=new Float32Array(width*height);
-  pose.traverse(mesh=>{
-    if(!mesh.isMesh)return;
-    const geo=mesh.geometry,point=V();
-    // Bake the held joint transforms once per cached image.
-    if(mesh.isSkinnedMesh){
-      const pos=geo.attributes.position;
-      for(let i=0;i<pos.count;i++){
-        mesh.getVertexPosition(i,point);
-        pos.setXYZ(i,point.x,point.y,point.z);
+  const cache=new WeakMap();
+  const point=V(),normalAt=V(),tint=new T.Color(),view=new T.Matrix4();
+  const sun=V(-.5,.78,.38).normalize(),localSun=V(),inverted=new T.Matrix4();
+  return function draw(pose,lens,plane){
+    depth.fill(0);
+    if(!plane)rgba.fill(0);
+    const focal=height*lens.projectionMatrix.elements[5]*.5;
+    pose.traverseVisible(mesh=>{
+      if(!mesh.isMesh)return;
+      let entry=cache.get(mesh);
+      if(!entry){
+        const geo=mesh.isSkinnedMesh?mesh.geometry.clone():mesh.geometry;
+        entry={geo,screen:new Float32Array(geo.attributes.position.count*6)};
+        cache.set(mesh,entry);
       }
-      geo.computeVertexNormals();
-    }
-    const winding=Math.sign(mesh.matrixWorld.determinant());
-    geo.applyMatrix4(mesh.matrixWorld);
-    const n=plane.normal;
-    const {position,normal,color,detail}=geo.attributes,indices=geo.index.array;
-    const screen=new Float32Array(position.count*6),tint=new T.Color();
-    for(let j=0;j<position.count;j++){
-      const {x,y,z}=point.fromBufferAttribute(position,j).applyMatrix4(lens.matrixWorldInverse);
-      const inv=1/Math.max(.05,-z);
-      const i=j*6;
-      screen[i]=width/2+x*focal*inv;
-      screen[i+1]=height/2-y*focal*inv;
-      screen[i+2]=inv;
-      const nx=normal.getX(j),ny=normal.getY(j),nz=normal.getZ(j);
-      const cloth=detail.getW(j)>2.5;
-      const light=.36+.79*Math.max(0,-.5*nx+.78*ny+.38*nz);
-      const shine=(cloth?.026:.115)*Math.pow(Math.max(0,-.27*nx+.55*ny+.79*nz),24);
-      tint.fromBufferAttribute(color,j).multiplyScalar(light).addScalar(shine)
-        .convertLinearToSRGB().multiplyScalar(255).toArray(screen,i+3);
-    }
+      const {geo,screen}=entry;
+      const {position,normal,color,detail}=geo.attributes,indices=geo.index.array;
+      // Only re-skin when the fingers move. Winding and casting are
+      // rigid transforms of the fitted hand and its matching cuff.
+      const flex=Math.round((mesh.userData.flex||0)*8);
+      const moving=mesh.isSkinnedMesh && flex!==entry.flex;
+      if(moving){
+        for(let i=0;i<position.count;i++){
+          mesh.getVertexPosition(i,point);
+          position.setXYZ(i,point.x,point.y,point.z);
+        }
+        geo.computeVertexNormals();
+        entry.flex=flex;
+      }
+      const winding=Math.sign(mesh.matrixWorld.determinant());
+      view.multiplyMatrices(lens.matrixWorldInverse,mesh.matrixWorld);
+      // Reuse the colours for small turns (including breathing).
+      localSun.copy(sun).transformDirection(inverted.copy(mesh.matrixWorld).invert());
+      const relight=moving || !entry.sun || localSun.dot(entry.sun)<.994;
+      if(relight)(entry.sun??=V()).copy(localSun);
+      const matrix=view.elements,vertices=position.array;
+      for(let j=0;j<position.count;j++){
+        const i=j*6,x=vertices[3*j],y=vertices[3*j+1],z=vertices[3*j+2];
+        const inv=1/Math.max(.05,-(matrix[2]*x+matrix[6]*y+matrix[10]*z+matrix[14]));
+        screen[i]=width/2+(matrix[0]*x+matrix[4]*y+matrix[8]*z+matrix[12])*focal*inv;
+        screen[i+1]=height/2-(matrix[1]*x+matrix[5]*y+matrix[9]*z+matrix[13])*focal*inv;
+        screen[i+2]=inv;
+        if(!relight)continue;
+        const {x:nx,y:ny,z:nz}=normalAt.fromBufferAttribute(normal,j).transformDirection(mesh.matrixWorld);
+        const cloth=detail && detail.getW(j)>2.5;
+        const light=.36+.79*Math.max(0,-.5*nx+.78*ny+.38*nz);
+        const shine=(cloth?.026:.115)*Math.max(0,-.27*nx+.55*ny+.79*nz)**24;
+        if(color)tint.fromBufferAttribute(color,j).multiply(mesh.material.color);
+        else tint.copy(mesh.material.color);
+        tint.multiplyScalar(light).addScalar(shine).convertLinearToSRGB().multiplyScalar(255).toArray(screen,i+3);
+      }
+      triangles(screen,indices,winding,plane,focal);
+    });
+  };
+  function triangles(screen,indices,winding,plane,focal){
+    const n=plane?.normal;
     for(let j=0;j<indices.length;j+=3){
       const a=indices[j]*6,b=indices[j+1]*6,d=indices[j+2]*6;
       const x=screen[a],y=screen[a+1];
@@ -844,22 +924,52 @@ export function paintCradle(width,height,kind,cm){
       if(winding*area>=-1e-6)continue;
       const x0=Math.max(0,Math.ceil(x+Math.min(0,bx,dx))),x1=Math.min(width-1,x+Math.max(0,bx,dx));
       const y0=Math.max(0,Math.ceil(y+Math.min(0,by,dy))),y1=Math.min(height-1,y+Math.max(0,by,dy));
-      if(x0>x1)continue;
+      if(x0>x1 || y0>y1)continue;
       for(let v=y0;v<=y1;v++)for(let u=x0;u<=x1;u++){
         const beta=((u-x)*dy-(v-y)*dx)/area,gamma=((v-y)*bx-(u-x)*by)/area;
         const alpha=1-beta-gamma;
         if(beta<0||gamma<0||alpha<0)continue;
         const k=v*width+u,z=alpha*screen[a+2]+beta*screen[b+2]+gamma*screen[d+2];
         if(z<=depth[k])continue;
-        if(!depth[k] && rgba[k*4+3]>90 && z<(n.z-((u-width/2)*n.x+(height/2-v)*n.y)/focal)/plane.constant)continue;
+        if(plane && !depth[k] && rgba[k*4+3]>90 && z<(n.z-((u-width/2)*n.x+(height/2-v)*n.y)/focal)/plane.constant)continue;
         depth[k]=z;
         for(let p=0;p<3;p++)rgba[k*4+p]=alpha*screen[a+3+p]+beta*screen[b+3+p]+gamma*screen[d+3+p];
         rgba[k*4+3]=255;
       }
     }
-  });
-  freeSupport(pose);
-  fabric.dispose();
-  ctx.putImageData(image,0,0);
-  return art;
+  }
+}
+
+// One bounded surface for the Canvas rod, including the turning knob.
+// Frame and project the real guides so the fly leaves the same tip.
+export function tacklePainter(root,lens){
+  const art=document.createElement('canvas'),ctx=art.getContext('2d');
+  const leader=root.getObjectByProperty('isLine',true),p=V();
+  let image,draw;
+  return (c,w,h)=>{
+    const scale=Math.min(1.35,Math.sqrt(385000/(w*h)));
+    const width=Math.round(w*scale),height=Math.round(h*scale);
+    if(!image || art.width!==width || art.height!==height){
+      art.width=width;art.height=height;
+      image=ctx.createImageData(width,height);
+      draw=softwareMesh(image);
+    }
+    // SkinnedMesh refreshes the inverse bind transform in updateMatrixWorld.
+    root.parent.updateWorldMatrix(true,false);
+    root.updateMatrixWorld(true);
+    draw(root,lens);
+    ctx.putImageData(image,0,0);
+    c.save();
+    c.beginPath();
+    const line=leader.geometry.attributes.position;
+    for(let i=0;i<line.count;i++){
+      p.fromBufferAttribute(line,i).applyMatrix4(leader.matrixWorld).project(lens);
+      c.lineTo((1+p.x)*w/2,(1-p.y)*h/2);
+    }
+    c.strokeStyle='#f5dba2bf';
+    c.lineWidth=.9;
+    c.stroke();
+    c.drawImage(art,0,0,w,h);
+    c.restore();
+  };
 }

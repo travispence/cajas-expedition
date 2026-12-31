@@ -1,4 +1,4 @@
-"""Export the Free Explore grip after editing angler-hand.blend in Blender.
+"""Export the Free Explore catch, casting and reel grips from angler-hand.blend.
 
 From the repository root run
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/fishing/export-hand.py
@@ -16,8 +16,13 @@ bpy.ops.wm.open_mainfile(
 scene = bpy.context.scene
 if scene.render.fps != 100 or scene.render.fps_base != 1:
     raise ValueError('One frame must represent one centimetre at 100 fps.')
-if set(bpy.data.actions.keys()) != {'solo', 'native', 'tail', 'belly'}:
-    raise ValueError('Expected one action for each grip.')
+catch = {'solo', 'native', 'tail', 'belly'}
+tackle = {'cork', 'reel'}
+if set(bpy.data.actions.keys()) != catch | tackle:
+    raise ValueError('Expected four size-dependent holds and both tackle actions.')
+for name in tackle:
+    if tuple(bpy.data.actions[name].frame_range) != (0, 20):
+        raise ValueError(f'{name} must run from loaded at frame 0 to open at frame 20.')
 
 # Preserve the sparse pose keys, absolute timestamps and vertex data
 # read by grip.js. The game supplies its own skin and sleeve material.

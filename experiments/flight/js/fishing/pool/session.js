@@ -149,7 +149,7 @@ function createPoolSession({scene,renderer,software,world,camera,angler,reduced,
   const game=new Angling({world,bank,angler,reduced,school});
   const s=game.state, gear=game.gear, pool=game.pool;
   const stage=sceneAtBank({scene,game,renderer,camera,software});
-  const overlay=paintWater(canvas,game,camera,software);
+  const overlay=paintWater(canvas,game,camera,software,stage.paintRod);
   const keys=new Set(), ray=new Vector3(),up=new Vector3(0,1,0);
   const origin=bank.point(0,0);
   const near=camera.near;

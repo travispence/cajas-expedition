@@ -645,7 +645,7 @@ export class Angling {
     const motion=this.reduced?0:1;
     const fighting=pull && this.school.fightState(s.fishId);
     const twitch=fighting?motion*fighting.pull.x*s.pull:0;
-    const crank=pull?motion*s.drive*Math.sin(g.turns*Math.PI*.25):0;
+    const crank=pull?motion*s.drive*Math.sin(this.rod.crankAngle):0;
     const yaw=bearing(focus.x,focus.z)*.50+.19+s.steer*(pull?.53:.37)+motion*(.084*draw-.055*drive)+twitch*.068;
     const bob=motion*Math.sin(this.school.time*1.72)*.01;
     const angle=.085+bob+motion*(.277*draw-.174*drive-.05*rebound)
@@ -658,7 +658,9 @@ export class Angling {
     const toward=this.direction.set(focus.x-x,-root.position.y,focus.z+.50);
     if (root.parent) toward.transformDirection(root.parent.matrixWorld);
     this.rod.setBend(g.bend+motion*(.095*draw+.17*drive-.16*rebound),toward);
-    this.rod.crank(g.turns-this.turn);
+    // A geared retrieve takes up 1.12 m per hand revolution. During
+    // payout the spool runs against the drag with the crank disengaged.
+    this.rod.crank(motion*Math.max(0,g.turns-this.turn)/7);
     this.turn=g.turns;
     this.rod.getTip(g.tip);
     if (root.parent) root.parent.worldToLocal(g.tip);
