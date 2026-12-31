@@ -41,7 +41,8 @@ body:has(#fishing[open]) :is(#hud,#lake-label-layer,#toast) {visibility:hidden}
 #fish-location::before {content:"";width:7px;height:7px;background:#8ed9c4;border-radius:50%}
 #fish-tally {margin-left:auto}
 #fish-score {color:var(--sun);border-left:1px solid #edfccc50;padding-left:14px;min-width:70px}
-#fishing #fish-pause {width:44px;padding:0}
+#fishing #fish-pause {min-width:44px;padding-inline:10px;gap:7px}
+#fishing #fish-pause kbd {font-size:.75rem}
 #fish-lanes button {
   position:absolute;transform:translate(-50%,calc(-100% - 24px));border-radius:30px;
   min-width:94px;font-size:.875rem;gap:6px;
@@ -113,7 +114,7 @@ body:has(#fishing[open]) :is(#hud,#lake-label-layer,#toast) {visibility:hidden}
   #fish-buttons:has(#fish-extra[hidden]) {grid-template-columns:1fr}
   #fishing #fish-action {min-height:48px}
   #fishing #fish-buttons button {padding:8px}
-  #fishing #fish-buttons:has(#fish-extra:not([hidden])) kbd {display:none}
+  #fishing:not([data-mode=pool]) #fish-buttons:has(#fish-extra:not([hidden])) kbd {display:none}
   #fishing #fish-hint {font-size:.875rem}
 }
 @media (max-height:560px) {
@@ -130,7 +131,7 @@ body:has(#fishing[open]) :is(#hud,#lake-label-layer,#toast) {visibility:hidden}
   #fishing #fish-stage {display:none}
   #fishing:is([data-phase=landed],[data-phase=portrait]) #fish-stage {display:block;font-size:.65rem}
   #fishing[data-phase=fight] #fish-hint {display:none}
-  #fishing #fish-action kbd {display:none}
+  #fishing:not([data-mode=pool]) #fish-action kbd {display:none}
 }
 @media(max-height:420px) and (min-width:500px) {
   #fishing[data-phase=fight] .fish-panel {grid-template-columns:minmax(0,1fr) auto;gap:3px 12px}
@@ -167,26 +168,13 @@ body:has(#fishing[open]) :is(#hud,#lake-label-layer,#toast) {visibility:hidden}
   #fishing[data-phase=summary] #fish-buttons {grid-template-columns:auto auto}
   #fishing[data-phase=summary] #fish-buttons button {padding-inline:9px;font-size:.85rem}
 }
-/* A physical face-button diagram works across different printed layouts. */
-#fishing[data-device=pad] kbd {
-  width:23px;height:23px;border:0;font-size:0;display:inline-block;flex:none;opacity:1;
-  background:
-    radial-gradient(circle at var(--face),currentColor 0 3.6px,transparent 4px),
-    radial-gradient(circle at 50% 17%,currentColor 0 1px,transparent 1.6px),
-    radial-gradient(circle at 17% 50%,currentColor 0 1px,transparent 1.6px),
-    radial-gradient(circle at 83% 50%,currentColor 0 1px,transparent 1.6px),
-    radial-gradient(circle at 50% 83%,currentColor 0 1px,transparent 1.6px);
-}
-#fish-action {--face:50% 83%}
-#fish-exit {--face:83% 50%}
-#fish-extra {--face:17% 50%}
-@media (max-height:560px), (max-width:420px) {
-  #fish-extra kbd {display:none}
-}
+/* Show the cap actually printed on a recognized controller. */
+#fishing[data-device=pad] kbd {font-weight:700;border-radius:6px;min-width:24px;text-align:center;opacity:1}
+#fishing[data-device=pad] #fish-action kbd {background:var(--deep);border-color:transparent;color:var(--paper)}
+#fishing[data-device=pad][data-phase=wait] #fish-action kbd {background:var(--paper);color:var(--deep)}
 
 /* Both games sit over the live Explorer. The bird's cross-track guide
    shows the player's position against the moving feeding area. */
-#fish-mode {--face:50% 17%}
 #fishing #fish-mode svg {color:var(--sun);stroke:none}
 #fishing[data-mode=condor] #fish-mode svg {display:none}
 #fish-steer {
@@ -249,33 +237,122 @@ body:has(#fishing[open]) :is(#hud,#lake-label-layer,#toast) {visibility:hidden}
 #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {
   inset:auto 0 0;width:auto;max-width:none;transform:none;
   grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:end;
-  background:linear-gradient(transparent,#03171492 30%,#041a18df 87%);border:0;border-radius:0;box-shadow:none;
+  background:linear-gradient(transparent,#031714ae 33%,#041a18e8 91%);border:0;border-radius:0;box-shadow:none;
   padding:55px max(var(--pad),env(safe-area-inset-right)) max(var(--pad),env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left));
   pointer-events:none;overflow:visible;
 }
-#fishing[data-mode=pool]:not([data-phase=paused]) .fish-copy {text-shadow:0 1px 5px #071614}
+#fishing[data-mode=pool]:not([data-phase=paused]) .fish-copy {
+  display:flex;flex-direction:column;gap:3px;text-shadow:0 1px 5px #071614;
+}
+#fishing[data-mode=pool]:not([data-phase=paused]) #fish-task {order:-1;margin:0}
+#fishing[data-mode=pool]:not([data-phase=paused]) #fish-stage {
+  font-size:.88rem;font-weight:600;letter-spacing:0;text-transform:none;
+}
+#fishing[data-mode=pool]:not([data-phase=paused]) .fish-copy p:empty {display:none}
 #fishing[data-mode=pool]:not([data-phase=paused]) #fish-buttons {
   display:flex;flex-direction:row-reverse;align-items:stretch;grid-column:auto;grid-row:auto;gap:10px;
   min-width:0;
 }
-#fishing[data-mode=pool] #fish-buttons button {pointer-events:auto}
-#fishing[data-mode=pool] #fish-action {min-width:188px}
+#fishing[data-mode=pool] #fish-buttons button {pointer-events:auto;white-space:nowrap}
+#fishing[data-mode=pool] #fish-action {min-width:174px}
 #fishing[data-mode=pool]:not([data-phase=paused]) #fish-action:focus-visible {outline:2px solid #fff7df}
 #fishing[data-mode=pool] #fish-action[aria-disabled=true] {background:var(--shade);color:#fff6d6;cursor:default}
 #fishing[data-mode=pool] #fish-hint {display:block;color:#f1f5e8}
 #fishing[data-mode=pool] #fish-stage {display:block}
-@media(max-width:890px) {
-  #fishing[data-mode=pool] #fish-buttons kbd {display:none}
-  #fishing[data-mode=pool] #fish-action {min-width:128px}
+#fishing[data-mode=pool]:not([data-device=touch]) :is(#fish-buttons,header) kbd:not([hidden]) {
+  display:inline-flex;align-items:center;justify-content:center;
 }
-@media(max-width:660px) and (orientation:portrait) {
-  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {grid-template-columns:1fr;padding:42px 16px max(18px,env(safe-area-inset-bottom))}
-  #fishing[data-mode=pool]:not([data-phase=paused]) #fish-buttons button {width:calc(50% - 5px)}
+#fishing[data-mode=pool] #fish-buttons kbd {font-weight:700;min-width:23px}
+#fish-help {
+  grid-column:1/-1;border-top:1px solid #cce8db40;padding-top:12px;
+  font-size:.875rem;color:#e4f2e7;
+}
+#fish-help p {margin:0;line-height:1.5}
+#fish-bindings {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 20px;
+  list-style:none;margin:0;padding:0;
+}
+#fish-bindings li {display:flex;align-items:center;gap:10px}
+#fishing #fish-bindings kbd {
+  display:inline-block;text-align:center;min-width:66px;
+  color:var(--paper);font-weight:700;border-color:#fffff573;opacity:1;
+}
+#fish-help #fish-sizes {display:flex;flex-wrap:wrap;gap:2px 18px;margin-top:11px;font-weight:600;color:var(--sun)}
+@media(max-width:560px) {
+  #fish-bindings {grid-template-columns:1fr;gap:6px}
+  #fish-help #fish-sizes {font-size:.81rem;justify-content:space-between;gap:2px 6px}
+  #fish-sizes b {display:block}
+}
+@media(max-height:460px) {
+  /* Centre the pause guide in the free space under the exit button. */
+  #fishing[data-mode=pool][data-phase=paused] .fish-panel {bottom:calc(50% - 26px)}
+  #fish-help {padding-top:7px;font-size:.8rem}
+  #fish-bindings {gap:4px 14px}
+  #fish-help #fish-sizes {margin-top:6px}
+}
+#fishing[data-mode=pool] #fish-gauges {
+  grid-row:1;grid-column:2;align-self:center;
+  text-shadow:0 1px 5px #071614;
+}
+#fishing[data-mode=pool] #fish-gauges :is(div:first-child,#fish-energy) {
+  display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:.83rem;font-weight:600;
+}
+/* The moving gauge lives at the end of the line. Keep its numerical
+   meter for assistive technology and a stable text readout by the reel. */
+#fishing[data-mode=pool] #fish-gauges .fish-track {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;
+}
+#fishing[data-mode=pool] #fish-energy {margin-top:5px}
+#fishing[data-mode=pool] #fish-gauges progress {margin-top:5px;height:5px}
+#fishing[data-mode=pool] #fish-force {color:#9befce}
+#fishing[data-mode=pool][data-line=tight] #fish-force {color:var(--sun)}
+#fishing[data-mode=pool][data-line=slack] #fish-force {color:#c1e7f7}
+#fishing[data-mode=pool][data-line=strain] #fish-force {color:#ffae88}
+#fishing[data-mode=pool][data-line=ease] #fish-force {color:var(--paper)}
+#fishing[data-mode=pool][data-line=ease] #fish-action {background:var(--shade);color:var(--paper)}
+#fishing[data-mode=pool][data-line=turn] #fish-action {background:#98edcb}
+#fishing[data-mode=pool][data-phase=fight] .fish-panel {
+  grid-template-columns:minmax(0,1fr) clamp(176px,22vw,240px) auto;align-items:center;
+}
+#fishing[data-mode=pool][data-phase=fight] .fish-copy {grid-column:1;grid-row:1}
+#fishing[data-mode=pool][data-phase=fight] #fish-buttons {grid-column:3;grid-row:1}
+@media(max-width:920px) {
+  #fishing[data-mode=pool] #fish-buttons button {gap:6px;padding-inline:10px;font-size:.88rem}
+  #fishing[data-mode=pool] #fish-action {min-width:130px}
+  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {column-gap:14px}
+}
+@media(max-width:720px) and (orientation:portrait), (max-width:560px) {
+  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {
+    grid-template-columns:minmax(0,1fr);gap:10px;padding:40px 14px max(16px,env(safe-area-inset-bottom));
+  }
+  #fishing[data-mode=pool]:not([data-phase=paused]) #fish-buttons {gap:7px}
+  #fishing[data-mode=pool]:not([data-phase=paused]) #fish-buttons button {flex:1 1 auto;padding:7px;min-width:0}
+  #fishing[data-mode=pool]:not([data-phase=paused]) #fish-buttons #fish-action {flex:0 0 36%;min-height:52px}
   #fishing[data-mode=pool] #fish-hint {min-height:2.8em}
+  #fishing[data-mode=pool][data-phase=fight] .fish-panel {grid-template-columns:minmax(0,1fr) 36%;grid-template-rows:auto auto}
+  #fishing[data-mode=pool][data-phase=fight] .fish-copy {grid-column:1/-1}
+  #fishing[data-mode=pool][data-phase=fight] #fish-gauges {grid-row:2;grid-column:1}
+  #fishing[data-mode=pool][data-phase=fight] #fish-buttons {grid-row:2;grid-column:2}
+  #fishing[data-mode=pool][data-phase=fight] #fish-buttons #fish-action {flex:1;min-height:62px}
+  #fishing[data-mode=pool] #fish-tally {gap:5px;padding-inline:7px}
+  #fishing[data-mode=pool] #fish-score {padding-left:5px}
+  #fishing[data-mode=pool] header button {padding:6px 8px;gap:5px}
+}
+@media(max-width:520px) {
+  #fishing[data-mode=pool] #fish-buttons button {white-space:normal}
+  #fishing[data-mode=pool]:not([data-device=touch]) #fish-buttons button {gap:4px;font-size:.82rem;padding-inline:4px}
+  #fishing[data-mode=pool]:not([data-device=touch]) #fish-buttons kbd {flex:none}
+  #fishing[data-mode=pool] #fish-buttons kbd {font-size:.75rem;padding:3px}
+  #fishing[data-mode=pool] header {gap:5px}
+  #fishing[data-mode=pool]:not([data-device=touch]) #fish-count {display:none}
+  #fishing[data-mode=pool]:not([data-device=touch]) #fish-score {border:none;padding:0}
 }
 @media(max-height:475px) {
-  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {padding-top:27px;gap:8px}
-  #fishing[data-mode=pool] #fish-buttons button {font-size:.88rem;min-height:46px;padding-inline:10px}
-  #fishing[data-mode=pool] #fish-action {min-width:112px}
-  #fishing[data-mode=pool] #fish-hint {font-size:.79rem}
+  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-panel {padding-top:28px;gap:8px}
+  #fishing[data-mode=pool] #fish-buttons button {font-size:.86rem;min-height:46px;padding-inline:8px}
+  #fishing[data-mode=pool] #fish-action {min-width:108px}
+  #fishing[data-mode=pool] #fish-hint {font-size:.82rem}
+  #fishing[data-mode=pool]:not([data-phase=paused]) #fish-stage {font-size:.79rem}
+  #fishing[data-mode=pool]:not([data-phase=paused]) .fish-copy {gap:1px}
+  #fishing[data-mode=pool] #fish-gauges {min-width:0}
 }

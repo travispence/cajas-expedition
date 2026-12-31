@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from '../vendor/three.module.js';
 import {ahead,dry,range,ledge,climbPose,stepToss,tentSite,toss,trackLine} from '../js/wilderness/land.js';
 import {afloat,landing,launch,paddle} from '../js/wilderness/lake.js';
-import {conditions,recordCatch,readAnglerLog,anglerLogSaved} from '../js/wilderness/angler.js';
+import {conditions,recordCatch,readAnglerLog,anglerLogSaved,catchHighlight} from '../js/wilderness/angler.js';
 import {createCamp} from '../js/wilderness/camp.js';
 import {createHands} from '../js/wilderness/hands.js';
 import {createTraces} from '../js/wilderness/traces.js';
@@ -270,6 +270,13 @@ test('discovery saves are local, bounded to known IDs and resilient to broken st
   locked.record('stone');assert.ok(locked.has('stone')&&!locked.saved);
 });
 
+test('a catch highlights turns and a new length record against the previous log',()=>{
+  const previous=[{length:46},{length:51}];
+  assert.equal(catchHighlight({length:35,turns:0},[]),'In your backpack log');
+  assert.equal(catchHighlight({length:51,turns:1},previous),'1 turn · In your backpack log');
+  assert.equal(catchHighlight({length:56,turns:3},previous),'3 turns · Longest in your log');
+});
+
 test('a catch survives a blocked write for this session and the log keeps the latest 30',()=>{
   const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
   const storage={getItem(){return this.data;},setItem(key,value){this.data=value;}};
@@ -284,9 +291,17 @@ test('a catch survives a blocked write for this session and the log keeps the la
     assert.ok(!recordCatch({...s,length:45}) && !anglerLogSaved());
     assert.equal(readAnglerLog()[0].length,45);
     storage.setItem=write;
-    assert.ok(recordCatch({...s,length:37}) && anglerLogSaved());
+    assert.ok(recordCatch({...s,length:37,turns:2}) && anglerLogSaved());
+    assert.equal(readAnglerLog()[0].turns,2);
     assert.equal(readAnglerLog()[1].lure,'Grass fly');
     assert.equal(readAnglerLog()[1].length,45);
+    assert.equal(readAnglerLog()[1].range,undefined);
+    const angler=conditions('Llaviucu',0,{hour:17});
+    angler.lure=3;
+    assert.ok(recordCatch({angler,kind:'catfish',length:16,cast:{range:5.625}}));
+    assert.equal(readAnglerLog()[0].kind,'catfish');
+    assert.equal(readAnglerLog()[0].lure,'Nymph');
+    assert.equal(readAnglerLog()[0].range,5.6);
   }finally{
     if(previous)Object.defineProperty(globalThis,'localStorage',previous);
     else delete globalThis.localStorage;

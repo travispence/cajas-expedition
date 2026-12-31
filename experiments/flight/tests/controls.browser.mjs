@@ -17,6 +17,12 @@ async function player(t, path = '', {canvas=false, init, ...options} = {}) {
   const page = await engine.newPage({viewport:{width:1100,height:740}, reducedMotion:'reduce', ...options});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  // A lake shader can fail to link without a page error. The fish
+  // and controller would still work over an invisible water surface.
+  if(path==='?watch=fishing')page.on('console',message=>{
+    if(/WebGLProgram: Shader Error|GL_INVALID_OPERATION/i.test(message.text()))
+      errors.push(message.text().slice(0,500));
+  });
   t.after(async () => {
     await page.close();
     if(canvas)await engine.close();
@@ -25,6 +31,8 @@ async function player(t, path = '', {canvas=false, init, ...options} = {}) {
   page.setDefaultTimeout(35000);
   await page.bringToFront();
   if(init)await page.addInitScript(init);
+  else if(/watch=(fishing|toreadora-stones|wilderness|llaviucu-lake)/.test(path))
+    await page.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[]}));
   await page.goto(url + path, {timeout:120000});
   await page.waitForFunction(() => window.cajasExplorer?.getState().ready, null, {timeout:180000});
   await settle(page);
@@ -492,7 +500,7 @@ test('chapter focus follows the layout, and Escape clears a walk search before l
 
 const fishing = page => page.evaluate(() => window.cajasExplorer.getFishing());
 const waitForFish = (page, phase) => page.waitForFunction(
-  phase => window.cajasExplorer.getFishing().phase === phase, phase
+  phase => window.cajasExplorer.getFishing().phase === phase, phase, {timeout:phase==='bite'?95000:35000}
 );
 
 // Follow the visible Hold and Let go cues. Only the game's real inputs
@@ -518,6 +526,169 @@ async function reel(page, hold) {
 const fishingPose=page=>page.evaluate(()=>{
     const {mode,x,y,z,heading,walkFirstPerson}=window.cajasExplorer.getState();
     return {mode,x,y,z,heading,walkFirstPerson};
+});
+
+function rodControls(page){
+  const ready=()=>page.waitForFunction(()=>cajasExplorer.getController().status==='ready');
+  const button=async(index,down)=>{
+    await page.evaluate(([i,on])=>navigator.getGamepads()[0].buttons[i]={pressed:on,value:Number(on)},[index,down]);
+    await settle(page);
+  };
+  const press=async i=>{await ready();await button(i,true);await button(i,false);};
+  const legend=async (id,key)=>{
+    const kbd=page.locator('#'+id+' kbd');
+    await page.waitForFunction(([id,text])=>document.querySelector('#'+id+' kbd')?.textContent===text,[id,key],{timeout:3500});
+    assert.ok(await kbd.isVisible(),id+' needs a visible '+key);
+    assert.ok(await kbd.evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=11));
+  };
+  return {ready,button,press,legend};
+}
+
+test('fishing shows the active controls and lets keyboard and gamepad trade the same rod',async t=>{
+  const page=await player(t,'?watch=toreadora-stones',{init:()=>{
+    const pad={id:'Xbox Wireless Controller',mapping:'standard',connected:true,index:0,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+  }});
+  const {ready,button,press,legend}=rodControls(page);
+  assert.equal(await page.locator('#fish-buttons button').count(),2);
+  await ready();
+  await page.locator('#fish-call').waitFor();
+  await legend('fish-call','LB');
+  await press(4);
+  await waitForFish(page,'aim');
+  await ready();
+  await legend('fish-action','RT');
+  await legend('fish-extra','X');
+  await press(9);
+  const guide=page.locator('#fish-help');
+  assert.ok(await guide.isVisible());
+  assert.deepEqual(await guide.locator('kbd').allTextContents(),['RT','A','Left stick','X']);
+  assert.match(await guide.innerText(),/Trophy.*50/);
+  await press(0);
+  await page.setViewportSize({width:320,height:660});
+  await settle(page);
+  await legend('fish-action','RT');
+  await page.setViewportSize({width:1100,height:740});
+  const start=await fishing(page);
+  await press(5);
+  assert.equal((await fishing(page)).targetId,start.targetId);
+  await page.keyboard.press('f');
+  await legend('fish-action','Space');
+  assert.equal((await fishing(page)).targetId,start.targetId);
+  await page.keyboard.press('ArrowRight');
+  assert.equal((await fishing(page)).targetId,-1);
+  await press(5);
+  await legend('fish-action','RT');
+  await button(7,true);
+  await waitForFish(page,'load');
+  await button(7,false);
+  await waitForFish(page,'wait');
+  await reel(page,down=>button(7,down));
+  await legend('fish-action','A');
+  await press(0);
+  await waitForFish(page,'aim');
+  await page.keyboard.press('p');
+  await legend('fish-exit','Esc');
+  assert.ok((await fishing(page)).paused);
+  assert.deepEqual(await guide.locator('kbd').allTextContents(),['Space','Arrows','C']);
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('#fish-buttons button:visible').count(),2);
+  await page.keyboard.down('Space');
+  await waitForFish(page,'load');
+  await page.keyboard.press('c');
+  await page.keyboard.up('Space');
+  await waitForFish(page,'aim');
+  await button(0,true);
+  await waitForFish(page,'load');
+  await legend('fish-action','A');
+  assert.match(await page.locator('#fish-task').innerText(),/Release A/);
+  await button(0,false);
+  await press(1);
+  assert.equal((await fishing(page)).active,false);
+});
+
+test('fishing reads a remapped half squeeze, drives both motors and stops the reel on disconnect',async t=>{
+  const page=await player(t,'?watch=fishing',{init:()=>{
+    window.pulses=[];
+    const pad={id:'Xbox Wireless Controller',mapping:'standard',connected:true,index:0,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false})),
+      vibrationActuator:{
+        playEffect:(type,params)=>window.pulses.push({type,...params}),
+        reset:()=>window.pulses.push({type:'reset'}),
+      }};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>pad.connected?[pad]:[]});
+    localStorage.setItem('cajas-controller-v1:'+JSON.stringify([pad.id,pad.mapping]),
+      JSON.stringify({profile:{buttons:{boost:6,objective:7}}}));
+  }});
+  const {ready,press,legend}=rodControls(page);
+  await ready();await waitForFish(page,'aim');
+  await press(6);await waitForFish(page,'wait');
+  await legend('fish-action','LT');
+  await waitForFish(page,'bite');
+  await page.evaluate(()=>{
+    navigator.getGamepads()[0].buttons[6]={pressed:true,value:.6};
+  });
+  await page.waitForFunction(()=>cajasExplorer.getFishing().drive>.32);
+  const playing=await fishing(page);
+  assert.ok(playing.drive<=.41 && playing.held);
+  await legend('fish-action','LT');
+  await page.waitForFunction(()=>cajasExplorer.getFishing().wound>.32);
+  const meter=page.getByRole('meter',{name:'Line tension'});
+  assert.ok(await meter.getAttribute('aria-valuetext'));
+  await page.evaluate(()=>navigator.getGamepads()[0].connected=false);
+  await page.waitForFunction(()=>cajasExplorer.getFishing().paused);
+  const paused=await fishing(page);
+  assert.equal(paused.drive,0);
+  assert.equal(paused.held,false);
+  const pulses=await page.evaluate(()=>window.pulses);
+  assert.ok(pulses.some(p=>p.type==='dual-rumble' && p.duration===85));
+  assert.ok(pulses.some(p=>p.type==='dual-rumble' && p.duration!==85 && p.strongMagnitude>0 && p.weakMagnitude>0));
+  assert.equal(pulses.at(-1).type,'reset');
+  await legend('fish-action','Space');
+  await page.keyboard.press('Space');
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>cajasExplorer.getFishing().drive>.7);
+  await page.keyboard.up('Space');
+  assert.equal(await page.evaluate(()=>window.pulses.length),pulses.length);
+  await page.keyboard.press('Escape');
+});
+
+test('a held cast previews a long flight and changing lures keeps the same lake',async t=>{
+  const page=await player(t,'?watch=fishing',{reducedMotion:'no-preference'});
+  await waitForFish(page,'aim');
+  const start=await fishing(page);
+  assert.ok(-start.aim.z>15);
+  assert.match(await page.locator('#fish-hint').textContent(),/hold for distance/i);
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>cajasExplorer.getFishing().cast?.progress===1);
+  const cast=await fishing(page);
+  assert.ok(cast.cast.range>30 && !cast.cast.blocked);
+  assert.ok(cast.landing.x>0 && cast.landing.x<1100 && cast.landing.y>65 && cast.landing.y<610);
+  const displayed=await page.locator('#fish-stage').textContent();
+  assert.ok(displayed.includes(cast.cast.range.toFixed(1)+' m'),displayed);
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction(a=>cajasExplorer.getFishing().cast.loft>a+4,cast.cast.loft);
+  await page.keyboard.up('ArrowUp');
+  await page.keyboard.up('Space');
+  await waitForFish(page,'wait');
+  const wet=await fishing(page);
+  assert.ok(wet.cast.range>30);
+  assert.equal(wet.checks,0);
+  assert.equal(wet.follower,-1);
+  assert.ok(Math.hypot(wet.float[0]-wet.cast.x,wet.float[2]-wet.cast.z)<.1);
+  assert.match(await page.locator('#fish-stage').innerText(),/bites|feeding|quiet/i);
+  await page.keyboard.press('c');
+  await waitForFish(page,'aim');
+  for(const name of ['Spinner','Nymph','Dry fly']){
+    await page.keyboard.press('c');
+    const a=await fishing(page);
+    assert.match(await page.locator('#fish-stage').textContent(),new RegExp(name));
+    assert.equal(a.angler.count,0);
+    assert.equal(a.casts,1);
+    assert.deepEqual(a.trout.map(f=>f.tag),start.trout.map(f=>f.tag));
+  }
+  await page.keyboard.press('Escape');
 });
 
 test('Free Explore fishing opens the live lake from E or Fish, without a backpack trip',async t=>{
@@ -549,6 +720,7 @@ test('Free Explore fishing opens the live lake from E or Fish, without a backpac
   const log=await page.evaluate(()=>JSON.parse(localStorage.getItem('cajas-angler-log-v1')));
   assert.equal(log.length,1);
   assert.equal(log[0].place,first.angler.place);
+  assert.ok(log[0].range>0);
   await page.locator('#fish-call').click();
   await waitForFish(page,'aim');
   assert.equal((await fishing(page)).mode,'pool');
@@ -589,6 +761,93 @@ test('watching a fishing rise on foot leads the same fish and returns it to the 
   await key('Escape');
   await page.waitForFunction(()=>!window.cajasExplorer.getFishing().watching);
   await page.locator('#fish-call').waitFor();
+});
+
+test('kayak fishing shows the Switch labels, follows a trigger remap and pauses on unplug',async t=>{
+  const page=await player(t,'?watch=wilderness&site=kayak',{init:()=>{
+    const pad={id:'Nintendo Switch Pro Controller',index:0,mapping:'standard',connected:true,axes:[0,0,0,0],
+      buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>pad.connected?[pad]:[]});
+    localStorage.setItem('cajas-controller-v1:'+JSON.stringify([pad.id,pad.mapping]),
+      JSON.stringify({profile:{buttons:{boost:6,objective:7}}}));
+  }});
+  const {ready,button,press,legend}=rodControls(page);
+  await ready();
+  await page.locator('#wild-strip').waitFor();
+  await legend('wild-alt','L');
+  await page.keyboard.press('?');
+  await page.locator('#controls-panel').waitFor();
+  await page.locator('#controls-panel [value="controller"] + span').click();
+  const rodRow=page.locator('#mode-bindings div').filter({hasText:'Cast, hook and reel'});
+  assert.match(await rodRow.innerText(),/ZL/);
+  await page.keyboard.press('Escape');
+  // The first poll after a menu change disarms buttons carried over
+  // from the menu. Press L only after the lake has the controls back.
+  await page.locator('#wild-strip').waitFor();
+  await settle(page);
+  await legend('wild-alt','E');
+  await press(4);
+  await waitForFish(page,'aim');
+  await legend('fish-action','ZL');
+  await press(1);
+  await press(11);
+  await page.waitForFunction(()=>cajasExplorer.getFishing().watching?.afloat);
+  await legend('boat-fish','L');
+  await page.keyboard.down('w');
+  try{
+    await page.waitForFunction(()=>cajasExplorer.getWilderness().boat.distance>2);
+    await legend('boat-fish','E');
+  }finally{await page.keyboard.up('w');}
+  await page.waitForFunction(()=>cajasExplorer.getWilderness().boat.velocity<.12);
+  await press(4);
+  await waitForFish(page,'aim');
+  await legend('fish-action','ZL');
+  await legend('fish-extra','Y');
+  await ready();
+  await button(6,true);
+  await waitForFish(page,'load');
+  await page.evaluate(()=>navigator.getGamepads()[0].connected=false);
+  await page.waitForFunction(()=>cajasExplorer.getFishing().paused);
+  assert.equal((await fishing(page)).casts,0);
+  await legend('fish-action','Space');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Escape');
+  await legend('boat-fish','E');
+});
+
+test('a short phone keeps the lake shortcuts clear and can fish from shore or the kayak',async t=>{
+  const page=await player(t,'?watch=wilderness&site=kayak',{
+    viewport:{width:568,height:320},isMobile:true,hasTouch:true,
+  });
+  const strip=page.locator('#wild-strip');
+  await strip.waitFor();
+  async function shortcuts(){
+    const overlap=await strip.evaluate(el=>{
+      const rect=el.getBoundingClientRect();
+      return [...document.querySelectorAll('#toast,#atlas-cue,#sound-captions li')].some(n=>{
+        const r=n.getBoundingClientRect();
+        return r.width && r.height && r.bottom>rect.top && r.top<rect.bottom && r.right>rect.left && r.left<rect.right;
+      });
+    });
+    assert.equal(overlap,false,'A hint or sound caption covers the lake controls');
+  }
+  await shortcuts();
+  assert.equal(await strip.locator('kbd:visible').count(),0);
+  await page.locator('#wild-alt').tap();
+  await waitForFish(page,'aim');
+  await page.locator('#fish-exit').tap();
+  await page.setViewportSize({width:320,height:568});
+  await page.keyboard.press('Shift');
+  await page.locator('#wild-alt kbd').waitFor();
+  assert.equal(await page.locator('#wild-alt kbd').textContent(),'E');
+  await shortcuts();
+  await page.locator('#wild-use').tap();
+  await page.waitForFunction(()=>cajasExplorer.getFishing().watching?.afloat);
+  await page.locator('#boat-fish').tap();
+  await waitForFish(page,'aim');
+  assert.equal(await page.locator('#fishing kbd:visible').count(),0);
+  await page.locator('#fish-exit').tap();
+  await page.waitForFunction(()=>cajasExplorer.getFishing().watching?.afloat);
 });
 
 test('kayak fishing keeps the trout spotted after paddling out and drifting to a stop',async t=>{
@@ -728,26 +987,91 @@ test('Five casts fishing saves three notebook pictures, awards Two trout and ret
   assert.ok(await page.evaluate(()=>window.cajasExplorer.getChallenge().earned.includes('trout')));
 });
 
-test('phone fishing in Trout rises uses a drag on the lake and preserves the school after release',async t=>{
+test('holding Cast and sliding a thumb changes the trajectory before release',async t=>{
   const page=await player(t,'?watch=fishing',{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await waitForFish(page,'aim');
+  const cd=await page.context().newCDPSession(page);
+  const send=(type,...touchPoints)=>cd.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const b=await page.locator('#fish-action').boundingBox();
+  const x=b.x+b.width/2,y=b.y+b.height/2;
+  await send('touchStart',{x,y});
+  await page.waitForFunction(()=>cajasExplorer.getFishing().cast?.progress===1);
+  const initial=await fishing(page);
+  await send('touchMove',{x:x-60,y:y-48});
+  await settle(page);
+  const moved=await fishing(page);
+  assert.ok(moved.cast.loft>initial.cast.loft+5);
+  assert.ok(moved.cast.x<initial.cast.x-4);
+  await send('touchEnd');
+  await waitForFish(page,'wait');
+  const wet=await fishing(page);
+  assert.equal(wet.casts,1);
+  assert.ok(wet.distance>24);
+  assert.ok(Math.hypot(wet.float[0]-moved.cast.x,wet.float[2]-moved.cast.z)<.05);
+});
+
+test('a tap on a visible trout casts ahead of it and touch keeps the water clear of key labels',async t=>{
+  const page=await player(t,'?watch=fishing',{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await waitForFish(page,'aim');
+  const start=await fishing(page);
+  assert.equal(start.targetId,-1);
+  assert.ok(-start.aim.z>14);
+  const trout=start.trout.find(f=>f.kind==='rainbow' && f.screen.x>8 && f.screen.x<382);
+  assert.ok(trout.screen.x>0 && trout.screen.x<390);
+  assert.equal(await page.locator('#fishing kbd:visible').count(),0);
+  await page.touchscreen.tap(trout.screen.x,trout.screen.y);
+  await waitForFish(page,'wait');
+  const cast=await fishing(page);
+  assert.equal(cast.targetId,trout.id);
+  assert.ok(Math.hypot(cast.float[0]-trout.x,cast.float[2]-trout.z)>.4);
+  await waitForFish(page,'bite');
+  assert.equal((await fishing(page)).fishId,trout.id);
+  await page.locator('#fish-exit').tap();
+});
+
+test('phone fishing in Trout rises uses a drag on the lake and preserves the school after release',async t=>{
+  const page=await player(t,'?watch=fishing',{viewport:{width:390,height:844},isMobile:true,hasTouch:true,
+    init:()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[]})});
   await waitForFish(page,'aim');
   const first=await fishing(page);
   assert.equal(first.mode,'pool');
   assert.equal(first.trout.length,5);
   await page.locator('#fish-pause').tap();
   assert.match(await page.locator('#fish-hint').innerText(),/CJ-003.*29\.2 m.*Modeled here/);
+  assert.match(await page.locator('#fish-help').innerText(),/Tap a trout/);
+  assert.equal(await page.locator('#fish-help kbd').count(),0);
+  await page.locator('#fish-extra').tap();
+  assert.doesNotMatch(await page.locator('#fish-gestures').innerText(),/second finger/);
+  await page.locator('#fish-extra').tap();
+  assert.match(await page.locator('#fish-gestures').innerText(),/second finger/);
   await page.locator('#fish-action').tap();
   const touch=await page.context().newCDPSession(page);
   const send=(type,...touchPoints)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints});
-  const {x,y}=first.target;
-  await send('touchStart',{x:x+75,y});
+  // Drag back to the patch of open water visible after resuming.
+  const {target:{x,y},aim}=await fishing(page);
+  const direction=x<195?1:-1;
+  // A fish can swim under the initial tap. Move far enough to leave
+  // tap-to-lead before checking that the drag has taken over.
+  await send('touchStart',{x:x+110*direction,y});
   await waitForFish(page,'load');
-  assert.ok((await fishing(page)).aim.x>first.aim.x+.25);
+  await send('touchMove',{x:x+75*direction,y});
+  await settle(page);
+  assert.ok(((await fishing(page)).aim.x-aim.x)*direction>.25);
   await send('touchMove',{x,y});
+  await settle(page);
+  // A careful drag must still land under the fingertip, even after
+  // holding past the normal release window of the Cast button.
+  await page.waitForFunction(()=>cajasExplorer.getFishing().time>1.65);
+  const drag=await fishing(page);
+  assert.equal(drag.targetId,-1);
+  assert.match(await page.locator('#fish-task').textContent(),/Lift to cast/);
+  assert.ok(Math.hypot(drag.target.x-x,drag.target.y-y)<3);
   await send('touchEnd');
   await waitForFish(page,'wait');
   const cast=await fishing(page);
-  assert.ok(Math.abs(cast.float[0]-first.aim.x)<.15);
+  assert.ok(Math.abs(cast.float[0]-aim.x)<.15);
+  assert.ok(Math.abs(cast.float[2]-aim.z)<.15);
+  assert.ok(cast.cast.placed && cast.cast.range>14);
   await reel(page,async down=>{
     if(!down)return send('touchEnd');
     const rect=await page.locator('#fish-action').boundingBox();

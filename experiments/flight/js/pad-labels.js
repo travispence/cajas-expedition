@@ -1,3 +1,5 @@
+import {DEFAULT_PROFILE} from './gamepad-input.js';
+
 // The Gamepad API reports where a button is, not what is printed on it.
 // Name the printed button when the maker is known, and its place otherwise.
 const makers = {
@@ -25,8 +27,23 @@ export function padFamily(id = '') {
   return 'generic';
 }
 
-export function padLabels(id) {
-  const family = padFamily(id), names = makers[family];
+export function padLabels(id, profile=null, layout=DEFAULT_PROFILE) {
+  const family=padFamily(id);
+  const buttons={...makers[family],up:'↑',down:'↓',left:'←',right:'→'};
+  const names={...buttons};
+  // Use physical positions, including a player's saved remaps. Unknown
+  // layouts use the same raw button numbers shown in Controller check.
+  for(const action of Object.keys(names)){
+    const axis=profile?.buttonAxes?.[action];
+    if(axis!=null){
+      const source=Object.keys(layout?.buttonAxes??{}).find(k=>layout.buttonAxes[k]===axis);
+      names[action]=buttons[source]??'Axis '+axis;
+    }else if(Object.hasOwn(profile?.buttons??{},action)){
+      const n=profile.buttons[action];
+      const source=Object.keys(layout?.buttons??{}).find(k=>layout.buttons[k]===n);
+      names[action]=n===null?'':buttons[source]??'Btn '+n;
+    }else if(!layout)names[action]='';
+  }
   // Prompts in a sentence need more than a bare position.
   const button = action => family === 'generic' && ['flap','back','cycleCamera','toggleMode'].includes(action)
     ? names[action] + ' button' : names[action];
@@ -35,7 +52,7 @@ export function padLabels(id) {
 
 // The pad in use, for the small prompts drawn by separate activities.
 let current = padLabels('');
-export function usePad(id) { current = padLabels(id); return current; }
+export function usePad(id,profile,layout) { current = padLabels(id,profile,layout); return current; }
 export const currentPad = () => current;
 
 // Rows of printed buttons and what they do: [['LB','RB'], 'Section'].

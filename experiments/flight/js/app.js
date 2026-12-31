@@ -24,7 +24,7 @@ import { makeHaptics } from './haptics.js';
 import { usePad, currentPad } from './pad-labels.js';
 import { birdById, regionAt } from './avifauna/guide.js';
 import { animalAt, fieldSubjects, identifySubjects, portraitMeadow } from './photo-wildlife.js';
-import { GamepadInput, unstableInputHelp } from './gamepad-input.js';
+import { GamepadInput, defaultProfileFor, unstableInputHelp } from './gamepad-input.js';
 import { bindControllerSource } from './switch-pro.js';
 import { mergeGamepadInput, gamepadLookDelta, remoteCode } from './cajas-gamepad.js';
 import { applyControllerSettings, loadControllerSettings } from './controller-settings.js';
@@ -137,7 +137,7 @@ const perspectiveBlend = createPerspectiveBlend();
 const mouse = createMouseLook();
 let mouseLock;
 const padLook = {yaw:0, pitch:0};
-let lastPad = null, previousPadOverlay = null, nextPadCheck = 0;
+let lastPad = null, padProfile=null, previousPadOverlay = null, nextPadCheck = 0;
 let fieldNotebook, photoGallery;
 const menuPad = createMenuPad();
 const scene = new THREE.Scene();
@@ -1957,7 +1957,7 @@ function pollController(dt, overlay) {
   const lost = changed && lastPad?.supported;
   const interrupted = pad.status === 'unstable' && lastPad?.status === 'ready';
   lastPad = pad;
-  if (changed && device) applyControllerSettings(gamepad, loadControllerSettings(device));
+  if (changed && device) padProfile=applyControllerSettings(gamepad, loadControllerSettings(device));
   if (statusChanged) {
     const hint = {
       disconnected: 'Connect by USB or Bluetooth, then press and release a button with the game in focus.',
@@ -1972,7 +1972,9 @@ function pollController(dt, overlay) {
     text('controller-status', hint[pad.status] || 'Controller input paused.');
     $('book-pad-hint').hidden = !androidTv && pad.status !== 'ready';
     const padReady = pad.status === 'ready';
-    const keysOnPad = padReady ? usePad(device.id) : null;
+    const layout=padReady && padProfile?gamepad.getDevices().find(p=>p.index===device.index):null;
+    const keysOnPad=padReady?usePad(device.id,padProfile,layout?defaultProfileFor(layout):undefined):null;
+    fishing?.input(padReady?'pad':null);
     $('hud').classList.toggle('pad-prompts', padReady);
     $('swap-form').querySelector('kbd').textContent = keysOnPad?.toggleMode ?? 'T';
     $('photo-open').querySelector('kbd').textContent = keysOnPad?.back ?? 'P';
@@ -1982,7 +1984,7 @@ function pollController(dt, overlay) {
     $('photo-shutter').querySelector('kbd').textContent=keysOnPad?.flap ?? 'Space';
     $('field-photo-open').querySelector('kbd').textContent = padReady ? 'D-pad left' : 'V';
     $('barrel-roll').querySelector('kbd').textContent=padReady?'D-pad up':'C';
-    if(!guideDevice)gameMenu?.inputChanged();
+    if(!guideDevice || guideDevice==='controller')gameMenu?.inputChanged();
     fieldCamera?.syncPad();
     fieldNotebook?.syncPad();
     photoGallery?.syncPad();
@@ -1998,7 +2000,9 @@ function pollController(dt, overlay) {
   const { pressed } = pad;
   // A controller button counts as the gesture browsers wait for. Without
   // this, a player who never touches the keyboard would walk in silence.
-  if (Object.values(pressed).some(Boolean)) unlockFromPad();
+  const buttonDown=Object.values(pressed).some(Boolean);
+  if (buttonDown) unlockFromPad();
+  if(buttonDown || pad.move.x || pad.move.y || pad.look.x || pad.look.y)fishing?.input('pad');
   if (slalom?.active) { slalom.control(pressed); return pad; }
   if (overlay) { controlOverlay(overlay, pad, dt); return null; }
   if(wilderness?.interactive && (pressed.resetCamera || pressed.up || pressed.down)){
@@ -2062,6 +2066,7 @@ function pollController(dt, overlay) {
   } else {
     if (pad.move.x || pad.move.y) expedition.stopFollowing();
     if (pressed.up || pressed.down) changeWalkPace(pilot.walkPace + (pressed.up ? 1 : -1));
+    if (pressed.descend && !expedition.active && wilderness?.fishShortcut())return null;
     if (pressed.descend && fishing.available && fishing.open()) return null;
     if (pressed.descend && !fishing.available)dig();
     // The shoulder still casts a stone from a standstill at a lake.
@@ -2602,6 +2607,7 @@ function setupControls(){
   });
   on($('rumble-toggle'), 'change', event => {
     preferences.rumble = event.target.checked;
+    if(!preferences.rumble)haptics.line(null);
     haptics.play('find');
     savePreferences(preferences);
   });
@@ -2826,7 +2832,7 @@ function setupControls(){
     }
     if(event.code==='KeyE' && pilot.mode==='walk' && !watch && !skyLook && !travel.phase){
       event.preventDefault();
-      if(!event.repeat && !expedition.active && wilderness?.interactive && wilderness.rod){wilderness.action();return;}
+      if(!event.repeat && !expedition.active && wilderness?.fishShortcut())return;
       if(!event.repeat && !(fishing.available && fishing.open()))
         toast(preferences.encounters?'Stand still on a low bank facing open water to fish.':
           'Turn on Free Explore encounters in Settings → Wildlife to fish from shore.');
@@ -2886,6 +2892,7 @@ function setupControls(){
   on(window,'gamepaddisconnected',event=>{
     if (lastPad?.supported && lastPad.device.index === event.gamepad?.index) {
       controllerLost();
+      fishing?.input(null);
       lastPad = null;
     }
   });
@@ -3331,8 +3338,14 @@ function setupExpedition(rawRoutes) {
       {x:8799.6,z:4253.3}, // Right verge beside the guan viewpoint
     ],
     chime:(n,accent)=>soundscape.chime(n,accent),splash:n=>soundscape.plink(n)});
-  fishing=createFishing({world,scene,camera,pilot,condor,hiker,reduced:motionPref,challenge,sound:soundscape,androidTv,
-    software:!!renderer.isSoftwareRenderer,sky:()=>weather.frame,grass:()=>!!wilderness?.grass,toast,
+  fishing=createFishing({world,scene,camera,renderer,pilot,condor,hiker,reduced:motionPref,challenge,sound:soundscape,androidTv,
+    rumble:name=>haptics.play(name),lineFeedback:state=>haptics.line(state),
+    software:!!renderer.isSoftwareRenderer,grass:()=>!!wilderness?.grass,toast,
+    sky:()=>{
+      const sky=sceneAtmosphere==='living'?weather.frame:null;
+      return {lakeTime:elapsed,hour:sky?.hour??(sceneAtmosphere==='golden'?17.5:sceneAtmosphere==='sky'?22:12),
+        wind:sky?.wind,rainHere:sky?.rainHere,hailHere:sky?.hailHere};
+    },
     guided:()=>expedition.active,
     canStart:()=>canOpenBackpack() && !wilderness?.naturalist,
     openRecord:(id,photoId)=>notebook.open(id,photoId),
@@ -3637,7 +3650,7 @@ function setupExpedition(rawRoutes) {
     canObserve:()=>skyControls.observingYacana(camera,world),
     sceneTime:()=>({atmosphere:sceneAtmosphere,time:sceneAtmosphere==='sky'?skyControls.diagnostics().time:new Date().toISOString()})});
   gameMenu=createGameMenu({
-    visit:href=>launchVisit?.(href),
+    visit:href=>launchVisit?.(href),pad:padInUse,
     mode:()=>fieldCamera.active?'camera':pilot.mode,device:()=>guideDevice??preferredGuideDevice(),mouseMode:()=>preferences.mouseMode,
     software:renderer.isSoftwareRenderer,hasWildlife:!!wildlife,
     active:()=>expedition.active,practice:()=>thermalPractice,
@@ -4124,7 +4137,7 @@ function animate(time){
   const canFish=(expedition.active || !wilderness?.naturalist) && !pilot.jump && preferences.encounters && hudVisible && !covered && !travel.phase && !expedition.following &&
     sceneAtmosphere!=='sky' && !thermalPractice && !encounters.busy &&
     (freeFlight() || pilot.mode==='walk' && walkingSpeed<.18);
-  fishing.probe(canFish,dt,lastPad?.status==='ready');
+  fishing.probe(canFish,dt);
   if(fishing.available && pilot.mode==='walk')$('explore-actions').hidden=false;
   const cutButton=$('grass-cut'), smashButton=$('smash-call');
   const rock=canSweep && hudVisible && !covered && world.rockSmash.inReach(cutPose());

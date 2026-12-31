@@ -178,6 +178,13 @@ export function createWilderness(options){
     }
     readIn=0;
   }
+  // Both lake tools use the same Fish shortcut as the ordinary bank
+  // and the boat. Keep the tool's usual Enter and D-pad actions too.
+  function fishShortcut(){
+    if(strip.hidden || settings.mode!=='sandbox' || !['kayak','rod'].includes(settings.tool))return false;
+    action(settings.tool==='kayak');
+    return true;
+  }
   function controls(pad){
     let primary,secondary;
     switch(settings.tool){
@@ -206,8 +213,17 @@ export function createWilderness(options){
       }
     }
     label(use.firstElementChild,primary);
-    label(use.lastElementChild,pad?'R3':'Enter');
-    label(alt.lastElementChild,pad?'D-pad ↓':'⇧ Enter');
+    const lakeTool=settings.tool==='kayak' || settings.tool==='rod';
+    if(lakeTool){
+      pad=!!fishing.pad;
+      const source=fishing.touch?'touch':'keys';
+      if(strip.dataset.lake!==source)strip.dataset.lake=source;
+    }else delete strip.dataset.lake;
+    const fishKey=fishing.pad?fishing.pad.descend:'E';
+    const stick=fishing.pad?.resetCamera;
+    const useKey=lakeTool && pad ? (stick==='R stick'?'Click R stick':stick) : pad?'R3':'Enter';
+    label(use.lastElementChild,settings.tool==='rod'?fishKey:useKey);
+    label(alt.lastElementChild,settings.tool==='kayak'?fishKey:pad?'D-pad ↓':'⇧ Enter');
     label(open.lastElementChild,pad?'D-pad ↑':'U');
     alt.hidden=!secondary;
     if(secondary)label(alt.firstElementChild,secondary);
@@ -250,7 +266,7 @@ export function createWilderness(options){
   open.onclick=()=>pack.open();
   use.onclick=()=>action();
   alt.onclick=()=>action(true);
-  return {visit,open:pack.open,stow,frame,action,harvest,scoop,stepClimb,cancelClimb,boat,sightline,
+  return {visit,open:pack.open,stow,frame,action,fishShortcut,harvest,scoop,stepClimb,cancelClimb,boat,sightline,
     cameraOptions:()=>settings.tool==='track' && !strip.hidden?traces.cameraOptions():undefined,
     get active(){return !!settings.tool;},
     get naturalist(){return !!settings.tool && settings.mode==='naturalist';},

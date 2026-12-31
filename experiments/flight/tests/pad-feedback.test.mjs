@@ -17,6 +17,103 @@ test('printed names follow the controller in hand', () => {
   assert.equal(currentPad().family, 'nintendo');
   usePad('');
 });
+test('fishing shortcuts show the physical buttons after a saved controller remap',()=>{
+  const p=padLabels('DualSense Wireless Controller',{buttons:{boost:5,ascend:7,flap:3}});
+  assert.equal(p.boost,'R1');
+  assert.equal(p.ascend,'R2');
+  assert.equal(p.say('flap'),'Triangle');
+  assert.equal(p.back,'○');
+  assert.equal(padLabels('DualSense Wireless Controller').boost,'R2');
+});
+
+test('winding, turning a run and slipping drag have distinct controller cues',()=>{
+  const effects=[];
+  const pad={index:0,vibrationActuator:{playEffect:(_,o)=>effects.push(o)}};
+  const h=makeHaptics({index:()=>0,enabled:()=>true,getGamepads:()=>[pad]});
+  const state={phase:'fight',time:.5,reelRate:1.8,held:true,wound:0,paid:0,turns:0,pull:.76,tension:.55};
+  h.line(state);
+  h.line({...state,time:.8,wound:.55});
+  h.line({...state,time:1.3,wound:1.2,turns:1});
+  h.line({...state,time:3.1,wound:2.2,turns:1,ease:true,tension:1});
+  const [reel,turn,drag]=effects;
+  assert.ok(reel.duration<turn.duration && turn.duration<drag.duration);
+  assert.ok(reel.weakMagnitude<turn.weakMagnitude);
+  assert.ok(drag.strongMagnitude>turn.strongMagnitude);
+});
+
+test('a bite feels different from a taut line and both respect the vibration setting',()=>{
+  const played=[];
+  let enabled=true;
+  const pad={index:0,vibrationActuator:{playEffect:(_,effect)=>played.push(effect)}};
+  const haptics=makeHaptics({index:()=>0,enabled:()=>enabled,getGamepads:()=>[pad]});
+  haptics.play('bite');
+  haptics.line({phase:'fight',time:2,ease:true,pull:.8,tension:1,turns:0,wound:2,paid:.4});
+  assert.equal(played.length,2);
+  assert.ok(played[0].weakMagnitude>played[1].weakMagnitude);
+  assert.ok(played[0].duration<played[1].duration);
+  enabled=false;
+  haptics.play('bite');
+  assert.equal(played.length,2);
+});
+
+test('a line under load pulses by distance, prioritizes a hard run and stops cleanly',()=>{
+  const effects=[],stops=[];
+  const pad=index=>({index,vibrationActuator:{
+    playEffect:(type,e)=>{assert.equal(type,'dual-rumble');effects.push({...e,index})},
+    reset:()=>stops.push(index),
+  }});
+  const pads=[pad(0),pad(1)];
+  let on=true,active=1;
+  const h=makeHaptics({index:()=>active,enabled:()=>on,getGamepads:()=>pads});
+  const s={phase:'fight',time:0,held:true,reelRate:1.55,tension:.55,pull:.34,wound:0,paid:0,turns:0};
+  const frame=(time,change={})=>h.line(Object.assign(s,{time},change));
+  frame(0);
+  frame(.30,{wound:.34});
+  const click=effects.at(-1);
+  assert.ok(click.weakMagnitude>click.strongMagnitude);
+  frame(.65,{wound:.35});
+  assert.equal(effects.length,2,'still handle should not tick by elapsed time');
+  frame(.70,{wound:.78,tension:.85,pull:.78});
+  assert.ok(effects.at(-1).strongMagnitude>click.strongMagnitude);
+  frame(.72,{wound:1.09,tension:1.08,ease:true});
+  const warning=effects.at(-1);
+  assert.ok(warning.duration>100 && warning.strongMagnitude>warning.weakMagnitude);
+  frame(.74,{held:false,paid:.24,reelRate:-.87});
+  assert.equal(effects.at(-1),warning,'a spool tick must not overwrite a warning');
+  frame(1.00,{paid:.60,tension:.79});
+  assert.ok(effects.at(-1).duration<warning.duration);
+  frame(1.13,{turns:1,ease:false});
+  assert.ok(effects.at(-1).weakMagnitude>click.weakMagnitude);
+  frame(1.14,{held:true,wound:1.67,reelRate:3.5});
+  assert.equal(effects.length,6);
+  active=0;
+  frame(1.5);
+  assert.deepEqual(stops,[1]);
+  assert.equal(effects.length,6,'do not replay the hook when another pad takes over');
+  assert.ok(effects.slice(0,6).every(e=>e.index===1));
+  frame(1.66,{wound:2.05});
+  assert.equal(effects.at(-1).index,0);
+  on=false;
+  const count=effects.length;
+  frame(1.7,{wound:2.1});
+  assert.equal(effects.length,count);
+  assert.deepEqual(stops,[1,0]);
+  h.line(null);
+  assert.equal(stops.length,2);
+});
+
+test('a single motor and a disappearing controller are both safe during a fight',()=>{
+  const pulses=[];
+  const h=makeHaptics({index:()=>0,enabled:()=>true,getGamepads:()=>[
+    {index:0,hapticActuators:[{pulse:(force,ms)=>{pulses.push([force,ms]);return Promise.reject(new Error('removed'))}}]}
+  ]});
+  h.line({phase:'fight',time:0,turns:0,wound:0,paid:0,pull:.1});
+  assert.equal(pulses.length,1);
+  assert.ok(pulses[0][0]>0 && pulses[0][0]<=1);
+  h.line(null);
+  assert.deepEqual(pulses[1],[0,0]);
+});
+
 test('rumble reaches the active pad only and stops with the setting', () => {
   const played = [], timers = [];
   const pad = index => ({ index, vibrationActuator: { playEffect: (type, effect) => { played.push([index, type, effect.duration]); return Promise.resolve(); } } });

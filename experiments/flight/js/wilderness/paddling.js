@@ -4,7 +4,7 @@ import {range,ahead} from './land.js';
 import {fishingBank} from '../fishing/bank.js';
 
 const $=id=>document.getElementById(id);
-export function paddling({world,pilot,camera,root,notice,clear,place,reduced,sound,record,sky,fish,traces,canFish}){
+export function paddling({world,pilot,camera,root,notice,clear,place,reduced,sound,record,sky,fish,traces,canFish,fishing}){
   const dialog=$('kayak'),keys=new Set();
   const guide=dialog.querySelector('.boat-guide');
   guide.tabIndex=-1;
@@ -92,7 +92,25 @@ export function paddling({world,pilot,camera,root,notice,clear,place,reduced,sou
     gamepad={forward:-move.y,turn:move.x+look.x,pitch:-look.y};
   }
   let gamepad=null;
+  let lastHints;
+  function hints(){
+    const pad=fishing.pad, touch=fishing.touch;
+    const source=pad || (touch?'touch':'keyboard');
+    if(lastHints===source)return;
+    lastHints=source;
+    for(const [id,key] of [
+      ['exit',pad?pad.back:'Esc'],['fish',pad?pad.descend:'E'],
+      ['land',pad?pad.flap:'Enter'],['search',pad?pad.cycleCamera:'F']
+    ]){
+      const cap=$('boat-'+id).querySelector('kbd');
+      cap.textContent=key;
+      cap.hidden=touch || !key;
+    }
+    $('boat-controls').textContent=pad?'Left stick to paddle and steer · Right stick to look':
+      touch?'Drag to look around':'W / S paddle & reverse · A / D steer · ↑ ↓ look';
+  }
   function sync(dt){
+    hints();
     const t=reduced?0:clock;
     const wave=reduced?0:Math.sin(t*1.84)*.012;
     const swing=reduced?0:Math.sin(boat.stroke*Math.PI);
@@ -116,8 +134,10 @@ export function paddling({world,pilot,camera,root,notice,clear,place,reduced,sou
   function frame(dt){
     if(!boat)return;
     const held=(a,b)=>Number(keys.has(a)||keys.has(b));
-    const input=gamepad??{forward:held('KeyW')-held('KeyS'),turn:held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),
-      pitch:held('ArrowUp')-held('ArrowDown')};
+    // An idle connected pad must not swallow keyboard paddling.
+    const input={forward:held('KeyW')-held('KeyS') || gamepad?.forward || 0,
+      turn:held('KeyD','ArrowRight')-held('KeyA','ArrowLeft') || gamepad?.turn || 0,
+      pitch:held('ArrowUp')-held('ArrowDown') || gamepad?.pitch || 0};
     gamepad=null;
     if(paused && (input.forward||input.turn||input.pitch)){paused=false;message('',0);}
     clock+=dt;

@@ -6,8 +6,8 @@ import { CASTS, GREEN, advance, fish, inFrame, newRound, press, records, skipPho
 import { showFindStamp } from '../avifauna/journal.js';
 import { species, photoReward } from '../nature-guide.js';
 import { encodePhoto, savePhoto } from '../photo-storage.js';
-import { currentPad } from '../pad-labels.js';
-import { conditions, recordCatch } from '../wilderness/angler.js';
+import { currentPad, fillPadHints } from '../pad-labels.js';
+import { conditions, recordCatch, readAnglerLog, catchHighlight } from '../wilderness/angler.js';
 
 const recordKey = 'cajas-fishing-v1';
 const tapKey = 'cajas-fishing-tap-v1';
@@ -22,8 +22,8 @@ function readRecords() {
   catch { return records(); }
 }
 
-export function createFishing({world, scene, camera, pilot, condor, hiker, reduced, place, clear, challenge, sound, androidTv, openRecord,
-    software, sky, grass, guided, canStart, toast}) {
+export function createFishing({world, scene, camera, renderer, pilot, condor, hiker, reduced, place, clear, challenge, sound, androidTv, openRecord,
+    software, sky, grass, guided, canStart, toast, rumble, lineFeedback}) {
   const dialog=document.getElementById('fishing');
   const $=id=>document.getElementById('fish-'+id);
   const call=$('call'), fly=$('flight'), canvas=$('view'), lanes=[...$('lanes').children];
@@ -37,7 +37,7 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
   let live=null,view,bank,s,owner,platform,device=defaultDevice,probeIn=0,layoutWidth=0,layoutHeight=0;
   let load,water,pending=false,lookIn=0;
   function install(factory){
-    return water??=factory({world,scene,camera,software,reduced,sky,sound});
+    return water??=factory({world,scene,camera,renderer,software,reduced,sky,sound});
   }
   // Warm the tackle at a fishable shore. Walkers elsewhere and pilots
   // only need the shared lake surface, never a fish simulation.
@@ -49,6 +49,55 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
   }
   const coarse=matchMedia('(pointer:coarse)');
   let touch=coarse.matches;
+  // A plugged-in but idle controller must not take the prompts back from
+  // a keyboard player. A touch on a hybrid screen is a different input.
+  function input(kind) {
+    const source=kind??(coarse.matches?'touch':defaultDevice);
+    const nextDevice=source==='touch'?'local':source;
+    if(device===nextDevice && touch===(source==='touch'))return;
+    device=nextDevice;
+    if(live && device!=='pad')lineFeedback?.(null);
+    touch=source==='touch';
+    probeIn=0;
+    live?.resetPointer();
+  }
+  window.addEventListener('keydown',e=>{
+    if(!androidTv && !e.metaKey && !e.altKey && !e.ctrlKey)input('local');
+  },true);
+  window.addEventListener('pointerdown',e=>input(e.pointerType==='touch'?'touch':'local'),true);
+  function bindings(){
+    return device==='pad'?currentPad():null;
+  }
+  let rodButton='boost',rodCode='Space';
+  function rodKey(){
+    // A keyboard player may still be holding Space when a stick is
+    // moved to turn a fish. Say which control actually needs releasing.
+    if(owner==='Space' || owner==='Enter')return owner;
+    if(owner==='trigger' || owner==='pad')return currentPad()[owner==='trigger'?'boost':'flap'];
+    if(typeof owner==='number' && !touch)return 'Mouse';
+    const pad=bindings();
+    return pad?pad[rodButton] || pad.boost || pad.flap:device==='remote'?'OK':rodCode;
+  }
+  function shortcut(button,key) {
+    const cap=button.lastElementChild;
+    label(cap,key);
+    const hidden=touch || !key;
+    if(cap.hidden!==hidden)cap.hidden=hidden;
+  }
+  function rodGuide(pad,remote){
+    const key=pad?pad.boost || pad.flap:remote?'OK':'Space';
+    const rows=[
+      [[key],pad && !tapReel && ['RT','LT','R2','L2'].includes(key)?'Cast · hook · squeeze lightly for a slow reel':'Hold for range · hook · reel'],
+      pad && pad.flap!==key && [[pad.flap],'Alternate rod button'],
+      [[pad?'Left stick':remote?'← →':'Arrows'],'Aim · angle · steer'],
+      [[pad?pad.cycleCamera:remote?'↑':'C'],'Lure · retrieve · save'],
+    ];
+    fillPadHints($('bindings'),touch?null:rows.filter(row=>row && row[0][0]));
+    $('gestures').hidden=!touch;
+    if(touch)label($('gestures'),'Tap a trout or drag and lift. Hold Cast and slide to aim. '+(tapReel?
+      'Tap Hook when the float dives. Drag on the water to steer.':
+      'Hold Hook when the float dives. Slide a second finger on the water to steer.'));
+  }
   let tapReel=false;
   try { tapReel=localStorage.getItem(tapKey)==='true'; } catch {}
   const book=readRecords();
@@ -89,13 +138,18 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     switch(s.phase) {
       case 'aim': if(!s.casts)record=false; break;
       case 'wait': sound.plink(1); break;
-      case 'bite': sound.plink(4); if(!live)sound.fishing('splash'); break;
+      case 'bite':
+        sound.plink(4);
+        if(device==='pad')rumble?.('bite');
+        if(!live)sound.fishing('splash');
+        break;
       case 'fight': if(!live)sound.plink(2); break;
       case 'landed':
         if(live){
           sound.chime(1,true);
           // Continuous outings never compete with a five-cast score.
-          badge=recordCatch(s)?'In your backpack log':'In your backpack for this session';
+          const previous=readAnglerLog();
+          badge=recordCatch(s,previous)?catchHighlight(s,previous):'In your backpack for this session';
           longest=false;
           break;
         }
@@ -110,11 +164,12 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
       case 'release': sound.plink(3); break;
       case 'summary': printLog($('log'),CASTS,s.catches); break;
     }
-    if(dialog.open && (document.activeElement===extra || lanes.includes(document.activeElement)))action.focus({preventScroll:true});
+    if(dialog.open && (document.activeElement===extra || lanes.includes(document.activeElement)))
+      action.focus({preventScroll:true});
   }
 
   function copy(phase) {
-    if(live)return live.describe(device,tapReel,device==='local' && touch);
+    if(live)return live.describe(device,tapReel,touch,rodKey());
     const next=s.casts===CASTS?'See results':'Next cast';
     switch(phase) {
       case 'aim': return ['Catch & release', 'Cast for '+fish[trout[s.lane]].name.toLowerCase(),
@@ -162,6 +217,9 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     if(dialog.dataset.phase!==phase)dialog.dataset.phase=phase;
     label($('stage'),stage);
     label($('task'),title);
+    const playing=!!live && phase==='fight';
+    const announce=playing?'polite':'off';
+    if($('hint').ariaLive!==announce)$('hint').ariaLive=announce;
     label($('hint'),hint);
     label($('count'),airborne?'Pass '+flight.pass+' / '+s.targets.length:
       'Cast '+(['aim','load'].includes(s.phase)?s.casts+1:s.casts)+(s.angler?'':' / '+CASTS));
@@ -169,15 +227,21 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     label(action.firstElementChild,primary);
     // Keep focus on the action through the dive without prompting players
     // to press it again while the bird is already catching a fish.
-    const waiting=String(phase==='run' && !canSwoop(s) || !!live && ['retrieve','release','cast'].includes(phase));
-    if(action.ariaDisabled!==waiting)action.ariaDisabled=waiting;
-    if(dialog.dataset.device!==device){
-      dialog.dataset.device=device;
-      const hints=device==='pad'?[currentPad().flap,currentPad().back,currentPad().cycleCamera]:device==='remote'?['OK','Back','↑']:['Space','Esc','C'];
-      [action,$('exit'),extra].forEach((button,i)=>label(button.lastElementChild,hints[i]));
-      label($('mode').lastElementChild,device==='pad'?currentPad().toggleMode:'F');
-    }
-    if(device==='remote')label($('mode').lastElementChild,phase==='aim'?'↑':'→');
+    const waiting=phase==='run' && !canSwoop(s) || !!live && ['retrieve','release','cast'].includes(phase);
+    const resting=!!live && phase==='fight' && s.ease && !s.held;
+    if(action.ariaDisabled!==String(waiting))action.ariaDisabled=String(waiting);
+    const pad=bindings(),remote=device==='remote';
+    const source=touch?'touch':device;
+    if(dialog.dataset.device!==source)dialog.dataset.device=source;
+    const usingRod=live && ['aim','load','wait','bite','fight'].includes(phase);
+    const main=usingRod?rodKey():pad?pad.flap:remote?'OK':'Space';
+    $('help').hidden=!live || phase!=='paused';
+    if(!$('help').hidden)rodGuide(pad,remote);
+    shortcut(action,waiting || resting?'':main);
+    shortcut($('exit'),pad?pad.back:remote?'Back':'Esc');
+    shortcut(extra,pad?pad.cycleCamera:remote?'↑':'C');
+    shortcut(pauseButton,pad?pad.pause:remote?'↓':'P');
+    shortcut($('mode'),pad?pad.toggleMode:remote?phase==='aim'?'↑':'→':'F');
     label($('notice'),airborne?'':[badge && (live?badge:'Badge earned · '+badge),photo].filter(Boolean).join(' · '));
     pauseButton.hidden=s.paused || phase==='summary';
     extra.hidden=!secondary;
@@ -190,14 +254,29 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
       button.style.top=pos.y+'px';
       button.ariaPressed=String(i===s.lane);
     });
-    $('gauges').hidden=!!live || phase!=='fight';
+    $('gauges').hidden=phase!=='fight';
+    $('energy').hidden=!live;
     const easing=String(phase==='fight' && s.ease);
     if(action.dataset.ease!==easing)action.dataset.ease=easing;
+    const loadState=!playing?'':s.ease?s.held?'strain':'ease':s.recovery>0?'turn':s.tension<.12?'slack':s.tension>.77?'tight':'steady';
+    if(dialog.dataset.line!==loadState)dialog.dataset.line=loadState;
     if(!$('gauges').hidden){
-      track.style.setProperty('--tension',s.tension*100+'%');
-      track.ariaValueNow=String(Math.round(s.tension*100));
-      label($('force'),Math.floor(s.progress*100)+'% reeled in');
-      progress.value=s.progress;
+      const load=Math.min(100,Math.round(s.tension*100));
+      track.style.setProperty('--tension',load+'%');
+      track.ariaValueNow=String(load);
+      if(live){
+        const force=s.ease?(s.held?'High':'Easing'):s.tension<.12?'Slack':s.tension>.77?'Tight':'Steady';
+        label($('force'),force);
+        if(track.ariaValueText!==force)track.ariaValueText=force;
+        label($('stamina'),Math.round(s.stamina*100)+'%');
+        progress.ariaLabel='Fish energy';
+        progress.value=s.stamina;
+      }else{
+        track.removeAttribute('aria-valuetext');
+        label($('force'),Math.floor(s.progress*100)+'% reeled in');
+        progress.ariaLabel='Reeled in';
+        progress.value=s.progress;
+      }
     }
     $('record').hidden=!!live || phase!=='summary' && phase!=='paused' && !(phase==='ready' && flight.high);
     $('log').hidden=phase!=='summary';
@@ -256,8 +335,13 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
       return;
     }
     if(live) {
-      const from=s.phase;
-      live.update(dt);
+      const from=s.phase,quality=s.cast?.quality,nibble=s.nibble;
+      live.update(dt,touch?'':rodKey(),tapReel);
+      if(device==='pad' && !s.paused){
+        if(!nibble && s.nibble)rumble?.('tick');
+        if(s.phase==='load' && quality!=='soft' && s.cast.quality==='soft' && !s.cast.blocked)rumble?.('tick');
+        lineFeedback?.(s);
+      }
       changed(from);
       render();
       return;
@@ -282,21 +366,26 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
       if(boat || fishingBank(world,pilot))void prepare();
     }
   }
-  function probe(enabled,dt,pad) {
+  function probe(enabled,dt) {
     if(!enabled || dialog.open) {
       if(!call.hidden || !fly.hidden)call.hidden=fly.hidden=true;
       probeIn=0;
       return;
     }
-    device=pad?'pad':defaultDevice;
+    const pad=bindings();
     if((probeIn-=dt)>0)return;
     probeIn=.18;
     const flying=pilot.mode==='flight';
     fly.hidden=!flying || !courseBelow(world,pilot);
     call.hidden=flying || !fishingBank(world,pilot);
     if(!call.hidden && !guided() && !load && !water)void prepare();
-    if(!fly.hidden)label(fly.querySelector('kbd'),pad?'D-pad ↓':'K');
-    if(!call.hidden)label(call.querySelector('kbd'),pad?currentPad().descend:'E');
+    if(!fly.hidden)shortcut(fly,pad?'D-pad ↓':'K');
+    if(!call.hidden){
+      const key=pad?pad.descend:'E';
+      shortcut(call,key);
+      const title='Fish from the bank'+(touch || !key?'':' · '+key);
+      if(call.title!==title)call.title=title;
+    }
   }
   function showMode() {
     dialog.dataset.mode=airborne?'condor':live?'pool':'bank';
@@ -388,6 +477,7 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
   }
   function exit() {
     if(!dialog.open)return;
+    if(live)lineFeedback?.(null);
     owner=null;
     if(airborne){flight.stop();view?.resize();airborne=false;}
     live?.dispose();
@@ -398,6 +488,7 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
   }
   function pause(value=true) {
     if(!dialog.open || s.phase==='summary')return;
+    if(value && live)lineFeedback?.(null);
     owner=null;
     if(airborne)flight.clear();
     else if(live)live.pause(value);
@@ -413,7 +504,7 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     // Assistive button activation has no corresponding pointer-up.
     if(input==='click' && (s.phase==='bite' || s.phase==='fight'))tapReel=true;
     const from=s.phase;
-    if(live)live.press(!aimOnRelease && (tapReel || input==='click'));
+    if(live)live.press(input==='click' || (tapReel && from!=='aim'),aimOnRelease);
     else if(tapReel && from==='fight' && s.held)s.held=false;
     else press(s);
     changed(from);
@@ -461,19 +552,30 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
   function aim(index) {
     if(s.phase==='aim' && !s.paused){s.lane=index;render();}
   }
-  function control({pressed,actions,move}) {
+  function control({pressed,actions,move,strength}) {
     if(!dialog.open)return;
-    if(device!=='pad' && Object.values(pressed).some(Boolean))device='pad';
     if(pressed.back)return exit();
     if(pressed.pause)return pause(!s.paused);
-    if(pressed.toggleMode)return switchMode();
+    if(pressed.toggleMode && !live)return switchMode();
     if(airborne)flight.steer('pad',move?.x || Number(!!actions?.right)-Number(!!actions?.left));
     else if(live)live.pad(move?.x || Number(!!actions?.right)-Number(!!actions?.left),
       move?.y || Number(!!actions?.down)-Number(!!actions?.up));
     else if(pressed.left || pressed.right)aim(pressed.left?0:1);
+    const rod=live && !s.paused && ['aim','wait','bite','fight'].includes(s.phase);
     if(pressed.cycleCamera)secondary();
-    else if(pressed.flap)act('pad');
-    if(actions && !actions.flap)release('pad');
+    else if(rod && pressed.boost){
+      rodButton='boost';
+      act('trigger');
+    }else if(pressed.flap){
+      if(rod)rodButton='flap';
+      act('pad');
+    }
+    // After the trigger has engaged, let the remaining travel work the
+    // drag. A digital, remapped or tap-mode press always winds normally.
+    if(live && owner==='trigger' && actions.boost)
+      live.reelPower(Math.max(.26,1.5*(strength?.boost??1)-.5));
+    if(!actions.flap)release('pad');
+    if(!actions.boost)release('trigger');
   }
 
   function remote(key,down) {
@@ -510,6 +612,7 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     device='local';
     touch=false;
     if((e.code==='Enter' || e.code==='Space') && e.target!==action && e.target.closest('button'))return;
+    if(live && (e.code==='Enter' || e.code==='Space'))rodCode=e.code;
     if(live?.key(e.code,true)) {e.preventDefault();return;}
     if(airborne && ['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
       e.preventDefault();
@@ -517,7 +620,7 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
       return;
     }
     const command={
-      KeyF:switchMode,Escape:exit,KeyP:()=>pause(!s.paused),KeyC:secondary,
+      KeyF:live?null:switchMode,Escape:exit,KeyP:()=>pause(!s.paused),KeyC:secondary,
       ArrowLeft:()=>aim(0),ArrowRight:()=>aim(1),KeyA:()=>aim(0),KeyD:()=>aim(1),
       Space:()=>act('Space'),Enter:()=>act('Enter'),
     }[e.code];
@@ -533,12 +636,20 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     release(e.code);
   });
   canvas.addEventListener('pointermove',e=>{
-    if(live && (e.isPrimary || s.phase==='fight') && (e.pointerType==='mouse'||e.buttons))
+    if(live && (e.isPrimary || s.phase==='fight') && (e.buttons || e.pointerType==='mouse' && device==='local' && !touch))
       live.point(e.clientX,e.clientY,e.pointerType==='touch');
     if(airborne && e.pointerType==='mouse')flight.point(e.clientX,e.clientY);
   });
   window.addEventListener('blur',()=>pause());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+  // A thumb can steer a loaded rod without reaching across the lake.
+  // Direct gestures on the water still place the lure under the finger.
+  let thumb=null;
+  action.addEventListener('pointermove',e=>{
+    if(!live || !thumb || e.pointerId!==owner || s.phase!=='load')return;
+    live.draw(e.clientX-thumb.x,e.clientY-thumb.y);
+    thumb={x:e.clientX,y:e.clientY};
+  });
   for(const surface of [canvas,action]) {
     surface.addEventListener('pointerdown',e=>{
       const touchFight=live && !s.paused && s.phase==='fight' && e.pointerType==='touch';
@@ -549,6 +660,8 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
       touch=e.pointerType==='touch';
       action.focus({preventScroll:true});
       surface.setPointerCapture(e.pointerId);
+      if(surface===action && live && s.phase==='aim' && e.pointerType==='touch')
+        thumb={x:e.clientX,y:e.clientY};
       if(surface===canvas && airborne && !flight.glowing)flight.point(e.clientX,e.clientY);
       if(surface===canvas && live)live.point(e.clientX,e.clientY,e.pointerType==='touch',true);
       else if(surface===canvas && s.phase==='aim')aim(e.clientX<canvas.clientWidth/2?0:1);
@@ -558,11 +671,12 @@ export function createFishing({world, scene, camera, pilot, condor, hiker, reduc
     });
     for(const end of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(end,e=>{
       release(e.pointerId,end!=='pointerup');
-      if(surface===canvas && (e.pointerType!=='mouse' || end==='pointercancel'))live?.resetPointer();
+      if(surface===canvas)live?.resetPointer();
+      else thumb=null;
     });
   }
   action.onclick=e=>{if(!e.detail)act('click');};
-  return {open,fiveCasts:()=>start(false),probe,observe,frame,applyCamera,control,remote,pause,
+  return {open,input,get pad(){return bindings();},get touch(){return touch;},fiveCasts:()=>start(false),probe,observe,frame,applyCamera,control,remote,pause,
     get active(){return dialog.open;},
     get airborne(){return airborne;},
     get speed(){return airborne && s.phase==='run' && !s.paused?s.course.speed:0;},

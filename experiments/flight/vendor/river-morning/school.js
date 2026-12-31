@@ -3,8 +3,13 @@
 import * as THREE from '../three.module.js';
 import {rng} from './habitat.js';
 
-// The two trout in the Cajas field guide. Lengths are in metres.
+// The three fish in the Cajas field guide. Lengths are in metres.
 const SPECIES = {
+  catfish: {
+    id:'catfish', name:'preñadilla', bottom:true,
+    modelLength:.18, mouth:[0,-.004,.07], fultonK:1.06,
+    boldness:.21, caution:1.24, jumpiness:0, depthBand:[.84,.95], fightPower:.88, sulks:false,
+  },
   brown: {
     id: 'brown', name: 'brown trout',
     modelLength: 0.45, noseZ: 0.1776,
@@ -297,7 +302,7 @@ export class FishSim {
     fi.phaseT=0;
     fi.phaseDur=1.65;
     fi.effort=.12;
-    fi.stamina=Math.max(0,fi.stamina-.11);
+    fi.stamina=Math.max(0,fi.stamina-.11*Math.min(1,this.fightDrain/3));
     return true;
   }
 
@@ -362,11 +367,11 @@ export class FishSim {
 
   // Unprompted rises and jumps while scouting the pool.
   scheduleSurfaceLife(t) {
-    if (!this.lure && t >= this.nextRise) {
+    if (!this.lure && !this.feedingQuiet && t >= this.nextRise) {
       this.nextRise = t + (this.scouting ? 5.5 + this.r() * 5 : 2.5 + this.r() * 3.5);
       // In open lake water a trout suspended near the surface can feed
       // even when the bottom lies well out of sight below the kayak.
-      const c = this.fish.filter((f) => f.calm && f.spookedUntil < t &&
+      const c = this.fish.filter((f) => !f.sp.bottom && f.calm && f.spookedUntil < t &&
         (this.scouting ? f.pos.y > -.96 && t-f.roseAt>10 : this.habitat.depthAt(f.pos.x, f.pos.z) < 1.7));
       const framing = this.scouting && this.inView;
       const seen = framing ? c.filter(framing) : this.playerOn ?
@@ -376,7 +381,7 @@ export class FishSim {
     }
     if (!this.lure && !this.quiet && t >= this.nextJump) {
       this.nextJump = t + 22 + this.r() * 23;
-      const c = this.fish.filter((f) => f.calm && f.spookedUntil < t && this.habitat.depthAt(f.pos.x, f.pos.z) > 0.5);
+      const c = this.fish.filter((f) => !f.sp.bottom && f.calm && f.spookedUntil < t && this.habitat.depthAt(f.pos.x, f.pos.z) > 0.5);
       let total = 0;
       for (const f of c) total += f.sp.jumpiness;
       let pick = this.r() * total;
@@ -418,9 +423,10 @@ export class FishSim {
 
   // A trout must see a real presentation. The host chooses at most one new
   // follower, from this school's eligible fish, using sight and lure motion.
-  inspect(f) {
+  inspect(f,travel=0) {
     if (!f.calm || f.lureCooldown > 0 || f.spookedUntil > this.time) return;
     this.setState(f, 'inspect', f.sp.sulks ? 1.1 : .62);
+    f.approachTime=travel;
     f.lureCooldown = 2.5;
   }
 
@@ -528,7 +534,7 @@ export class FishSim {
         const along = 0.07 * Math.sin(t * 0.31 + c);
         f.tgt.set(f.home.x - tz * lat + tx * along, this.holdY(f, w) + 0.03 * Math.sin(t * 0.7 + a), f.home.z + tx * lat + tz * along);
         f.tgtSpeed = 0.5;
-        if (t > f.nextFeed) {
+        if (!f.sp.bottom && !this.feedingQuiet && t > f.nextFeed) {
           f.nextFeed = t + 4 + this.r() * 10;
           // mostly up and out to meet the drift; now and then it drops back under a bit of food first
           const side = (this.r() - 0.5) * 1.1, upstream = this.r() < 0.25 ? -(0.35 + this.r() * 0.45) : 0.3 + this.r() * 0.5;
@@ -632,14 +638,22 @@ export class FishSim {
         f.tgt.set(L.x + (bx / bl) * (close + ahead), L.y - 0.06, L.z + (bz / bl) * (close + ahead));
         H.at(f.tgt.x, f.tgt.z, w);
         if (w.depth > 0) f.tgt.y = clamp(f.tgt.y, w.bedY + 0.06 * f.scale + 0.04, w.waterY - 0.05 * f.scale - 0.03);
-        // noticed from up to 5 m away: swim over, then look for `stateDur` s; give up if it never gets close
-        const near = f.pos.distanceTo(f.tgt) < 0.3 + f.length * 0.5;
+        const distance = f.pos.distanceTo(f.tgt);
+        const near = distance < 0.3 + f.length * 0.5;
         if (near) f.lookT += dt;
-        f.tgtSpeed = (near ? 0.35 : 1.18) + lsp;
-        if (!near && f.stateT > f.stateDur + 3.5) this.setState(f, 'refuse', 1.5);
+        // An offshore feeding pass takes time. The trout still has to
+        // swim to the presentation and inspect it before it can strike.
+        const cruise=f.approachTime>0 && distance>2;
+        const speed=distance>6 ? clamp(f.length*6.4,2.18,2.75) : 1.82;
+        f.tgtSpeed = (near ? 0.35 : cruise?speed:1.18) + lsp;
+        if (!near && f.stateT > f.stateDur + 3.5 + f.approachTime) this.setState(f, 'refuse', 1.5);
         else if (f.lookT > f.stateDur) {
           const taker = this.fish.some((o) => o !== f && (o.state === 'take' || o.state === 'bite' || o.state === 'hooked'));
-          if (!taker && L.accept(f)) {
+          const taking=L.accept(f);
+          // On the first refusal, give the angler a moment to twitch a
+          // stationary lure. A good drift still gets an immediate take.
+          if(!taker && !taking && f.lookT<f.stateDur+1.55)break;
+          if (!taker && taking) {
             f.tgtSpeed = 0.9 + this.r() * 0.6;
             this.setState(f, 'take', 1.45);
             this.onTake?.(f.id);
@@ -654,7 +668,7 @@ export class FishSim {
         // aim the mouth (not the centre) at the lure
         f.tgt.set(f.pos.x + (L.x - m.x), f.pos.y + (L.y - m.y), f.pos.z + (L.z - m.z));
         if (Math.hypot(L.x - m.x, L.y - m.y, L.z - m.z) < 0.068 + 0.033 * f.scale) {
-          const win = (f.sp.sulks ? 1.35 : 1.7) + this.r() * .2;
+          const win = (L.strikeTime?.(f) ?? (f.sp.sulks ? 1.35 : 1.7)) + this.r() * .2;
           this.setState(f, 'bite', win);
           f.hunger = Math.max(0.2, f.hunger - 0.3);
           this.onBite?.({
@@ -746,6 +760,14 @@ export class FishSim {
       fi.phase = 'tired';
       fi.phaseDur = 99;
       fi.effort = 0.06;
+    } else if (f.sp.bottom) {
+      // Short darts along the bottom, separated by a hold on the stones.
+      const dart=first || fi.phase==='rest';
+      fi.dir.y=-.28;
+      fi.dir.normalize();
+      fi.phase=dart?'run':'rest';
+      fi.phaseDur=dart?.85:1.1;
+      fi.effort=dart?.74:.13;
     } else if (!first && roll < f.sp.jumpiness * 0.45 && fi.stamina > 0.3) {
       fi.phase = 'jump';
       fi.phaseDur = 2.5;
@@ -1049,7 +1071,12 @@ export class FishSim {
     dx /= dl; dy /= dl; dz /= dl;
     // keep off the surface unless it is thrashing there; a tired fish comes up and rolls
     if (fi.phase === 'tired') dy = clamp((w.waterY - 0.1 - f.pos.y) * 2, -0.5, 0.5);
-    const effort = fi.effort * (0.3 + 0.7 * Math.sqrt(fi.stamina));
+    // Each sweep of the tail loads the line. Ease into a run before
+    // reaching full thrust so a player can read the rod picking up.
+    const running=fi.phase==='run' || fi.phase==='sulk';
+    const launch=running?Math.min(1,.54+fi.phaseT*(f.sp.bottom?6:1.9)):1;
+    const kick=running ? 1-.11*Math.cos(f.phase*2) : 1;
+    const effort = fi.effort * (0.3 + 0.7 * Math.sqrt(fi.stamina))*launch*kick;
     const thrust = fi.maxForce * effort;
     fi.pullNow = thrust;
     const mEff = f.weight * 1.3 + 0.05;

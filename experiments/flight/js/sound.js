@@ -680,23 +680,27 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   const fishingCues={
     cast:{duration:.38,hz:2480,q:1.6,level:.14},
     click:{duration:.028,hz:2300,q:2,level:.075},
+    nibble:{duration:.11,hz:940,q:1.8,level:.11},
+    turn:{duration:.18,hz:720,q:2.8,level:.13},
+    draw:{duration:.28,hz:580,q:1.2,level:.062},
     drag:{duration:.14,hz:1660,q:4,level:.15},
     splash:{duration:.30,hz:640,q:.8,level:.28},
     swoop:{duration:.86,hz:310,q:.75,level:.2},
   };
-  function fishing(cue) {
+  function fishing(cue,force=1) {
     if(!enabled || ctx?.state!=='running')return;
     const {duration,hz,q,level}=fishingCues[cue];
     const t=ctx.currentTime;
     const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
     source.buffer=noiseBuffer();
     filter.type='bandpass';
-    filter.frequency.setValueAtTime(hz,t);
+    filter.frequency.setValueAtTime(cue==='click'?hz*(.65+.35*force):hz,t);
+    if(cue==='turn' || cue==='draw')filter.frequency.exponentialRampToValueAtTime(2050,t+duration);
     if(cue==='swoop')filter.frequency.exponentialRampToValueAtTime(1380,t+duration);
     if(cue==='cast')filter.frequency.exponentialRampToValueAtTime(680,t+duration);
     filter.Q.value=q;
     gain.gain.setValueAtTime(0,t);
-    gain.gain.linearRampToValueAtTime(level,t+(cue==='swoop'?.57:cue==='cast'?.085:.004));
+    gain.gain.linearRampToValueAtTime(level*force,t+(cue==='swoop'?.57:cue==='cast' || cue==='draw'?.085:.004));
     gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
     source.connect(filter).connect(gain).connect(master);
     source.start(t,0,duration);

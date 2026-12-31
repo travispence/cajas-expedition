@@ -1,6 +1,7 @@
 import {allowedTool,gear,sites,finds,tripFor} from './guide.js';
 import {caches} from './traces.js';
-import {readAnglerLog,anglerLogSaved} from './angler.js';
+import {readAnglerLog,anglerLogSaved,troutLevels,sizeGrade,turnsLabel} from './angler.js';
+import {fish} from '../fishing/round.js';
 import {names} from './hands.js';
 
 const $=id=>document.getElementById(id);
@@ -99,12 +100,14 @@ export function createPack({camp,hands,place,canUse,choose,visit,stow,settings,l
     if(!collection.length)note('First clue','Start at Chart hunt. Walk inland past the first boulder.');
     content.append(node('h3','Discoveries · '+items.length+' / '+Object.keys(finds).length),
       node('p',items.join(' · ')||'Try picking up a striped pebble on the low shore.','pack-note'));
-    const trout=readAnglerLog();
+    const catches=readAnglerLog();
     content.append(node('h3','Fishing log'));
-    if(!trout.length)note('No catches yet','Choose Trout rises in Trips. Five-cast challenge records live in the field guide.');
-    else for(const r of trout){
-      note((r.kind==='brown'?'Brown':'Rainbow')+' trout · '+r.length+' cm',
-        [r.place,r.lure,r.light,r.rain?'rain':'',r.precise?'on target':''].filter(Boolean).join(' · '));
+    if(!catches.length)note('No catches yet','Choose Trout rises in Trips. Five-cast challenge records live in the field guide.');
+    else for(const r of catches){
+      const grade=r.kind==='catfish'?'Native':troutLevels[sizeGrade(r.length)];
+      note(fish[r.kind].name+' · '+r.length+' cm',
+        [grade,r.place,r.lure,Number.isFinite(r.range)?r.range.toFixed(1)+' m cast':'',r.light,r.rain?'rain':'',
+          r.precise?'on target':'',turnsLabel(r.turns)].filter(Boolean).join(' · '));
     }
   }
   function render(){

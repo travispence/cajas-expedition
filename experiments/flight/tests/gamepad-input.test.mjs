@@ -79,6 +79,22 @@ function neutral(state) {
   assert.ok(Object.values(state.pressed).every(value => value === false));
 }
 
+test('trigger strength follows the active mapping and never leaks through a blocked action',()=>{
+  const controller=pad(), {input}=rig([controller]);
+  input.update();
+  press(controller,7,.72);
+  assert.equal(input.update().strength.boost,.72);
+  input.setProfile({buttons:{boost:5,ascend:7}});
+  assert.equal(input.update().strength.boost,0);
+  press(controller,7,0);
+  input.update();
+  press(controller,5);
+  assert.equal(input.update().strength.boost,1);
+  input.rearm();
+  assert.equal(input.update().strength.boost,0);
+  input.dispose();
+});
+
 test('the impossible Switch Pro report from the controller check never drives the expedition', () => {
   const controller = pad({ id: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)' });
   const { input } = rig([controller]);

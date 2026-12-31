@@ -7,6 +7,10 @@ function lookBinding(mouse) {
 }
 const aim = mouse => mouse === 'follow' ? 'Move mouse or use arrows' : 'Drag or use arrows';
 export const lookAround = ['Look around', lookBinding, 'Drag the landscape', 'Right stick'];
+// When browsing without a pad, teach the physical position. With one
+// connected, use the same printed buttons as the active fishing screen.
+const rodButton=(action,fallback)=>(mouse,pad)=>pad?pad[action] || 'Unassigned':fallback;
+const reel=(mouse,pad)=>(pad?pad.boost || pad.flap || 'Unassigned':'Right trigger')+' · Left stick to steer';
 const modes = {
   walk: {
     title: 'On foot',
@@ -27,7 +31,9 @@ const modes = {
       ['Smash a rock', 'Hold C or right-click', 'Hold Smash', 'Hold bottom button'],
       ['Dig for treasure', 'Q or click Dig', 'Tap Dig', 'Left shoulder on land'],
       ['Offer hand to butterflies', 'F while still', 'Offer hand', 'Bottom button while still'],
-      ['Fish from a low bank', 'E facing water', 'Fish', 'Left shoulder'],
+      ['Fish from shore or kayak', 'E facing water', 'Fish', rodButton('descend','Left shoulder')],
+      ['Cast, hook and reel', 'Hold Space for range · Arrows to steer', 'Hold Cast or drag · Hold to reel', reel],
+      ['Change lure, retrieve or save', 'C', 'Lure, Retrieve or Save photo', rodButton('cycleCamera','Left face button')],
       ['Skip a stone', 'Hold K · Release in gold', 'Tap water or hold Skip stone', 'Stand still · Hold right shoulder · Release in gold'],
     ],
   },
@@ -96,7 +102,7 @@ const shared = (hasWildlife, worldStyles) => [
   ['Controls', '?', 'Menu → Controls', 'Menu → Controls'],
 ];
 
-export function renderBindings(id, rows, device, mouse) {
+export function renderBindings(id, rows, device, mouse, pad) {
   const column = devices.indexOf(device) + 1;
   document.getElementById(id).replaceChildren(...rows.filter(row => row[column]).map(row => {
     const pair = document.createElement('div');
@@ -104,20 +110,20 @@ export function renderBindings(id, rows, device, mouse) {
     const input = document.createElement('dd');
     const binding = row[column];
     action.textContent = row[0];
-    input.textContent = typeof binding === 'function' ? binding(mouse) : binding;
+    input.textContent = typeof binding === 'function' ? binding(mouse,pad) : binding;
     pair.append(action, input);
     return pair;
   }));
 }
 
-export function showControlGuide(mode, device, mouse, hasWildlife) {
+export function showControlGuide(mode, device, mouse, hasWildlife, pad) {
   const panel = document.getElementById('controls-panel');
   const radio = panel.querySelector('input[value="' + device + '"]');
   radio.checked = true;
   const guide = modes[mode];
   drawControlMap(mode,device);
   document.getElementById('guide-mode').textContent = guide.title;
-  renderBindings('mode-bindings', guide.rows, device, mouse);
+  renderBindings('mode-bindings', guide.rows, device, mouse, pad);
   const camera = mode === 'camera';
   document.getElementById('shared-bindings').parentElement.hidden = camera;
   document.querySelector('.guide-lists').classList.toggle('camera-guide',camera);

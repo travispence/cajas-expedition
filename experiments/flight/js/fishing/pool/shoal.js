@@ -173,28 +173,30 @@ export class NearbyTrout {
   }
 }
 
-// Offer a cast a short distance ahead of a recent feeder. A presentation
-// right on its head still scares it away and manual aim always wins.
+// A moving trout will cover part of a body length while the line unrolls.
+// Limit extrapolation at a turn and find a side cast near the shoreline.
+export function leadTrout(school,f,flight=0,spinner=false) {
+  if(!f || f.sp.bottom || f.spookedUntil>school.time || !(f.calm || f.state==='rise') || f.lureCooldown>0)return null;
+  const dt=Math.min(flight,.55/Math.max(.01,Math.hypot(f.vel.x,f.vel.z)));
+  const x=f.pos.x+dt*f.vel.x,z=f.pos.z+dt*f.vel.z;
+  const lead=spinner?1.04:clamp(.46+f.length*.62,.64,.88);
+  for(const turn of [0,.86,-.86,1.57,-1.57]){
+    const p=school.habitat.target(x+lead*Math.sin(f.yaw+turn),z+lead*Math.cos(f.yaw+turn));
+    // Test the actual landing point after clipping it to connected water.
+    // Allow half a 20 cm cell of rounding on a sideways presentation.
+    const dx=p.x-x,dz=p.z-z,d=Math.hypot(dx,dz);
+    if(d<(spinner?.86:.57) || d>1.1 || dx*Math.sin(f.yaw)+dz*Math.cos(f.yaw)<-.1)continue;
+    if(school.fish.some(o=>o!==f && Math.hypot(p.x-o.pos.x,p.z-o.pos.z)<(spinner?.85:.48)))continue;
+    return {...p,at:f.roseAt,id:f.id};
+  }
+  return null;
+}
+
+// A rise spotted on the walk takes precedence over the open water mark.
 export function leadRise(school) {
-  const pool=school.habitat;
   let best=null;
   for(const f of school.fish){
-    if(school.time-f.roseAt>6 || f.spookedUntil>school.time ||
-        !(f.calm || f.state==='rise') || f.lureCooldown>0)continue;
-    if(best && best.at>=f.roseAt)continue;
-    const {x,z}=f.pos;
-    const lead=clamp(.46+f.length*.62,.64,.88);
-    for(const turn of [0,.86,-.86,1.57,-1.57]){
-      const p=pool.target(x+lead*Math.sin(f.yaw+turn),z+lead*Math.cos(f.yaw+turn));
-      // The rod camera can pan to either side of the pool. Test the
-      // actual landing point after the shore mask clips the proposed cast.
-      const dx=p.x-x,dz=p.z-z,d=Math.hypot(dx,dz);
-      // Allow half a 20 cm cell of rounding on a sideways presentation.
-      if(d<.57 || d>1.1 || dx*Math.sin(f.yaw)+dz*Math.cos(f.yaw)<-.1)continue;
-      if(school.fish.some(other=>Math.hypot(p.x-other.pos.x,p.z-other.pos.z)<.48))continue;
-      best={...p,at:f.roseAt,id:f.id};
-      break;
-    }
+    if(school.time-f.roseAt<=6 && (!best || f.roseAt>best.at))best=leadTrout(school,f)??best;
   }
   return best;
 }

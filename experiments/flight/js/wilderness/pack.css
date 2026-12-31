@@ -82,10 +82,29 @@ body:has(#kayak[open]) :is(#hud,#toast,#lake-label-layer),body:has(#fishing[open
 }
 @media(max-width:800px),(pointer:coarse){
   #wild-strip{max-width:96vw;bottom:calc(var(--hud-bottom) + 172px);flex-wrap:wrap;justify-content:center}
-  #wild-strip kbd,#kayak kbd {display:none}
+  #wild-strip kbd {display:none}
+  #wild-strip[data-lake="keys"] kbd:not(:empty) {display:inline-flex;font-size:.75rem}
+  #wild-strip[data-lake="keys"] button {padding-inline:8px;gap:5px}
   #backpack{right:8px;width:calc(100vw - 16px)}
   #kayak header{flex-wrap:wrap;gap:4px;inset:8px 8px auto}
   #kayak header button,#boat-distance {font-size:.84rem;padding:6px}
+  #boat-distance {order:1;font-size:.78rem;min-height:0;margin-right:0}
+  #boat-exit {margin-right:auto}
+}
+/* At a kayak launch the trip hint, sound captions and both ways
+   into fishing must fit between the atlas and the walking controls. */
+@media(max-width:740px) and (orientation:portrait){
+  body:has(#wild-strip[data-lake]:not([hidden])) #toast {top:calc(var(--hud-top) + 116px);max-width:90vw}
+  body:has(#wild-strip[data-lake]:not([hidden])) #sound-captions {bottom:max(38dvh,calc(var(--hud-bottom) + 246px))}
+}
+@media(max-width:460px),(max-width:630px) and (orientation:landscape){
+  #wild-strip[data-lake="keys"] button {flex-direction:column;gap:2px;padding:5px 8px;font-size:.85rem}
+}
+@media(max-height:525px) and (orientation:landscape){
+  #wild-strip[data-lake] {left:auto;right:var(--hud-x);transform:none;top:calc(var(--hud-top) + 58px);bottom:auto}
+  body:has(#wild-strip[data-lake]:not([hidden])) #toast {
+    top:calc(var(--hud-top) + 128px);right:var(--hud-x);left:auto;transform:none;padding:6px 10px;
+  }
 }
 @media(max-height:525px){
   #backpack header {padding-block:5px}

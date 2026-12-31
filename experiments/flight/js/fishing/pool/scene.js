@@ -1,5 +1,6 @@
 import * as T from '../../../vendor/three.module.js';
-import {makeGlove} from '../../butterflies.js';
+import {makeCradle,makeRodGrip} from './cradle.js';
+import {preloadGrip} from './grip.js';
 import {rng} from '../../../vendor/river-morning/habitat.js';
 
 function reeds({x,z,r}) {
@@ -31,12 +32,37 @@ function reeds({x,z,r}) {
   return new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
 }
 
+// The cork stays inside the grip. Bake soft contact shadows from the
+// actual finger positions, without a shadow pass or a texture lookup.
+function shadeHandle(root,hand){
+  const cork=root.children.find(m=>m.geometry?.parameters?.height===.24);
+  if(!cork)return;
+  const {radiusTop,radiusBottom,height}=cork.geometry.parameters;
+  cork.geometry.dispose();
+  const geo=cork.geometry=new T.CylinderGeometry(radiusTop,radiusBottom,height,20,36);
+  const p=geo.attributes.position,pads=hand.geometry.attributes.position;
+  const tint=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i)+cork.position.y,z=p.getZ(i);
+    let nearest=.024**2;
+    // A subsample is sufficient for a soft shadow at this scale.
+    for(let k=0;k<pads.count;k+=5){
+      const dy=y-pads.getY(k);
+      if(dy*dy>=nearest)continue;
+      const dx=x-pads.getX(k),dz=z-pads.getZ(k);
+      nearest=Math.min(nearest,dx*dx+dy*dy+dz*dz);
+    }
+    const light=.26+.74*T.MathUtils.smoothstep(Math.sqrt(nearest),0,.024);
+    tint.fill(light,i*3,i*3+3);
+  }
+  geo.setAttribute('color',new T.BufferAttribute(tint,3));
+  cork.material.vertexColors=true;
+}
+
 function dressRod(rod) {
   const brass=new T.MeshStandardMaterial({color:0xe6b15d,metalness:.37,roughness:.34});
   const steel=new T.MeshStandardMaterial({color:0x344344,metalness:.28});
-  const suede=new T.MeshStandardMaterial({color:0xa76435,roughness:.9});
   const edge=new T.MeshStandardMaterial({color:0x57362a,roughness:.9});
-  const jacket=new T.MeshStandardMaterial({color:0x265850,roughness:1});
   const add=(parent,geo,mat,x,y,z)=>{
     const m=new T.Mesh(geo,mat);
     m.position.set(x,y,z);
@@ -76,39 +102,9 @@ function dressRod(rod) {
   }
   const band=new T.CylinderGeometry(.016,.016,.007,16);
   for(const y of [.057,.19,.28,.293,.305]) add(root,band,brass,0,y,0);
-  const glove=new T.Group();
-  root.add(glove);
-  const oval=new T.SphereGeometry(1,12,10);
-  const part=(mat,x,y,z,w,h,d,a=0)=>{
-    const shape=add(glove,oval,mat,x,y,z);
-    shape.rotation.z=a;
-    shape.scale.set(w,h,d);
-  };
-  // Closed right glove around the cork. The segments share the palm, so
-  // the grip never lags behind the cast or the sudden pull of the line.
-  part(edge,.046,.15,-.011,.043,.063,.044,.25);
-  part(suede,.056,.154,-.029,.04,.058,.032,.24);
-  // Taper the sleeve and stitched cuff down to the centre of the palm.
-  const axis=new T.Vector3(.8,-.56,-.22).normalize(),up=new T.Vector3(0,1,0);
-  const start=new T.Vector3(.048,.151,-.016);
-  const cuff=(from,to,r0,r1,mat)=>{
-    const p=start.clone().addScaledVector(axis,(from+to)/2);
-    const mesh=add(root,new T.CylinderGeometry(r1,r0,to-from,14),mat,p.x,p.y,p.z);
-    mesh.quaternion.setFromUnitVectors(up,axis);
-  };
-  cuff(0,.065,.036,.048,edge);
-  cuff(.065,.072,.048,.051,suede);
-  cuff(.072,.081,.051,.054,brass);
-  cuff(.081,.107,.054,.064,jacket);
-  cuff(.107,.116,.064,.064,steel);
-  cuff(.116,.45,.064,.091,jacket);
-  for(let i=0;i<4;i++) {
-    const y=.108+i*.024;
-    part(suede,.013,y,.017,.043,.013,.018,-.18);
-    part(suede,-.016,y+.006,-.001,.016,.012,.023,-.18);
-  }
-  part(suede,.017,.193,-.024,.018,.049,.019,.65);
-  part(edge,-.006,.226,-.019,.013,.021,.014,.58);
+  const hand=makeRodGrip();
+  root.add(hand);
+  shadeHandle(root,hand);
 
   const end=add(rod.segs.at(-1),ring,brass,...rod.tipLocal.toArray());
   end.rotation.x=Math.PI/2;
@@ -120,7 +116,12 @@ function dressRod(rod) {
   leader.frustumCulled=false;
   root.add(leader);
   const p=new T.Vector3();
-  return ()=>{
+  return (state,reduced)=>{
+    // Ease the fingers by a millimetre as the reel unloads. The thumb
+    // and heel stay in contact with the cork throughout the stroke.
+    const load=state.phase==='load'?T.MathUtils.smoothstep(state.time,0,.46):
+      Math.max(state.drive,state.pressure);
+    hand.morphTargetInfluences[0]=reduced?0:.055*(1-Math.min(1,load));
     points.setXYZ(0,0,.047,-.078);
     for(const [i,eye] of eyes.entries()){
       root.worldToLocal(eye.getWorldPosition(p));
@@ -131,49 +132,69 @@ function dressRod(rod) {
 }
 
 // All tackle is relative to the same bank as the free-swimming school.
-export function sceneAtBank({scene,game,software}) {
+export function sceneAtBank({scene,game,renderer,camera,software}) {
   const group=new T.Group();
   const {bank,height}=game.pool;
   const origin=bank.point(0,0);
   group.name='Trout rises';
   group.position.copy(origin);
   group.rotation.y=-bank.heading;
-  group.add(game.rod.root);
-  let gloves,thread;
-  const hand=new T.Vector3();
+  const grip=new T.Group();
+  group.add(grip);
+  grip.add(game.rod.root);
+  const loaded=preloadGrip();
+  let cradle,thread,approaching,ready=false;
   if(!software) {
     scene.add(group);
     group.updateMatrixWorld(true);
     thread=dressRod(game.rod);
     if(game.pool.cover)group.add(reeds(game.pool.cover));
-    gloves=[-1,1].map(sign=>{
-      const g=makeGlove(true).group;
-      g.scale.x=sign;
-      g.rotation.y=sign*.38;
-      group.add(g);
-      return g;
-    });
+    cradle=makeCradle();
+    group.add(cradle.group);
+    loaded?.then(()=>{ready=true;});
   }
-  function update(aspect) {
+  // On a sight cast the size is known as soon as the line goes out.
+  // Otherwise fit the first follower. Bound the delay on busy screens
+  // where a short fight can be over before the first idle callback.
+  function prepare(fish){
+    if(!ready || !renderer?.compile || approaching===fish)return;
+    approaching=fish;
+    if(!fish)return;
+    const fit=()=>{
+      if(approaching!==fish || !group.parent || cradle.group.visible)return;
+      if(cradle.fit(fish.sp.id,fish.length))renderer.compile(cradle.group,camera,scene);
+    };
+    if(globalThis.requestIdleCallback)requestIdleCallback(fit,{timeout:320});
+    else setTimeout(fit,0);
+  }
+  function update(aspect,pan=0) {
     if(software)return;
     const s=game.state,held=s.phase==='landed'||s.lift>0;
+    if(s.phase==='cast' || s.phase==='wait'){
+      prepare(game.school.fish[s.follower>=0?s.follower:s.targetId]);
+    }else if(s.phase==='fight'){
+      prepare(game.school.fish[s.fishId]);
+    }else if(s.phase!=='bite')approaching=null;
     game.rod.root.visible=!held && s.phase!=='release';
-    if(game.rod.root.visible)thread();
-    const distance=Math.max(.64,s.length/100*1.72/Math.min(1,aspect));
-    const lowering=(1-s.lift)**2;
-    hand.set(-s.length*.0011,height-(.221+1.1*lowering)*distance,-distance*(1+.23*lowering));
-    for(const [i,g] of gloves.entries()) {
-      g.visible=held;
-      const side=i?1:-1;
-      g.position.copy(hand);
-      g.position.x+=(side*.267+.092)*s.length/100;
-      g.position.z+=.059;
-      g.position.y-=.062;
+    if(game.rod.root.visible){
+      // In portrait, turn the handle in toward the body around the
+      // last guide. The guide is the pivot so neither the line nor
+      // the launch position moves when the screen rotates.
+      const {tip}=game.gear,base=game.rod.root.position;
+      const c=Math.cos(pan),sn=Math.sin(pan);
+      const side=c*base.x+sn*base.z,forward=sn*base.x-c*base.z;
+      const reach=Math.max(.6,c*(base.z-tip.z)-sn*(base.x-tip.x));
+      const margin=Math.max(.08,forward*.225);
+      const shift=T.MathUtils.clamp(side,-margin,margin)-side;
+      grip.rotation.y=shift/reach*(1-T.MathUtils.smoothstep(aspect,.78,1.28));
+      grip.position.copy(tip).applyQuaternion(grip.quaternion).negate().add(tip);
+      thread(s,game.reduced);
     }
-    return hand;
+    return cradle.update(s,height,aspect,game.reduced,game.school.fish[s.fishId]?.length);
   }
   function dispose() {
     group.removeFromParent();
+    cradle?.dispose();
     const materials=new Set(),geometries=new Set();
     group.traverse(m=>{
       if(m.material)materials.add(m.material);

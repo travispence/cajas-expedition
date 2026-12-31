@@ -73,6 +73,19 @@ export class Rope {
     }
   }
 
+  // Propagate a tug along the whole taut line. Project the previous
+  // positions too, so easing the reel cannot throw the line back out.
+  straighten(amount) {
+    const {x,y,z,px,py,pz}=this, end=this.n-1;
+    const dx=x[end]-x[0],dy=y[end]-y[0],dz=z[end]-z[0];
+    for(let i=1;i<end;i++){
+      const t=i/end,ax=x[0]+t*dx,ay=y[0]+t*dy,az=z[0]+t*dz;
+      x[i]+=amount*(ax-x[i]);px[i]+=amount*(ax-px[i]);
+      y[i]+=amount*(ay-y[i]);py[i]+=amount*(ay-py[i]);
+      z[i]+=amount*(az-z[i]);pz[i]+=amount*(az-pz[i]);
+    }
+  }
+
   /** keep this share of every point's velocity (the float has landed: the line stops paying out behind it) */
   damp(k) {
     for (let i = 1; i < this.n; i++) {

@@ -888,7 +888,7 @@
         <ul id="wing-samples"></ul>
         <p>Stand still and choose <strong>Offer hand</strong> (F). Open <strong>Camera</strong> (P) for a photo or walk to let your visitor go. Find all four colours to see them fly together.</p>
         <p id="fish-field-record"></p>
-        <p>Watch for rising trout from shore or a kayak. Choose <strong>Fish</strong> (E), cast just ahead of a trout and strike when the float dives. <a href="?watch=fishing">Fish at Toreadora</a> or try <a href="?watch=five-casts">Five casts</a> for a score.</p>
+        <p>Watch for rising trout from shore or a kayak. Choose <strong>Fish</strong> (E), hold Space for distance and release to cast. Strike when the float dives. <a href="?watch=fishing">Fish at Toreadora</a> or try <a href="?watch=five-casts">Five casts</a> for a score.</p>
         <p>For a fantasy flight, choose <strong>Fish</strong> (K) low over Toreadora or Luspa. Steer towards a trout and swoop on gold. <a href="?watch=condor-fishing">Try condor fishing</a>.</p>
         <p id="stone-record"></p>
         <p>On a low lakeshore, tap the water or hold <strong>Skip stone</strong> (K) and release in the gold. Try it at <a href="?watch=toreadora-stones">Toreadora</a>.</p>
@@ -1213,7 +1213,7 @@
               <input id="walk-pace-slider" type="range" min="1" max="12" step="1" value="2">
               <p class="setting-help" id="walk-pace-speeds">3.3 m/s walking · 8.3 m/s running</p>
             </div>
-            <label class="toggle-row" for="rumble-toggle"><span>Controller vibration<small>A pulse for focus, the shutter and new finds</small></span><input id="rumble-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            <label class="toggle-row" for="rumble-toggle"><span>Controller vibration<small>Pulses for fishing, camera focus, the shutter and new finds</small></span><input id="rumble-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
             <label class="toggle-row" for="walk-first-person">
               <span>First-person walking<small>Turn off to follow the hiker from behind.</small></span>
               <input type="checkbox" id="walk-first-person" aria-controls="camera-distance-row" checked>
@@ -1416,7 +1416,7 @@
     <div class="boat-guide">
       <p id="boat-message" role="status"></p>
       <button id="boat-search" type="button"><span></span> <kbd>F</kbd></button>
-      <p>W / S paddle &amp; reverse · A / D steer · ↑ ↓ look</p>
+      <p id="boat-controls">W / S paddle &amp; reverse · A / D steer · ↑ ↓ look</p>
     </div>
   </dialog>
 
@@ -1430,8 +1430,8 @@
       </button>
       <div id="fish-location"></div>
       <div id="fish-tally"><span id="fish-count"></span><strong id="fish-score"></strong></div>
-      <button id="fish-pause" type="button" aria-keyshortcuts="P" aria-label="Pause fishing" title="Pause fishing · P">
-        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg>
+      <button id="fish-pause" type="button" aria-keyshortcuts="P" aria-label="Pause fishing" title="Pause fishing">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg><kbd>P</kbd>
       </button>
     </header>
     <div id="fish-lanes" hidden>
@@ -1447,6 +1447,7 @@
       <div id="fish-gauges" hidden>
         <div><span>Line tension</span><span id="fish-force"></span></div>
         <div class="fish-track" role="meter" aria-label="Line tension" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <div id="fish-energy" hidden><span>Fish energy</span><span id="fish-stamina"></span></div>
         <progress value="0" max="1" aria-label="Reeled in"></progress>
       </div>
       <div class="fish-copy">
@@ -1458,6 +1459,11 @@
       <div id="fish-buttons">
         <button type="button" id="fish-action" aria-keyshortcuts="Space" autofocus><span>Cast</span><kbd>Space</kbd></button>
         <button type="button" id="fish-extra" aria-keyshortcuts="C" hidden><span></span><kbd>C</kbd></button>
+      </div>
+      <div id="fish-help" hidden>
+        <ul id="fish-bindings" aria-label="Rod controls" hidden></ul>
+        <p id="fish-gestures" hidden></p>
+        <p id="fish-sizes"><span><b>Easy</b> under 40 cm</span><span><b>Sport</b> 40–49 cm</span><span><b>Trophy</b> 50 cm+</span></p>
       </div>
       <ol id="fish-log" aria-label="Results by cast" hidden></ol>
       <div id="fish-record" hidden></div>

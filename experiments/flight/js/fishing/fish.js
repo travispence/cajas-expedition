@@ -54,7 +54,7 @@ function fin(c,d,root,tip,ink,spotted=false) {
   c.restore();
 }
 
-export function drawFish(c,kind,x,y,length,t,angle=0,facing=1) {
+export function drawFish(c,kind,x,y,length,t,angle=0,facing=1,hands=0) {
   const cat=kind==='catfish', brown=kind==='brown';
   c.save();
   c.translate(x,y);
@@ -83,18 +83,25 @@ export function drawFish(c,kind,x,y,length,t,angle=0,facing=1) {
   c.restore();
   c.save();
   c.translate(0,bend*.6);
+  // In the Canvas catch the tail hand folds the adipose fin flat.
   fill(c,cat?'M54-20 Q92-22 110-32 Q120-29 148-12 L133-11Z':
+    hands===2?'M101-20Q116-29 134-23L140-17Z':
     'M101-20Q106-42 119-41Q133-40 125-27L132-21Z',fins,'#24362f');
   fin(c,'M64 24Q78 50 123 59L108 18Z',[76,22],[83,60,127,68],fins);
   c.restore();
-  if(cat){
+  // A thumb across the back of a small fish presses the dorsal down.
+  // Leave it upright for the guide illustration and the WebGL texture.
+  if(hands===1){
+    fin(c,cat?'M-98-36 Q-82-56-34-51 L-17-35Z':'M-65-45Q-20-63 44-45L52-32Z',
+      [-56,-40],[-27,-66,52,-43],fins);
+  }else if(cat){
     fin(c,'M-98-36 Q-94-67-81-77 Q-55-68-26-36Z',[-95,-36],[-87,-85,-11,-41],fins);
     line(c,'M-97-40Q-91-66-82-75','#93a493b3',3.6);
   }else{
     fin(c,'M-65-45Q-53-68-37-88Q-15-88 22-65L25-36Z',
       [-49,-45],[-41,-94,39,-67],fins);
   }
-  if(!cat)for(let i=0;i<10;i++)dot(c,-40+i*5,-71+Math.sin(i*6.7)*8,2.1,'#26352c');
+  if(!cat && hands!==1)for(let i=0;i<10;i++)dot(c,-40+i*5,-71+Math.sin(i*6.7)*8,2.1,'#26352c');
   fin(c,'M-56 39L-32 76Q-1 76 9 42Z',[-52,39],[-32,85,22,72],fins);
   const body=cat?
     'M-249-3Q-250-33-188-40C-71-55 23-24 113 '+(bend-17)+'L161 '+(bend-13)+'L161 '+(bend+14)+'C57 '+(bend+19)+' -44 52 -168 43Q-240 38-249-3Z':

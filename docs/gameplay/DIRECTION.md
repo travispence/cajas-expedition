@@ -71,7 +71,8 @@ A ground launch unfolds for 0.65 s and sweeps a corridor for the wings as the bi
 | Cut grass, bushes or reeds | C or right-click | Cut | Bottom face while moving |
 | Chop trees or smash rocks | Face a trunk or rock and hold C or right-click | Hold Cut or Smash | Hold bottom face |
 | Dig for buried treasure | Q or click Dig | Dig | Left shoulder on land |
-| Fish from a low lakeshore | E, arrows to aim, Space or mouse to cast and reel | Fish, tap a ripple, hold or release | Left shoulder, D-pad to aim, bottom face to cast and reel |
+| Fish in Free Explore from shore or kayak | E, arrows to aim or steer, hold Space for distance, C for lure | Fish, hold Cast or drag on water, hold to reel | Left shoulder, left stick to aim or steer, right trigger for rod, left face button for lure |
+| Five casts | Arrows to aim, Space to cast and reel | Tap a ripple, hold or release | D-pad to aim, bottom face to cast and reel |
 | Fish as the condor over Toreadora or Luspa | K in low flight, A/D or mouse to steer, Space or click to swoop | Fish, hold the arrows or drag the bar, tap Swoop | D-pad down, left stick to steer, bottom face to swoop |
 | Skip a stone from a low lakeshore | Click water or hold K and release in gold | Tap water or hold Skip stone | Stand still and hold right shoulder and release in gold |
 | Send a wave through a joined flock | Tap F | Tap Flap | Tap bottom face |

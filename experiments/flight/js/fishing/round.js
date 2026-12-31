@@ -23,7 +23,16 @@ export function rise(time, lane) {
   return (time + lane * 1.7) % 3.4;
 }
 
-export const lures=['Dry fly','Spinner','Grass fly'];
+// One loadout for the lake simulation, field log and the launch model.
+// Speeds are rod limits in m/s. Species weights and splash radii are
+// gameplay tuning. A tied grass fly is optional and keeps its old slot.
+export const tackle=[
+  {name:'Dry fly',speed:22.8,drag:.013,splash:.32,rainbow:1.65,brown:.68,tip:'Surface rises · Rainbow trout'},
+  {name:'Spinner',speed:24.2,drag:.005,splash:.58,rainbow:.68,brown:1.62,tip:'Wind and drop-offs · Brown trout'},
+  {name:'Grass fly',speed:21.4,drag:.0145,splash:.22,rainbow:1.45,brown:.97,tip:'Shallow margins · Both trout'},
+  {name:'Nymph',speed:22.4,drag:.0085,splash:.36,rainbow:1,brown:1.18,tip:'Below the surface · Both trout'},
+];
+export const lures=tackle.map(t=>t.name);
 
 const initialLine = {
   kind:null, length:0, points:0, reason:null, pattern:0, wait:0,

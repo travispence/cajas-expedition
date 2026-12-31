@@ -804,7 +804,9 @@ body:has(#book-pad-hint:not([hidden])) #hud :where(.input-hint,#pause-toggle kbd
 body #hud.pad-prompts .view-strip :is(#swap-form,#photo-open) kbd {
   display:inline-flex;min-width:23px;height:23px;border-radius:16px;color:#fff6dc;font-weight:700;
 }
-#hud.pad-prompts :is(#fish-flight,#explore-actions) kbd {display:none;}
+#hud.pad-prompts #explore-actions button:not(#fish-call) kbd {display:none;}
+#hud :is(#fish-call,#fish-flight) kbd:not([hidden]) {display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid #cde5d475;border-radius:5px;padding:3px 5px;min-width:23px;font:600 .8rem/1.1 var(--font);opacity:1;}
 #hud .top-actions {gap:0;background:#0a2622dd;border-radius:26px;padding:0 5px;}
 #hud .top-actions :is(.tool-button,#map-show-button,#journal-open) {
   min-width:44px;min-height:44px;justify-content:center;border:none;

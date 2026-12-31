@@ -129,11 +129,12 @@ These appear as you explore. Keep walking or flying to pass them by. **Tools →
 
 ### Fishing
 
-In Free Explore, watch for trout from a [low bank](./?watch=toreadora-stones) or a [kayak](./?watch=wilderness&site=kayak). A flash of a flank and a widening ring mark a feeding fish. Stop facing open water and choose **Fish** or press **E**. For a direct start, use **Simulations → Lake discoveries → [Go fishing](./?watch=fishing)**.
+In Free Explore, watch for trout from a [low bank](./?watch=toreadora-stones) or a [kayak](./?watch=wilderness&site=kayak). A flash of a flank and a widening ring mark a feeding fish. Stop facing open water and choose **Fish**. For a direct start, use **Simulations → Lake discoveries → [Go fishing](./?watch=fishing)**.
 
-1. If you spotted a recent rise, your aim starts just ahead of that trout when it’s within reach. Aim with the mouse or arrow keys. Hold and release **Space** or the mouse button to cast. On a phone, drag on the lake and lift.
-2. Wait for a rise or tap to twitch the fly. Strike when the float dives. Hold to reel and let go when the line turns red. Steer with **← / →** or drag sideways to turn a fish away from the reeds.
-3. Press **C** to save a picture and **Space** to release. Keep casting to the same school or press **Esc** to put the rod away. The [fishing guide](../../docs/gameplay/WILDERNESS.md#make-a-fly-and-fish-for-trout) covers lures, controller play and estimated depths.
+1. Press **E** or the left shoulder. The ring starts about 18 m out where there’s room, or just ahead of a recent rise. Move it with the arrows or left stick. **C** or the left face button changes the lure.
+2. Tap **Space** or the right trigger for the mark. Hold to load the rod. Release in gold for a light splash, or keep holding to cast farther. Aim left or right during the draw and change the angle with up or down. On a phone, hold **Cast** and slide, or drag and lift directly on the lake.
+3. Leave the line out. Bites depend on the lake, light, weather, lure and estimated depth. A missed strike leaves the lure fishing. When the float dives, hold to reel. Let go when the line turns red. Steer with **← / →** or the left stick to turn a run, then reel while the fish rests.
+4. Press **C** or the left face button to save an illustration. **Space** or the bottom face button releases the fish. **Esc** or the right face button puts the rod away. Pause to see your controls or switch to tap reeling. The [fishing guide](../../docs/gameplay/WILDERNESS.md#make-a-fly-and-fish-for-trout) covers lures, controller buttons and estimated depths.
 
 ### Five casts
 

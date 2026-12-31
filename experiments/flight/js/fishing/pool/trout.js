@@ -1,11 +1,12 @@
 import * as T from '../../../vendor/three.module.js';
 import {FLOW} from '../../weather-field.js';
 import {drawFish} from '../fish.js';
+import {bodySections} from './cradle.js';
 
 // Wrap the field guide's own trout illustration around a tapered body.
 // The section centres follow the lateral line. Fins have separate roots,
 // including the small adipose fin, and the caudal fin has a shallow fork.
-function troutBody() {
+function fishBody(bottom=false) {
   const pos=[],uv=[],index=[],fins=[];
   const add=(x,y,t,fin=0) => {
     pos.push(x,y,.39-t);
@@ -13,12 +14,7 @@ function troutBody() {
     fins.push(fin);
     return fins.length-1;
   };
-  const sections=[
-    [0,.005,.009], [.031,.026,.032], [.09,.041,.061],
-    [.15,.048,.082], [.25,.058,.101], [.35,.061,.105],
-    [.46,.056,.097], [.56,.049,.079], [.67,.035,.052],
-    [.75,.023,.036], [.806,.012,.029], [.835,.002,.014],
-  ];
+  const sections=bodySections(bottom);
   const n=24;
   for (const [t,w,h] of sections) {
     for(let j=0;j<n;j++) {
@@ -38,13 +34,25 @@ function troutBody() {
       if(i>=2)index.push(base,base+i-1,base+i);
     });
   }
-  fin([[.353,.08],[.403,.173],[.453,.172],[.544,.122],[.553,.063]]);
-  fin([[.694,.03],[.722,.08],[.745,.072],[.76,.034]]);
-  fin([[.623,-.038],[.666,-.105],[.741,-.118],[.70,-.035]]);
-  fin([[.78,.025],[.982,.096],[.953,0],[.989,-.097],[.78,-.026]]);
-  for(const side of [1,-1]){
-    fin([[.195,-.02,.04],[.26,-.085,.135],[.355,-.087,.118],[.30,-.05,.044]],side);
-    fin([[.39,-.068,.018],[.436,-.145,.068],[.516,-.094,.063],[.485,-.068,.018]],side);
+  if(bottom){
+    // Low, broad head, paired barbels, fanned pectorals and rounded tail.
+    fin([[.308,.06],[.335,.15],[.388,.131],[.45,.063]]);
+    fin([[.64,-.03],[.69,-.092],[.742,-.08],[.72,-.03]]);
+    fin([[.785,.02],[.96,.082],[.995,.03],[.981,-.062],[.785,-.02]]);
+    for(const side of [1,-1]){
+      fin([[.16,-.021,.073],[.23,-.065,.202],[.325,-.071,.184],[.35,-.038,.06]],side);
+      fin([[.4,-.042,.047],[.456,-.112,.111],[.53,-.08,.091],[.47,-.04,.05]],side);
+      fin([[.036,-.01,.059],[.012,-.024,.124],[-.026,-.068,.162],[.012,-.034,.123],[.042,-.02,.059]],side);
+    }
+  }else{
+    fin([[.353,.08],[.403,.173],[.453,.172],[.544,.122],[.553,.063]]);
+    fin([[.694,.03],[.722,.08],[.745,.072],[.76,.034]]);
+    fin([[.623,-.038],[.666,-.105],[.741,-.118],[.70,-.035]]);
+    fin([[.78,.025],[.982,.096],[.953,0],[.989,-.097],[.78,-.026]]);
+    for(const side of [1,-1]){
+      fin([[.195,-.02,.04],[.26,-.085,.135],[.355,-.087,.118],[.30,-.05,.044]],side);
+      fin([[.39,-.068,.018],[.436,-.145,.068],[.516,-.094,.063],[.485,-.068,.018]],side);
+    }
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
@@ -71,10 +79,11 @@ function paint(kind) {
 // Copyright (c) 2026 Prasenjit, see vendor/river-morning/LICENSE.txt.
 const vertexShader=`
   uniform vec4 motion;
+  uniform vec3 supports;
   uniform float water,clock,held;
   attribute float fin;
   varying vec2 skin,film;
-  varying vec3 vN,point;
+  varying vec3 vN,point,gripPoint;
   varying float depth;
   float envelope(float s){return s*(s*1.3-.45)+.15;}
   void main(){
@@ -82,9 +91,38 @@ const vertexShader=`
     float k=6.2831853/.95, a=s*k-motion.x, ds=s-.39;
     float side=motion.y*(envelope(s)*sin(a)-envelope(.39)*sin(.39*k-motion.x))+motion.z*ds*ds;
     float slope=motion.y*((2.6*s-.45)*sin(a)+envelope(s)*k*cos(a))+motion.z*ds*2.;
+    if(held>.5){
+      // Let the head and tail flutter, keeping the flank seated on the
+      // pads. Use the shorter span of a single hand on a preñadilla.
+      float gap=min(abs(s-supports.x),abs(s-supports.y))/supports.z;
+      float free=smoothstep(min(.052,.31/supports.z),min(.099,.45/supports.z),gap);
+      // The free tail lies just in front of the forearm, even on a
+      // returning stroke. Keep its tangent continuous at the root.
+      float curl=clamp((s-.745)/.255,0.,1.);
+      side=side*free+.036*curl*curl*(3.-2.*curl);
+      slope=slope*free+.847*curl*(1.-curl);
+    }
     vec3 p=position+vec3(side,.016*abs(fin)*sin(motion.w+fin*.6),0.);
+    // The paired fins fold against the belly in the cradle. A swimming
+    // pectoral spreads farther than the fingers supporting it.
+    float tuck=held*abs(fin)*smoothstep(.12,.18,s);
+    p.x*=1.-.83*tuck;
+    p.y+=.018*tuck;
+    // A folding dorsal clears the heel of the hand on small trout.
+    if(held>.5 && position.y>.10 && s>.38 && s<.57 && supports.x==supports.y){
+      p.z-=.068;
+      p.y-=.072;
+    }
+    // The small adipose fin folds flat under the tail hand.
+    if(held>.5 && supports.y>.6 && position.y>.05 && s>.69 && s<.77){
+      p.y=.028;
+      p.z-=.011;
+    }
     p.y-=held*ds*ds*.123;
     vN=normalize(normalMatrix*vec3(normal.xy, normal.z+normal.x*slope));
+    // Same body roll and pitch as the held mesh, before the rigid
+    // rotation of the whole catch. Distances to the fingers stay local.
+    gripPoint=vec3(-p.z,.99281*p.y-.11971*p.x+.022*p.z,.99281*p.x+.11971*p.y);
     skin=uv;
     point=(modelMatrix*vec4(p,1.)).xyz;
     depth=max(0.,water-point.y);
@@ -119,8 +157,11 @@ const fragmentShader=`
   uniform sampler2D coat,uWaves;
   uniform float uTime;
   uniform float clock,light,held,visibility,glint;
+  uniform vec4 pads[6];
+  uniform float grip;
+  uniform vec3 supports;
   varying vec2 skin,film;
-  varying vec3 vN,point;
+  varying vec3 vN,point,gripPoint;
   varying float depth;
   void main(){
     vec4 pic=texture2D(coat,skin);
@@ -140,6 +181,29 @@ const fragmentShader=`
     color*=1.-.46*immersed*smoothstep(.53,.78,skin.y);
     color+=immersed*vec3(.13,.16,.14)*pow(1.-abs(N.z),4.)*attenuation;
     color*=mix(.52,1.,light);
+    if(held>.5){
+      // The lake's moving caustics stop at the waterline. A broad sky
+      // reflection and thin glints now run over the wet side of the fish.
+      float glaze=pow(max(0.,1.-abs(N.y-.24)*1.57),3.);
+      float rim=pow(1.-abs(N.z),3.);
+      color=albedo*(.81+.51*max(0.,dot(N,L)));
+      color+=vec3(.08,.115,.135)*glaze+vec3(.24,.24,.21)*gloss;
+      color+=vec3(.13,.16,.14)*rim*smoothstep(.42,.76,skin.y);
+      // Shade the actual grip, including the side of the fish facing
+      // the camera. The palm carries the belly between the fingers.
+      float station=(skin.x*1024.-12.)*.001;
+      float dx=min(abs(station-supports.x),abs(station-supports.y))/supports.z;
+      float palm=(1.-smoothstep(.023,.06,dx))*(1.-smoothstep(.255,.45,skin.y));
+      float occlusion=grip*.47*palm;
+      for(int i=0;i<6;i++){
+        vec4 pad=pads[i];
+        float margin=(distance(gripPoint,pad.xyz)-pad.w*.75)/supports.z;
+        float falloff=1.-smoothstep(.0005,.024,margin);
+        occlusion=max(occlusion,grip*.87*falloff*falloff);
+      }
+      color*=1.-vec3(.77,.93,.99)*occlusion;
+      color*=mix(.68,1.,light);
+    }
     color+=vec3(.26,.32,.30)*glint*light*(.24+.76*gloss)*(1.-smoothstep(.03,.28,depth));
     // Let moving reflections wash over the back. Share the lake's wave
     // map and clock so a crest travels straight across the silhouette.
@@ -156,26 +220,45 @@ const fragmentShader=`
 // Keep the same skin textures and body geometry when the camera changes
 // from the walker or kayak to the end of the rod and back.
 function troutMeshes(group,school,reduced,surface) {
-  const shape=troutBody(), coats={rainbow:paint('rainbow'),brown:paint('brown')};
+  const shape=fishBody(),coats={rainbow:paint('rainbow'),brown:paint('brown')};
+  let bottom;
+  function body(f){
+    if(!f.sp.bottom)return shape;
+    coats.catfish??=paint('catfish');
+    return bottom??=fishBody(true);
+  }
   const clock={value:0};
-  const fish=school.fish.map(f=>{
+  // Reuse at most five swimmers across the whole outing. A small lake
+  // must not leave fish from the last, larger lake visible in the water.
+  const fish=[];
+  const noGrip=Array.from({length:6},()=>new T.Vector4(3,3,3,0));
+  function makeSwimmer(f){
+    const geometry=body(f);
     const uniforms={...surface,motion:{value:new T.Vector4()},clock,light:{value:1},visibility:{value:1},glint:{value:0},
-      held:{value:0},water:{value:school.habitat.level},coat:{value:coats[f.sp.id]}};
+      held:{value:0},grip:{value:0},supports:{value:new T.Vector3()},pads:{value:noGrip},water:{value:school.habitat.level},coat:{value:coats[f.sp.id]}};
     const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,
       side:T.DoubleSide,transparent:true,depthWrite:true,forceSinglePass:true});
-    const mesh=new T.Mesh(shape,material);
+    const mesh=new T.Mesh(geometry,material);
     mesh.name=f.sp.name;
     // The surface intersection can be several body lengths from the fish.
     mesh.frustumCulled=false;
     mesh.renderOrder=23;
     group.add(mesh);
     return mesh;
-  });
+  }
   return {
     update(school,light,s,hand) {
       clock.value=reduced?0:school.time;
+      while(fish.length<school.fish.length)fish.push(makeSwimmer(school.fish[fish.length]));
       fish.forEach((m,i)=>{
         const f=school.fish[i], u=m.material.uniforms;
+        m.visible=!!f;
+        if(!f)return;
+        if(m.name!==f.sp.name){
+          m.geometry=body(f);
+          m.name=f.sp.name;
+          u.coat.value=coats[f.sp.id];
+        }
         const held=f.state==='held'||(i===s?.fishId && s.lift>0);
         const amp=reduced?.2:1;
         const roll=held || reduced?0:Math.sin(Math.PI*Math.min(1,(school.time-f.roseAt)/.85));
@@ -183,10 +266,18 @@ function troutMeshes(group,school,reduced,surface) {
         u.light.value=light;
         u.visibility.value=s?1:Math.min(1,(school.time-f.appearedAt)*1.6);
         u.glint.value=roll;
-        u.motion.value.set(f.phase,amp*f.amp,amp*f.bend,f.finPhase);
+        u.motion.value.set(f.phase,amp*(held?Math.min(.039,f.amp):f.amp),held?0:amp*f.bend,f.finPhase);
         u.held.value=held?1:0;
-        m.position.copy(held?hand:f.pos);
-        m.rotation.set(held?-.022:-f.pitch,held?-1.58:f.yaw,held?-.12:f.roll+.54*roll,'YXZ');
+        if(held){
+          u.supports.value.copy(hand.userData.supports);
+          u.pads.value=hand.userData.pads;
+          u.grip.value=1-hand.userData.open;
+        }
+        m.position.copy(held?hand.position:f.pos);
+        if(held){
+          m.rotation.set(-.022,-Math.PI/2,-.12,'YXZ');
+          m.quaternion.premultiply(hand.quaternion);
+        }else m.rotation.set(-f.pitch,f.yaw,f.roll+.54*roll,'YXZ');
         // A slight enlargement keeps the flanks readable against glints.
         m.scale.setScalar(f.length*(held?1:1.57));
         m.renderOrder=held?30:23;
@@ -195,7 +286,7 @@ function troutMeshes(group,school,reduced,surface) {
     dispose(){
       for(const t of Object.values(coats))t.dispose();
       for(const m of fish)m.material.dispose();
-      shape.dispose();
+      shape.dispose();bottom?.dispose();
     }
   };
 }
@@ -234,7 +325,8 @@ function drawSwimmers(target,camera,school,ring,light) {
     c.fillStyle=f.sp.sulks?'#392e18':'#102d2d';
     const tail=Math.sin(f.phase)*Math.min(.14,.03+f.amp*.72);
     c.beginPath();c.moveTo(.41,0);
-    c.quadraticCurveTo(.24,-.16,-.40,tail-.019);
+    if(f.sp.bottom)c.bezierCurveTo(.45,-.15,.08,-.113,-.40,tail-.019);
+    else c.quadraticCurveTo(.24,-.16,-.40,tail-.019);
     c.lineTo(-.57,tail-.089);c.lineTo(-.54,tail);c.lineTo(-.57,tail+.089);
     c.lineTo(-.40,tail+.019);c.quadraticCurveTo(.24,.16,.41,0);c.fill();
     c.strokeStyle=f.state==='rise'?'#ffecc6':f.sp.sulks?'#9d8351':'#8ca698';

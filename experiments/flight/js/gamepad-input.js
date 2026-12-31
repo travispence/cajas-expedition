@@ -288,18 +288,26 @@ export class GamepadInput {
   }
 
   _snapshot({ pad = null, supported = false, status, move = vector(), look = vector(),
-    actions = emptyActions(), error = null }) {
+    actions = emptyActions(), profile, error = null }) {
     const pressed = emptyActions();
     const released = emptyActions();
+    const strength = {};
     for (const action of ACTIONS) {
       pressed[action] = actions[action] && !this._previousActions[action];
       released[action] = !actions[action] && this._previousActions[action];
+      // Read pressure only after the ordinary input gate. Mapping and
+      // rearming must apply equally to a trigger and a digital button.
+      strength[action]=0;
+      if(actions[action]){
+        const axis=profile.buttonAxes?.[action];
+        strength[action]=axis!=null?(pad.axes[axis]+1)/2:pad.buttons[profile.buttons[action]]||1;
+      }
     }
     this._previousActions = { ...actions };
     return {
       connected: Boolean(pad), supported, status,
       device: pad ? { index: pad.index, id: pad.id, mapping: pad.mapping } : null,
-      move, look, actions, pressed, released,
+      move, look, actions, pressed, released, strength,
       raw: { axes: pad ? [...pad.axes] : [], buttons: pad ? [...pad.buttons] : [] },
       error,
     };
@@ -401,7 +409,7 @@ export class GamepadInput {
         actions[action] = down;
       }
     }
-    return this._snapshot({ pad, supported, status: 'ready', move, look, actions });
+    return this._snapshot({ pad, supported, status: 'ready', move, look, actions, profile });
   }
 
   /** Remove listeners. Further updates remain neutral and return status disposed. */
