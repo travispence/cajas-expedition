@@ -1665,8 +1665,16 @@ body:has(#wildlife-notebook[open]) #journey-book::backdrop {background:transpare
   .sound-copy small {font-size:.74rem;}
 }
 @media(max-width:700px) {
-  /* In the viewfinder they move out of the way of the subject and print. */
-  body:has(#field-camera:not([hidden])) #sound-captions {bottom:auto; top:calc(64px + env(safe-area-inset-top)); flex-direction:column;}
+  /* Leave room for the lesson and encounter rows above the live caption.
+     Each optional row is a 44px control and at most 5px of grid gap. */
+  .camera-header {anchor-name:--finder-header;}
+  body:has(#camera-lesson:not([hidden])) #sound-captions {--lesson-row:49px;}
+  body:has(#camera-encounter:not([hidden])) #sound-captions {--encounter-row:49px;}
+  body:has(#field-camera:not([hidden])) #sound-captions {
+    bottom:auto; flex-direction:column;
+    top:calc(64px + env(safe-area-inset-top) + var(--lesson-row,0px) + var(--encounter-row,0px));
+    top:calc(anchor(--finder-header bottom) + 8px);
+  }
 }
 /* Printed button names along the foot of a book. */
 .pad-hints {

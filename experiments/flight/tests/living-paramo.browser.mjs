@@ -27,6 +27,18 @@ test('a butterfly visit from the trail leaves room to offer a hand, turn the pho
   });
   const stage=phase=>page.waitForFunction(name=>cajasExplorer.getEncounters().butterflies.phase===name,phase);
   const zoom=n=>page.waitForFunction(n=>document.getElementById('photo-zoom-value').textContent===n+'×',n);
+  const checkCaptions=async()=>{
+    await page.locator('#camera-lesson').waitFor();
+    const gap=await page.evaluate(()=>{
+      const feed=document.getElementById('sound-captions'),hidden=feed.hidden;
+      // Measure the next caption's origin even during a quiet moment.
+      feed.hidden=false;
+      const top=feed.getBoundingClientRect().top;
+      feed.hidden=hidden;
+      return top-document.querySelector('.camera-header').getBoundingClientRect().bottom;
+    });
+    assert.ok(gap>=4,'sound captions must clear the camera links');
+  };
   const checkButtons=async()=>{
     const collisions=await page.evaluate(()=>{
       const box=el=>el.getBoundingClientRect();
@@ -66,8 +78,10 @@ test('a butterfly visit from the trail leaves room to offer a hand, turn the pho
   await checkButtons();
   await tap('photo-open');
   await zoom(1);
+  await checkCaptions();
   await page.setViewportSize(wide);
   await zoom(3);
+  await checkCaptions();
   await tap('photo-shutter');
   await page.locator('#photo-shutter[aria-disabled="false"]').waitFor();
   const saved=await page.evaluate(async()=>{
