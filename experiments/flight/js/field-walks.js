@@ -188,8 +188,9 @@ const groups = [
       },
       {
         name: 'Living habitats · Toreadora',
-        note: 'Follow pollen between flowers, watch a dragonfly hunt or revisit a grazed patch. Try a shower and see what grows back.',
-        starts: [['Puya flowers', '?watch=habitats'], ['Reed bed', '?watch=habitats&site=reeds'], ['Deer meadow', '?watch=habitats&site=meadow']],
+        note: 'Offer a hand to a butterfly before the shower. Follow pollen, watch a dragonfly hunt or revisit a grazed patch.',
+        starts: [['Butterfly bank', '?watch=butterfly-bank'], ['Puya flowers', '?watch=habitats'],
+          ['Reed bed', '?watch=habitats&site=reeds'], ['Deer meadow', '?watch=habitats&site=meadow']],
       },
       {
         name: 'Hummingbird watch · Ruta 1',
@@ -199,7 +200,7 @@ const groups = [
       },
       {
         name: 'Reed patrol · Toreadora',
-        note: 'Time a dragonfly’s launch over the water, or match three frog calls. Both activities return to the shore.',
+        note: 'Time a dragonfly’s launch, watch it hunt from the reed camera or match three frog calls by ear.',
         lesson: fieldLessons.shore,
         starts: [['Chase a midge', '?watch=dragonfly'], ['Reed camera', '?watch=reed-bed'], ['Frog chorus', '?watch=frogs']],
       },

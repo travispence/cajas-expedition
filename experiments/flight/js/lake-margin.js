@@ -1,5 +1,7 @@
 import { shadeShingle } from './hydrology/surface.js';
 import * as T from '../vendor/three.module.js';
+import { FLOW } from './weather-field.js';
+import { rootRank } from './vegetation/quality.js';
 import { shoreRingSegments } from './shore-habitat.js';
 
 // The 5 m atlas handles distant shelves. On foot, sample the mapped rings
@@ -54,40 +56,67 @@ function indexShores(meta, levels, wetland, edges) {
   return tiles;
 }
 
-export function makeLakeMargin(meta, levels, streams, {ground, water, trail, rocks, hash, noise, stone, grain, wetland, shoreEdges}) {
+export function makeLakeMargin(meta, levels, streams, {ground, water, trail, rocks, hash, noise, stone, grain, wetland, shoreEdges, planting}) {
   const tiles = indexShores(meta,levels,wetland,shoreEdges);
   const pixels = new Uint8Array(4*size*size);
   const map = new T.DataTexture(pixels,size,size);
   map.minFilter = map.magFilter = T.LinearFilter;
   const center = new T.Vector3(0,0,0);
-  // Static, world-aligned reed footprints. Sun and reflected rays sample
-  // them at different offsets, without drawing a second copy of the scene.
-  const roots=new Uint8Array(256*256), shade=new T.DataTexture(roots,256,256,T.RedFormat);
+  // R follows the roots used by direct and reflected light. G follows
+  // short chop into their lee. One field serves both layers, including
+  // sparse young shoots. Each texel centre stays on the same 25 cm grid.
+  const roots=new Uint8Array(2*256*256), shade=new T.DataTexture(roots,256,256,T.RGFormat);
   shade.minFilter=shade.magFilter=T.LinearFilter;
   const focus=new T.Vector3();
-  let reedVersion=-1;
-  function reeds(eye,mesh) {
-    if(!mesh?.count || !center.z){focus.z=0;reedVersion=-1;return;}
-    const x=Math.round(eye.x/6)*6,z=Math.round(eye.z/6)*6;
-    const transforms=mesh.instanceMatrix;
-    if(reedVersion===transforms.version && x===focus.x && z===focus.y)return;
-    reedVersion=transforms.version;
-    focus.set(x,z,0);
-    const m=transforms.array;
-    roots.fill(0);
+  let reedVersion,youngVersion,reedCount,youngCount,lastShare,lastY;
+  function stampStand(mesh,young,share,y) {
+    if(!mesh?.count)return;
+    const m=mesh.instanceMatrix.array;
     for(let i=0;i<mesh.count*16;i+=16){
-      const cx=(m[i+12]-x)*4+127.5,cz=(m[i+14]-z)*4+127.5;
-      if(cx<0 || cx>255 || cz<0 || cz>255 || Math.abs(m[i+13]-eye.y)>30 || m[i+5]<.08)continue;
-      const radius=1.07+1.12*Math.abs(m[i+5]);
-      for(let b=Math.max(0,Math.ceil(cz-radius));b<=Math.min(255,cz+radius);b++){
-        for(let a=Math.max(0,Math.ceil(cx-radius));a<=Math.min(255,cx+radius);a++){
-          const weight=1-((a-cx)**2+(b-cz)**2)/(radius*radius);
-          const k=b*256+a;
-          roots[k]=Math.max(roots[k],Math.min(255,Math.round(255*weight*m[i+5])));
-        }
+      const height=m[i+5],x=m[i+12],z=m[i+14];
+      if(height<.056 || Math.abs(m[i+13]-y)>30 || (share<1 && rootRank(x,z)>=share))continue;
+      const cx=(x-focus.x)*4+127.5,cz=(z-focus.y)*4+127.5;
+      if(cx<0 || cx>255 || cz<0 || cz>255)continue;
+      // A cut stand lets the chop through. Overlapping stems intercept
+      // what remains of the wave, without a hard seam at the next root.
+      const radius=(young?.64:1.07)+1.12*height;
+      const reach=radius+7.2*height;
+      const gain=Math.min(1,height*(young?.90:1.16));
+      const shadeStrength=Math.min(1,height*(young?.72:1));
+      const minX=Math.max(0,Math.ceil(cx-radius+Math.min(0,FLOW.x*reach)));
+      const minZ=Math.max(0,Math.ceil(cz-radius+Math.min(0,FLOW.z*reach)));
+      const maxX=Math.min(255,cx+radius+Math.max(0,FLOW.x*reach));
+      const maxZ=Math.min(255,cz+radius+Math.max(0,FLOW.z*reach));
+      for(let b=minZ;b<=maxZ;b++)for(let a=minX;a<=maxX;a++){
+        const dx=a-cx,dz=b-cz,k=2*(b*256+a);
+        const weight=1-(dx*dx+dz*dz)/(radius*radius);
+        if(weight>0)roots[k]=Math.max(roots[k],Math.round(255*weight*shadeStrength));
+        const along=dx*FLOW.x+dz*FLOW.z,across=dz*FLOW.x-dx*FLOW.z;
+        if(along<=-radius || along>=reach)continue;
+        const t=along/(along>0?reach:radius);
+        const width=radius+.14*Math.max(0,along);
+        const taper=1-across*across/(width*width);
+        if(taper<=0)continue;
+        const intercept=.63*gain*(1-t*t)*taper*taper;
+        roots[k+1]+=Math.round((255-roots[k+1])*intercept);
       }
       focus.z=1;
     }
+  }
+  function reeds(eye,mesh,young,share=1) {
+    if((!mesh?.count && !young?.count) || !center.z || share<=0){
+      focus.z=0;lastShare=0;return;
+    }
+    const x=Math.round(eye.x/6)*6,z=Math.round(eye.z/6)*6,y=Math.round(eye.y/3)*3;
+    const a=mesh?.instanceMatrix?.version,b=young?.instanceMatrix?.version;
+    if(reedVersion===a && youngVersion===b && mesh?.count===reedCount && young?.count===youngCount &&
+      share===lastShare && x===focus.x && z===focus.y && y===lastY)return;
+    reedVersion=a;youngVersion=b;reedCount=mesh?.count;youngCount=young?.count;
+    lastShare=share;lastY=y;
+    focus.set(x,z,0);
+    roots.fill(0);
+    stampStand(mesh,false,share,y);
+    stampStand(young,true,share,y);
     if(focus.z)shade.needsUpdate=true;
   }
   const origins = Array.from({length:maxJoins},()=>new T.Vector4());
@@ -161,8 +190,35 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
     `);
     shadeShingle(shader,uniforms.uLakeStone,uniforms.uJoinGrain);
   };
+  // Leave a gap for each rooted clump before placing decorative gravel.
+  // Keep the reserve independent of the camera's detail level or a recent
+  // cut. The stones must still be in the same place when a blade regrows.
+  const stems=new Map();
+  function reserve(site){
+    const slot=key(Math.floor(site.x),Math.floor(site.z));
+    if(!stems.has(slot))stems.set(slot,[]);
+    stems.get(slot).push(site);
+  }
+  function underStem(x,z,y,r,h,w,turn){
+    if(!stems.size)return false;
+    const reach=1.1*Math.max(r,w)+.16;
+    const c=Math.cos(turn),s=Math.sin(turn);
+    for(let i=Math.floor(x-reach);i<=x+reach;i++)for(let j=Math.floor(z-reach);j<=z+reach;j++){
+      const row=stems.get(key(i,j));
+      if(!row)continue;
+      for(const p of row){
+        const level=p.y+(p.young?.028:.075);
+        if(y+1.09*h<level-.009 || y-h>level+.24)continue;
+        const dx=x-p.x,dz=z-p.z,gap=p.young?.047:.16;
+        const along=(dx*c-dz*s)/(1.1*r+gap),cross=(dx*s+dz*c)/(1.1*w+gap);
+        if(along*along+cross*cross<1)return true;
+      }
+    }
+    return false;
+  }
   const pose=new T.Object3D(), color=new T.Color();
   function stoneAt(x,z,y,r,h,width,turn,tone,blue) {
+    if(underStem(x,z,y,r,h,width,turn))return;
     color.setRGB(tone*1.04,tone,tone*blue);
     pose.position.set(x,y,z);
     pose.rotation.y=turn;
@@ -234,7 +290,14 @@ export function makeLakeMargin(meta, levels, streams, {ground, water, trail, roc
       selectJoins(x,z);
       center.set(x,z,0);
       gravel.count=0;
+      stems.clear();
       if (close) {
+        // A source segment can start 60 m away on either axis and
+        // project another twelve metres before the next segment.
+        if(planting)for(const patch of planting.patchesNear(x,z,106)){
+          for(const site of planting.reeds(patch))reserve(site);
+          for(const site of planting.fringe(patch))reserve(site);
+        }
         const ix=Math.floor(x/tile), iz=Math.floor(z/tile);
         for(let i=ix-1;i<=ix+1;i++) for(let j=iz-1;j<=iz+1;j++) {
           for(const s of tiles.get(key(i,j)) ?? []) {

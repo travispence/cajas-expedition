@@ -9,6 +9,7 @@ import { loadRecordings, notebookRecordings } from './avifauna/recordings.js';
 // occasional songs and contact calls at rest. Slow motion lowers their pitch.
 
 import { thunderTrack } from './weather-field.js';
+import { gustAt, windShelter } from './landscape-weather.js';
 import { createFootsteps } from './footsteps.js';
 import { createFrogChorus, FROG_SPECIES } from './frogs.js';
 import { billOpening, canVocalize, createTrailCalls, wingStrokes } from './montane/calls.js';
@@ -16,6 +17,85 @@ import { billOpening, canVocalize, createTrailCalls, wingStrokes } from './monta
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = list => list[Math.floor(Math.random() * list.length)];
+
+// Sample the first two arcs that meet the shoreline. An entire arc of
+// water has a stable bearing even while the nearest point changes sides.
+// The middle of a lake and dry ground both leave the stereo bed centred.
+const bearings=Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6),Math.sin(i*Math.PI/6)]);
+export function lakeBearing(world,listener){
+  const {x,z}=listener;
+  let distance=world.sampleWater(x,z)?0:Infinity,arcs=0,dx=0,dz=0,total=0;
+  for(const r of [2,6,12,20,32,48,64,80]){
+    let hit=false;
+    for(const [u,v] of bearings){
+      if(!world.sampleWater(x+u*r,z+v*r))continue;
+      const weight=1/(4+r);
+      distance=Math.min(distance,r);
+      dx+=u*weight;dz+=v*weight;total+=weight;
+      hit=true;
+    }
+    if(hit&&++arcs===2)break;
+  }
+  return {x,z,distance,dx:dx/(total||1),dz:dz/(total||1)};
+}
+
+// A walker hears the passing swath slightly before and after contact.
+// Left and right are two positions in the plants, not two competing
+// loops. Keep the broad stereo recordings and subtly shift their balance.
+export function airAtEar(world,listener,forward,bank,grounded){
+  const {x,z}=listener,sky=world.livingSky,plants=world.vegetation;
+  const gain=sky?.wind?.gain??1,clock=world.windTime??0;
+  const rx=-forward.z,rz=forward.x;
+  const air=(x,z)=>{
+    const relief=plants?.windExposure?.(x,z)??1;
+    const canopy=plants?.windCanopy?.(x,z)??plants?.canopy?.(x,z)??0;
+    return gustAt(x,z,clock,gain)*relief*(1-windShelter(canopy));
+  };
+  const left=air(x-rx*5,z-rz*5),right=air(x+rx*5,z+rz*5);
+  const local=air(x,z)*.62+.19*(left+right);
+  const openness=clamp(plants?.windExposure?.(x,z)??1,.36,1.17);
+  return {
+    pulse:grounded*(local-.29),
+    exposure:1+(openness-1)*.76*grounded,
+    wind:grounded*clamp(.43*(right-left),-.42,.42),
+    lake:grounded*.72*(rx*bank.dx+rz*bank.dz),
+  };
+}
+
+// Each upend owns its own action object. Listen to the rising edge of
+// its existing water impact, never to an event that predated the visit.
+export function billContact(bird,state,distance){
+  const dip=bird.act==='dabble'&&bird.aux?.dip?bird.aux:null;
+  const fresh=dip && state.dip===null && bird.actT<.4;
+  state.dip=dip;
+  return !!fresh && distance<14;
+}
+
+// A single brief noise transient at contact. The first speck of impact
+// loses its high end quickly. The softer tail lasts a few tens of ms.
+// Vary the grain without advancing the game's random sequence.
+export function dripNoise(samples,hz,{height,seed}){
+  let random=(seed*0xffffffff)>>>0;
+  let skin=0,mid=0,low=0,edge=1,body=1,attack=1;
+  const k=2*Math.PI/hz;
+  const a=1-Math.exp(-k*(3300+1600*seed)),b=1-Math.exp(-k*(850+510*seed)),c=1-Math.exp(-k*260);
+  const rise=Math.exp(-2600/hz),tip=Math.exp(-350/hz),decay=Math.exp(-114/hz);
+  // Keep the attack at a similar level across sample rates. Each filtered
+  // noise sample carries less energy as the audio clock speeds up. Bound
+  // the transient before applying distance and drop height.
+  const gain=1.01*Math.sqrt(hz/48000),strength=Math.sqrt(clamp(height/1.9,.05,1));
+  for(let i=0;i<samples.length;i++){
+    random=(1664525*random+1013904223)>>>0;
+    const grain=random/2147483648-1;
+    skin+=a*(grain-skin);
+    mid+=b*(skin-mid);
+    low+=c*(mid-low);
+    const fall=Math.min(1,(samples.length-1-i)*800/hz);
+    const tap=gain*(1-attack)*fall*(.64*edge*(skin-mid)+body*(mid-low));
+    samples[i]=strength*tap/Math.sqrt(1+6.25*tap*tap);
+    edge*=tip;body*=decay;attack*=rise;
+  }
+}
 
 // Seconds between calls by state; null means the species stays quiet then.
 const CALL_RATES = {
@@ -40,14 +120,15 @@ const NOTEBOOK_ONLY = new Set(['turkey-vulture','condor']);
 export function createSoundscape({ world, wildlife, base = new URL('../data/audio/', import.meta.url), onStatus = () => {}, onBirdHeard, onSound } = {}) {
   let ctx = null, footsteps, master, birdBus, ambientBus, manifest = null, enabled = true, volume = .8, failed = null;
   let ambientState = 'loading', resumeError = null, unsupported = false;
-  const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = [];
+  const buffers = new Map(), voices = [], birdState = new WeakMap(), frogVoices = new Set();
   const chorus = world ? createFrogChorus(world) : null;
   const trailCalls = createTrailCalls(), lastPhrase = new WeakMap();
   let lastTrailSound = null, trailCount = 0, nearSpecies = null, callsEnabled = true;
   let ear, birdLevel = 0;
   let frogBus = null, lastAtmosphere = 'daylight';
   const layers = {};
-  let forwardVector = null, waterDistance = Infinity, streamFactor = 0, probeClock = 0, hum = null;
+  let shore, forwardVector = null, waterDistance = Infinity, streamFactor = 0, probeClock = 0, hum = null;
+  let lastDrop=null,nextDrop=0,dropCount=0;
   const thunder=thunderTrack(), rolls=new Set();
   let thunderBuffer, thunderRevision, thunderCount=0, lastThunder=null, pellets=null;
   const manifestReady = loadRecordings(base).then(m => { manifest = m; return m; })
@@ -112,11 +193,16 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       if (name === 'thunder' || !files.length) continue;
       const layer = layers[name] = { gain: ctx.createGain(), target: 0, sources: [] };
       layer.gain.gain.value = 0;
+      let output=layer.gain;
       if (name === 'wind') {
-        // Wind gets brighter as it strengthens.
         layer.filter = ctx.createBiquadFilter(); layer.filter.type = 'lowpass'; layer.filter.frequency.value = 900;
-        layer.gain.connect(layer.filter).connect(ambientBus);
-      } else layer.gain.connect(ambientBus);
+        output=output.connect(layer.filter);
+      }
+      if((name==='wind'||name==='lake')&&ctx.createStereoPanner){
+        layer.pan=ctx.createStereoPanner();
+        output=output.connect(layer.pan);
+      }
+      output.connect(ambientBus);
       // Two recordings per layer, offset and slightly detuned, so the loop is hard to hear.
       files.slice(0, 2).forEach((entry, i) => clips.push(buffer(entry.file).then(audio => {
         if (!audio) return false;
@@ -270,7 +356,9 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     }
     gain.gain.linearRampToValueAtTime(0, t + length + .02);
     const panner = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'inverse', refDistance: (REFERENCE[bird.kind] ?? 8) * .5, rolloffFactor: 1.4, maxDistance: 300 });
-    setPosition(panner, bird);
+    // A short contact is already over by the time a panner can travel
+    // from the origin to a lake several kilometres away.
+    setPosition(panner, bird, true);
     source.connect(filter).connect(gain).connect(panner).connect(birdBus);
     source.start(t, Math.random() * .5, length + .05);
   }
@@ -324,6 +412,13 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
       state.act=bird.act;
       if (d > BIRD_RANGE) { state.mode = bird.mode; continue; }
       const rates = CALL_RATES[bird.kind] ?? (bird.sp.length>.35 ? CALL_RATES.caracara : CALL_RATES.finch);
+      // The lake has already emitted one packet at contact. Only its
+      // onset is audible, even while the duck stays upended. Do not play
+      // an old dip on unmute or when entering the near field.
+      if(billContact(bird,state,d)){
+        burst(bird,{duration:.18,frequency:715,q:.73,level:.134,timeScale});
+        if(d<7)caption('splash',bird,{distance:d,duration:.35,level:.14});
+      }
       // Events: take-off, landing on water, diving.
       if (bird.mode !== state.mode) {
         const size = bird.sp.length;
@@ -390,15 +485,8 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   function probeWater(listener) {
     // Nearest open water within 80 m, and whether the ground drops steeply
     // nearby (a stand-in for the streams feeding and draining the lakes).
-    waterDistance = Infinity;
-    if (world.sampleWater(listener.x, listener.z)) waterDistance = 0;
-    else for (const r of [6, 12, 20, 32, 48, 64, 80]) {
-      for (let i = 0; i < 12; i++) {
-        const a = i / 12 * Math.PI * 2;
-        if (world.sampleWater(listener.x + Math.cos(a) * r, listener.z + Math.sin(a) * r)) { waterDistance = r; break; }
-      }
-      if (waterDistance < Infinity) break;
-    }
+    shore=lakeBearing(world,listener);
+    waterDistance=shore.distance;
     const h = world.sampleHeight(listener.x, listener.z);
     let drop = 0;
     for (let i = 0; i < 8; i++) {
@@ -479,30 +567,57 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     if(hail>.015 && !pellets)pellets=hailBed();
     if(pellets)pellets.gain.gain.setTargetAtTime(hail*(.57-.23*shelter),ctx.currentTime,.12);
   }
+  function dropSound(contact,listener){
+    const distance=Math.hypot(listener.x-contact.x,listener.y-contact.y,listener.z-contact.z);
+    if(distance>=5.5 || volume===0 || ctx.currentTime<nextDrop)return;
+    const source=ctx.createBufferSource(),hz=ctx.sampleRate;
+    const clip=ctx.createBuffer(1,Math.ceil(hz*.046),hz);
+    dripNoise(clip.getChannelData(0),hz,contact);
+    source.buffer=clip;
+    const pan=new PannerNode(ctx,{panningModel:'equalpower',distanceModel:'inverse',
+      refDistance:1.65,rolloffFactor:1.15,maxDistance:6});
+    setPosition(pan,contact,true);
+    source.connect(pan).connect(ambientBus);
+    source.start();
+    nextDrop=ctx.currentTime+.135;
+    dropCount++;
+    onSound?.({kind:'ambient',id:'drip',duration:.5,source:contact,distance});
+  }
   function updateAmbient(dt, s) {
     probeClock -= dt;
-    if (probeClock <= 0) { probeClock = .5; probeWater(s.listener); }
+    if(probeClock<=0 || !shore || (s.listener.x-shore.x)**2+(s.listener.z-shore.z)**2>144){
+      probeClock=.5;
+      probeWater(s.listener);
+    }
     const clearance = Math.max(0, s.listener.y - world.sampleHeight(s.listener.x, s.listener.z));
     const sky=world.livingSky;
     const night = s.atmosphere === 'sky' || sky?.day<.25, mist = s.atmosphere === 'mist';
     const height = clamp(clearance / 250, 0, 1), rush = clamp(s.speed / 45, 0, 1);
     const near = Number.isFinite(waterDistance) ? (1 - clamp(waterDistance / 80, 0, 1)) ** 1.6 : 0;
     const grounded = 1 - clamp((clearance - 4) / 60, 0, 1);
-    const shelter=sky?.shelter??0;
+    const crown=world.vegetation?.windCanopy?.(s.listener.x,s.listener.z)??0;
+    const branches=sky?0:world.canopyCover?.(s.listener.x,s.listener.z)??0;
+    const exposed=clamp((clearance-3)/7,0,1);
+    const shelter=Math.max(sky?.shelter??0,Math.max(crown*.78,branches)*(1-exposed*exposed*(3-2*exposed)));
+    const earAir=airAtEar(world,s.listener,forwardVector,shore,grounded);
     const blow=sky ? .085+sky.wind.speed*.03 : (night ? .25 : .3)+(mist ? .12 : 0);
     const shower=sky ? Math.max(sky.rainHere,sky.hailHere*.8) : 0;
     const targets = {
-      wind: (blow + height * .35 + rush * .45)*(1-.54*shelter),
-      lake: near * .75 * grounded,
+      wind: (blow*earAir.exposure*(1+.47*earAir.pulse) + height * .35 + rush * .45)*(1-.54*shelter),
+      lake: near * .75 * grounded*clamp(.94+.19*earAir.pulse,.84,1.1),
       stream: near * streamFactor * .55 * grounded,
       rain: (shower*.74+(sky?.wetness??0)*.052*(1-(sky?.aloft??0)))*(1-.26*shelter),
     };
     const t = ctx.currentTime;
-    for (const [name, layer] of Object.entries(layers)) layer.gain.gain.setTargetAtTime(targets[name] ?? 0, t, .38);
-    layers.wind?.filter.frequency.setTargetAtTime((420+blow*1030+(height+rush)*1600)*(1-.38*shelter),t,.4);
+    for(const [name,layer] of Object.entries(layers)){
+      layer.gain.gain.setTargetAtTime(targets[name]??0,t,name==='wind'?.17:.38);
+      if(layer.pan)layer.pan.pan.setTargetAtTime(earAir[name],t,name==='wind'?.15:.26);
+    }
+    const cut=(450+blow*1030+earAir.pulse*1150+(height+rush)*1600)*(1-.38*shelter);
+    layers.wind?.filter.frequency.setTargetAtTime(Math.max(310,cut),t,.18);
     updateStorm(sky,s.listener,shelter);
     if (onSound) noticeWeather({rain:sky?.rainHere??0,hail:sky?.hailHere??0,stream:targets.stream,lake:targets.lake,
-      wind:s.speed<20 ? blow*(1-.54*shelter) : 0});
+      wind:s.speed<20 ? blow*earAir.exposure*(1-.54*shelter) : 0});
   }
   // Name an ambient sound once as it rises, then leave it in the background.
   const thresholds={rain:[.16,.05],hail:[.1,.03],stream:[.16,.07],lake:[.5,.2],wind:[.62,.4]}, present=new Set();
@@ -518,21 +633,39 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
 
   /* ---------------------------------------------------------------- frogs */
+  // A buffer may finish loading after a move to a different lake.
+  // Retire both playing and pending calls, including those muted mid-load.
+  let frogCount=0;
+  function quietFrogs(all=true){
+    for(const voice of frogVoices){
+      if(!all && chorus.audible(voice.caller))continue;
+      frogVoices.delete(voice);
+      if(voice.source){
+        voice.gain.gain.setTargetAtTime(0,ctx.currentTime,.012);
+        voice.source.stop(ctx.currentTime+.06);
+      }
+    }
+  }
   function playFrog(caller) {
     const clips = manifest.frogs?.[caller.species];
-    if (!clips?.length || frogVoices.length >= MAX_FROG_VOICES) return;
-    const voice = {};
-    frogVoices.push(voice);
+    if (!clips?.length || frogVoices.size >= MAX_FROG_VOICES) return;
+    // A long recording can outlast the next interval, even mid-fetch.
+    for(const active of frogVoices)if(active.caller===caller)return;
+    const voice = {caller};
+    frogVoices.add(voice);
     buffer(pick(clips).file).then(audio => {
-      if (!audio || !ctx) return frogVoices.splice(frogVoices.indexOf(voice), 1);
-      const source = ctx.createBufferSource();
+      if(!frogVoices.has(voice))return;
+      if(!audio || ctx?.state!=='running' || !enabled || !callsEnabled || !volume ||
+        globalThis.document?.hidden || !chorus.audible(caller))return frogVoices.delete(voice);
+      const source = voice.source = ctx.createBufferSource();
       source.buffer = audio; source.playbackRate.value = caller.pitch;
-      const gain = ctx.createGain(); gain.gain.value = caller.level * .9;
+      const gain = voice.gain = ctx.createGain(); gain.gain.value = caller.level * .9;
       const panner = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'inverse', refDistance: FROG_SPECIES[caller.species].reference, rolloffFactor: 1.3, maxDistance: 200,
         positionX: caller.x, positionY: caller.y, positionZ: caller.z });
       source.connect(gain).connect(panner).connect(frogBus);
-      source.onended = () => { const i = frogVoices.indexOf(voice); if (i >= 0) frogVoices.splice(i, 1); };
+      source.onended = () => frogVoices.delete(voice);
       source.start();
+      frogCount++;
       if (onSound && ear) {
         const d=Math.hypot(caller.x-ear.x,caller.y-ear.y,caller.z-ear.z);
         if (clearly(d,FROG_SPECIES[caller.species].reference,1.3,caller.level) >= .07)
@@ -581,6 +714,9 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     });
   }
   function update(dt, state) {
+    const drop=world?.valleyForest?.dropImpact;
+    const fresh=drop && drop!==lastDrop;
+    lastDrop=drop;
     if (!ctx || !manifest || !enabled || ctx.state !== 'running') return;
     const listener = state.camera.position, l = ctx.listener, t = ctx.currentTime;
     forwardVector ??= new listener.constructor();
@@ -601,18 +737,22 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     if(birdsPlaying)pastureCall(dt,listener);
     else if(foxVoice)quietFox();
     updateTrail(dt,listener,state.timeScale ?? 1,state.atmosphere);
+    if(fresh && dt>0)dropSound(drop,listener);
     updateAmbient(dt, { listener, speed: state.speed ?? 0, atmosphere: state.atmosphere });
     lastAtmosphere = state.atmosphere;
-    const frogsPlaying = callsEnabled && state.frogs !== false && state.timeScale !== 0;
+    const frogsPlaying = callsEnabled && volume>0 && state.frogs !== false && state.timeScale !== 0;
     frogBus.gain.setTargetAtTime(frogsPlaying ? .9 : 0, t, .4);
     if (chorus && manifest.frogs && frogsPlaying) {
-      for (const caller of chorus.update(dt*(state.timeScale ?? 1), { listener, observer: state.observer ?? listener, atmosphere: state.atmosphere })) playFrog(caller);
-    }
+      const calls=chorus.update(dt*(state.timeScale ?? 1), {listener, observer:state.observer??listener, atmosphere:state.atmosphere});
+      quietFrogs(false);
+      for (const caller of calls) playFrog(caller);
+    }else quietFrogs();
   }
   function setCalls(value) {
     if (callsEnabled === !!value) return;
     callsEnabled = !!value;
     if (!callsEnabled) {
+      quietFrogs();
       quietFox();
       trailCalls.reset();
       for (const v of [...voices]) stopVoice(v);
@@ -624,12 +764,13 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
     enabled = !!value;
     if (ctx) {
       if (enabled) void resumeContext();
-      else { quietFox();silenceStorm();thunder.reset();trailCalls.reset();footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
+      else { quietFrogs();quietFox();silenceStorm();thunder.reset();trailCalls.reset();footsteps.stop(); for (const v of [...voices]) stopVoice(v); ctx.suspend().catch(() => {}); }
     }
     onStatus();
   }
   function setVolume(value) {
     volume = clamp(Number(value) || 0, 0, 1);
+    if(!volume)quietFrogs();
     master?.gain.setTargetAtTime(volume, ctx.currentTime, .05);
   }
   async function credits() {
@@ -638,12 +779,13 @@ export function createSoundscape({ world, wildlife, base = new URL('../data/audi
   }
   function diagnostics() {
     return {
-      callsEnabled,trailCount,lastTrailSound,foxCalls,
+      callsEnabled,trailCount,lastTrailSound,dropCount,foxCalls,
       thunderCount,lastThunder,hail:pellets?.gain.gain.value??0,
       footsteps:footsteps?.count ?? 0,bootsReady:!!footsteps?.ready,
       state: ctx?.state ?? 'locked', enabled, volume, failed, resumeError, ambientState, unsupported, voices: voices.length, loadedClips: buffers.size,
       waterDistance: Number.isFinite(waterDistance) ? waterDistance : null,
-      frogs: chorus ? { ...chorus.diagnostics(lastAtmosphere), voices: frogVoices.length } : null,
+      balance:{wind:layers.wind?.pan?.pan.value??0,lake:layers.lake?.pan?.pan.value??0},
+      frogs: chorus ? { ...chorus.diagnostics(lastAtmosphere), voices: frogVoices.size, played: frogCount } : null,
       layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, Math.round(v.gain.gain.value * 100) / 100])),
     };
   }

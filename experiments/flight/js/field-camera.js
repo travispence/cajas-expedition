@@ -1,5 +1,5 @@
 import { inspectFrame, viewfinderCandidates, subjectIdentity as identity, ratingOf } from './photo-wildlife.js';
-import { chooseCrop, holdAim } from './watch-framing.js';
+import { chooseCrop, holdAim, resizeOpening } from './watch-framing.js';
 import { createCameraMeter } from './camera-meter.js';
 import { portraitPlane, flowerDistance } from './telephoto.js';
 import { ratePhoto, photoGains, starText, tips, STAR_GOAL } from './photo-score.js';
@@ -346,7 +346,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
           : 'Drag to aim · Hold + / − to zoom · F to mark · Space or right-click to shoot';
   }
 
-  function open(position, subject, { zoom = 1, requireSubject = false, track, aimAt, label, studyId, studyTarget, trackedAnimal=studyTarget, study, panorama = false } = {}) {
+  function open(position, subject, { zoom = 1, requireSubject = false, track, aimAt, fitZoom, label, studyId, studyTarget, trackedAnimal=studyTarget, study, panorama = false } = {}) {
     if (view || busy) return;
     wasCruising = pause();
     invoker = document.activeElement;
@@ -360,7 +360,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
       heading: Math.atan2(direction.x, -direction.z),
       pitch: Math.asin(clamp(direction.y, -1, 1)),
       zoom: clamp(zoom, 1, MAX_ZOOM),
-      subject,
+      fitZoom, subject,
       requireSubject,
     };
     titleAt(studyTarget?.isObject3D?anchor:studyTarget??position,subject,label,studyId,study);
@@ -397,6 +397,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
   function updateFrame() {
     if (!view) return;
     view.frame = frameBounds();
+    if(resizeOpening(view,camera.aspect))syncZoomControls();
     clearFocus();
     view.probeAt=0;
     apply();
@@ -553,6 +554,7 @@ export function makeFieldCamera({ camera, renderer, world, pause, resume, hidePl
     view.openingTarget=null;
     zoom=clamp(zoom,1,MAX_ZOOM);
     if (zoom===view.zoom) return;
+    if(view.fitZoom)holdAim(view);
     clearResult();
     if (Math.abs(Math.log(zoom/(view.detent??view.zoom)))>=.085) {
       cue?.(zoom>view.zoom?'in':'out');

@@ -5,6 +5,10 @@ import {
 import { notebookPlant, plantSubject } from '../../botanical/plants.js';
 import { valleyBounds } from './geography.js';
 import { stops } from './site.js';
+import {createBoughs,forestBendGLSL,forestFlex} from './bough-wind.js';
+import {addBrushContact} from '../brush-contact.js';
+import {createLeafBed} from './leaf-bed.js';
+import {createThroughfall,wetFoliage} from './throughfall.js';
 import {scaffold,taper} from './arbor-growth.js';
 import { makeValleyPlant, valleyFlora, floraAnchors } from './flora.js';
 import { rootRank } from '../vegetation/quality.js';
@@ -52,6 +56,7 @@ function nursery(world,group,software,atlas,bindSway) {
     // Non-station roots sharing the watch seed also share its mesh.
     const {geometry}=makeValleyPlant(p.id,seed,level,software,seed!==watchSeed);
     if(!software)wrapBark(geometry);
+    if(bindSway)forestFlex(geometry,p.form);
     form={geometry,level,triangles:geometry.index.count/3,pool:[],count:0};
     forms.set(key,form);
     if(level===3)close.set(key,form);
@@ -108,8 +113,12 @@ function nursery(world,group,software,atlas,bindSway) {
   }
   function reset(){
     pending=false;built=0;
-    for(const form of forms.values())form.count=0;
-    for(const mesh of group.children)mesh.visible=false;
+    // Litter shares this stand but keeps its own contacts through a pan.
+    // Only reset the meshes that the nursery itself will repopulate.
+    for(const form of forms.values()){
+      form.count=0;
+      for(const mesh of form.pool)mesh.visible=false;
+    }
   }
   function flush(){
     if(software)return;
@@ -121,7 +130,8 @@ function nursery(world,group,software,atlas,bindSway) {
       for(const mesh of form.pool){group.remove(mesh);mesh.geometry.dispose();mesh.dispose();}
       forms.delete(key);close.delete(key);
     }
-    for(const mesh of group.children)if(mesh.visible){
+    for(const form of forms.values())if(form.count){
+      const mesh=form.pool[0];
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
       mesh.instanceMatrix.needsUpdate=true;
@@ -169,12 +179,8 @@ function hide(p) {
 const shadeLevel=1;
 function understoryShade(group,atlas,bindSway,collection){
   const sheet=new MeshBasicMaterial({map:atlas,alphaTest:.26,side:DoubleSide});
-  const depth=casterDepth('valley',bindSway,`
-    if(position.y>4.){
-      vec3 crown=transformed;
-      swayCrown(crown,(modelMatrix*instanceMatrix[3]).xz);
-      transformed.xz+=(crown.xz-transformed.xz)*5.*smoothstep(4.,11.,position.y);
-    }`);
+  const depth=casterDepth('valley',bindSway&&((shader)=>bindSway(shader,true)),`
+    swayCrown(transformed,(modelMatrix*instanceMatrix[3]).xyz);`);
   const casters=new Map(),stand=new Group();
   stand.name='Llaviucu shade';
   group.add(stand);
@@ -321,7 +327,11 @@ function inspection(){
         let score=alignment(wood?w*.68:w*.58)+.26;
         for(const local of anchors.get(p.id)){
           point.copy(local).applyMatrix4(p.matrix);
-          score=Math.min(score,alignment(.075));
+          // Leave room for the head above the perch and for the bird
+          // under a flower. A shrub far behind this close vine can land
+          // exactly under the crosshair and steal its detailed leaves.
+          const reach=p.form.kind==='vine'? .062*p.size : 0;
+          score=Math.min(score,alignment(.075,reach));
         }
         if(p.host&&mountedTissue[p.id]){
           for(const [x,y,z,r] of mountedTissue[p.id]){
@@ -342,13 +352,23 @@ function inspection(){
         if(!wood && score<leafScore){topPlant=p;leafScore=score;}
       }
     }
-    if(probe)return !!(plant?.host||topPlant?.host)&&plant!==topPlant;
+    if(probe)return plant!==topPlant && !!(plant?.host||topPlant?.host||
+      plant?.form.kind==='vine'||topPlant?.form.kind==='vine');
     tree=topPlant?.host??topTree;
     plant=topPlant;
   }
   return {select,chosen:p=>p===plant||p===tree};
 }
-export function createValleyForest(world,software,atlas,bindSway) {
+export function createValleyForest(world,software,atlas,bindCrown) {
+  const boughs=(!software&&atlas&&bindCrown)?world.boughs??createBoughs(world):null;
+  const rain=boughs?createThroughfall(world):null;
+  const bindSway=boughs?(shader,depth=false)=>{
+    Object.assign(shader.uniforms,boughs.uniforms);
+    shader.vertexShader=forestBendGLSL+shader.vertexShader;
+    bindCrown(shader);
+    addBrushContact(shader,world.brush);
+    if(!depth)wetFoliage(shader,rain.wet);
+  }:null;
   const group=new Group();
   group.name='Llaviucu · San Antonio forest and valley floor';
   group.visible=false;
@@ -360,6 +380,7 @@ export function createValleyForest(world,software,atlas,bindSway) {
   const projection=new Matrix4(),bounds=new Sphere();
   let layout,plots,collection,lastVersion,lastFov,lastAspect,lastZoom;
   const featured=[],visible=[],shade=[];
+  const litter=boughs?createLeafBed(world,group):null;
   const focus=inspection(),examined=[];
   let triangles=0,pass=0;
   // The share of full detail that the present stand can afford
@@ -549,7 +570,7 @@ export function createValleyForest(world,software,atlas,bindSway) {
     for(const p of visible){
       if(p.host&&p.host.branches!==pass)continue;
       if(!(software?paint(p):plant(p)))continue;
-      if(!software&&p.host&&p.distance<14)garden=true;
+      if(!software&&(p.host||p.form.kind==='vine')&&p.distance<14)garden=true;
       // The nearest model leads. Anchors and the shutter refer to it.
       ({mesh:p.mesh,slot:p.slot}=p.stands[0]);
       visible[count++]=p;
@@ -557,6 +578,7 @@ export function createValleyForest(world,software,atlas,bindSway) {
     shadeVersion++;
     visible.length=count;
     collection.flush();
+    rain?.select(visible);
   }
 
   // Share the terrain's existing ground-contact and projected-shade channels.
@@ -610,8 +632,9 @@ export function createValleyForest(world,software,atlas,bindSway) {
     }
   }
   function diagnostics(){
-    return {active:group.visible,tiles:plots?.size??0,triangles,
-      instances:visible.length,draws:group.visible?group.children.filter(m=>m.visible).length:0,inspection:[...examined],
+    const fallenLeaves=litter?.count??0;
+    return {active:group.visible,tiles:plots?.size??0,triangles:triangles+fallenLeaves*26,fallenLeaves,
+      throughfall:rain?.diagnostics(),instances:visible.length,draws:group.visible?group.children.filter(m=>m.visible).length:0,inspection:[...examined],
       plants:[...new Set(visible.map(p=>p.id))]};
   }
   // area: the shadow window ahead of the lens, or nothing to cast no shade
@@ -619,5 +642,12 @@ export function createValleyForest(world,software,atlas,bindSway) {
     floorShade?.fill(group.visible?area:null,shade,shadeVersion);
   }
   const treesNear=(x,z,radius)=>group.visible&&shade.some(p=>p.form.kind==='tree'&&(p.x-x)**2+(p.z-z)**2<=radius*radius);
-  return {group,update,prepare,guidePlant,photoTargets,diagnostics,roots,cast,treesNear};
+  function leafBed(camera,quality,time,sky,reduced){
+    litter?.update(camera,quality,time,sky,reduced,shade);
+  }
+  function throughfall(time,sky,eye,reduced){
+    rain?.update(time,sky,eye,group.visible,reduced);
+  }
+  return {group,boughs,leafBed,litterTouch:litter?.touch,throughfall,shedDrops:rain?.shedDrops,get dropImpact(){return rain?.impact;},
+    update,prepare,guidePlant,photoTargets,diagnostics,roots,cast,treesNear};
 }

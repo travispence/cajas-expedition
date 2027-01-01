@@ -126,7 +126,7 @@ export function flowerVisitor(scene,world){
     site=s;
     if(!s)return;
     if(!rig){
-      [rig]=makeButterflies(1);
+      [rig]=makeButterflies(1,world.wingLight);
       root.add(rig.group);
       signs=flowerSigns(root,rig.group,true);
       signs.carrier.position.set(0,-.0043,-.0213);

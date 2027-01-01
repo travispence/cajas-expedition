@@ -1,7 +1,7 @@
-// Free framing on the long lens. A photographic plane is never evidence
+// Free framing on a long lens or close to a subject. A photographic plane is never evidence
 // for identification. Acquire only after the ordinary visibility test has
 // found a subject. Outside this narrow case the camera behaves as usual.
-import {subjectIdentity} from './photo-wildlife.js';
+import {fieldFocusBand, subjectIdentity} from './photo-wildlife.js';
 
 function depth(p,view){
   return -(p.x*view[2]+p.y*view[6]+p.z*view[10]+view[14]);
@@ -9,11 +9,18 @@ function depth(p,view){
 
 function composition(view,camera){
   const seen=view.examined;
-  if(!seen?.ready||view.zoom<=4||seen.subject.backgroundPlant)return;
+  if(!seen?.ready||view.zoom<=2||seen.subject.backgroundPlant)return;
   const s=seen.subject,id=subjectIdentity(s);
   const m=camera.matrixWorldInverse.elements;
   const z=depth(s.center,m);
   if(!id||!(z>camera.near&&z<100)||!(s.radius>0))return;
+  // Defocus on a distant background grows roughly with focal length
+  // squared over subject distance. A close chase therefore separates
+  // from the lake even with room in the frame for the whole flight.
+  // Limit the effect at arm's length. Keep the ordinary long lens
+  // response beyond nine metres and leave the walking view alone.
+  const power=view.zoom*Math.sqrt(Math.max(1,9/Math.max(z,2.25)));
+  if(power<=4)return;
   // A pan can move much further than the annulus between two readings.
   // Do not let the last known distance pull focus through a new scene.
   const p=s.center;
@@ -27,10 +34,16 @@ function composition(view,camera){
   for(const q of view.companions??[]){
     if(q.backgroundPlant||subjectIdentity(q)===id)continue;
     const d=depth(q.center,m);
-    if(d>camera.near)span=Math.max(span,2.08*Math.abs(z/d-1));
+    if(d<=camera.near)continue;
+    // A second shrub can project through the same patch of sky as an
+    // insect or bird. Outside the usable focus band it is scenery. Leave
+    // flowers at the bill in focus and keep group portraits unchanged.
+    const gap=Math.abs(z/d-1);
+    if(s.animal && d>z && q.species?.id?.startsWith('plant:') && gap>fieldFocusBand)continue;
+    span=Math.max(span,2.08*gap);
   }
   if(!(span<.54))return;
-  return {id,focus:z,band:span,amount:Math.min(1,(view.zoom-4)/4,(.54-span)/.13)};
+  return {id,focus:z,band:span,amount:Math.min(1,(power-4)/4,(.54-span)/.13)};
 }
 
 // Calculate exactly once per displayed frame. Any hidden probe, shutter

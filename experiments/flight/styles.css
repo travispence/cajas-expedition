@@ -1445,8 +1445,9 @@ body[data-handoff]:not(.watching,.cinematic):not([data-photo="true"]) .flight-co
 @media(pointer:coarse) {#river-walk button {min-height:44px}}
 
 /* Small, optional encounters during Free Explore. */
+#hud { --encounter-bottom:calc(var(--hud-bottom) + 64px); }
 #explore-actions {
-  position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--hud-bottom) + 64px);
+  position:absolute; left:50%; transform:translateX(-50%); bottom:var(--encounter-bottom);
   display:flex; justify-content:center; align-items:center; gap:7px; min-height:44px; width:max-content; max-width:calc(100vw - 32px); z-index:4;
 }
 #explore-actions > * {
@@ -1504,21 +1505,63 @@ body[data-mode="walk"]:has(#explore-actions:not([hidden]) :is(p,div):not([hidden
 @media (pointer:coarse) {
   body[data-mode="walk"] #toast[data-kind="tool"] { top:calc(var(--hud-top) + 112px); bottom:auto; width:max-content; }
   #explore-actions kbd { display:none; }
-  #explore-actions { bottom:calc(var(--hud-bottom) + 170px); }
+  #hud { --encounter-bottom:calc(var(--hud-bottom) + 170px); }
 }
 @media (pointer:coarse) and (min-width:660px), (pointer:coarse) and (min-width:540px) and (max-height:540px) {
   body[data-mode="walk"] #toast[data-kind="tool"] { top:calc(var(--hud-top) + 54px); max-width:calc(100vw - 296px); }
 }
 @media (pointer:coarse) and (min-width:660px) {
-  #explore-actions { bottom:calc(var(--hud-bottom) + 64px); }
+  #hud { --encounter-bottom:calc(var(--hud-bottom) + 64px); }
 }
 @media (max-height:540px) and (min-width:540px) {
-  #explore-actions { bottom:calc(var(--hud-bottom) + 64px); }
+  #hud { --encounter-bottom:calc(var(--hud-bottom) + 64px); }
   #explore-actions :is(p,div) { bottom:calc(100dvh - var(--hud-bottom) - var(--hud-top) - 176px); }
 }
 @media (max-width:365px) {
   #explore-actions button { padding-inline:10px; gap:5px; }
   #explore-actions kbd { display:none; }
+}
+
+/* At the bank the directions to a distant photograph and the actions at
+   arm's reach can coincide. Share the dock's bottom inset. Give the
+   butterfly or stone note the clue's space while it is speaking. */
+@media (pointer:coarse), (max-width:1040px) {
+  #hud:has(#explore-actions:not([hidden]) > button:not([hidden],:disabled)) #field-photo-clue {
+    bottom:max(22%, calc(var(--encounter-bottom) + 52px));
+  }
+  #hud:has(#explore-actions:not([hidden]) > :is(p,div):not([hidden])) #field-photo-clue {
+    visibility:hidden;
+  }
+}
+@media (pointer:coarse) {
+  #hud:has(#explore-actions:not([hidden]) > button:not([hidden],:disabled)) #field-photo-open:not(.anchored) {
+    bottom:max(25%, 190px, calc(var(--encounter-bottom) + 52px));
+  }
+}
+@media (pointer:coarse) and (max-width:420px) {
+  /* The first invitation stays readable beside Fish. When it times out
+     the existing quiet state returns to the small butterfly. */
+  #hud #explore-actions #butterfly-call:not(.quiet) #butterfly-action {
+    position:static; clip-path:none; width:auto; height:auto;
+  }
+}
+@media (pointer:coarse) and (max-width:365px),
+       (pointer:coarse) and (min-width:540px) and (max-width:719px) and (max-height:540px) {
+  #explore-actions:has(#fish-call:not([hidden])):has(#butterfly-call:not([hidden])) #stone-call span {
+    position:absolute; clip-path:inset(50%); width:1px; height:1px;
+  }
+  #explore-actions button { padding-inline:9px; gap:5px; }
+}
+@media (pointer:coarse) and (min-width:540px) and (max-width:600px) and (max-height:540px) {
+  body[data-mode="walk"] #touch-controls { bottom:var(--hud-bottom); }
+  body[data-mode="walk"] #touch-controls .touch-height { grid-template-columns:repeat(2,56px); }
+  #explore-actions { gap:4px; left:calc(50% + 6px); }
+}
+@media (pointer:coarse) and (min-width:540px) and (max-height:540px) {
+  #hud:has(#explore-actions:not([hidden]) > button:not([hidden],:disabled)) #field-photo-clue {
+    bottom:auto; top:calc(var(--hud-top) + 52px);
+    max-width:calc(100vw - 330px); white-space:normal; font-size:.8125rem; padding-inline:9px;
+  }
 }
 
 /* A short route cue shares the existing field controls and leaves the centre clear. */

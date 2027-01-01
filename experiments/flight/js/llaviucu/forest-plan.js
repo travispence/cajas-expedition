@@ -26,6 +26,21 @@ export function valleySightline(x,z,margin=0){
   return false;
 }
 
+// A short floor between the two ferns. The thicket stays dense on
+// every side. The two low patches join along the contour, so a hopping
+// bird can cross a gap or step straight back into cover. The patches
+// stay here when it leaves, including in a photograph and on the return.
+export function fernFloor(x,z){
+  const [a,b]=studyStops.litter.look;
+  const dx=x-a,dz=z-b;
+  if(Math.abs(dx)>3.2||Math.abs(dz)>3.2)return 0;
+  const u=dx+.21*dz,v=dz-.21*dx;
+  const edge=.098*Math.sin(u*5+v*2.4)+.053*Math.cos(v*9-u*4);
+  const gap=Math.min(Math.hypot(u*.84,v*.87),Math.hypot((u+.20)*1.19,(v+1.58)*.96));
+  const w=Math.max(0,Math.min(1,(1.46+edge-gap)/.83));
+  return w*w*(3-2*w);
+}
+
 const forms=new Map(valleyFlora.map(p=>[p.id,p]));
 const markers=new Map(valleyFlora.map(p=>[p.id,floraAnchors(p.id)]));
 const layers={tree:'wood',vine:'shrub',shrub:'shrub',herb:'flower',fern:'understory',
@@ -89,7 +104,10 @@ function groundPlant(world,id,x,z,turn,size=1) {
 // The feeding branch, near blossom or epiphyte fork sits on the sight line.
 // Perches and flowers stay attached while instances switch levels of detail.
 const lookouts={
-  fruit:[['miconia',0,0,'perches'],['miconia',-5.6,2.6],['axinaea',4.3,-6],['viburnum-triphyllum',-3,-8]],
+  // Face the nearer panicle back across the gap. The flight to it from
+  // the far edge crosses the opening without leading a bird onto the path.
+  fruit:[['miconia',0,0,'perches'],['miconia',-5.6,2.6],
+    ['miconia',3.7,-5.68,'perches',-1.55],['axinaea',2.85,-2.1],['viburnum-triphyllum',-3,-8]],
   shade:[['ocotea',0,0,'perches'],['prumnopitys',5.8,1.8],['palicourea',3,-9]],
   flock:[['weinmannia',0,0,'perches'],['hedyosmum',-5.8,1],['cornus',5.5,3.6],['vallea',-9,4.9]],
   twigs:[['hedyosmum',0,0,'perches'],['myrcianthes',-4.3,1.8],['cornus',4.5,1.2]],
@@ -113,10 +131,10 @@ export function plantLookouts(world,stops) {
     const d=Math.hypot(tx-x,tz-z),dx=(tx-x)/d,dz=(tz-z)/d;
     const towards=Math.atan2(-dz,-dx);
     const plants=layout[key]=[];
-    for(const [id,side,back,feature] of entries){
+    for(const [id,side,back,feature,turn] of entries){
       // Turn a little off-axis for a profile of the visiting bird.
       const point=markers.get(id)[feature]?.[0];
-      const angle=point?Math.atan2(point.z,point.x)-towards+(id==='passiflora'?-.42:id==='miconia'?.76:.26):
+      const angle=point?Math.atan2(point.z,point.x)-towards+(turn??(id==='passiflora'?-.42:id==='miconia'?.76:.26)):
         -towards+Math.PI/2+Math.sign(side)*.39;
       const offset=point?.clone().applyAxisAngle(up,angle);
       const px=tx-side*dz+back*dx-(offset?.x??0);

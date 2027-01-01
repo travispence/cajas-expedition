@@ -619,7 +619,14 @@ export function createHabitatLens({scene,world,camera,renderer,wildlife,flowers,
     const pollen=marks?'Pollen on '+marks+(marks===1?' flower':' flowers'):'';
     return [site,$('count').textContent,pollen].filter(Boolean).join(' · ');
   }
+  function preparePortrait(){
+    if(!panel.hidden || renderer.isSoftwareRenderer)return;
+    optics??=createHabitatOptics(renderer);
+    optics?.prepare(scene,camera);
+  }
+  let exposedPortrait;
   function draw(force=false){
+    exposedPortrait=null;
     // A close wildlife portrait can use the same depth-aware lens. The
     // habitat panel retains its own focal plane and wide view.
     const field=panel.hidden ? photoCamera?.() : null;
@@ -629,15 +636,19 @@ export function createHabitatLens({scene,world,camera,renderer,wildlife,flowers,
       const browse=kind==='meadow'?animal:kind==='plot' && ['grass','grazed'].includes(root.kind)?root:null;
       return renderer.render(scene,camera,force,focal,focusBand,panel.hidden?null:browse);
     }
-    // Keep the marks, guided portraits, photo eligibility and habitat
-    // panel on their explicit plane. Only high-detail free observation
-    // borrows automatic depth after a confirmed reading.
+    // Marks, guided portraits and the habitat panel keep their explicit
+    // plane. Only high-detail free observation uses automatic depth.
     const portrait=!focal&&field?.portrait&&quality()==='high'?field.portrait:null;
     if((focal>0||portrait) && quality()!=='low'){
       optics??=createHabitatOptics(renderer);
-      if(optics)return portrait?
-        optics.draw(scene,camera,portrait.focus,portrait.band,portrait.amount):
-        optics.draw(scene,camera,focal,focusBand);
+      if(optics){
+        if(!portrait)return optics.draw(scene,camera,focal,focusBand);
+        optics.draw(scene,camera,portrait.focus,portrait.band,portrait.amount);
+        // The shutter needs the plane used for this exact draw. A proposed
+        // plane can exist even when the quality preset skips this pass.
+        exposedPortrait=portrait;
+        return;
+      }
     } else if(panel.hidden && optics && !field?.active) {
       optics.dispose();optics=undefined;
     }
@@ -652,8 +663,9 @@ export function createHabitatLens({scene,world,camera,renderer,wildlife,flowers,
       cut:kind==='reeds' && world.plantCuts.cutAt(root)?.scale,focused:!!optics && !wide,waiting,problem,
     };
   }
-  return {open,end,frame,apply,draw,replay,key,turn,zoomBy,diagnostics,caption,
+  return {open,end,frame,apply,draw,replay,key,turn,zoomBy,diagnostics,caption,preparePortrait,
     get active(){return !panel.hidden;},
+    get exposedPortrait(){return exposedPortrait;},
     get animal(){return panel.hidden?null:animal;},
     get turf(){return !panel.hidden && kind==='plot' && ['grazed','grass'].includes(root.kind)?root:null;},
     get flower(){return !panel.hidden && kind==='flower'?root:null;},

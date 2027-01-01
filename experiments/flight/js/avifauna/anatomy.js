@@ -601,7 +601,7 @@ export function foot(sp,at) {
     [-down-.4*w,.185*H,.53*w,.68*w,vest.clone().multiplyScalar(.57)]],7);
   const firstToe=colors.length;
   const toes=opposable?[[-.39,1],[.39,.89],[Math.PI-.41,.87],[Math.PI+.4,1]]
-    :[[-.52,.78],[0,1],[.52,.79],[Math.PI,sp.groundProbe&&sp.guide!==5?.31:.72]];
+    :[[-.52,.78],[0,1],[.52,.79],[Math.PI,sp.groundProbe&&sp.gait!=='hop'&&sp.guide!==5?.31:.72]];
   for(const [a,length] of toes){
     const z=-H*length*(sp.raptorForm ? .72:opposable ? .58:sp.blurWings ? .65:.52);
     tube([[footY,0,.69*w,.68*w,bone],
@@ -640,7 +640,7 @@ export function bindClaws(leg,part,sp) {
   offset.set(part.curl);
   leg.morphAttributes.position=[new T.BufferAttribute(offset,3)];
   leg.morphTargetsRelative=true;
-  if(sp.gait==='hop'||sp.gait==='perch'||!sp.stride)return;
+  if((sp.gait==='hop'&&!sp.groundProbe)||sp.gait==='perch'||!sp.stride)return;
   // Undo the shin's rotation at the ankle with two relative offsets.
   // Stock ground birds can share these across their whole population.
   const depth=new Float32Array(offset.length), height=new Float32Array(offset.length);

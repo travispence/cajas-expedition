@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {createRockSurface} from '../js/scenery.js';
 import {mountainRock} from '../js/terrain/mountain-rock.js';
+import {ledgeField} from '../js/terrain/daylight.js';
 
 const meta={nx:31,ny:29,cell:40,originX:12};
 const {nx,ny,originX,cell}=meta;
@@ -62,6 +63,55 @@ test('protected corridor stays clear of faces, contact and exposed ground',()=>{
     assert.equal(surface.heightAt(x,z,-Infinity),-Infinity);
   }
 });
+test('near ledges keep their exposed height and atlas address while the window moves',()=>{
+  const {sets,surface}=build('dense');
+  const sources=sets.map(({bed,geometry,instances})=>{
+    geometry.setAttribute('slabBed',new T.InstancedBufferAttribute(new Float32Array(bed),4));
+    return {geometry,matrix:new T.Matrix4(),instanceMatrix:{array:new Float32Array(instances)}};
+  });
+  const nx=215,ny=184,width=2*nx;
+  const field=new T.Vector4(0,0,0,0);
+  const data=new Uint8Array(4*width*3*ny).fill(49),tex=new T.DataTexture(data,width,3*ny);
+  const compact=new T.DataTexture(new Uint8Array(4*nx*ny*2),nx,ny*2);
+  assert.equal(ledgeField({nx,ny},compact,sources,surface,field),null);
+  assert.equal(ledgeField({nx,ny},tex,[],surface,field),null);
+  const update=ledgeField({nx,ny},tex,sources,surface,field);
+  assert.ok(update({x:0,z:0}));
+  assert.equal(tex.version,1);
+  assert.equal(field.w,140);
+  const read=(x,z)=>{
+    const i=nx+Math.floor(nx/2)+Math.round((x-field.x)*field.z);
+    const j=Math.floor(ny/2)+Math.round((z-field.y)*field.z);
+    return data[4*(i+j*width)];
+  };
+  const shared=[];
+  let hits=0,close=0;
+  for(let x=-108;x<=300;x+=3)for(let z=-249;z<=249;z+=3){
+    const value=read(x,z);
+    shared.push([x,z,value]);
+    const rise=surface.heightAt(x,z,slope(x,z))-slope(x,z);
+    if(rise>2){
+      hits++;
+      if(Math.abs(value*32/255-Math.min(32,rise))<.8)close++;
+    }
+  }
+  assert.ok(hits>700 && close/hits>.95,[hits,close]);
+  assert.equal(update({x:103,z:48}),false);
+  assert.equal(tex.version,1);
+  assert.ok(update({x:122,z:35}));
+  assert.equal(field.x,192);
+  assert.equal(tex.version,2);
+  for(const [x,z,value] of shared)assert.equal(read(x,z),value);
+  assert.equal(update({x:94,z:0}),false);
+  assert.ok(update({x:19000,z:-16000}));
+  for(let j=0;j<ny;j++){
+    const start=4*j*width;
+    assert.ok(data.subarray(start,start+4*nx).every(v=>v===49));
+    assert.ok(data.subarray(start+4*nx,start+4*width).every(v=>v===0));
+  }
+  assert.ok(data.subarray(4*ny*width).every(v=>v===49));
+});
+
 test('walking contact matches ray hits on each drawn profile',()=>{
   const {sets}=build('dense');
   const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0);
@@ -82,6 +132,29 @@ test('walking contact matches ray hits on each drawn profile',()=>{
       hits++;
     }
     assert.ok(hits>25);
+  }
+});
+
+test('each slab reads the hillside in its own axes, with no change to the contact mesh',()=>{
+  const {sets}=build('dense');
+  const p=new T.Vector3(),m=new T.Matrix4();
+  for(const {instances,bed,geometry} of sets){
+    assert.equal(bed.length,instances.length/4);
+    const layer=new Float32Array(bed);
+    for(let j=0;j<instances.length;j+=16){
+      m.fromArray(instances,j);
+      const i=j/4;
+      // Sample every face through the same vertical offset used by the
+      // shader. A fixed line around the mesh would cut through the hill.
+      const position=geometry.attributes.position;
+      for(let k=0;k<position.count;k++){
+        p.fromBufferAttribute(position,k);
+        const gap=p.y*m.elements[5]+layer[i+2]-p.x*layer[i]-p.z*layer[i+1];
+        p.applyMatrix4(m);
+        assert.ok(Math.abs(gap-(p.y-slope(p.x,p.z)))<.00002);
+      }
+      assert.ok(layer[i+3]>.09 && layer[i+3]<.72);
+    }
   }
 });
 

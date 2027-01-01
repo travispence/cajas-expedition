@@ -22,6 +22,9 @@ const trees={
 // and underneath the translucent sprays in the textured woodland.
 function clump(m,p,w,h,a,c,n) {
   const top=m.vertex(ray(p,a,w*.16,h),c[3],.88);
+  // Preserve the small volume as the fallback mesh and as bounds for
+  // the leaf painter. Both use the original terminal, never a new root.
+  if(m.sprays)m.sprays.push({p,w,h,a,c,first:top,count:n+2});
   const base=m.vertex(ray(p,a+.9,-w*.12,-h*.72),c[1],.52);
   for(let i=0;i<n;i++){
     const t=a+i*turn/n;
@@ -37,6 +40,7 @@ function clump(m,p,w,h,a,c,n) {
 // interrupt the contour so adjacent masses can overlap without a regular grid.
 function spray(m,p,w,h,a,c) {
   const centre=m.vertex(ray(p,a,.21*w,.91*h),c[3],.86);
+  if(m.sprays)m.sprays.push({p,w,h,a,c,first:centre,count:12});
   const underside=m.vertex(ray(p,a,-.18*w,-.76*h),c[1],.4);
   for(let j=0;j<5;j++){
     const t=a+j*turn/5;

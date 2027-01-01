@@ -58,11 +58,14 @@ function grassGeometry(form,magnified=false){
   // Each vertex also keeps its offset from the middle of its own blade. The
   // shader thins a blade by drawing its edges in, and never changes its height.
   const spine=[],middle=[0,0,0];
+  let pliancy=0;
   const centreOn=(x,y,z)=>{middle[0]=x;middle[1]=y;middle[2]=z;};
   function vertex(x,y,z,color,light){
     points.push(x,y,z);
     for(const e of [x-middle[0],y-middle[1],z-middle[2]])spine.push(Math.round(Math.max(-1,Math.min(1,e/spineReach))*32767));
-    spine.push(0);
+    // One signed response per blade in the spare component. Keep both
+    // sides, the seed head and the extra lens samples on the same stem.
+    spine.push(pliancy);
     pigment.push(...[color.r,color.g,color.b].map(c=>Math.round(Math.min(1,c*light)*255)));
   }
   function strip(start,n){
@@ -87,6 +90,7 @@ function grassGeometry(form,magnified=false){
   const head=new T.Color('#e9ca85'),green=new T.Color('#588038'),shoot=new T.Color('#bbc47c');
   const tint=new T.Color();
   for(let i=0;i<leaves;i++){
+    pliancy=Math.round(Math.sin(3.73*i+.8)*32767);
     ends.push(indices.length);
     const a=i*2.39996323+(roll()-.5)*.6,x=Math.sin(a),z=Math.cos(a);
     if(form==='fern'){
@@ -182,23 +186,29 @@ function grassGeometry(form,magnified=false){
       centreOn(...end);
       vertex(...end,tint,1.03);
       indices.push(start,start+1,start+2);
-      fans.push({a,foot,spread,height,twist,tint:tint.clone()});
+      fans.push({a,foot,spread,height,twist,tint:tint.clone(),pliancy});
       continue;
     }
     // The longest leaves arc through more points. Keep the short
     // new growth cheap and connect grain to its original joints.
     const turf=form==='meadow'||form==='fringe'||form==='fine'||form==='young'||form==='thread';
-    const baseSteps=form==='meadow'?(height>.58?4:3):
-      form==='fine' && height>.62?3:joints;
-    const segments=!magnified?baseSteps:tussock&&!stalk?10:Math.max(6,baseSteps*2);
+    // Spend joints at the shoulder of an old straw and on the tips
+    // which curl back. Upright leaves turn less, so three sections can
+    // describe a young plant. Leave the seed-bearing knots intact.
     const arch=turf && !stalk;
+    const returnLeaf=tussock && !stalk;
+    const deep=curl>.11 || spread>.32;
+    const baseSteps=returnLeaf?(ring>.56?5:4):
+      form==='meadow'?(height>.58?4:3):
+      form==='fine'?(deep?4:3):form==='young'?3:joints;
+    const segments=!magnified?baseSteps:returnLeaf?10:Math.max(6,baseSteps*2);
     const fold=!stalk && (form==='meadow' && i===4 || form==='fringe'&&(i===2||i===7) || tussock&&(i%9===2||magnified&&i%4===1));
     const side=i%2?1:-1;
     for(let j=0;j<=segments;j++){
       const u=j/segments;
       // A long blade turns most tightly near its tip.
-      const t=arch?u*(1.22-.22*u):magnified&&tussock&&!stalk?
-        u+.080*Math.sin(6.283185*u):u;
+      const t=arch?u+.22*u*(1-u)+(deep?.034:.014)*Math.sin(6.283185*u):returnLeaf?
+        u+.076*Math.sin(6.283185*u)+.27*u*(1-u)*(1-ring):u;
       const reach=tussock && !stalk ? .08*ring*(1-t)+spread*t*(.63+.37*t):spread*(.075+.925*t*t);
       const rise=arch ? height*t*(1.62-.62*t)-.042-curl*t*t*t:
         tussock && !stalk ? height*(2.7*t*(1-t)+t*t*(1-.87*ring))-.096*(1-t)
@@ -293,6 +303,7 @@ function grassGeometry(form,magnified=false){
   // the grass continues to move on the same gust at every magnification.
   const across=indices.length,fineStart=points.length/3;
   if(far)for(const fan of fans){
+    pliancy=fan.pliancy;
     for(let blade=0;blade<4;blade++){
       ends.push(indices.length);
       const a=fan.a+(blade===0?0:(blade-2)*.38+(roll()-.5)*.4);
@@ -451,7 +462,10 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new T.Vect
           slim*=smoothstep(.09,.6,dot(near,near));
         }
         transformed-=${spineReach.toFixed(1)}*spine.xyz*(1.-slim);
-        float gust=windGust(root.xz,uBreeze);
+        // A whole patch receives the same push. The stiffer blades catch
+        // up before the heavy stems. Avoid a discontinuity at a lens swap.
+        float lag=.115+.072*spine.w+.044*seed+.092*uDamp;
+        float gust=windGust(root.xz,uBreeze-lag);
         if(uBladeRange.z==4. && plume>.5){
           float ripe=smoothstep(.24,.72,fract(seed*3.73));
           transformed.y*=.63+.56*ripe;
@@ -465,12 +479,25 @@ export function createGrassBlades(wind,focus,form='meadow',sun={value:new T.Vect
         float age=seed-.5;
         transformed.y+=tip*age*.33;
         transformed.xz+=tip*tip*vec2(age,.28-abs(age))*.34;
-        transformed.xz+=tip*tip*flex*bendInWind(root.xz,uBreeze,gust);
+        vec2 air=bendInWind(root.xz,uBreeze-lag,gust);
+        float shiver=sin(5.8*uBreeze+6.28*seed+4.1*spine.w-1.62*tip);
+        vec2 lean=air*(1.+.19*spine.w)+vec2(-air.y,air.x)*(.19*shiver);
+        // Rotate about the basal node, with the angle increasing towards
+        // the tip. A straight push stretched tall flowering stalks most
+        // when they were already leaning in the direction of the gust.
+        vec2 halfTurn=lean*(.39*flex*tip/(1.+.33*tip*tip));
+        float proj=dot(transformed.xz,halfTurn);
+        float k=2./(1.+dot(halfTurn,halfTurn));
+        float standing=max(0.,transformed.y);
+        float lift=(standing-proj)*k;
+        transformed.xz+=lift*halfTurn;
+        transformed.y+=lift-2.*standing;
         transformed.y-=uDamp*tip*tip*.052*flex;
         transformed=bendForHiker(transformed,root,mat3(modelMatrix*instanceMatrix),flex);
         vec3 vein=mat3(instanceMatrix)*vec3(position.x,.36,position.z);
         float bladeSun=dot(vein,uGrassSun)*inversesqrt(.0001+dot(vein,vein));
-        vColor.rgb*=uPigment*(.86+.28*gust)*mix(1.,1.02+.16*bladeSun,uGrassSunlight);
+        float roll=clamp(length(air)*tip*flex,0.,1.);
+        vColor.rgb*=uPigment*(.91+roll*(.37+.13*shiver))*mix(1.,1.02+.16*bladeSun,uGrassSunlight);
         vColor.rgb*=mix(vec3(.76,.86,.73),vec3(1.09,1.,.94),seed);
         if(uPortrait.w>=0.){
           float stature=abs(instanceMatrix[1].y);

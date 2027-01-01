@@ -56,7 +56,42 @@ export function createHabitatOptics(renderer){
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),across);
   quad.frustumCulled=false;
   screen.add(quad);
+  // The first render into the linear colour target needs its own shader
+  // variants. Start just the visible set while Auto still has headroom.
+  // The 1 × 1 target selects the right variants without drawing the view.
+  let prepared=false;
+  const started=new WeakSet();
+  function prepare(scene,camera){
+    if(prepared || !renderer.compile || !renderer.extensions.has('KHR_parallel_shader_compile'))return;
+    const list=renderer.renderLists?.get(scene,0);
+    if(!list)return;
+    const batch=new T.Group();
+    // Borrow the last frame's drawables for compilation only. Calling
+    // add() would take them away from their actual scene parents.
+    const visible=new Set();
+    for(const pass of [list.opaque,list.transmissive,list.transparent]){
+      for(const item of pass)visible.add(item.object);
+    }
+    // Auto samples about five more times before promotion. Spread the
+    // queue over three readings so a whole lake needn't link at once.
+    const limit=Math.ceil(visible.size/3);
+    for(const object of visible){
+      if(started.has(object))continue;
+      batch.children.push(object);
+      if(batch.children.length>=limit)break;
+    }
+    if(!batch.children.length)return;
+    const previous=renderer.getRenderTarget();
+    try{
+      renderer.setRenderTarget(view);
+      renderer.compile(batch,camera,scene);
+      for(const object of batch.children)started.add(object);
+    }finally{
+      renderer.setRenderTarget(previous);
+    }
+  }
   function draw(scene,camera,focus,band,aperture=1){
+    prepared=true;
     uniforms.aperture.value=aperture;
     renderer.getDrawingBufferSize(size);
     const w=size.x,h=size.y;
@@ -87,5 +122,5 @@ export function createHabitatOptics(renderer){
   function dispose(){
     view.dispose();soft.dispose();quad.geometry.dispose();across.dispose();down.dispose();
   }
-  return {draw,dispose};
+  return {draw,prepare,dispose};
 }

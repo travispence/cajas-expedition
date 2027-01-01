@@ -12,7 +12,7 @@ const visits=new Set(['atmosphere','storm','water','after-rain','osohuaycu','hab
   'llaviucu-boulders','low-bank','inside-bend','steep-bank','toreadora-stones','teals','fishing','five-casts','condor-fishing',
   'illincocha','llaviucu-valley','llaviucu-descent','llaviucu-flight','llaviucu-lake','turquoise-jay','andean-guan',
   'red-litter','brown-ground','pale-wood','cut-reeds','cut-bushes','chop-tree','smash-rock','dig',
-  'cushions','montane','montane-edge','woodland','ridges','groves','wetlands','outcrop',
+  'cushions','montane','montane-edge','woodland','butterfly-bank','ridges','groves','wetlands','outcrop',
   'cascade','wetland','streambed','riverbend','gravelbar','confluence',
   'toreadora-stream','toreadora-mouth','toreadora-staircase','taitachugo-meadow',
   'togllacocha','togllacocha-condor','togllacocha-channel','togllacocha-margins',

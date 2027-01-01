@@ -97,6 +97,35 @@ test('the camera identifies a mounted orchid before the foliage behind it',()=>{
   assert.ok(![...forest.photoTargets(camera)].some(p=>p.species.id==='plant:orchid'));
 });
 
+test('streaming new crowns leaves the ground litter in place across a still exposure',()=>{
+  const w=ground(),camera=lens(w,'litter'),atlas=new Texture();
+  w.barkMaps={bark:new Texture(),moss:new Texture()};
+  w.vegetation.apply({profile:'high'});
+  const forest=createValleyForest(w,false,atlas,()=>{});
+  camera.fov=2.54;
+  camera.updateProjectionMatrix();
+  const tick=t=>{
+    const q=w.vegetation.current;
+    forest.update(camera.position,true,q,camera);
+    forest.leafBed(camera,q,t,{},false);
+    return forest.diagnostics().fallenLeaves;
+  };
+  const first=tick(1);
+  assert.ok(first>20);
+  const batch=forest.group.getObjectByName('Llaviucu · fallen leaves');
+  const version=batch.instanceMatrix.version;
+  for(let i=1;i<=15;i++){
+    camera.rotateY(.003);
+    assert.equal(tick(1+i/24),first);
+    assert.equal(batch.instanceMatrix.version,version);
+  }
+  forest.update(camera.position,false,w.vegetation.current,camera);
+  forest.leafBed(camera,w.vegetation.current,2,{},false);
+  assert.equal(forest.diagnostics().fallenLeaves,0);
+  assert.ok(tick(3)>20);
+  assert.equal(forest.group.getObjectByName(batch.name),batch);
+});
+
 test('a single weather material and the existing shadow channels serve all active trees',()=>{
   const w=ground(),atlas=new Texture();
   w.barkMaps={bark:new Texture(),moss:new Texture()};

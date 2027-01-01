@@ -301,7 +301,13 @@ export default function profiles(base) {
         const back=paint('#896746').lerp(paint('#674b36'),Math.min(1,Math.abs(x)*1.31));
         return paint('#ceb187').lerp(back,Math.max(0,Math.min(1,(y+.21)*2.14+(z+.42)*.27)));
       },
-      wingColor(u,v) { return paint(u > .6 ? '#463c34' : v > .85 ? '#ead9b8' : v > .4 ? '#256054' : '#795c3d'); },
+      // A near-black speculum between two buff bars. Leave the outer
+      // primaries dark and the folded coverts separately patterned.
+      wingColor(u,v) {
+        if(u>.6)return paint('#463c34');
+        if(v<.32)return paint('#795c3d');
+        return paint(v<.43||v>.86?'#dfc18b':'#1d2927');
+      },
       tailColor(u,v) { return paint(Math.abs(v-.5) > .31 ? '#dac69f' : '#564333'); },
       detail(ctx) {
         duckBill(ctx);

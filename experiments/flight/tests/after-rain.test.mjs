@@ -37,6 +37,17 @@ test('mapped streams declare exposure exactly once with the player’s ACES rend
   const prefix=material.toneMapped ? ShaderChunk.tonemapping_pars_fragment : '';
   const shader=prefix+material.fragmentShader;
   assert.equal(shader.match(/uniform\s+float\s+toneMappingExposure\s*;/g)?.length,1);
+  // The stream, dry bank and mouth use display colours. Transmit light
+  // through the cloud in scene space, ahead of the mouth and distance fog.
+  const path=['sceneLight(sRGBTransferEOTF(gl_FragColor).rgb)',
+    'displayLight(throughCloud(sceneCol,dist))','#include <colorspace_fragment>',
+    'mixLakeFlow(gl_FragColor.rgb,point,uSky)','#include <fog_fragment>'];
+  let end=0;
+  for(const stage of path){
+    const pos=shader.indexOf(stage,end);
+    assert.ok(pos>=end,stage);
+    end=pos+stage.length;
+  }
   surface.dispose();
 });
 

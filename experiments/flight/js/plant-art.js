@@ -11,6 +11,8 @@ const trees = ['polylepis-zigzag-3', 'polylepis-windswept-42'];
 
 // A small, shared atlas. Each column is one plant, with side, end and overhead
 // projections in the first three rows. The same shoots supply the close 3D trees.
+// Six free cells alongside bark and foliage on the last row hold paired
+// views of three alternative grass habits.
 const CELL = 256,
   COLS = 8,
   ROWS = 4;
@@ -83,6 +85,56 @@ function growTree(habit) {
   return { stems, tips };
 }
 
+// Five forms share the roots of the 3D plants. Within each crown,
+// several tillers lean together. Dry outer blades fold down to the
+// litter. The youngest leaves rise between them.
+export function tuftSprays(green,habit=0){
+  const rand=seeded(385+Number(green)*92+1381*habit);
+  const fans=[],blades=[];
+  const count=[5,4,5,3][habit];
+  for(let i=0;i<count;i++){
+    const a=i*GOLDEN_ANGLE+.6*rand();
+    const r=i===0?0:.08+.09*rand();
+    const lean=i===0?.1:.12+.12*rand();
+    const h=([.87,.72,.89,.74][habit]-(i>1 ? .16 : 0))*(.76+rand()*.35);
+    fans.push({x:r*Math.cos(a),z:r*Math.sin(a),dx:lean*Math.cos(a),dz:lean*Math.sin(a),h});
+  }
+  const leaves=224;
+  for(let i=0;i<leaves;i++){
+    const f=fans[i%count],age=Math.sqrt((i+.5)/leaves);
+    const a=i*GOLDEN_ANGLE+rand()*.83,x=Math.cos(a),z=Math.sin(a);
+    const root=age*.075;
+    const spread=.04+age**1.67*(.19+.195*rand());
+    const h=f.h*(1.02-.27*age)*(.79+.4*rand());
+    const base=vec(f.x*.72+x*root,.012,f.z*.72+z*root);
+    const bend=vec(f.x+.46*f.dx+x*spread*.23,h*(.96+.31*age),f.z+.46*f.dz+z*spread*.23);
+    const bow=age*age*(.56+.54*rand());
+    const tip=vec(f.x+f.dx*.77+x*spread,h*(1-bow)+.04,f.z+f.dz*.77+z*spread);
+    const dry=rand()<(green ? .035+.43*age**2 : .16+.77*age**1.55);
+    blades.push({base,bend,tip,dry,tone:rand(),width:.68+rand()*1.12});
+  }
+  // The outer rank turns over and lies against the foot of the clump.
+  // Stagger its tips to avoid a horizontal cut behind the living shoots.
+  for(let i=0;i<118;i++){
+    const a=GOLDEN_ANGLE*i;
+    const x=Math.cos(a),z=Math.sin(a),width=.73+rand()*1.05;
+    const reach=.24+.48*rand(),rise=.082+.6*rand()**1.39;
+    const base=vec(.11*x,.003,.11*z);
+    const bend=vec(reach*.52*x,rise,reach*.53*z);
+    const tip=vec(reach*x+.037,.005+.14*rand()**2,reach*z-.052);
+    blades.push({base,bend,tip,width,tone:.84*rand(),dry:rand()>(green ? .41 : .08),old:true});
+  }
+  if(habit===3){
+    for(let i=0;i<4;i++){
+      const f=fans[i%count],rise=.73+rand()*.33;
+      const base=vec(f.x,.016,f.z);
+      const tip=vec(f.x+f.dx+(rand()-.5)*.38,rise,f.z+f.dz+(rand()-.5)*.37);
+      blades.push({base,bend:base.clone().lerp(tip,.5),tip,width:.75,tone:rand(),dry:true,head:i+1});
+    }
+  }
+  return blades;
+}
+
 function makePlantAtlas(forms) {
   const canvas = document.createElement('canvas');
   canvas.width = CELL * COLS;
@@ -117,40 +169,24 @@ function makePlantAtlas(forms) {
     ctx.ellipse(x, y, rx, ry, angle, 0, TAU);
     ctx.fill();
   }
-  function bladeFan(kind, view) {
+  function bladeFan(kind, view, habit=0) {
     const puya = kind === PLANT.puya,
       green = kind === PLANT.green;
-    const rand = seeded(385 + kind * 92),
-      blades = [];
-    const count = puya ? 51 : 222;
-    for (let n = 0; n < count; n++) {
-      // Older outer leaves arch farther from the centre. The rosette uses
-      // the divergence angle and square-root radius from ABOP, section 4.1.
-      const fraction = Math.sqrt((n + 0.5) / count),
-        angle = n * GOLDEN_ANGLE + (puya ? 0 : rand() * 0.8);
-      const dx = Math.cos(angle),
-        dz = Math.sin(angle);
-      const reach = puya ? 0.07 + 0.68 * fraction ** 2 : 0.10 + 0.67 * fraction * (.48 + .52 * rand());
-      const height = puya ? 0.43 + 0.32 * (1 - fraction) : 0.69 + rand() * .39 - fraction * .25;
-      const root = puya ? fraction * 0.075 : 0.028 + fraction * .18;
-      const base = vec(dx * root, 0.018, dz * root);
-      const bend = vec(dx * reach * 0.49, height * (puya ? 0.72 : 1.23), dz * reach * 0.49);
-      const tip = vec(dx * reach, height * (1 - fraction * (puya ? .70 : .92)), dz * reach);
-      if (!puya) {
-        const lean=.08+.14*fraction;
-        bend.x+=lean*.45; tip.x+=lean; tip.z-=lean*.40;
-      }
+    const rand=seeded(385+kind*92);
+    const blades=puya?[]:tuftSprays(green,habit);
+    if(puya)for(let n=0;n<51;n++){
+      const fraction=Math.sqrt((n+.5)/51),angle=n*GOLDEN_ANGLE;
+      const dx=Math.cos(angle),dz=Math.sin(angle);
+      const reach=.07+.68*fraction**2,height=.43+.32*(1-fraction),root=fraction*.075;
       blades.push({
-        base,
-        bend,
-        tip,
-        width: puya ? 4.2 + rand() * 3.4 : 0.6 + rand() * 1.15,
-        tone: rand(),
-        dry: puya ? fraction > .83 : rand() < (green ? .05+.33*fraction : .18+.74*fraction),
+        base:vec(dx*root,.018,dz*root),
+        bend:vec(dx*reach*.49,height*.72,dz*reach*.49),
+        tip:vec(dx*reach,height*(1-fraction*.70),dz*reach),
+        width:4.2+rand()*3.4,tone:rand(),dry:fraction>.83,
       });
     }
     blades.sort((a, b) => (view === 0 ? a.tip.z - b.tip.z : a.tip.x - b.tip.x));
-    for (const { base, bend, tip, width, tone, dry } of blades) {
+    for (const { base, bend, tip, width, tone, dry, head, old } of blades) {
       const [x, y] = project(base, view),
         [cx, cy] = project(bend, view),
         [tx, ty] = project(tip, view);
@@ -161,13 +197,26 @@ function makePlantAtlas(forms) {
         0.48,
         dry ? `hsl(38 34% ${35 + light}%)` : `hsl(${puya ? 70 : 77} 24% ${24 + light}%)`,
       );
-      gradient.addColorStop(1, dry ? `hsl(43 43% ${55 + light}%)` : puya ? '#ac7449' : '#999a5a');
+      gradient.addColorStop(1, old ? (dry?'#b38e5d':'#858752') : dry ? `hsl(43 43% ${55 + light}%)` : puya ? '#ac7449' : '#999a5a');
       ctx.fillStyle = gradient;
       ctx.beginPath();
       ctx.moveTo(x - width, y);
       ctx.quadraticCurveTo(cx - width * 0.78, cy, tx, ty);
       ctx.quadraticCurveTo(cx + width * 0.48, cy + 1, x + width, y);
       ctx.fill();
+      if(head){
+        // The grains sit along a tapered, slightly drooping branch.
+        const cool=head%3===0,stem=cool?'#795452':'#90714b';
+        const ink=cool?'#915e6a':'#ceac6c',pale=cool?'#cf9982':'#e8cf87';
+        for(let i=0;i<15;i++){
+          const t=.8+i*.0135;
+          const u=x+(tx-x)*t,v=y+(ty-y)*t;
+          const side=(i%2===0?-1:1)*(.62+1.6*Math.sin(.45+i*.18));
+          const ex=u+side+(tx-u)*.18,ey=v-3.6-1.3*Math.sin(head+i);
+          stroke([u,v],[ex,ey],.61,stem);
+          ellipse(ex,ey,.64,1.43,side*.13,i%4?ink:pale);
+        }
+      }
       if (puya) {
         ctx.lineWidth = 0.68;
         ctx.strokeStyle = '#c0baa0';
@@ -176,6 +225,25 @@ function makePlantAtlas(forms) {
         ctx.quadraticCurveTo(cx, cy, tx, ty);
         ctx.stroke();
       }
+    }
+    if(!puya && view<2){
+      // Let uneven tips of shorter grass overlap the base. Cut the
+      // silhouette itself, so their colour belongs to the patch behind.
+      const grass=seeded(1351+habit*91+view*317+kind*2009);
+      ctx.globalCompositeOperation='destination-out';
+      ctx.fillStyle='#000';
+      for(let i=0;i<158;i++){
+        const x=74+grass()*108,y=251;
+        const length=7+27*grass()**2;
+        const lean=length*(.06+.58*(grass()-.5));
+        const width=1+grass()*1.52;
+        ctx.beginPath();
+        ctx.moveTo(x-width,y);
+        ctx.quadraticCurveTo(x-.81*width,y-.46*length,x+lean,y-length);
+        ctx.quadraticCurveTo(x+.77*width,y-.55*length,x+width,y);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation='source-over';
     }
   }
   function cushion(view) {
@@ -299,6 +367,10 @@ function makePlantAtlas(forms) {
       );
     }
   });
+  for(let habit=1;habit<=3;habit++){
+    const kind=habit===2?PLANT.green:PLANT.straw;
+    for(let side=0;side<2;side++)cell(2*habit+side,3,()=>bladeFan(kind,side,habit));
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -428,13 +500,23 @@ export function closeTree(form, textured) {
     const {color,uv}=geometry.attributes;
     const bark=['#674435','#906344','#b78354','#795137','#926340'];
     const leaves=['#556c36','#7a8d49','#416046'];
-    const ink=new THREE.Color();
+    const ink=new THREE.Color(),mask=new Uint8Array(color.count);
     for(let i=0;i<color.count;i++){
       const u=uv.getX(i);
-      ink.set(u<1/COLS ? leaves[Math.floor(i/4)%3] : bark[Math.floor((u*COLS-1)*5)]);
+      mask[i]=+(u<1/COLS);
+      ink.set(mask[i] ? leaves[Math.floor(i/4)%3] : bark[Math.floor((u*COLS-1)*5)]);
       ink.multiplyScalar(color.getX(i));
       color.setXYZ(i,ink.r,ink.g,ink.b);
     }
+    // These trees serve the cuttable woodland as well as the upland
+    // paper trees. Keep all the wood and the perch mesh. Draw one spray
+    // at each fork instead of three intersecting untextured diamonds.
+    const colours=(form.colours??[0x303f2b,0x556c36,0x91a958])
+      .map(hex=>[hex>>16,hex>>8&255,hex&255]);
+    const tips=form.tips.map(({center:p,width:w,height:h,turn:a},i)=>({
+      p,w,h,a,seed:i%6,reach:.025*Math.max(0,(p.y-.28)/.72)**2,
+    }));
+    geometry.userData.sprays={mask,colours,tips};
   }
   return geometry;
 }
@@ -592,25 +674,50 @@ export function createLandscapePlants(withTextures) {
         }else{
           bool face=uv.y>.75;
           bool leftEdge=uv.x<.0625;
+          float width=1.;
+          if(plantKind<2.){
+            // Use the empty six cells next to the bark on row four for
+            // three more pairs of side/end views. A turn or change of
+            // zoom must never change the form selected for this root.
+            vec2 root=instanceMatrix[3].xz;
+            float type=fract(dot(fract(root*vec2(.173,.089)),vec2(13.19,7.47)));
+            float stride=fract(type*7.73);
+            // Offset the two ranks a little at shoulder height.
+            float side=face?1.:-1.;
+            float flare=side*(stride-.5);
+            width=1.01+.29*flare;
+            transformed.y*=.96+.34*flare;
+            if(type>.39){
+              float tile=type>.941 ? 6. : 2.+2.*plantKind;
+              vMapUv+=vec2((tile+float(!face)-plantKind)*.125,face?-.75:-.5);
+            }
+          }
           float inset=0.;
           if(plantKind==4.)inset=leftEdge?12.:-18.;
           else if(position.y>0.){
             if(plantKind==3.)inset=leftEdge?114.:-50.;
-            else if(face)inset=leftEdge?118.:0.;
-            else inset=leftEdge?98.:-50.;
+            else inset=leftEdge?38.:-38.;
           }
           // The atlas spans .984 of each cell. On the end view, forward
           // in the texture corresponds to decreasing model z.
           vMapUv.x+=inset/2048.;
           transformed.xz+=(face?vec2(1.,0.):vec2(0.,-1.))*(inset/(148.*.984));
+          transformed.xz*=width;
         }
         #endif
         if(uv.y < .5 && plantKind != 2.0) transformed.y *= .24;
-        float bend=transformed.y*transformed.y*(plantKind < 2.0 ? .074 : .015);
+        if(plantKind<2.){
+          // Light reaches the arch of each leaf before the old sheath.
+          float crown=clamp(position.y*.93,0.,1.);
+          vColor.rgb*=mix(vec3(.64,.69,.58),vec3(1.25,1.24,1.1),crown);
+        }
+        float bend=max(0.,transformed.y)*max(0.,transformed.y)*(plantKind < 2.0 ? .19 : .015);
         vec2 footWind = instanceMatrix[3].xz;
         if(distance(footWind,cameraPosition.xz)<240.){
-          transformed.xz += bendInWind(footWind,uWindTime,windGust(footWind,uWindTime))*bend
-            *(1.-smoothstep(140.,240.,distance(footWind,cameraPosition.xz)));
+          vec2 air=bendInWind(footWind,uWindTime,windGust(footWind,uWindTime-.15));
+          float reach=1.-smoothstep(140.,240.,distance(footWind,cameraPosition.xz));
+          transformed.xz+=air*bend*reach;
+          if(plantKind<2.)vColor.rgb*=1.+(.35*length(air)-.12)*reach*max(0.,transformed.y);
         }
       `,
         );

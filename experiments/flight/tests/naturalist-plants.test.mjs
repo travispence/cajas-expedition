@@ -101,6 +101,37 @@ test('the swordbill lookout supports both feet within one millimetre at the insp
   }
 });
 
+test('the swordbill’s supporting crown retains all 162 insertions and tips through the lens',()=>{
+  const stamp=(p,i)=>[p.getX(i),p.getY(i),p.getZ(i)].join('/');
+  for(const seed of [155,526]){
+    const walk=makeValleyPlant('passiflora',seed,2).geometry;
+    const fine=makeValleyPlant('passiflora',seed,3).geometry;
+    const points=walk.attributes.position,standing=new Set();
+    for(let i=0;i<points.count;i++)standing.add(stamp(points,i));
+    const {position,uv}=fine.attributes;
+    let bases=0,tips=0,spurs=0;
+    const styles=new Set();
+    for(let i=0;i<uv.count;i++){
+      const u=uv.getX(i),v=uv.getY(i);
+      if(u< -5 || u> -4 || v<1.5)continue;
+      const rank=Math.floor((v+.5)*.5);
+      styles.add(rank);
+      const t=v-2*rank;
+      assert.ok(t>=0 && t<=1);
+      if(t!==0&&t!==1)continue;
+      assert.equal(u,-4.5);
+      if(!standing.has(stamp(position,i)))spurs++;
+      else if(t===0)bases++;
+      else tips++;
+    }
+    // Only the three woody spurs by the flowers gain a pair of
+    // new blades each. Their end points have no walking counterpart.
+    assert.deepEqual([bases,tips,spurs],[162,162,12]);
+    assert.equal(styles.size,7);
+    walk.dispose();fine.dispose();
+  }
+});
+
 test('all three passionflower tubes retain the probing axis on subsequent visits',async()=>{
   const {passionVine}=await import('../js/llaviucu/flora-bloom.js');
   const {plantMesh}=await import('../js/illincocha/plant-mesh.js');

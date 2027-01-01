@@ -46,6 +46,19 @@ export function chooseCrop(view,camera,zoom){
   view.pitch=clamp(base.pitch+weight*view.closeCrop.pitch,-1.42,1.42);
 }
 
+// Keep a staged encounter inside an untouched viewfinder after a turn
+// of the phone. Once the player composes, update only the reset preset.
+// There is no pan or tracking, even while a dragonfly is in mid-air.
+export function resizeOpening(view,aspect){
+  if(!view.fitZoom||!(aspect>0))return false;
+  const zoom=view.fitZoom(aspect);
+  view.opening.zoom=zoom;
+  if(view.manualAim||view.marked||view.zoom===zoom)return false;
+  view.zoom=zoom;
+  view.detent=zoom;
+  return true;
+}
+
 export function holdAim(view){
   view.manualAim=true;
   view.closeCrop=null;

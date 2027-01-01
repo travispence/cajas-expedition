@@ -100,6 +100,53 @@ export const ringGLSL = `
   }
 `;
 
+// Resolve two oblique wave trains in metres along and across the wind.
+// Their crests turn slowly. Use the same phase for a stem, the water
+// normal beneath it and a swimmer. Smaller texture ripples stay optical.
+// Heights derive from the lake's original .011 and .018 steepnesses.
+const trains=[
+  [1.87, .68,4.41, .00552,4.1,1.57, .88],
+  [6.37,-2.91,8.29,.00257,4.6,2.40,-1.23],
+];
+const curls=[[.206,.083,-.116],[.072,-.272,-.09]];
+
+export function gravityAt(u,v,t,shortResponse=1){
+  const [[au,av,at],[bu,bv,bt]]=curls;
+  const a=au*u+av*v+at*t,b=bu*u+bv*v+bt*t;
+  const sa=Math.sin(a),sb=Math.sin(b),ca=Math.cos(a),cb=Math.cos(b);
+  let height=0,along=0,across=0;
+  for(let i=0;i<2;i++){
+    const [x,y,omega,h,bias,p,q]=trains[i];
+    const phase=x*u+y*v-omega*t+bias+p*sa+q*sb;
+    const amplitude=i===0?h:h*shortResponse;
+    const gradient=-amplitude*Math.cos(phase);
+    height-=amplitude*Math.sin(phase);
+    along+=gradient*(x+p*ca*au+q*cb*bu);
+    across+=gradient*(y+p*ca*av+q*cb*bv);
+  }
+  return {height,along,across};
+}
+
+const column=(rows,i)=>'vec2('+rows.map(row=>row[i].toFixed(5)).join(',')+')';
+export const gravityGLSL=`
+  const vec2 waveU=${column(trains,0)},waveV=${column(trains,1)};
+  const vec2 turnU=${column(curls,0)},turnV=${column(curls,1)};
+  const vec2 bendA=${column(trains,5)},bendB=${column(trains,6)};
+  vec2 waveTurns(vec2 p,float t){
+    return turnU*p.x+turnV*p.y+${column(curls,2)}*t;
+  }
+  vec2 wavePhase(vec2 p,float t,vec2 turns){
+    vec2 swing=sin(turns);
+    return waveU*p.x+waveV*p.y-${column(trains,2)}*t+
+      ${column(trains,4)}+bendA*swing.x+bendB*swing.y;
+  }
+  vec2 waveNormal(vec2 phase,vec2 turns,vec2 band){
+    vec2 slope=${column(trains,3)}*band*cos(phase);
+    vec2 bend=cos(turns)*vec2(dot(slope,bendA),dot(slope,bendB));
+    return vec2(dot(slope,waveU)+dot(bend,turnU),dot(slope,waveV)+dot(bend,turnV));
+  }
+`;
+
 // Two periodic slope fields. Each combines many oblique waves with a
 // random phase. Only the tile is baked. Independent wind-space drift and
 // mip filtering keep even the compressed, near-horizontal view stable.

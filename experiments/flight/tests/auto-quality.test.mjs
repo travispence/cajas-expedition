@@ -65,6 +65,28 @@ test('acute stalls drop straight to the lowest tier and pause clears partial tim
   assert.equal(tv.state().simpleOverlays, true);
 });
 
+test('the lens can prepare during a sustained automatic rise without changing detail early', () => {
+  const auto=createAutoQuality();
+  for(let i=1;i<=12;i++){
+    const reading=auto.sample(60,1);
+    assert.equal(reading.prepareHigh,i>=6&&i<12);
+    assert.equal(reading.detail,i<12?'medium':'high');
+  }
+  auto.select('auto');
+  assert.ok(auto.sample(60,7).prepareHigh);
+  auto.pause();
+  assert.ok(!auto.sample(60,1).prepareHigh);
+  auto.sample(60,4);
+  assert.ok(!auto.sample(30,2).prepareHigh);
+  assert.ok(!auto.sample(60,2).prepareHigh);
+  for(const preset of ['low','medium','high']){
+    auto.select(preset);
+    assert.ok(!auto.sample(60,9).prepareHigh);
+  }
+  const tv=createAutoQuality({androidTv:true});
+  for(let i=0;i<30;i++)assert.ok(!tv.sample(60,1).prepareHigh);
+});
+
 test('layer choices survive reloads and leave automatic resolution independent',()=>{
   const old=sanitizePreferences({quality:'high',vegetation:true,shadowDetail:'invalid',waterDetail:true});
   assert.deepEqual(sceneryQuality('medium',old),{vegetation:'medium',water:'medium',shadows:true});

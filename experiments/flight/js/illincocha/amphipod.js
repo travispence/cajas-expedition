@@ -58,6 +58,17 @@ function antenna(c,x,y,a,segments,length,time,side,view,depth){
   }
 }
 
+// The three pairs pass a wave forwards beneath the abdomen. Both sides of
+// a pair open together on the power stroke and fold for the return.
+// The slow underlying modulation keeps a resting animal ventilating.
+export const paddlePhase=t=>t*15.2+.89*Math.sin(1.08*t)+.42*Math.sin(2.56*t);
+export function paddleStroke(t,index,swim=0){
+  const beat=paddlePhase(t)+index*.89;
+  const drive=.5+.5*Math.sin(beat);
+  const angle=1.89+.08*swim+(.41+.26*swim)*Math.cos(beat);
+  return {angle,drive};
+}
+
 function legs(c,plan,t,swim,far,view,depth){
   const {joints:j,axes:a}=plan;
   const phase=(far?Math.PI:0)+t*9;
@@ -128,18 +139,26 @@ function legs(c,plan,t,swim,far,view,depth){
   }
   if(view<.15)return;
   c.save();c.scale(view,1);
-  // Pleopods beat in a travelling wave under the abdomen.
+  // Three paired, two-branched fans. Fine hairs spread with the paddles.
   for(let i=8;i<11;i++){
-    const p=move(j[i],a[i]+Math.PI/2,depths[i]*.8);
-    const dir=1.9+.32*swim+.61*Math.sin(phase*1.3+i*.72)*(.29+.71*swim);
-    const knee=move(p,dir,.44);
-    limb([p,knee],.14);
+    const p=move(j[i],a[i]+Math.PI/2,depths[i]*.79);
+    const {angle,drive}=paddleStroke(t,i-8,swim);
+    const dir=angle+(far?.077:-.035);
+    const knee=move(p,dir,.39);
+    limb([p,knee],.118);
     for(let k=0;k<2;k++){
-      const angle=dir-.04+.31*k;
-      pen(c,[knee,move(knee,angle,.53)],.048,shadow);
-      for(let n=0;n<8;n++){
-        const q=move(knee,angle,n*.065);
-        pen(c,[q,move(q,angle-.47,.19)],.012,light);
+      const axis=dir+.24*(1-drive)+(k-.5)*(.10+.31*drive);
+      const tip=move(knee,axis,.52);
+      pen(c,[knee,tip],.048,shadow);
+      if(far)continue;
+      pen(c,[knee,tip],.015,light);
+      for(let n=2;n<=9;n++){
+        const q=move(knee,axis,n*.055);
+        const reach=(.18+.113*drive)*(.83+.17*Math.sin(n*.38));
+        const bristle=axis+(k?1:-1)*(.18+.55*drive);
+        pen(c,[q,move(q,bristle,reach*.45),move(q,bristle+.095,reach)],.012,'#aa8c5c');
+        const ring=move(q,axis+1.57,.029);
+        pen(c,[q,ring],.013,'#ad9569');
       }
     }
   }
@@ -164,7 +183,12 @@ export function drawAmphipod(c,time,swim=0,ink=false,turn=-1){
   const view=Math.min(1,Math.abs(side)),depth=Math.sqrt(1-view*view);
   c.scale(side<0?-1:1,1);
   const rng=randomSequence(5435);
-  const hair=time*1.75;
+  // Short, separate bouts of probing between strokes. The lower pair
+  // sweeps farther. Keep the bases seated against the head.
+  const sample=.5+.5*Math.sin(.88*time+1.09*Math.sin(time*1.71));
+  const hair=time*1.63+.45*Math.sin(time*2.35);
+  const reach=(1-swim)*sample*sample;
+  const mouth=.055+.13*reach;
   const head=(angle,fn)=>{
     c.save();plate(c,j[0],angle,lengths[0],1.39,view);fn();c.restore();
   };
@@ -175,9 +199,9 @@ export function drawAmphipod(c,time,swim=0,ink=false,turn=-1){
     c.save();c.translate((.46+sign*.33)*(1-view),.13*(1-view));
     // As the head turns towards us the upper pair opens laterally.
     // The lower, longer pair clears the mouth instead of crossing it.
-    antenna(c,(.085+.005*m)*view,.25,3.49+.235*view-.095*m,15,2.23-.05*m,
+    antenna(c,(.085+.005*m)*view,.25,3.49+.235*view-.095*m+.095*reach,15,2.23-.05*m,
       hair+.35*(1+hand),sign,view,depth);
-    antenna(c,(.16+.03*m)*view,.67,2.99+.17*view+.02*m,22,3.62-.14*m,
+    antenna(c,(.16+.03*m)*view,.67,2.99+.17*view+.02*m-.20*reach,22,3.62-.14*m,
       hair+.48+.3*hand,sign,view,depth);
     c.restore();
   };
@@ -227,7 +251,7 @@ export function drawAmphipod(c,time,swim=0,ink=false,turn=-1){
   }
   head(a[0],()=>{
     for(let i=0;i<6;i++){
-      const p=[.24+.082*i,.92],q=move(p,2.07-.09*i+.15*Math.sin(hair*5+i),.39);
+      const p=[.24+.082*i,.92],q=move(p,2.07-.09*i+mouth*Math.sin(hair*5+i),.39);
       pen(c,[p,q,move(q,3.23,.16)],.082,'#493623');
     }
     c.beginPath();

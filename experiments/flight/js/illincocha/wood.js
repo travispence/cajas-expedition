@@ -34,6 +34,10 @@ export function woodPlan(world) {
       const slot={...p,id:'illincocha/'+t.id+'/'+seats.length,kind:'tree',treeName:byType[t.type],
         parent:'illincocha/'+t.id,feature,rootX,rootZ,heading:side*Math.PI/2,
         height:p.y-rootY,bark:feature==='bark',taken:null};
+      if(feature!=='bark' && feature!=='lookout'){
+        slot.bearingArm=true;
+        slot.twig={x,z};
+      }
       if(feature==='leaf')slot.leaf=local(dx+.026*side,dy+.107,dz);
       seats.push(slot);
     };

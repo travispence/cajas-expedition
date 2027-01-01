@@ -211,6 +211,9 @@ function cliffMaterial(texture){
       vec3 rock=mix(vec3(.057,.069,.077),vec3(.31,.283,.248),.48*broad+.52*cleft);
       rock=rockBeds(rock,p,1.-cliffTone.b,broad,.41*bedding+.45*chip+.14*cleft,footprint);
       rock*=max(.29,.49+.54*chip+.44*dust+.89*fracture);
+      float weathered=flakeRelief(uRockTile,p,broad,chip,footprint)*smoothstep(42.,121.,distance(p,cameraPosition));
+      rock=weatheredFace(rock,weathered,broad,chip);
+      float lipHeight=rockShoulder(rock,p,normalize(cliffNorm),cliffTone.b,broad,chip,weathered,footprint);
       float closeStone=(1.-smoothstep(50.,260.,distance(cameraPosition,p)))*(1.-smoothstep(.033,.15,footprint));
       if(closeStone>.001){
         vec2 grain=uv+vec2(.44,-.22)*face;
@@ -226,7 +229,7 @@ function cliffMaterial(texture){
       totalEmissiveRadiance+=diffuseColor.rgb*.10;
     `).replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
-      normal=fracturedNormal(normal,vViewPosition,.59*chip+fracture,
+      normal=fracturedNormal(normal,vViewPosition,.59*chip+fracture+weathered+1.76*lipHeight,
         .18*bare*smoothstep(.035,.47,footprint)*(1.-smoothstep(2.,7.,footprint)));
     `);
   };

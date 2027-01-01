@@ -23,18 +23,24 @@ function slab(form,hash){
   const vertices=rows.map(([cross,lift],j)=>Array.from({length:6},(_,i)=>{
     const end=i===0||i===5;
     const rand=n=>hash(i*37+form*149+25,n+form*69);
-    const x=(i-2.5)*.4+(end?0:(rand(1)-.5)*.24)+cross*.105;
-    const z=cross*(end?.48:.66+.33*rand(6))+(rand(3)-.5)*.24;
-    const y=end?-2:lift<0?lift:cap[i-1]*lift*(.92+.14*rand(13+j));
+    // A joint through the shoulder continues across two broken steps.
+    // Vary the height and setback together. The skirt still reaches
+    // below the slope, within the existing protected footprint.
+    const skew=(rand(3)-.5)*.17,step=rand(11),split=rand(23);
+    const x=(i-2.5)*.4+(end?0:(rand(1)-.5)*.31)+cross*.087;
+    const z=(end?.45:1)*(j===6?1.045:j===5?.61+.27*split:j===4?.39+.178*step:
+      cross*(.61+.26*rand(6)))+skew;
+    const y=end?-2:j===5?-.65+.97*split:j===4?(.072+.74*step)*cap[i-1]:
+      lift<0?lift:cap[i-1]*lift*(.8+.24*rand(13+j));
     return [x,y,z];
   }));
-  const tint=[1.04,1.48,1.24,1.21,.96,.78];
+  const tint=[1.04,1.48,1.28,1.14,1.01,.93];
   for(let j=0;j<rows.length-1;j++){
     for(let i=0;i<vertices[j].length;i++){
       const a=points.length/3;
       for(let k=0;k<2;k++){
         const p=vertices[j+k][i];
-        const v=tint[j]*(.71+.48*hash(i+form*79,j+8))*(p[1]<0?.80:1);
+        const v=tint[j]*(.71+.48*hash(i+form*79,j+k+8))*(p[1]<0?.80:1);
         points.push(...p);
         colors.push(v,v*.99,v*.96);
       }
@@ -46,10 +52,10 @@ function slab(form,hash){
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  // Soften the two upper shoulders, retaining the seams lower down.
+  // Blend the shoulders down to the last exposed step.
   // The two copies of a shared vertex belong to adjacent strips.
   const normals=geometry.attributes.normal;
-  for(let j=1;j<=3;j++)for(let i=1;i<=4;i++){
+  for(let j=1;j<=4;j++)for(let i=1;i<=4;i++){
     const a=(j-1)*12+2*i+1,b=a+11;
     const u=new T.Vector3().fromBufferAttribute(normals,a);
     const v=new T.Vector3().fromBufferAttribute(normals,b);
@@ -68,7 +74,7 @@ export function mountainRock({meta,heights,habitat,ground,blocked,hash,noise,sur
   const {nx,ny,cell,originX=(nx-1)/2}=meta;
   const half=(ny-1)*cell/2;
   const shapes=Array.from({length:5},(_,i)=>slab(i,hash));
-  const sets=shapes.map(geometry=>({geometry,instances:[]}));
+  const sets=shapes.map(geometry=>({geometry,instances:[],bed:[]}));
   const matrix=new T.Matrix4();
   let groups=0,blocks=0;
   const amount=density==='extreme'?1:density==='light'?.25:density==='dense'?.60:0;
@@ -135,11 +141,17 @@ export function mountainRock({meta,heights,habitat,ground,blocked,hash,noise,sur
       const set=sets[shape];
       const y=ground(a,b);
       // Extend the skirt on steep slopes. Sink the back into uphill turf.
-      const drop=y-Math.min(ground(a+s*w,b+c*w),ground(a+c*l,b-s*l),ground(a-c*l,b+s*l));
+      const left=ground(a-c*l,b+s*l),right=ground(a+c*l,b-s*l);
+      const lower=ground(a+s*w,b+c*w),upper=ground(a-s*w,b-c*w);
+      const drop=y-Math.min(lower,right,left);
       const height=Math.max(rise,(rise+drop+3)*.45,grade*(w*.57+l*.17));
       matrix.set(c*l,0,s*w,a, 0,height,0,y+rise-height, -s*l,0,c*w,b, 0,0,0,1);
       surface.add(set.geometry,matrix);
       matrix.toArray(set.instances,set.instances.length);
+      // Height above a tangent plane through the actual seat of this slab.
+      // The two gradients are in its rotated, scaled X and Z coordinates.
+      // Keep the signed distance until after the triangle is interpolated.
+      set.bed.push((right-left)*.5,(lower-upper)*.5,rise-height,1/Math.max(1.4,Math.min(10,rise*.69)));
       blocks++;
       placed=true;
     }

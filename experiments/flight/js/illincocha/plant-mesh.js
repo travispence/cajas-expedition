@@ -131,5 +131,5 @@ export function plantMesh(random) {
     g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
     return g;
   }
-  return {vertex,face,quad,blade,branch,twig,leaf,bud,crown,geometry};
+  return {vertex,face,quad,blade,branch,twig,leaf,bud,crown,geometry,get vertexCount(){return positions.length/3;}};
 }

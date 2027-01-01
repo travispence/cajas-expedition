@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {rig,sides} from './llaviucu/fauna-shapes.js';
+import {makeVisitorGlove} from './visitor-glove.js';
 
 // The colours are a landscape game, not species identifications.
 export const patterns = [
@@ -31,6 +32,46 @@ function scales(){
   return map;
 }
 const material=new T.MeshBasicMaterial({map:scales(),vertexColors:true,side:T.DoubleSide,toneMapped:false});
+
+// Moving a wing through the sky changes the angle of the scales to the
+// sun and to the eye. Use a broad lobe over the curved surface, keeping
+// the dark borders, veins and pale eyespots in the original pigment.
+const wingMaterials=new WeakMap();
+function wingMaterial(light){
+  if(!light)return material;
+  if(wingMaterials.has(light))return wingMaterials.get(light);
+  const lit=material.clone();
+  lit.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,light);
+    shader.vertexShader=`
+      uniform vec3 uWingSun;
+      uniform float uWingPower,uWingNight,uWingMotion;
+    `+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      // Differentiate the arc that both fans follow. Add a little of the
+      // current flex, without creating a hard crease at a colour seam.
+      float camber=.1672*cos(38.*position.x);
+      camber+=(transformed.y-position.y)*1.27/max(.025,position.x);
+      vec3 normalWing=normalize(mat3(modelMatrix)*vec3(-camber,1.,1.42*position.z));
+      vec3 eye=normalize(cameraPosition-(modelMatrix*vec4(transformed,1.)).xyz);
+      vec3 halfRay=eye+uWingSun;
+      float alignment=abs(dot(halfRay,normalWing))/max(.001,length(halfRay));
+      float facing=abs(dot(normalWing,eye));
+      float power=clamp(uWingPower,0.,1.);
+      float blue=smoothstep(.07,.48,vColor.b-vColor.r);
+      float glint=smoothstep(.26,.99,alignment);
+      float light=.41*facing+.59*glint;
+      float strength=uWingMotion*(.42+.58*power);
+      float angle=mix(.64,light,strength);
+      vec3 sheen=vec3(.76+.41*angle,.27+.89*angle,.61+.57*angle);
+      float sun=1.+strength*.24*(abs(dot(normalWing,uWingSun))-.56);
+      float sky=(.72+.24*power)*(1.-.89*uWingNight);
+      vColor.rgb*=sky*sun*mix(vec3(1.),sheen,blue);
+    `);
+  };
+  wingMaterials.set(light,lit);
+  return lit;
+}
 
 // The full and distant cells use the same veins and outer lobes.
 // Each sheet carries its own pigment so a folded wing keeps its markings
@@ -412,14 +453,27 @@ function butterflyBody(){
   }};
 }
 
-export function makeButterflies(count) {
+export function makeButterflies(count,light) {
+  const pigment=wingMaterial(light);
   const shapes=patterns.map(pattern=>[wingGeometry(pattern,false),wingGeometry(pattern,true)]);
+  // Only the visitor on the hand needs toes which conform to a
+  // changing surface. Other airborne visitors share a tucked body.
+  let trailing;
+  function airborne(){
+    if(!trailing){
+      const rig=butterflyBody();
+      rig.probe(0,1,0,0);
+      trailing=rig.group;
+    }
+    return trailing.clone();
+  }
   return Array.from({length:count},(_,i)=>{
     const group=new T.Group();
     const body=i===0 ? butterflyBody() : null;
+    let companion;
     if(body)group.add(body.group);
     const wings=[-1,1].map(side=>{
-      const mesh=new T.Mesh(shapes[0][0],material);
+      const mesh=new T.Mesh(shapes[0][0],pigment);
       mesh.scale.x=side;group.add(mesh);
       return mesh;
     });
@@ -427,6 +481,9 @@ export function makeButterflies(count) {
       if(body){
         body.group.visible=close;
         body.probe(feeding,flight,grip,dip,flower);
+      }else if(close||companion){
+        if(!companion)group.add(companion=airborne());
+        companion.visible=close;
       }
       for(const wing of wings){
         wing.geometry=shapes[pattern][close?1:0];
@@ -442,9 +499,10 @@ export function makeButterflies(count) {
   });
 }
 
-// A gloved right hand viewed from the hiker's eyes. Sections share the same
-// tapered axis, so the cuff, knuckles and finger never slide apart in the pose.
+// Keep the cupped grip and its anchor for stones and walking tools.
+// An offered finger has its own seats for the butterfly's feet.
 export function makeGlove(cupped=false){
+  if(!cupped)return makeVisitorGlove();
   const group=new T.Group();
   const fabric=new T.MeshStandardMaterial({roughness:1,flatShading:true,vertexColors:true,side:T.DoubleSide});
   const positions=[],colours=[],tint=new T.Color();
@@ -477,22 +535,16 @@ export function makeGlove(cupped=false){
     [-.002,.002,-.036,.053,.03,suede],[-.003,.002,-.049,.038,.018,palm],
     [-.003,.002,-.057,0,0,palm]]);
   for(let i=0;i<4;i++){
-    const x=-.039+i*.026, end=(cupped?[-.112,-.113,-.101,-.091]:[-.13,-.102,-.088,-.076])[i];
-    const y=cupped?.043-i*.005:i===0?.022:-.009-i*.005;
+    const x=-.039+i*.026, end=[-.112,-.113,-.101,-.091][i];
+    const y=.043-i*.005;
     tube([[x,0,-.026,.014,.019],[x,.002,-.046,.014,.018,leather],
       [x,y*.5,end*.68,.013,.015,leather],[x,y*.62,end*.72,.0135,.015,palm],
       [x,y,end+.01,.012,.013,suede],[x,y,end+.003,.009,.009,leather],
       [x,y,end,0,0,leather]]);
   }
-  if(cupped){
-    tube([[-.024,-.015,.035,.02,.02],[-.051,.013,.008,.02,.023,suede],
-      [-.056,.04,-.018,.018,.02,leather],[-.049,.058,-.039,.016,.015,leather],
-      [-.041,.062,-.054,0,0,palm]]);
-  }else{
-    tube([[-.024,-.015,.035,.02,.02],[-.054,-.019,.003,.021,.022,suede],
-      [-.068,-.014,-.031,.017,.018,leather],[-.067,-.014,-.046,.016,.014,leather],
-      [-.065,-.012,-.057,0,0,palm]]);
-  }
+  tube([[-.024,-.015,.035,.02,.02],[-.051,.013,.008,.02,.023,suede],
+    [-.056,.04,-.018,.018,.02,leather],[-.049,.058,-.039,.016,.015,leather],
+    [-.041,.062,-.054,0,0,palm]]);
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(colours,3));

@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 
 import { FLOW, PERIOD, START_HOUR, SECONDS_PER_HOUR, clockMinutes, strikesFor, weatherAt, wrap } from './weather-field.js';
 import { sampleSequence, DURATION } from './satellite-weather.js';
+import { gustAt } from './landscape-weather.js';
 import { createLightning } from './lightning.js';
 export { sampleWeather } from './weather-field.js';
 
@@ -84,7 +85,7 @@ export function weatherLighting({scene,hemi,sun,ambient,sunDirection,reduced,sof
     for(const d of drops)d.visible=false;
     bolt?.update(null);
   }
-  function apply(world,frame,distance,scans){
+  function apply(world,frame,distance,scans,eye){
     const {day,cover,rain,hail,angle,flash}=frame;
     const strength=day*(1-.91*cover);
     const {top,horizon,cloud,water,plants}=paintWeatherColours(frame,palette);
@@ -118,8 +119,11 @@ export function weatherLighting({scene,hemi,sun,ambient,sunDirection,reduced,sof
       const level=i?frame.hailHere:frame.rainHere;
       d.visible=level>.015;
       const u=d.material.uniforms;
-      u.clock.value=frame.clock;
-      u.gust.value=frame.wind.gain;
+      // The light can be held while a player frames a photograph.
+      // Falling drops stay in the same local air as the leaves.
+      const local=frame.replay?frame.clock:world.windTime??frame.clock;
+      u.clock.value=local;
+      u.gust.value=frame.wind.gain*(.83+.32*gustAt(eye.x,eye.z,local));
       u.strength.value=level*(i ? .93 : .32)*(.35+.65*day)*(1-.68*frame.shelter);
     });
   }
@@ -218,7 +222,7 @@ export function livingWeather({scene,hemi,sun,ambient,sunDirection,reduced,softw
     frame.replay=Boolean(replay);
     const canopy=world.canopyCover?.(eye.x,eye.z)??0;
     frame.shelter=canopy ? canopy*(1-THREE.MathUtils.smoothstep(eye.y-world.sampleHeight(eye.x,eye.z),3,10)) : 0;
-    light.apply(world,frame,distance,reference?null:active?.map);
+    light.apply(world,frame,distance,reference?null:active?.map,eye);
   }
   return {
     update,reset,seek,

@@ -31,15 +31,58 @@ const matureBark=`
   }
 `;
 
-// Vertex colours hold the large-scale leaf. The two reserved portions
-// of the existing UV channel describe cross sections of real blades.
+// A triangular envelope represents a leafy shoot only a few pixels
+// long in the field camera. The narrow axis meets the supporting stem
+// at x=0, t=0. Keep a terminal leaf all the way to the actual tip, where
+// a bead can sit. The small side leaves alternate as they climb the axis.
+const mossLeaves=`
+        }else if(vMapUv.x< -7.5){
+          float skirt=step(vMapUv.x,-9.5);
+          float x=2.*(vMapUv.x+(skirt>.5?10.5:8.5));
+          float rank=floor((1.5-vMapUv.y)*.5);
+          float t=vMapUv.y+rank*2.;
+          float px=clamp(.53*fwidth(x)+.69*fwidth(t),.008,.56);
+          float lean=.041*(rank-2.)*t*(1.-t);
+          x-=lean;
+          float centre=abs(x);
+          float fold=1.-smoothstep(.014,.047+px,centre);
+          float inside=(.064+.12*skirt)*(1.-.57*t)-centre;
+          float gleam=.26*fold;
+          for(int i=0;i<5;i++){
+            float j=float(i);
+            float side=mod(j+rank,2.)*2.-1.;
+            float begin=.018+.133*j;
+            float age=clamp((t-begin)/(.454-.031*j),0.,1.);
+            float width=4.*age*(1.-age);
+            float mid=side*(.51-.096*j+.046*skirt)*(1.36-.36*age)*age;
+            float r=x-mid;
+            float blade=(.273-.031*j)*width*(1.12-.34*age)-abs(r);
+            if(age>0. && age<1. && blade>inside){
+              inside=blade;
+              float rib=1.-smoothstep(.011,.035+px,abs(r));
+              gleam=.23*rib+.17*side*smoothstep(-.13,.13,r)+.13*age;
+            }
+          }
+          float apex=clamp((t-.50)*2.,0.,1.);
+          inside=max(inside,apex*(1.-apex)*.55-centre);
+          float coverage=smoothstep(-.39*px,.61*px,inside);
+          diffuseColor.a*=mix(coverage,.69,smoothstep(.33,.56,px));
+          float back=gl_FrontFacing?organLight:-organLight;
+          float gleamAtLens=gleam*(1.-smoothstep(.12,.47,px));
+          diffuseColor.rgb*=.83+.061*rank+.25*valleyDay*abs(back)+gleamAtLens;
+          diffuseColor.rgb+=vec3(.043,.063,.008)*fold*(.4+.6*t);
+`;
+
+// Vertex colours hold the large-scale leaf. Reserved portions of the
+// existing UV channel describe cross sections of real blades.
 // Follow their own curvature. Stop engraving veins when either axis
 // becomes too small to resolve. No extra maps or draw passes.
 const veins=`
-  if(vMapUv.x< -3.5){
+  if(vMapUv.x< -3.5 && vMapUv.x> -7.5){
     bool bank=vMapUv.x< -5.5;
     float x=2.*(vMapUv.x+(bank?6.5:4.5));
-    float variant=bank?floor((vMapUv.y+.5)*.5):0.;
+    bool host=!bank && vMapUv.y>1.5;
+    float variant=(bank||host)?floor((vMapUv.y+.5)*.5):0.;
     float t=vMapUv.y-variant*2.,u=abs(x),dx=fwidth(x),dt=fwidth(t);
     float readout=1.-smoothstep(.034,.115,max(.46*dx,dt));
     if(readout>.001){
@@ -52,7 +95,29 @@ const veins=`
       float inner=smoothstep(.01,.09,u)*(1.-margin);
       vec3 colour=diffuseColor.rgb;
       float edge=twigLine(1.-u,.02,dx);
-      if(!bank){
+      if(host){
+        // The midrib feeds lateral veins that turn and join just
+        // inside the margin. Keep the far side slightly out of step.
+        float n=6.+mod(variant,3.);
+        float lane=n*t-u*(.57+.32*t+.29*u)+.11*sin(7.*t+variant)+.15*sign(x)+.055*weathered;
+        float arc=fract(lane+.5)-.5;
+        float foot=n*dt+1.14*dx;
+        float inside=.85+.064*sin(6.283185*arc)-u+.029*(weathered-.5);
+        float curl=twigLine(abs(inside),.011,dx+.24*foot)*smoothstep(.68,.82,u);
+        float spur=twigLine(abs(arc),.029-.012*u,foot)*smoothstep(-.02,.09,inside);
+        float lateral=max(curl*.63,spur)*inner;
+        float mesh=abs(fract(8.2*u+.45*abs(arc)+.38*green-.75*t)-.5);
+        float fine=twigLine(mesh,.044,8.2*dx+.5*foot)*inner;
+        float mid=twigLine(u,.036-.026*t,dx);
+        float rib=twigLine(abs(arc+.084),.089,foot)-twigLine(abs(arc-.075),.068,foot);
+        float raised=1.-smoothstep(.13,.54,foot);
+        float nap=1.-smoothstep(.009,.048,max(.5*dx,dt));
+        colour*=.71+.43*weathered+.19*green+.24*(cells-.5)*nap+.12*rib*inner*raised;
+        colour+=vec3(.027,.018,.004)*old;
+        colour+=vec3(.162,.179,.052)*(.91*mid+.58*lateral+.12*fine+.13*edge);
+        float worn=smoothstep(.70,.86,old+.08*margin);
+        colour=mix(colour,vec3(.16,.081,.016)*(.8+.4*green),.55*worn*(1.-mid));
+      }else if(!bank){
         // One strong pair of longitudinal nerves, a reticulate ladder
         // of cross veins and a muted reddish underside to the ridges.
         float mid=twigLine(u,.036-.018*t,dx);
@@ -147,8 +212,7 @@ export function forestMaterial(world,atlas,bindSway,blend=false) {
     material.onBeforeCompile=shader=>{
       if(bindSway){
         bindSway(shader);
-        // Above the highest feeding spur, sway in phase with the native
-        // canopy. The shared shader handles shelter and reduced motion.
+        // The canopy, occupied forks and their shadows use the same bend.
         shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
           #include <begin_vertex>
           #ifdef USE_INSTANCING
@@ -164,17 +228,17 @@ export function forestMaterial(world,atlas,bindSway,blend=false) {
               transformed.xz+=.004*tip;
               transformed.y+=.0054*length(tip)*sin(uCrownTime*3.67+order*1.957-.94*along);
             }
-            if(position.y>4.){
-              vec3 crown=transformed;
-              swayCrown(crown,(modelMatrix*instanceMatrix[3]).xz);
-              transformed.xz+=(crown.xz-transformed.xz)*5.*smoothstep(4.,11.,position.y);
-            }
+            vec3 crown=transformed;
+            swayCrown(crown,(modelMatrix*instanceMatrix[3]).xyz);
+            transformed=crown;
           #endif
         `);
       }
       // A single shared program shades distant cutouts and close botanical
       // organs. Negative U selects plain pigment (-1), blade (-2), or petal
-      // (-3), or local vein coordinates (-5 to -4 and -7 to -6).
+      // (-3), local vein coordinates (-5 to -4 and -7 to -6), or
+      // the leafy moss shoots (-9 to -8), trailing stems (-11 to -10)
+      // and continuous felt beneath them (-13 to -12).
       // Tangent-aligned bark begins at .5, fine sprays at 2.
       shader.uniforms.valleySun=maps?.sun??{value:new Vector3(-.53,.69,-.49).normalize()};
       shader.uniforms.valleyDay=maps?.strength??{value:1};
@@ -286,6 +350,16 @@ export function forestMaterial(world,atlas,bindSway,blend=false) {
           ${maps?.leaves ? 'diffuseColor*=texture2D(valleyLeaves,vMapUv-vec2(2.,0.));'
             : 'diffuseColor*=texture2D(map,vec2(.002,.003)+fract((vMapUv-vec2(2.,0.))*vec2(12.,9.))*vec2(.121,.244));'}
           diffuseColor.a*=organLight;
+        }else if(vMapUv.x< -11.5){
+          ${maps?.moss ? `
+            vec2 bed=vMapUv+vec2(12.5,0.);
+            vec3 fibre=texture2D(valleyMoss,bed*vec2(2.87,3.19)).rgb;
+            vec3 fleck=texture2D(valleyMoss,vec2(bed.y,-bed.x)*7.82).rgb;
+            float cover=smoothstep(.074,.32,.39*fibre.g+.61*fleck.g);
+            diffuseColor.rgb*=vec3(.48,.43,.37)+vec3(.76,.9,.81)*cover;
+            diffuseColor.rgb+=.043*fibre+.016*fleck;
+          ` : ''}
+        ${mossLeaves}
         }else if(vMapUv.x< -1.5){
           // A leaf's matte underside reflects diffuse sky. A petal
           // transmits more of the sunlight reaching its far side.
@@ -301,7 +375,7 @@ export function forestMaterial(world,atlas,bindSway,blend=false) {
     };
   }
   if(blend)blendModels(material,world.sampleCoverage);
-  world.lightPlants(material,{leaf:.69,facets:true});
+  world.lightPlants(material,{leaf:.69,facets:true,grove:Boolean(bindSway)});
   return material;
 }
 

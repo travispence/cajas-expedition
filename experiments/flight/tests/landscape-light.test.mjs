@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
-import {mountainLight,alpineGLSL,landscapeLight,ridgeSunlight,playerShadows,shareGeometry,freezeStatic,finishOpaqueFrame,sunDepth} from '../js/alpine-light.js';
+import {mountainLight,alpineGLSL,landscapeLight,ridgeSunlight,playerShadows,shareGeometry,freezeStatic,finishOpaqueFrame,playerSun} from '../js/alpine-light.js';
 import {ringGLSL} from '../js/hydrology/surface.js';
 import {bankGLSL} from '../js/meadow-bank.js';
 import {makeTrailSurface} from '../js/trail-surface.js';
@@ -14,10 +14,10 @@ function lighting(overrides={}) {
   const time=overrides.time??{value:0};
   return {alpine,sun,strength,time,...landscapeLight({alpine,noiseGLSL:noise,sun,strength,time})};
 }
-function compile(material) {
+function compile(material,renderer=null) {
   const source=THREE.ShaderLib[material.isMeshLambertMaterial ? 'lambert' : material.toneMapped ? 'standard' : 'basic'];
   const shader={uniforms:{},vertexShader:source.vertexShader,fragmentShader:source.fragmentShader};
-  material.onBeforeCompile(shader,null);
+  material.onBeforeCompile(shader,renderer);
   return shader;
 }
 
@@ -42,7 +42,7 @@ test('each kind of plant gets its own shader, with only the data it needs',()=>{
   const kinds=[{stone:true},{ground:true},{leaf:0},{},{leaf:.55},{tips:true},{facets:true}];
   const materials=kinds.map(kind=>light(new THREE.MeshBasicMaterial({toneMapped:false}),kind));
   assert.equal(new Set(materials.map(m=>m.customProgramCacheKey())).size,kinds.length);
-  const [,,wood,,,grass,leaves]=materials.map(compile);
+  const [,,wood,,,grass,leaves]=materials.map(material=>compile(material));
   assert.doesNotMatch(wood.vertexShader,/vTip|vEyePoint/);
   assert.doesNotMatch(wood.fragmentShader,/pigment|float thin=/);
   assert.match(grass.vertexShader,/vTip=/);
@@ -106,10 +106,42 @@ test('a ridge takes only the direct sun off a rock, and rock never glows',()=>{
     assert.match(shader.fragmentShader,/outgoingLight-\(reflectedLight\.directDiffuse\+reflectedLight\.directSpecular\)\*vAir\.z/);
     assert.doesNotMatch(shader.fragmentShader,/float thin=/);
     assert.doesNotMatch(shader.vertexShader,/float facing=/);
-    const wet=shader.fragmentShader.indexOf('if(uWetness>.001)');
+    assert.match(shader.vertexShader,/fourth=air\.w;/);
+    assert.match(shader.fragmentShader,/float localWet=clamp\(vAir\.w/);
+    const wet=shader.fragmentShader.indexOf('if(localWet>.001)');
     assert.ok(wet>shader.fragmentShader.indexOf('outgoingLight-(reflectedLight.directDiffuse'),
       'remove blocked direct light before wet surfaces absorb the remaining light');
   }
+});
+
+test('the moving front wets a distant patch on its own clock without redrawing the ridge',()=>{
+  const alpine=mountainLight({nx:2,ny:3,cell:40},[10,20,30,40,50,60],0);
+  const cell=alpine.uCell={value:new THREE.Vector4(70,15,20,-1)};
+  alpine.uWetness={value:.35};
+  alpine.uMist.value=0;
+  const map=landscapeLight({alpine,noiseGLSL:noise,sun:{value:new THREE.Vector3(0,.6,.8)},
+    strength:{value:1},time:{value:10}});
+  const passes=[],camera=new THREE.PerspectiveCamera();
+  const renderer={getRenderTarget:()=>null,setRenderTarget(){},
+    render:scene=>passes.push(scene.children[0].material)};
+  const draw=()=>map.update(renderer,camera);
+  draw();
+  const [ridge,front]=passes;
+  assert.equal(front.uniforms.uCell,cell);
+  assert.equal(front.uniforms.uWetness,alpine.uWetness);
+  assert.match(front.fragmentShader,/ridge\+\(1\.-ridge\)\*cover,surfaceFilm\(p,uWetness\)/);
+  assert.match(front.fragmentShader,/dot\(weatherBand\(p\)\.yzw,vec3\(1\.23,\.83,\.66\)\)/);
+  assert.match(alpineGLSL,/float sunlightBlocked\(vec4 air\)\{return air\.b;\}/);
+  const plant=compile(map.light(new THREE.MeshBasicMaterial(),{tips:true}));
+  assert.match(plant.vertexShader,/\.75,\.85,\.87\),air\.w/);
+  draw();
+  cell.value.z+=.08;draw();
+  cell.value.x+=300;draw();
+  cell.value.w=.44;draw();
+  cell.value.z+=.5;draw();
+  alpine.uWetness.value=.56;draw();
+  assert.deepEqual(passes,[ridge,front,front,front,front,front]);
+  map.dispose();
 });
 
 test('distant trails get full ground mist, distance haze and ridge shade without leaf glow',()=>{
@@ -121,6 +153,8 @@ test('distant trails get full ground mist, distance haze and ridge shade without
   };
   const mesh=makeTrailSurface([{width:1.8,surface:'dirt',lines:[[[-20,-20],[20,20]]]}],world);
   const shader=compile(mesh.material);
+  assert.match(shader.vertexShader,/vTreadFilm=air\.w/);
+  assert.match(shader.fragmentShader,/localWet=clamp\(vTreadFilm/);
   assert.match(shader.vertexShader,/vAir=vec4\(1\.\*air\.x,2\.\*air\.y/);
   assert.match(shader.fragmentShader,/diffuseColor\.rgb=mix\(diffuseColor\.rgb,vec3\(\.155,\.245,\.34\),vAir\.w\)/);
   assert.match(shader.fragmentShader,/outgoingLight-\(reflectedLight\.directDiffuse\+reflectedLight\.directSpecular\)\*vAir\.z/);
@@ -244,13 +278,59 @@ test('air map exposes half-float texture with extension fallback and player shad
   assert.ok(Math.abs(2*32/2048-texel)<.005);
 });
 
+test('sunlit leaves use the same moving depth map as the trail, including after it resizes',()=>{
+  const pass=lighting(),{alpine,light}=pass;
+  const floor=new THREE.DataTexture();
+  Object.assign(alpine,{uUnderstory:{value:floor},uUnderstoryActive:{value:1},uTreeShade:{value:0},
+    uUnderstoryOrigin:{value:new THREE.Vector2()},uUnderstoryScale:{value:1/216}});
+  const painted=()=>new THREE.MeshBasicMaterial({toneMapped:false});
+  const foliage=light(painted(),{grove:true,facets:true});
+  const plain=light(painted(),{facets:true});
+  const scene=new THREE.Scene(),sun=new THREE.DirectionalLight(),bird=new THREE.Group(),hiker=new THREE.Group();
+  scene.add(hiker,bird,sun);
+  bird.visible=false;
+  const world={fineShadows:true,sampleHeight:()=>0,sampleBase:()=>0,treesNear:()=>true,
+    setTreeShadows:(on,area,strength)=>{alpine.uTreeShade.value=on?strength:0;}};
+  const renderer={shadowMap:{}};
+  const update=playerShadows(renderer,scene,sun,world,{group:bird},{group:hiker});
+  const botanical={shadowMap:{enabled:true,type:THREE.PCFShadowMap}};
+  assert.equal(playerSun(botanical),undefined,'the botanical walk uses a packed map for its specimen');
+  const study=compile(foliage,botanical);
+  assert.equal(study.uniforms.uSunDepth,undefined);
+  assert.doesNotMatch(study.vertexShader,/vGrove|uGroveMatrix/);
+  assert.doesNotMatch(study.fragmentShader,/sampler2DShadow|sunlightInGaps/);
+  assert.equal(study.uniforms.uUnderstory.value,floor,'the crown footprint still shades the walk');
+  const leaf=compile(foliage,renderer);
+  assert.notEqual(foliage.customProgramCacheKey(),plain.customProgramCacheKey());
+  assert.equal(leaf.uniforms.uTreeShade,alpine.uTreeShade);
+  assert.equal(leaf.uniforms.uSunDepth,playerSun(renderer).depth);
+  assert.ok(leaf.vertexShader.includes('vGrove.w=air.z+(1.-air.z)*.79*rock*near*low'));
+  assert.ok(leaf.fragmentShader.includes('coarse-vGrove.w*uLandSunlight'));
+  for(const material of [plain,light(painted(),{stone:true,grove:true}),
+    light(new THREE.MeshLambertMaterial(),{grove:true})]){
+    const shader=compile(material,renderer);
+    assert.ok(!shader.uniforms.uSunDepth&&!shader.vertexShader.includes('vGrove'));
+    assert.ok(!shader.fragmentShader.includes('sunlightInGaps'));
+  }
+  const depth=leaf.uniforms.uSunDepth.value;
+  update(new THREE.Vector3(-1,2,0),true);
+  assert.ok(leaf.uniforms.uTreeShade.value>.9);
+  assert.equal(leaf.uniforms.uGroveMatrix.value,sun.shadow.matrix);
+  assert.notEqual(leaf.uniforms.uSunDepth.value,depth);
+  assert.equal(leaf.uniforms.uSunDepth.value,sun.shadow.map.depthTexture);
+  update(new THREE.Vector3(-1,2,0),false);
+  assert.equal(leaf.uniforms.uTreeShade.value,0);
+  assert.equal(leaf.uniforms.uSunDepth.value,sun.shadow.map.depthTexture);
+  sun.shadow.map.dispose();floor.dispose();pass.dispose();alpine.uMassif.value.dispose();
+});
+
 test('the ground always has a drawn sun depth buffer to read',()=>{
   // Stand in for the GPU side of a render target, which exists once drawn.
   let gpu=new WeakMap();
   const properties={get:o=>{if(!gpu.has(o))gpu.set(o,{});return gpu.get(o);}};
   const renderer={shadowMap:{},properties},scene=new THREE.Scene(),sun=new THREE.DirectionalLight();
   const draw=()=>{if(sun.shadow.needsUpdate){properties.get(sun.shadow.map).__webglFramebuffer={};sun.shadow.needsUpdate=false;}};
-  const ready=()=>sunDepth.value===sun.shadow.map.depthTexture && Boolean(properties.get(sun.shadow.map).__webglFramebuffer);
+  const ready=()=>playerSun(renderer).depth.value===sun.shadow.map.depthTexture && Boolean(properties.get(sun.shadow.map).__webglFramebuffer);
   const parent=new THREE.Group(),hiker=new THREE.Group(),bird=new THREE.Group();
   parent.add(hiker,bird);
   bird.visible=false;

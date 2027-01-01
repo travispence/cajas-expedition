@@ -3,6 +3,7 @@
 // The surface is translucent, and never contributes to depth or picking.
 import {BufferGeometry,Float32BufferAttribute,Mesh,ShaderMaterial,DoubleSide,Color,Vector3} from '../../vendor/three.module.js';
 import { FLOW } from '../weather-field.js';
+import {bedMotionGLSL,bedUniforms} from './water-motion.js';
 
 export function waterline(){
   // Positive shore.y packs surface type plus opacity (0 = meniscus,
@@ -81,7 +82,7 @@ export function waterline(){
   return {trail,pool,echo,geometry};
 }
 
-export function marginMesh(world,geometry){
+export function marginMesh(world,geometry,currents){
   // Borrow, never change, the lake's current lighting and wave clock.
   const lake=world.waterGroup?.children.find(m=>m.material?.uniforms?.uMilfoilRow)?.material.uniforms;
   // Put the contact sheet 0.15 mm above the opaque plane, below even
@@ -89,6 +90,7 @@ export function marginMesh(world,geometry){
   // as the lake, with one further depth unit to avoid self-intersection.
   const material=new ShaderMaterial({
     uniforms:{
+      ...(currents??bedUniforms(lake)),
       uTime:lake?.uTime??{value:0},
       uWaves:lake?.uWaves??{value:null},
       uSky:lake?.uSky??{value:new Color(0xb6c6c8)},
@@ -98,15 +100,17 @@ export function marginMesh(world,geometry){
     transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
     vertexShader:`
+      ${bedMotionGLSL}
       attribute vec4 shore;
       uniform float uTime;
       varying vec4 vShore;
       varying vec2 vLocal;
       varying float vDepth;
       void main(){
-        vLocal=position.xz*1000.;
-        vec2 wet=position.xz;
-        vDepth=-position.y*1000.;
+        vec3 moving=shore.y>2.9?position:waterFlex(position,modelMatrix);
+        vLocal=moving.xz*1000.;
+        vec2 wet=moving.xz;
+        vDepth=-moving.y*1000.;
         if(shore.y>2.9){
           vec2 dir=vec2(${FLOW.x},${FLOW.z});
           vec2 offset=(mat3(modelMatrix)*position).xz;
@@ -115,20 +119,20 @@ export function marginMesh(world,geometry){
           vShore=shore;
           // Work in the patch frame to keep
           // the last tenths of a millimetre at the lake's world elevation.
-          vec3 at=cameraPosition-modelMatrix[3].xyz-mat3(modelMatrix)*vec3(position.x,0.,position.z);
+          vec3 at=cameraPosition-modelMatrix[3].xyz-mat3(modelMatrix)*vec3(moving.x,0.,moving.z);
           vec3 eye=normalize(at);
           vec2 ray=vec2(dot(eye,normalize(modelMatrix[0].xyz)),dot(eye,normalize(modelMatrix[2].xyz)));
           if(shore.y< -1.5){
-            wet+=position.y*ray/max(.27,eye.y);
+            wet+=moving.y*ray/max(.27,eye.y);
             vec2 ripple=wet*1000.;
             float wave=sin(dot(ripple,vec2(.037,.15))+uTime*2.1);
             float chop=sin(dot(ripple,vec2(-.31,.043))-uTime*3.6);
-            wet+=position.y*vec2(.067*wave+.069*chop,.067*chop);
+            wet+=moving.y*vec2(.067*wave+.069*chop,.067*chop);
             vLocal=wet*1000.;
           }else{
             // Snell's law at the air-to-water boundary.
             ray*=.751;
-            wet-=position.y*ray/sqrt(1.-dot(ray,ray));
+            wet-=moving.y*ray/sqrt(1.-dot(ray,ray));
           }
         }else{
           vShore=vec4(shore.xy,normalize(modelMatrix[0].xz)*shore.z + normalize(modelMatrix[2].xz)*shore.w);

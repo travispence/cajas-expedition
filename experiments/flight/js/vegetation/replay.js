@@ -50,13 +50,17 @@ export function loadViews() {
   return [];
 }
 
+// The field walk opens at the planted end of the shore survey. Both
+// views use the same land, while the walking camera is free to turn.
+export const butterflyBank = {x:3202.73, z:-2103.64, heading:-.53, pitch:-.25};
+
 // Match the measurement paths, including the smoothed 33-sample flight rail.
 // Sample the trail surface live. A planted foot must follow terrain edits.
 export function surveyPath(route, world, grove, here) {
   const paths = {
     walk: [3360, -2709, 2.14, -0.25, 4.6, 0.45],
     grove: [grove.x, grove.z, grove.heading, -0.135, 4.7, 0.69],
-    shore: [3202.73, -2103.64, -0.53, -0.25, 1.45, 0.74],
+    shore: [butterflyBank.x, butterflyBank.z, butterflyBank.heading, butterflyBank.pitch, 1.45, 0.74],
     sprint: [3018, -2642, 2.49, -0.165, 148.5, 0],
     glide: [3018, -2642, 2.49, -0.195, 360, 0, 19],
     boost: [2880, -2920, 2.49, -0.284, 900, 0, 71],

@@ -268,6 +268,42 @@ test('growth at a single root only uploads that slot and the detail tuft can idl
   assert.equal(display.instanceMatrix.array[8 * 16 + 5], 1);
 });
 
+test('a distant reed clump opens into six rooted sheaves within the original 18 triangles',()=>{
+  const patch={x:0,y:4,z:-5,ux:1,uz:0,halfLength:5,halfWidth:1.6,seed:99,density:.6};
+  const sites=createReedSites(()=>4);
+  const stand=createShoreReeds(new T.Group(),{patches:[patch],patchesNear:()=>[patch]},sites,{value:0});
+  stand.update(new T.Vector3(0,5,-3),'high',2200);
+  const tile=stand.tileFor(patch),g=tile.geometry,{position,sheaf}=g.attributes;
+  assert.equal(tile.count,sites(patch).length);
+  assert.equal(position.count,54);
+  assert.equal(sheaf.count,position.count);
+  assert.equal(tile.material.side,T.DoubleSide);
+  for(let i=0;i<position.count;i+=9){
+    const tip=position.getY(i+8);
+    assert.ok(tip>.49&&tip<1.15);
+    assert.equal(position.getY(i),0);
+    assert.equal(position.getY(i+1),0);
+    for(let j=i;j<i+9;j++){
+      assert.equal(sheaf.getZ(j),sheaf.getZ(i));
+      assert.ok(Math.abs(sheaf.getY(j)*tip-position.getY(j))<1e-6);
+    }
+  }
+  // The same root and yaw carry through the distance blend.
+  const roots=[],m=new T.Matrix4(),x=new T.Vector3();
+  const sample=(mesh,i)=>{
+    mesh.getMatrixAt(i,m);
+    const yaw=x.setFromMatrixColumn(m,0).normalize().toArray().map(v=>v.toFixed(5));
+    return [m.elements[12],m.elements[13],m.elements[14],...yaw].join('/');
+  };
+  for(let i=0;i<tile.count;i++)roots.push(sample(tile,i));
+  assert.equal(stand.nearMesh.count,roots.length);
+  for(let i=0;i<stand.nearMesh.count;i++)assert.ok(roots.includes(sample(stand.nearMesh,i)));
+  const shader={...T.ShaderLib.lambert,uniforms:{}};
+  tile.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/reedPigment\(vSheaf\)/);
+  assert.doesNotMatch(shader.fragmentShader,/sampler2D/);
+});
+
 test('emergent shoreline roots stay on the mapped water, keep the old perch and bind to cut recovery', () => {
   const patch = { x: 0, y: 4, z: -5, ux: 1, uz: 0, halfLength: 5, halfWidth: 1.6, seed: 99, density: 0.6 };
   const level = (x, z) => (x > 0 && z < 0 ? 4 : undefined),

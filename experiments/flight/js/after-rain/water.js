@@ -432,12 +432,15 @@ const streamFragment=`
         float shade=sunlightBlocked(air)*smoothstep(0.,.69,uSunStrength);
         float farHaze=(1.-exp(-max(0.,dist-220.)*.000095))*.52*smoothstep(0.,.8,uSunStrength);
         if(air.x+air.y+shade+farHaze>.002 || uCloudPixel.x>0.){
-          vec3 sceneCol=sceneLight(gl_FragColor.rgb);
+          // The stream and its bank are painted in sRGB. Undo both the
+          // display transfer and ACES before adding light from the air.
+          vec3 sceneCol=sceneLight(sRGBTransferEOTF(gl_FragColor).rgb);
           sceneCol*=mix(vec3(1.),vec3(.45,.62,.85),shade);
           sceneCol=mix(sceneCol,vec3(.155,.245,.34),farHaze);
           vec4 mist=mistColour(vec2(air.x,air.y*2.),sun);
           sceneCol=sceneCol*(1.-mist.a)+mist.rgb;
           gl_FragColor.rgb=displayLight(throughCloud(sceneCol,dist));
+          #include <colorspace_fragment>
         }
       }
     #endif

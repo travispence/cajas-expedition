@@ -2,6 +2,15 @@
 // the journal and the feeding animation. World units are metres.
 import {offset,ray,turn,vec} from '../illincocha/plant-mesh.js';
 
+// Three berries in reach of the hooked bill on the projecting shoot.
+// Offsets from its tip, in metres. Each has its own final approach in
+// the bird's local frame, calibrated against the model's upper mandible.
+export const ripeTips=[
+  {x:0,y:0,z:0,yaw:0,pitch:0},
+  {x:-.002,y:-.006,z:-.013,yaw:.078,pitch:-.038},
+  {x:-.003,y:-.01,z:.013,yaw:-.079,pitch:-.060},
+];
+
 // Tip and disc follow each fruit's own pedicel, including outward and
 // nodding berries. The raised edge of the hypanthium surrounds a small
 // depressed disc where the flower was shed.
@@ -54,9 +63,15 @@ export function panicle(m,f,base,sign,a,d){
     bow.lerp(base.clone().lerp(stem,.5),.5);
     m.branch([base,bow,stem,joint,f],[.0039,.0026,.0018,.00119,.00061],red,3);
   }
-  berry(m,f,joint,.0059,0x4d2b56,d,a);
+  const tips=sign>0?ripeTips.map(({x,y,z})=>offset(f,x,y,z)):[f];
+  function ripe(index,from,r,t){
+    const first=m.vertexCount;
+    berry(m,tips[index],from,r,0x4d2b56,d,t);
+    if(sign>0)(m.ripe??=[]).push({first,end:m.vertexCount});
+  }
+  ripe(0,joint,.0059,a);
   const hues=[0x4e284d,0x6c436d,0x8f4149,0xb66a4c,0x533465,0x903548,0x97a443];
-  const occupied=[[f,.0059]];
+  const occupied=tips.map(p=>[p,.0059]);
   for(let j=0;j<(d===1?3:5);j++){
     const t=a+Math.PI*j+1.48*Math.floor(j/2)+(j===4?.83:0);
     const start=stem.clone().lerp(joint,Math.floor(j/2)*.30+.09*(j%2));
@@ -67,6 +82,12 @@ export function panicle(m,f,base,sign,a,d){
     m.twig(start,branch,.00132,red,d===3?5:3);
     for(let k=0;k<(d===1?1:3);k++){
       const theta=t+(k-1)*1.92;
+      if(!k&&j+1<tips.length){
+        // Keep the two short pedicels after the fruit has been taken.
+        m.twig(joint,tips[j+1],.00086,0xb65d3c,d===3?5:3);
+        ripe(j+1,joint,.0056,theta);
+        continue;
+      }
       const end=ray(branch,theta,.008+.001*Math.sin(theta*3.42),.010+.004*Math.cos(theta*2.54));
       const r=(j===4?.00446:.0051)+.00117*Math.cos(1.76*theta);
       // Keep the ripe tip available to the bill and let neighbouring

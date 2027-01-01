@@ -1,12 +1,13 @@
 import * as T from '../../vendor/three.module.js';
 import { freezeStatic } from '../alpine-light.js';
+import { plantWind } from '../landscape-weather.js';
 import { hollowAt } from './wetlands.js';
 
 // Low, moss-covered peat mounds around the wettest depressions. This is
 // generic turf. Botanical records and the detailed Plantago rosettes remain
 // the responsibility of the existing flora collection.
 function tuft() {
-  const vertex=[],rgb=[],faces=[],sides=13;
+  const vertex=[],rgb=[],faces=[],sides=13,sites=[];
   function crown(cx,cz,sx,sz,h,turn) {
     const center=vertex.length/3;
     vertex.push(cx,h,cz);rgb.push(.94,1,.74);
@@ -21,6 +22,7 @@ function tuft() {
         const v=(1.04+.71*lobes)*[.94,.77,.49,.14][j];
         rgb.push(v,v*(1.03-.22*r*r),v*.72);
         const n=base+k,m=base+(k+1)%sides;
+        if(j<2 && (cx===0 || (k+3*j)%2))sites.push({index:n,a,span:sx});
         if(j)faces.push(n-sides,m,n,n-sides,m-sides,m);
         else faces.push(center,m,n);
       }
@@ -29,16 +31,24 @@ function tuft() {
   crown(0,0,1,.71,1,.35);
   crown(.67,.32,.52,.43,.73,.82);
   crown(-.55,-.45,.43,.36,.58,2.41);
-  // Short dry leaf tips lift the silhouette in low, raking light.
-  for(let i=0;i<42;i++){
-    const a=i*2.39996,r=.77*Math.sqrt((i+.5)/42);
-    const x=r*Math.cos(a),z=.71*r*Math.sin(a),y=.94-.55*r*r;
-    const j=vertex.length/3,dx=.023*Math.cos(a+.9),dz=.023*Math.sin(a+.9);
-    vertex.push(x-dx,y-.13,z-dz, x+dx,y-.13,z+dz, x*1.14,y+.12+.065*Math.cos(a*9),z*1.14);
-    rgb.push(.32,.48,.13,.55,.76,.19,1.49,1.21,.53);
-    faces.push(j,j+1,j+2);
+  // Pairs of narrow shoots emerge from actual points on all three
+  // lobes. The compact mat stays planted. Only the free ends give.
+  const flex=Array(vertex.length/3).fill(0);
+  for(const {index,a,span} of sites){
+    const x=vertex[3*index],y=vertex[3*index+1],z=vertex[3*index+2];
+    const seed=.5+.5*Math.sin(4.37*index);
+    for(let i=0;i<2;i++){
+      const tilt=a+seed*1.8+i*2.17,dx=Math.cos(tilt),dz=Math.sin(tilt);
+      const w=.017*span,h=span*(.086+.137*seed)*(i?.69:1);
+      const j=vertex.length/3;
+      vertex.push(x-w*dz,y-.048,z+w*dx, x+w*dz,y-.048,z-w*dx, x+.47*h*dx,y+h,z+.47*h*dz);
+      rgb.push(.49,.54,.19,.61,.74,.21,1.19+.46*seed,1.38,.51);
+      faces.push(j,j+1,j+2);
+      flex.push(0,0,Math.round(h*830));
+    }
   }
   const geometry=new T.BufferGeometry();
+  geometry.setAttribute('shoot',new T.Uint8BufferAttribute(flex,1,true));
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertex,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   geometry.setIndex(faces);
@@ -48,7 +58,7 @@ function tuft() {
 
 const spacing=1.04, margin=5, maxRadius=21;
 const capacity=Math.ceil(Math.PI*((maxRadius+margin)/spacing+Math.SQRT2)**2);
-export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,ground,suitable,turf,tread,views}) {
+export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,ground,suitable,turf,tread,views,wind}) {
   const grid=plots('Peat hummocks',spacing,80,(x,z,i,rank)=>{
     const mat=mats?.at(x,z)??0;
     if((wetlands.field[i]<57 && mat<.34) || !suitable(x,z,i))return;
@@ -76,7 +86,15 @@ export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,gr
   material.onBeforeCompile=shader=>{
     shader.uniforms.uBogEnd=end;
     shader.uniforms.uMoss={value:turf};
-    shader.vertexShader='uniform float uBogEnd; varying vec2 vBogRoot;\n'+shader.vertexShader.replace(
+    shader.uniforms.uBogFilm=wind?.wetness??{value:0};
+    shader.uniforms.uGustTime=wind??{value:0};
+    shader.uniforms.uWindGain=wind?.gain??{value:0};
+    shader.uniforms.uShootMotion=wind?.motion??{value:0};
+    shader.vertexShader=plantWind(shader,wind)+`
+      uniform float uBogEnd,uGustTime,uShootMotion;
+      attribute float shoot;
+      varying vec2 vBogRoot;
+    `+shader.vertexShader.replace(
       '#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 root=instanceMatrix[3].xyz;
@@ -85,16 +103,25 @@ export function mireTurf({wetlands,mats,plots,light,parent,quality,noise,hash,gr
       transformed.xz*=1.+.123*wobble;
       transformed.y+=.098*wobble+.069*sin(root.z*1.41+position.x*11.4)-sink*1.51;
       vBogRoot=(instanceMatrix*vec4(transformed,1.)).xz;
+      if(shoot>0. && uShootMotion>.5){
+        float push=windGust(root.xz,uGustTime-.09);
+        transformed.xz+=.042*shoot*bendInWind(root.xz,uGustTime,push);
+        transformed.y-=shoot*.032*push;
+      }
     `);
-    shader.fragmentShader='uniform sampler2D uMoss; varying vec2 vBogRoot;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform sampler2D uMoss; uniform float uBogFilm; varying vec2 vBogRoot;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`
       #include <color_fragment>
-      vec3 fleck=texture2D(uMoss,vBogRoot*.93).rgb;
-      vec4 fuzz=texture2D(uMoss,vBogRoot*2.4+.073*fleck.r).rgba;
-      vec4 tips=texture2D(uMoss,vBogRoot*8.73+.13*fuzz.y);
-      float dye=smoothstep(.14,.42,.4*fleck.g+.26*fuzz.r+.34*tips.b);
-      diffuseColor.rgb*=.28+.71*fleck.g+.72*fuzz.r+.6*tips.b+.67*dye;
-      diffuseColor.rgb+=vec3(.053,.038,.009)*smoothstep(.34,.61,tips.g)*vColor.g;
+      vec4 fleck=texture2D(uMoss,vBogRoot*.49);
+      vec4 fuzz=texture2D(uMoss,mat2(1.32,.86,-.86,1.32)*vBogRoot+.037*fleck.r);
+      vec4 tips=texture2D(uMoss,vBogRoot*4.6+.027*fuzz.y);
+      float heads=smoothstep(.22,.59,.3*fleck.a+.41*fuzz.a+.29*tips.a);
+      float dye=smoothstep(.116,.271,.61*fleck.g+.39*fuzz.r);
+      diffuseColor.rgb*=mix(vec3(.49,.71,.52),vec3(1.36,1.17,.75),dye);
+      diffuseColor.rgb*=.63+.72*heads+.65*tips.g;
+      diffuseColor.rgb*=1.-(.34-.21*heads)*uBogFilm;
+      diffuseColor.rgb+=vec3(.26,.19,.077)*smoothstep(.43,.76,tips.a)*vColor.g;
+      diffuseColor.rgb+=vec3(.15,.23,.24)*uBogFilm*smoothstep(.62,.84,fuzz.a)*heads;
     `);
   };
   const mesh=freezeStatic(new T.InstancedMesh(tuft(),light(material,{ground:true}),capacity));

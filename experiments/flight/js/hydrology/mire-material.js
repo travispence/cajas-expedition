@@ -112,6 +112,19 @@ export const mireGround=`
       }
     #endif
     mirePatch*=.81+.31*litter.g+.27*mat;
+    // Reuse the strand height in the turf mip chain. A low mat both
+    // bridges and breaks up the joins around the raised peat cushions.
+    if(open>.01 && footprint<.095){
+      vec4 litterMat=texture2D(uTurf,p*.39+.17*hummock);
+      vec4 fibres=texture2D(uTurf,mat2(.93,.63,-.63,.93)*p+.026*litterMat.r);
+      float threads=smoothstep(.21,.61,.57*litterMat.a+.43*fibres.a);
+      float islands=smoothstep(.16,.38,.7*litterMat.g+.3*fibres.r+.13*mat);
+      float detail=(1.-smoothstep(.021,.095,footprint))*closeGround;
+      vec3 nap=mix(mirePatch*.64,vec3(.168,.202,.049),islands*(1.-.72*margin));
+      nap*=.51+.79*threads+.83*litterMat.r;
+      nap+=vec3(.112,.08,.041)*smoothstep(.39,.72,fibres.a);
+      mirePatch=mix(mirePatch,nap,.9*detail);
+    }
     ground=mix(ground,mirePatch,open*(.84+.13*closeGround));
     float quiet=smoothstep(.987,.9995,inclination)*level;
     #ifdef MIRE_TRIAL

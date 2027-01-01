@@ -678,7 +678,7 @@ export function createBird(id, variant = 0, profile=SPECIES[id], seed=0) {
       // the neck. Cancel the breast pitch before turning, then look down.
       head.rotation.set(-p.bodyPitch,p.headYaw,0,'XYZ');
       head.rotateX(p.headPitch);
-    }else head.rotation.set(p.headPitch - p.bodyPitch * .55, p.headYaw, 0);
+    }else head.rotation.set(p.headPitch - p.bodyPitch * .55, p.headYaw, p.shakeHead??0);
     if(neck){
       const tuck=THREE.MathUtils.smoothstep(Math.abs(p.headYaw),1.18,2.71);
       neck.position.set(head.position.x*.42,head.position.y-bh*.054*tuck,head.position.z-bl*.184*tuck);
@@ -744,7 +744,7 @@ export function createBird(id, variant = 0, profile=SPECIES[id], seed=0) {
         // Euler XYZ applies Z (flap) first, then Y (fold back / sweep), then X (twist).
         shoulder.rotation.set(p.flapAmp * .18 * Math.cos(p.wingPhase) * open + .136*wrap,
           -side * (fold * 1.42 + .425*wrap - p.sweep * open + Math.max(0, -s) * p.flapAmp * .25 * open),
-          side * (flap * open - .12 * fold));
+          side * (flap * open - .12 * fold)+(p.shakeWing??0));
         elbow.rotation.set(0, -side * (fold * .12 + Math.max(0, -s2) * p.flapAmp * .45 * open), side * p.flapAmp * .55 * s2 * open);
       }
       shoulder.scale.set(1 - .28 * fold - .115*wrap, 1, 1 - .42 * fold - .215*wrap);

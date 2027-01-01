@@ -4,17 +4,27 @@ import * as THREE from '../vendor/three.module.js';
 // uniforms let every patch, including new detail tiles, respond identically.
 const points=()=>Array.from({length:4},()=>new THREE.Vector4(0,0,0,0));
 const dormant={value:points()};
-const herdPoints=()=>Array.from({length:8},()=>new THREE.Vector4());
+const bearings=()=>Array.from({length:4},()=>new THREE.Vector2());
+const noTread={value:bearings()};
+const recover=1.24;
+// The boot holds for a fraction of a stride, then releases the culm.
+// The footprint has faded by the time the slot can be reused.
+export function bootWeight(age){
+  const t=Math.min(1,Math.max(0,(age-.14)/(recover-.14)));
+  return 1-t*t*(3-2*t);
+}
+const herdPoints=()=>Array.from({length:8},()=>new THREE.Vector4(0,0,0,0));
 const emptyHerd={value:herdPoints()};
 const noRange={value:new THREE.Vector4()};
 
 export function createBrushContact() {
   const pressure=points();
+  const along=bearings(),ages=new Float32Array(4);
   let next=1,echo=4,clock=0;
   const herd=herdPoints(),region=new THREE.Vector4(),near=[];
   // Four nearby bodies and a bounded, decaying wake. Updating these uniforms
   // costs the same in a meadow of a hundred plants as in a meadow of 50,000.
-  function animals(list,eye,dt,reduced=false){
+  function animals(list,eye,dt,reduced=false,visitors){
     for(let i=4;i<8;i++)herd[i].w=Math.max(0,herd[i].w-1.14*dt);
     near.length=0;
     if(reduced){
@@ -22,14 +32,16 @@ export function createBrushContact() {
       region.w=0;
       return;
     }
-    for(const a of list??[]){
-      if(a.removed||a.staging||a.providerId==='placeholder'||a.profile.plan==='flying')continue;
+    function consider(a){
+      if(a.removed||a.staging||a.providerId==='placeholder'||a.profile.plan==='flying')return;
       const d2=(a.x-eye.x)**2+(a.z-eye.z)**2+(a.y-eye.y)**2;
-      if(d2>18**2)continue;
+      if(d2>18**2)return;
       let i=0;
       while(i<near.length && near[i].d2<d2)i++;
       if(i<4){near.splice(i,0,{a,d2});if(near.length>4)near.pop()}
     }
+    if(list)for(const a of list)consider(a);
+    if(visitors)for(const a of visitors)consider(a);
     clock+=dt;
     const leave=clock>=.21;
     if(leave)clock=0;
@@ -47,25 +59,34 @@ export function createBrushContact() {
   }
   function clear() {
     for(const p of pressure) p.w=0;
+    ages.fill(recover);
     next=1;
   }
   function update(pilot,landing,dt) {
     const p=pressure[0];
     if(p.w && Math.hypot(p.x-pilot.x,p.z-pilot.z)>2) clear();
     p.set(pilot.x,pilot.y-1.85,pilot.z,Math.min(1,p.w+dt*6));
-    for(let i=1;i<pressure.length;i++) pressure[i].w=Math.max(0,pressure[i].w-dt*.86);
+    for(let i=1;i<pressure.length;i++){
+      if(pressure[i].w>0)pressure[i].w=bootWeight(ages[i]+=dt);
+    }
     if(landing) {
       pressure[next].set(landing.x,landing.y,landing.z,1);
+      const yaw=landing.heading??pilot.heading??0;
+      along[next].set(Math.sin(yaw),-Math.cos(yaw));
+      ages[next]=0;
       next=next%3+1;
     }
   }
   // A height change per near clump is enough for the Canvas stamps.
   function compression(x,y,z) {
     let weight=0;
-    for(const p of pressure){
+    for(let i=0;i<pressure.length;i++){
+      const p=pressure[i];
       if(!p.w || Math.abs(p.y-y)>.65)continue;
-      const d=(x-p.x)**2+(z-p.z)**2;
-      weight=Math.max(weight,p.w*(1-d/.47));
+      const dx=x-p.x,dz=z-p.z;
+      const across=dx*along[i].y-dz*along[i].x;
+      const d=(dx*dx+dz*dz+1.85*across*across)/(i===0?.34:.19);
+      weight=Math.max(weight,p.w*Math.max(0,1-d*d*(3-2*Math.min(1,d))));
     }
     for(const p of herd){
       if(!p.w || Math.abs(p.y-y)>.7)continue;
@@ -73,15 +94,17 @@ export function createBrushContact() {
     }
     return 1-.61*weight;
   }
-  return {uniform:{value:pressure},herd:{value:herd},region:{value:region},clear,update,animals,compression};
+  return {uniform:{value:pressure},along:{value:along},herd:{value:herd},region:{value:region},clear,update,animals,compression};
 }
 
 export function addBrushContact(shader,brush) {
   shader.uniforms.uFootpath=brush?.uniform ?? dormant;
+  shader.uniforms.uTread=brush?.along ?? noTread;
   shader.uniforms.uHerd=brush?.herd??emptyHerd;
   shader.uniforms.uHerdRegion=brush?.region??noRange;
   shader.vertexShader=`
     uniform vec4 uFootpath[4],uHerd[8],uHerdRegion;
+    uniform vec2 uTread[4];
     vec3 bendForHiker(vec3 p, vec3 root, mat3 axes, float flex) {
       vec2 offset=root.xz-uFootpath[0].xz;
       bool boot=uFootpath[0].w>0. && dot(offset,offset)<=12.25;
@@ -94,10 +117,14 @@ export function addBrushContact(shader,brush) {
       if(boot)for(int i=0;i<4;i++){
         vec4 foot=uFootpath[i];
         vec2 d=root.xz+blade.xz*.44-foot.xz;
-        float r2=dot(d,d);
-        float weight=foot.w*(1.-smoothstep(.0,i==0?.49:.26,r2))*
+        vec2 toe=uTread[i];
+        float across=d.x*toe.y-d.y*toe.x;
+        float r2=dot(d,d)+1.85*across*across;
+        float weight=foot.w*(1.-smoothstep(.0,i==0?.34:.19,r2))*
           (1.-smoothstep(.32,.86,abs(foot.y-root.y)));
-        push+=d*(weight*inversesqrt(.01+r2));
+        // A shin parts the grass to either side. A boot combs a narrow
+        // strip forward and the distal leaves straighten first.
+        push+=(d*inversesqrt(.01+r2)+toe*(.88-.32*min(tip,1.)))*weight;
         pressure=max(pressure,weight);
       }
       if(hoof)for(int i=0;i<8;i++){

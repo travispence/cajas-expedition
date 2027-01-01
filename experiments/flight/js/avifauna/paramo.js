@@ -327,7 +327,7 @@ function model(guide, name, local, latin, cm, shape, zone, p, notes, timing = {}
   const curve = s.curve ?? .16;
   const beak = {length:billLength, r:m*s.base, color:p.bill ?? 0x25201d, curve:m*(s.hook ?? 0)};
   const female = p.female;
-  const fitted=(guide>=68&&guide<=77)||(guide>=83&&guide<=90)||(guide>=93&&guide<=97)||(guide>=110&&guide<=112)||(guide>=136&&guide<=138);
+  const fitted=(guide>=68&&guide<=78)||(guide>=83&&guide<=90)||(guide>=93&&guide<=97)||(guide>=110&&guide<=112)||(guide>=136&&guide<=138);
   function plumageFor(markings){
     const plumageSet=plumage(markings,guide);
     if(fitted)Object.assign(plumageSet,{featheredFace:true,bodyColor:featheredCoat(markings),
@@ -337,6 +337,9 @@ function model(guide, name, local, latin, cm, shape, zone, p, notes, timing = {}
   return {
     guide, name, local, latin, notes, zone, brain: ground ? 'ground' : 'percher',
     groundOnly:shape === 'antpitta' || !!p.groundOnly,
+    // The two hopping feet meet the slope together. A short bill can
+    // reach the top of the litter by lowering the whole breast.
+    groundProbe:shape==='antpitta'?{period:.58+1.17*m,reach:.346*m,crouch:.94,depth:-.001}:undefined,
     length:m, halfSpan:m*s.span, body:[m*s.width,m*s.depth,long],
     legHeight:m*s.legs, legWidth:m*(shape === 'antpitta' ? .018 : shape==='spinetail' ? .012 : .014),
     head:{r:radius, up:radius*.43, forward, neck:radius*.70},

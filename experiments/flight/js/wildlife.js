@@ -21,9 +21,12 @@ import { aquaticPose, waterDepth, waterComfort, shorePose } from './avifauna/pad
 import { createStreamRock, disposeStreamRockAssets } from './avifauna/stream-rock.js';
 import { studySites } from './avifauna/study-sites.js';
 import { createResidents, nextBranch, reachUnderLeaf, dabbleChance } from './illincocha/residents.js';
-import { createValleyBirds, valleyBranch, chooseValleyPerch, valleyPose, pendantTarget,
+import { chooseCrossing, crossingHeight, lineUp, launchStroke, landingFeet, landingRun, roomToOpen, slideOnWater, touchDown } from './illincocha/pintail-flight.js';
+import {carryBird} from './llaviucu/bough-wind.js';
+import {squallAt,refugeThreshold,leePocket,rideWater,shedWater,fieldPose} from './avifauna/weather.js';
+import { createValleyBirds, valleyBranch, chooseValleyPerch, valleyPose, takeBerry, pendantTarget,
   feedingLook, vineHeading, vineTransfer, probeVine, huntBank, foragePair, valleyActivity } from './llaviucu/birds.js';
-import { sip } from './habitat-cycle.js';
+import { groundWeather, sip } from './habitat-cycle.js';
 
 // Ambient Cajas birds. Three layers, after Reynolds's split between action
 // selection, steering and locomotion:
@@ -65,6 +68,7 @@ const atlasResidents = new Map(Object.entries(studySites).map(([number,[cell]])=
 const BRAIN = { caracara: 'ground', lapwing: 'ground', cinclodes: 'ground', finch: 'ground', teal: 'water', grebe: 'water', metaltail: 'hummer', gull: 'gull' };
 // How high a swimmer's body centre floats above the water, in body heights.
 const FLOAT = { teal: .3, grebe: .02, gull: .42 };
+const TAKEOFF_BEAT = 1.25;
 const SMOOTH_RATE = { headYaw: 14, headPitch: 18, tailPitch: 16, fold: 7, flapAmp: 8, bodyPitch: 7, legTuck: 6, legReach: 6, crouch: 12, bodyLift: 14 };
 // Perches: which models each species uses, how often a flushed bird heads for
 // one, how often a resting bird hops up, and how long it stays.
@@ -113,6 +117,7 @@ export function createWildlife(scene, world, options = {}) {
   const cells = new Map(), birds = new Set(), soarers = [];
   const illincocha=autoPopulate && world.illincocha ? createResidents(world,{birds,addBird,removeBird,makeRoom,settleOn,maxBirds:MAX_BIRDS}) : null;
   const llaviucu=autoPopulate && world.valleyForest ? createValleyBirds(world,{birds,addBird,removeBird,makeRoom,settleOn,maxBirds:MAX_BIRDS}) : null;
+  const boughs=!software&&autoPopulate?world.boughs??world.valleyForest?.boughs:null;
   const jays=createJayEncounter(group,world,software);
   const guan=createGuanEncounter(group,world,software);
   const sites=new Map([[jayCard.id,jays],[guanCard.id,guan]]);
@@ -174,7 +179,7 @@ export function createWildlife(scene, world, options = {}) {
     const seed=Math.imul(Math.round(x*10),37)+Math.round(z*10);
     const model = createBird(kind, variant, undefined, seed), sp=model.profile;
     const b = {
-      kind, sp, model, brain: BRAIN[kind], home, flock, x, z, y: 0, heading: Math.random() * TAU, yawRate: 0,
+      kind, sp, model, brain: BRAIN[kind], home, flock, airSeed:seed*.037, x, z, y: 0, heading: Math.random() * TAU, yawRate: 0,
       mode: 'ground', act: 'look', actT: 0, dur: rand(1, 3), target: null, path: null, aux: {},
       fear: 0, think: Math.random() * THINK_INTERVAL, pending: null, calm: 0,
       pose: neutralPose(), tp: neutralPose(), wingPhase: Math.random() * TAU, legPhase: 0, flapClock: Math.random() * 4,
@@ -231,7 +236,7 @@ export function createWildlife(scene, world, options = {}) {
         const points = p.kind === 'tree' ? p.points.map((pt, k) => ({ ...pt, id: `${p.id}#${k}` })) : [{ ...(p.top ?? p), id: p.id }];
         for (const pt of points) {
           let slot = slots.get(pt.id);
-          if (!slot) { slot = { id: pt.id, x: pt.x, y: pt.y, z: pt.z, kind: p.kind, treeName:p.treeName, parent: p.id, rootX:p.x, rootZ:p.z, height: p.height ?? 1, taken: null, refs:0 }; slots.set(pt.id, slot); }
+          if (!slot) { slot = { id: pt.id, x: pt.x, y: pt.y, z: pt.z, kind: p.kind, treeName:p.treeName, parent: p.id, rootX:p.x, rootZ:p.z, height: p.height ?? 1, crownHeight:p.rootY==null?null:(pt.y-p.rootY)/p.height, taken: null, refs:0 }; slots.set(pt.id, slot); }
           slot.refs++;
           list.push(slot);
         }
@@ -312,7 +317,7 @@ export function createWildlife(scene, world, options = {}) {
       sx, sy, sz, tx, ty, tz, d, cruise, level, curve: (opts.curve ?? rand(-.22, .22)) * d, nx: -dz / d, nz: dx / d,
       u: 0, end, then: opts.then, startSpeed: opts.startSpeed ?? (b.mode === 'air' || b.mode === 'hover' ? .9 : .3),
       endSpeed: opts.endSpeed ?? (end === 'air' ? 1 : end === 'hover' ? .08 : .22), length: 1,
-      lift: opts.lift ?? (sp.flight === 'dart' ? .8 : 1),
+      lift: opts.lift ?? (sp.flight === 'dart' ? .8 : 1), crossing:opts.crossing, run:opts.run,
     };
     const from = b.mode==='hover' && b.flowerStop;
     const to = end==='hover' && b.target?.corolla && b.target;
@@ -338,6 +343,10 @@ export function createWildlife(scene, world, options = {}) {
   function pathPos(p, u, terrain = true, out = {}) {
     const s = Math.sin(Math.PI * u);
     const x = lerp(p.sx, p.tx, u) + p.nx * p.curve * s, z = lerp(p.sz, p.tz, u) + p.nz * p.curve * s;
+    if(p.crossing){
+      out.x=x;out.z=z;out.y=lerp(p.sy,p.ty,u)+crossingHeight(u,p.cruise);
+      return out;
+    }
     // Climb steeply out, cruise, then descend into the landing.
     const rise = p.level ? 0 : smooth(clamp(u / (.28 * p.lift), 0, 1)) * smooth(clamp((1 - u) / .36, 0, 1));
     let y = lerp(p.sy, p.ty, p.level ? u : smooth(u)) + p.cruise * rise;
@@ -378,10 +387,21 @@ export function createWildlife(scene, world, options = {}) {
     const previous = b.heading;
     if (horizontal > .05) b.heading = dampAngle(b.heading, headingTo(vx, vz), sp.flight === 'dart' ? 14 : 7, dt);
     else if (p.end === 'hover' && b.target) b.heading = dampAngle(b.heading, b.target.facing, 8, dt);
+    let align=0;
+    if(p.slot?.fruit&&b.home.valley==='fruit'){
+      // A mountain-toucan can land facing back across the opening. Turn
+      // into its grip while braking, before the toes touch the branch.
+      align=smooth(clamp(1-(1-p.u)*p.length/Math.min(p.length*.38,2.3),0,1));
+      if(align>0){
+        p.arrivalBearing??=previous;
+        b.heading=p.arrivalBearing+align*wrap(p.slot.heading-p.arrivalBearing);
+      }
+    }
     b.yawRate = damp(b.yawRate, wrap(b.heading - previous) / Math.max(dt, 1e-4), 5, dt);
     const takeoff = along < Math.min(p.length * .3, Math.max(.6, sp.speed * .35)) && b.wasMode !== 'air';
     const landing = p.end !== 'air' && left < Math.min(p.length * .35, Math.max(.5, sp.speed * .32));
     flightPose(b, dt, tp, { takeoff, landing, climb: Math.atan2(vy, Math.max(horizontal, .3)), speed: horizontal, end: p.end, u: p.u });
+    if(align>0)tp.bodyRoll*=1-align;
     if(p.route)faceFlower(p.route,b,tp,previous);
     if (p.u >= 1) arrive(b);
   }
@@ -397,12 +417,15 @@ export function createWildlife(scene, world, options = {}) {
       tp.bodyPitch = lerp(1.0, .25, clamp(f.speed / sp.speed, 0, 1));
       tp.legTuck = .6;
     } else if (f.takeoff) {
-      amp = 1.15; beat *= 1.25; tp.bodyPitch = .45; tp.legTuck = smooth(clamp(b.actT / .35, 0, 1));
+      amp = 1.15; beat *= TAKEOFF_BEAT; tp.bodyPitch = .45; tp.legTuck = smooth(clamp(b.actT / .35, 0, 1));
       tp.tailSpread = .7;
     } else if (f.landing) {
       // Flare: wings high and forward, tail fanned and lowered, feet reaching.
       amp = .55; beat *= .8; dihedral = .45; tp.sweep = .45; tp.bodyPitch = .65;
-      tp.tailSpread = 1; tp.tailPitch = -.35; tp.legTuck = 0; tp.legReach = f.end === 'water' ? .3 : 1;
+      // A flaring pintail tips its body back about 37 degrees. Fan
+      // the tail almost level so the webs are the first contact.
+      tp.tailSpread=1;tp.tailPitch=b.path?.crossing||b.path?.run ? .57 : -.35;
+      tp.legTuck=0;tp.legReach=f.end==='water'?.3:1;
     } else if (style === 'flapglide') {
       // A few deep beats, then a long glide on set wings.
       b.flapClock += dt;
@@ -423,7 +446,16 @@ export function createWildlife(scene, world, options = {}) {
     b.path = null; b.fleeing = false; b.yawRate = 0;
     b.pose.flapAmp *= .5;
     if (p.then) { p.then(b); return; }
-    if (p.end === 'water') { b.mode = 'water'; wakes?.disturb(b.x,b.wy,b.z,b.sp.length,b.heading); setAct(b, 'settle', .7); }
+    if (p.end === 'water') {
+      b.mode='water';
+      if(p.crossing||p.run){
+        touchDown(b,p.crossing??p.run,now,setAct);
+        waterKick(b,1);
+      }else{
+        wakes?.disturb(b.x,b.wy,b.z,b.sp.length,b.heading);
+        setAct(b,'settle',.7);
+      }
+    }
     else if (p.end === 'perch') {
       b.mode = 'perch'; setAct(b, 'settle', .45);
       if(b.home.valley==='nectar'){
@@ -516,7 +548,7 @@ export function createWildlife(scene, world, options = {}) {
     }
     if (b.kind === 'lapwing' && b.fear < 2.5 && !leader) { startMobbing(b); spread(b); return; }
     if (b.kind === 'lapwing' && leader?.act === 'mob') { startMobbing(b, leader); return; }
-    let target, end;
+    let target;
     if (b.brain === 'water' || b.brain === 'gull' && b.mode === 'water') {
       if (b.kind === 'gull') { b.fear = Math.max(0, b.fear - .5); startPatrol(b); spread(b); return; }
       const lead = leader?.path?.end === 'water' ? leader.path : null;
@@ -534,11 +566,13 @@ export function createWildlife(scene, world, options = {}) {
         }
       }
       if (!target) return;
-      const departure=b.wy;
+      if(b.kind==='yellow-billed-pintail')waterKick(b,.96,true);
+      else wakes?.disturb(b.x,b.wy,b.z,sp.length,b.heading);
       b.wy = waterY(target.x, target.z);
-      end = 'water';
-      flyTo(b, target.x, floatY(b, b.wy), target.z, end, { flee: true, cruise: rand(sp.clearance[0], sp.clearance[1]), curve: rand(-.6, .6), lift: .45 });
-      wakes?.disturb(b.x,departure,b.z,sp.length,b.heading);
+      const cruise=rand(sp.clearance[0],sp.clearance[1]),curve=rand(-.6,.6);
+      const run=landingRun(b,world,target.x,target.z,curve);
+      flyTo(b,target.x,floatY(b,b.wy)+(run?.footHeight??0),target.z,'water',
+        {flee:true,cruise,curve,lift:.45,run});
     } else {
       // Perching species often make for a lookout: a boulder or a tree crown.
       // Followers take the free points on the leader's tree or rock nearby.
@@ -629,7 +663,54 @@ export function createWildlife(scene, world, options = {}) {
     tp.headYaw = clamp(-rel, -1.7, 1.7); tp.headPitch = .2;
     if (Math.abs(rel) > 1.8) b.heading = dampAngle(b.heading, b.heading + rel, 2, .016);
   }
+  // Antpittas move both feet at once. Store each take-off and landing
+  // point, so neither the length of a hop nor the final toe placement
+  // depends on which animation frames happened to fall between them.
+  function hopToward(b,dt,tp,speed){
+    const {sp,aux,target}=b;
+    let arc=aux.bound;
+    if(!arc){
+      const dx=target.x-b.x,dz=target.z-b.z,d=Math.hypot(dx,dz);
+      if(d<.002)return true;
+      const turn=wrap(headingTo(dx,dz)-b.heading);
+      const stride=sp.stride*speed*1.18;
+      const distance=Math.abs(turn)>1.35?0:d/Math.ceil(d/stride);
+      const x=b.x+dx*distance/d,z=b.z+dz*distance/d;
+      if(!isLand(x,z)||!isLand((b.x+x)*.5,(b.z+z)*.5))return true;
+      const y=groundY(x,z);
+      if(Math.abs(y-b.y)>sp.length*.39)return true;
+      const lift=(reduced?.093:.148)*sp.length+.043*distance;
+      const air=Math.sqrt(8*lift/9.81);
+      arc=aux.bound={x:b.x,y:b.y,z:b.z,heading:b.heading,turn:clamp(turn,-1.23,1.23),
+        tx:x,ty:y,tz:z,air,time:aux.carry??0,wait:.127/speed,land:.148/speed};
+    }
+    const t=arc.time+=dt;
+    const u=clamp((t-arc.wait)/arc.air,0,1);
+    const spring=smooth(clamp(t/(arc.wait*.61),0,1))*
+      (1-smooth(clamp((t-arc.wait*.61)/(arc.wait*.39),0,1)));
+    const settle=clamp((t-arc.wait-arc.air)/arc.land,0,1);
+    const weight=spring*.61+Math.sin(Math.PI*settle)*.51;
+    const arcHeight=.5*9.81*arc.air*arc.air*u*(1-u);
+    // Roll off the toes at takeoff and reach forward just before
+    // landing. The lateral speed is constant between those short phases.
+    const end=Math.min(u,1-u);
+    const run=(end<.09?end*end/.18:end-.045)/.91;
+    const travel=u<.5?run:1-run;
+    b.x=lerp(arc.x,arc.tx,travel);b.z=lerp(arc.z,arc.tz,travel);
+    b.y=lerp(arc.y,arc.ty,travel);
+    b.heading=arc.heading+arc.turn*smooth(u);
+    tp.bodyLift=arcHeight;
+    tp.legTuck=(reduced?.072:.17)*Math.sin(Math.PI*u);
+    tp.crouch=weight*(reduced?.55:1);
+    tp.bodyPitch-=tp.crouch*.19+.10*Math.sin(Math.PI*u);
+    tp.headPitch=-.19+tp.crouch*.05;
+    if(settle<1)return false;
+    aux.carry=t-arc.wait-arc.air-arc.land;
+    aux.bound=null;
+    return Math.hypot(b.x-target.x,b.z-target.z)<.002;
+  }
   function walkToward(b, dt, tp, speedScale = 1) {
+    if(b.sp.paramoForm==='antpitta')return hopToward(b,dt,tp,speedScale);
     const sp = b.sp, dx = b.target.x - b.x, dz = b.target.z - b.z, d = Math.hypot(dx, dz);
     if (d < .05) return true;
     const want = headingTo(dx, dz), fromX = b.x, fromZ = b.z;
@@ -664,7 +745,21 @@ export function createWildlife(scene, world, options = {}) {
   function swimToward(b, dt, tp, speed) {
     const dx = b.target.x - b.x, dz = b.target.z - b.z, d = Math.hypot(dx, dz);
     if (d < .1) return true;
-    const want = headingTo(dx, dz);
+    let want=headingTo(dx,dz);
+    if(b.kind==='yellow-billed-pintail'&&b.flock){
+      // A feeding companion can spend several seconds almost stationary.
+      // Follow a tangent round it while turning, then resume the old line.
+      for(const m of b.flock){
+        if(m===b||m.mode!=='water'||m.wy!==b.wy)continue;
+        const x=m.x-b.x,z=m.z-b.z,r=Math.hypot(x,z);
+        if(r>2.1)continue;
+        if(d<1.2&&Math.hypot(m.x-b.target.x,m.z-b.target.z)<.74)return true;
+        const bearing=wrap(headingTo(x,z)-want);
+        const side=bearing<-.015?1:-1;
+        const turn=Math.asin(Math.min(.99,.86/Math.max(.1,r)))+.13;
+        if(Math.abs(bearing)<turn)want+=(bearing+side*turn)*smooth(clamp((2.1-r)/.86,0,1));
+      }
+    }
     b.heading = dampAngle(b.heading, want, 2.2, dt);
     const step = Math.min(d, speed * dt * clamp(Math.cos(wrap(want - b.heading)) + .3, 0, 1));
     const nx = b.x + Math.sin(b.heading) * step, nz = b.z - Math.cos(b.heading) * step;
@@ -686,7 +781,18 @@ export function createWildlife(scene, world, options = {}) {
     let done = b.actT >= b.dur;
     switch (b.act) {
       case 'settle': tp.crouch = .5 * (1 - b.actT / b.dur); tp.tailSpread = .4 * (1 - b.actT / b.dur); tp.fold = smooth(clamp(b.actT / (b.dur * .8), 0, 1)); break;
-      case 'look': look(b, dt, tp); break;
+      case 'look': {
+        look(b,dt,tp);
+        const point=b.aux.search;
+        if(point){
+          const turn=wrap(headingTo(point.x-b.x,point.z-b.z)-b.heading);
+          const sight=smooth(clamp((b.actT-b.dur+.83)/.46,0,1));
+          tp.headYaw=lerp(tp.headYaw,-turn,sight);
+          tp.headPitch=lerp(tp.headPitch,-.75,sight);
+          tp.bodyPitch-=.15*sight;
+        }
+        break;
+      }
       case 'watch':
         faceObserver(b, tp);
         if (b.kind === 'lapwing') tp.headPitch = .2 + Math.max(0, Math.sin(b.actT * 7)) * .25;
@@ -721,6 +827,23 @@ export function createWildlife(scene, world, options = {}) {
     const sp = b.sp, home = b.home;
     const bank=bankFor(b);
     const away = Math.hypot(b.x - home.x, b.z - home.z);
+    // Only the first quiet search is tied to this loose leaf. Any
+    // interruption clears the intention through the normal action change.
+    const spot=b.aux.search;
+    if(spot&&b.calm>1&&b.fear<.35){
+      if(b.act==='look'&&bank(spot.x,spot.z)){
+        b.target=spot;
+        setAct(b,'walk',2);
+        b.aux.search=spot;
+        return;
+      }
+      if(b.act==='walk'&&Math.hypot(b.x-spot.x,b.z-spot.z)<.002){
+        setAct(b,'peck',sp.groundProbe.period*1.16);
+        b.aux.leaf=spot.leaf;
+        return;
+      }
+    }
+    if(b.aux.leaf){setAct(b,'look',rand(1.35,3.1));return;}
     if(home.bank && away<.05 && b.act!=='watch'){
       if(b.act==='strike')setAct(b,'look',rand(5,10));
       else setAct(b,'strike',3);
@@ -787,7 +910,8 @@ export function createWildlife(scene, world, options = {}) {
         else look(b,dt,tp);
         break;
       case 'glean': reachUnderLeaf(tp,b.actT,b.dur); break;
-      case 'pluck': case 'still': case 'inspect': valleyPose(b,tp); break;
+      case 'pluck': takeBerry(b,now); valleyPose(b,tp); break;
+      case 'still': case 'inspect': valleyPose(b,tp); break;
       case 'sing': tp.headPitch = .38 + Math.sin(b.actT * 11) * .05; tp.tailPitch = sp.tailFlick ? .35 : .1; break;
       case 'preen': {
         const side = b.aux.side ??= Math.random() < .5 ? -1 : 1;
@@ -849,13 +973,57 @@ export function createWildlife(scene, world, options = {}) {
     b.perchSince = b.perchStay = undefined;
     flyTo(b, p.x, groundY(p.x, p.z), p.z, 'ground', { cruise: 1.5 });
   }
+  function waterKick(b,power,launch=false){
+    if((b.x-observer.x)**2+(b.z-observer.z)**2>55*55)return;
+    world.disturbances?.add(b.x,b.z,b.wy,power);
+    if(reduced||!wakes)return;
+    wakes.disturb(b.x,b.wy,b.z,b.sp.length,b.heading,power);
+    wakes.spray(b,launch,power);
+  }
   function stepWater(b, dt, tp) {
     const sp = b.sp;
     tp.fold = 1; tp.flapAmp = 0; tp.hideLegs = 1; tp.bodyPitch = sp.stance ?? 0; tp.tailPitch = b.kind === 'teal' ? .15 : 0;
     let done = b.actT >= b.dur, sink = 0;
     switch (b.act) {
-      case 'settle': tp.tailSpread = .4 * (1 - b.actT / b.dur); tp.fold = smooth(clamp(b.actT / (b.dur * .8), 0, 1)); sink = -.02 * Math.sin(Math.PI * b.actT / b.dur); break;
-      case 'swim': if (b.target) done = swimToward(b, dt, tp, b.kind === 'grebe' ? .3 : .35) || done; look(b, dt, tp); tp.headPitch = .05; break;
+      case 'settle':
+        if(b.aux.slide){
+          sink=slideOnWater(b,tp);
+          if(b.actT>=.17&&!b.aux.keel){b.aux.keel=true;waterKick(b,.82);}
+        }else{
+          tp.tailSpread=.4*(1-b.actT/b.dur);
+          tp.fold=smooth(clamp(b.actT/(b.dur*.8),0,1));
+          sink=-.02*Math.sin(Math.PI*b.actT/b.dur);
+        }
+        break;
+      case 'swim':
+        if(b.aux.crossing){
+          const flight=b.aux.crossing;
+          if(b.dur-b.actT<.46&&!roomToOpen(b)){done=true;break;}
+          const push=smooth(clamp(1-(b.dur-b.actT)/.44,0,1));
+          swimToward(b,dt,tp,.3+.67*push);
+          tp.bodyPitch=.07+.28*push;
+          tp.headPitch=-.19*push;
+          tp.fold=1-.56*push;
+          tp.dihedral=.71*push;
+          if(done){
+            // Recheck the approach if the player moved during the turn.
+            if(Math.hypot(flight.tx-observer.x,flight.tz-observer.z)>sp.flush*1.1 &&
+               squallAt(world,b)<.45 && !b.pending){
+              // Recover from the rowing stroke before the next downstroke.
+              // Keep that clock running when the observer looks away.
+              b.wingPhase=Math.PI/2-.088*TAU*sp.wingbeat*TAKEOFF_BEAT;
+              waterKick(b,.96,true);
+              flyTo(b,flight.tx,floatY(b,b.wy),flight.tz,'water',{crossing:flight,
+                cruise:flight.cruise,curve:flight.curve,startSpeed:.24,endSpeed:.26});
+              return;
+            }
+          }
+          break;
+        }
+        if(b.target)done=swimToward(b,dt,tp,b.aux.refuge?.58:b.kind==='grebe'?.3:.35)||done;
+        if(done && b.aux.refuge){restInLee(b);done=false;}
+        else {look(b,dt,tp);tp.headPitch=.05;}
+        break;
       case 'retreat': done = swimToward(b, dt, tp, .75) || done; faceObserver(b, tp); tp.headPitch = .3; break;
       case 'watch': faceObserver(b, tp); tp.headPitch = .3; break;
       case 'rest':
@@ -1171,38 +1339,79 @@ export function createWildlife(scene, world, options = {}) {
   }
 
   /* ---------------------------------------------------------------- update */
+  function restInLee(b){
+    b.target=null;
+    setAct(b,'rest',Infinity);
+    b.aux.refuge=true;
+  }
   function shelterBird(b){
     if(b.mode==='air' || b.mode==='under' || b.directedUntil>now || b.pending)return;
-    const cover=world.livingSky?.cover??0;
-    if(b.act==='shelter'){
-      if(cover<.41)setAct(b,'look',.65);
+    if(!world.livingSky && b.act!=='shelter' && !b.aux.refuge)return;
+    const squall=squallAt(world,b),threshold=refugeThreshold(b);
+    if(b.aux.refuge){
+      if(squall<threshold-.19){
+        if(b.act==='rest')setAct(b,'rest',.62);
+        else b.aux.refuge=false;
+      }
       return;
     }
-    if(cover<.54 || ['watch','retreat','settle','dive','surface'].includes(b.act))return;
+    if(b.act==='shelter'){
+      if(squall<threshold-.19){
+        // Finish a shake already in progress, without starting a second
+        // one as the rain passes. A shorter shower can end before it starts.
+        const start=b.aux.shedAt;
+        if(!reduced && start!=null && b.actT>=start && b.actT<start+.88)return;
+        const wet=start!=null && b.actT>1.1 && b.actT<start;
+        setAct(b,'look',wet?1.02:.65);
+        if(wet)b.aux.shedAt=0;
+      }
+      return;
+    }
+    if(squall<threshold || ['watch','retreat','settle','dive','surface','dabble','pluck','glean'].includes(b.act))return;
     if(b.mode==='hover'){hummerToPerch(b);return;}
     if(b.mode==='water'){
-      if(b.act!=='rest')setAct(b,'rest',3);
+      if(b.home.illincocha){
+        const edge=leePocket(b,(x,z)=>isOpenWater(x,z,.81) && Math.abs((waterY(x,z)??-1e9)-b.wy)<.15);
+        if(edge){
+          b.target=edge;
+          setAct(b,'swim',26);
+          b.aux.refuge=true;
+        }else restInLee(b);
+      }else if(b.act!=='rest')setAct(b,'rest',3);
       return;
     }
     if(b.mode==='ground' && b.kind==='finch'){
       const slot=pickSlot(b,b,29,{kinds:['tree'],awayFromObserver:!calm});
       if(slot){flyToPerch(b,slot);return;}
     }
-    if(b.mode==='perch' || b.mode==='ground')setAct(b,'shelter',Infinity);
+    if(b.mode==='perch'||b.mode==='ground'){
+      setAct(b,'shelter',Infinity);
+      // Perched birds can shed water while still in the shower. Use a
+      // different latency per bird, independent of the player's sky clock.
+      if(b.brain==='hummer' && b.mode==='perch' && groundWeather(world.livingSky,b)?.rain>.05)
+        b.aux.shedAt=2.15+.42*Math.sin(b.airSeed);
+      b.aux.brace=clamp(.31+.41*squall-.34*b.sp.length,.22,.71);
+    }
   }
   function stepBird(b, dt) {
     b.actT += dt;
     b.fear = Math.max(0, b.fear - dt * .02);
     b.think -= dt;
-    if (b.think <= 0) { b.think = THINK_INTERVAL; think(b); shelterBird(b); }
+    if (b.think <= 0) {
+      b.think=THINK_INTERVAL;think(b);shelterBird(b);
+      if(b.kind==='yellow-billed-pintail'&&b.home.illincocha){
+        const crossing=chooseCrossing(b,world,observer,now);
+        if(crossing)lineUp(b,crossing,setAct);
+      }
+    }
     const tp = b.tp;
     Object.assign(tp, NEUTRAL);
     tp.bodyPitch = 0;
     if(b.act==='shelter' && b.slot?.bark) Object.assign(tp,barkPose());
     else if(b.act==='shelter'){
-      tp.fold=1;tp.flapAmp=0;tp.crouch=.57;tp.headPitch=-.24;
+      tp.fold=1;tp.flapAmp=0;tp.crouch=b.aux.brace??.57;tp.headPitch=-.24;
       tp.bodyPitch=b.sp.stance??0;
-      tp.headYaw=.29*Math.sin(b.actT*1.7);
+      tp.headYaw=.29*Math.sin(b.actT*1.7+b.airSeed);
       if(b.slot){b.x=b.slot.x;b.y=b.slot.y;b.z=b.slot.z;}
     }
     else if (b.mode === 'air') stepFlight(b, dt, tp);
@@ -1249,7 +1458,7 @@ export function createWildlife(scene, world, options = {}) {
       p.morsel=b.act==='pluck'?tp.morsel:0;
       p.gape=b.act==='pluck'?tp.gape:0;
       if(b.act==='pluck' && b.actT>.06){
-        p.bodyPitch=tp.bodyPitch;p.headPitch=tp.headPitch;p.crouch=tp.crouch;
+        p.bodyPitch=tp.bodyPitch;p.headPitch=tp.headPitch;p.headYaw=tp.headYaw;p.crouch=tp.crouch;
       }
     }
     if(b.sp.blurWings){
@@ -1267,13 +1476,36 @@ export function createWildlife(scene, world, options = {}) {
       alignProbe(p,tp,b.actT);
     }
     if(reduced && tp.hover && (b.path?.route || b.flowerStop))p.wingPhase=.919;
+    if(b.sp.paramoForm==='antpitta'&&b.mode==='ground'&&(b.act==='walk'||b.act==='retreat')){
+      p.bodyLift=tp.bodyLift;p.crouch=tp.crouch;p.legTuck=tp.legTuck;
+    }
     if (b.sp.groundProbe) shorePose(b,p,groundY,reduced,distance);
+    if(!reduced && b.aux.leaf && b.act==='peck'){
+      const point=b.aux.leaf;
+      world.valleyForest?.litterTouch?.set(point.x,point.z,b.aux.press,b.aux.recoil);
+    }
     if (b.mode==='water') aquaticPose(b,p,reduced,distance);
     else if (b.sp.swimmer) { p.paddle=false; p.bob=0; }
-    b.model.apply(p);
+    if(b.kind==='yellow-billed-pintail'){
+      landingFeet(b,p);
+      launchStroke(b,p,reduced);
+    }
+    // A bird balances about the planted feet. Keep that adjustment out
+    // of the low-pass pose solver and out of the navigation coordinates.
+    const bearing=boughs&&!reduced&&(b.mode==='perch'||b.mode==='air');
+    const shedAge=b.aux.shedAt==null?-1:b.actT-b.aux.shedAt;
+    const shaking=!reduced && b.mode==='perch' && shedAge>=0 && shedAge<.88;
+    const floating=!reduced && b.mode==='water' && distance<75 && b.sp.swimmer;
+    const pose=(bearing&&b.slot?.bearingArm)||shaking||floating?fieldPose(b,p):p;
+    if(shaking)shedWater(pose,shedAge,b.sp.body[1]);
+    if(floating)rideWater(b,pose,world,distance);
+    const bend=bearing&&boughs.touch(b,pose);
+    b.model.apply(pose);
     const g = b.model.group;
     g.position.set(b.x, b.y, b.z);
+    if(bearing)carryBird(b,bend);
     g.rotation.set(0, -b.heading, 0);
+    if(shaking && distance<14 && b.home.valley)world.valleyForest?.shedDrops?.(b,dt,shedAge);
   }
 
   /* -------------------------------------------------------------- habitats */
@@ -1724,6 +1956,10 @@ export function createWildlife(scene, world, options = {}) {
     wakes?.prewarm();
     group.add(warm);
   }
+  function releaseFloor(){
+    world.valleyForest?.litterTouch?.set(0,0,0,0);
+    if(world.forager)world.forager.uForager.value.z=0;
+  }
   function update(dt, elapsed, ctx) {
     if (warm) { warm.removeFromParent(); warm = null; }
     // Motion uses a clamped step; the observer's velocity uses the true frame
@@ -1734,6 +1970,7 @@ export function createWildlife(scene, world, options = {}) {
     reduced = !!ctx.reducedMotion;
     neighbours = ctx.animals ?? [];
     group.visible = enabled;
+    releaseFloor();
     if (!enabled) return;
     const o = ctx.observer;
     if (observer.ready && frameDt > 0) {
@@ -1774,6 +2011,8 @@ export function createWildlife(scene, world, options = {}) {
       perchRevision=revision;
       for (const key of perchCache.keys()) forgetPerches(key);
     }
+    boughs?.begin(elapsed,reduced,cam);
+    let nearestForager=18;
     for (const b of birds) {
       updatePerches(b);
       if(b.firstBloom && b===pinned)b.firstBloom.eye=cam;
@@ -1791,9 +2030,19 @@ export function createWildlife(scene, world, options = {}) {
           if(detail!==!!b.faceDetail)b.faceDetail=b.model.portrait(detail);
         }
         poseBird(b, dt, d);
+        if(world.forager&&d<nearestForager&&b.mode==='ground'&&b.sp.paramoForm==='antpitta'){
+          // Any of the four solitary species can occupy this small patch.
+          // The same contact light reaches the terrain and its loose leaves.
+          const {uForager,uForagerPose}=world.forager;
+          const lift=clamp(b.pose.bodyLift/(b.sp.length*.17),0,1);
+          uForager.value.set(b.x,b.z,b.sp.length,smooth(clamp((18-d)/5,0,1)));
+          uForagerPose.value.set(Math.sin(b.heading),-Math.cos(b.heading),lift,b.pose.crouch);
+          nearestForager=d;
+        }
       }
       if (b.visible && d < b.sp.visible * .45) noteSighting(b);
     }
+    boughs?.finish(llaviucu?.fruitRoute);
     for (const s of soarers) {
       if (dt > 0) stepSoarer(s, dt, now, ctx.formation && s===soarers[0] ? o : null);
       s.model.group.visible = Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) < 5000;
@@ -1840,11 +2089,18 @@ export function createWildlife(scene, world, options = {}) {
   function setEnabled(value) {
     enabled = !!value;
     group.visible = enabled;
-    if (!enabled) { wakes?.clear(); for(const site of sites.values())site.clear(); observer.ready = false; pinned = null; }
+    if (!enabled) {
+      boughs?.clear();wakes?.clear();
+      releaseFloor();
+      for(const site of sites.values())site.clear();
+      observer.ready=false;pinned=null;
+    }
   }
   function clear() {
     illincocha?.clear();
     llaviucu?.clear();
+    releaseFloor();
+    boughs?.clear();
     clearStaged();
     for(const site of sites.values())site.clear();
     slots.clear(); perchCache.clear();
@@ -2046,6 +2302,7 @@ export function createWildlife(scene, world, options = {}) {
     }
     if (t.isSoarer) return [B('glide', 'Glide on'), B('soar', 'Circle here'), B('flap', 'Flap')];
     if (t.mode === 'under') return [B('surface','Surface')];
+    if (t.aux?.slide) return [];
     if (t.mode==='perch' && t.slot?.bark) return [B('peck','Probe bark'),B('look','Look around'),B('flush','Take flight')];
     if (t.mode === 'air') return t.kind === 'gull' && t.act === 'patrol' ? [B('land', 'Land on the water')] : [];
     switch (t.brain) {

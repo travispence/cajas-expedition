@@ -1,11 +1,12 @@
 import {puyaFleece} from '../optical-puya.js';
-import {skimmer,reedTip} from '../llaviucu/micro-dragonfly.js';
+import {windAt} from '../landscape-weather.js';
+import {skimmer,reedTip,bendReed,midgeModel,beatMidge} from '../llaviucu/micro-dragonfly.js';
 import * as THREE from '../../vendor/three.module.js';
 import { shoreStudy } from '../llaviucu/site.js';
 import { makeHike, bearing } from '../expedition-route.js';
 import { createBird, speciesCard } from '../birds.js';
 import { plantSubject } from '../../botanical/plants.js';
-import { perch } from './flight.mjs';
+import { perch, returnTime, strike } from './flight.mjs';
 import { fitVisitor } from './cajas-visitor.mjs';
 import { flowerVisits, reedVisits } from './visits.js';
 
@@ -69,38 +70,106 @@ export function reedObservation(world,origin,{includeCut=false,radius=1000}={}){
   }
 }
 
+// The perch sits on the left of the opening photograph. Allow room
+// for the wider tailwind turn and the long abdomen on the way home.
+// Hold this composition through the chase, with no automatic pan.
+export function reedFraming({top,pose},aspect){
+  const run=.365,depth=range(pose,top);
+  const aimAt={x:top.x+Math.cos(top.turn)*run,y:top.y+.171,z:top.z-Math.sin(top.turn)*run};
+  const fitZoom=ratio=>Math.max(1,Math.min(7,Math.floor(10*Math.min(1.81,.90*ratio)*depth)/10));
+  return {aimAt,zoom:fitZoom(aspect),fitZoom};
+}
+
+// This stem grows above the stand. Keep the base in lake coordinates
+// and express the lean in the local frame of the staged hunting line.
+// A short regrowing stem bends much less than a full-height perch.
+function perchBend(world,root,stem,tip,axis,elapsed){
+  const h=stem.scale.y;
+  let x=0,z=0,pressure=0;
+  if(Number.isFinite(world?.windTime) && h>.01){
+    const {x:east,z:south}=root.position,plants=world.vegetation,sky=world.livingSky;
+    const time=world.windTime-.25-.10*(sky?.wetness??0);
+    const air=windAt(east,south,time,sky?.wind?.gain??1,
+      plants?.windCanopy?.(east,south)??0,plants?.windExposure?.(east,south)??1);
+    pressure=air.x*air.x+air.z*air.z;
+    const reach=.061*h*Math.min(h*h,1)/Math.sqrt(1+.65*pressure);
+    const c=Math.cos(root.rotation.y),s=Math.sin(root.rotation.y);
+    x=(c*air.x-s*air.z)*reach;
+    z=(s*air.x+c*air.z)*reach;
+    // Leave a short, damped oscillation in the stalk after takeoff and
+    // landing. Neither motion follows the animal through the air.
+    if(elapsed>0){
+      const landed=elapsed>=returnTime,age=landed?elapsed-returnTime:elapsed;
+      x+=(landed?.086:-.063)*reach*Math.sin(25*age)*Math.exp(-6.8*age);
+    }
+  }
+  bendReed(stem,x,z,tip,axis);
+  return pressure;
+}
+
+// A small moving target elicits a quick tip, a short hold and a return.
+// Once airborne, the head follows the bearing of the approaching midge.
+// All angles are relative to the thorax, never accumulated frame to frame.
+function trackMidge(head,prey,state,group,active){
+  const {clamp,smoothstep}=THREE.MathUtils;
+  let pitch=0,roll=0,yaw=0;
+  if(active && prey.visible){
+    const t=state.elapsed;
+    const glance=smoothstep(t,-.69,-.60)*(1-smoothstep(t,-.21,-.10));
+    const hunt=smoothstep(t,-.095,.13)*(1-smoothstep(t,strike-.24,strike));
+    const weight=(glance+hunt)*state.emerge;
+    const dx=prey.position.x-group.position.x,dy=prey.position.y-group.position.y;
+    const elevate=Math.atan2(dy-.019,Math.max(.033,dx-.01))+state.dragon.pitch;
+    pitch=weight*clamp(elevate,-.29,.33);
+    roll=.235*glance*state.emerge;
+    yaw=.087*glance*smoothstep(t,-.58,-.19);
+  }
+  head.rotation.set(roll-.63*group.rotation.x,yaw,pitch-.63*group.rotation.z,'ZXY');
+}
+
 // Local +X faces the midge, +Y up, root at the six feet. Four independently
 // hinged membranes share one material. Distances are illustrative metres.
-export function makeSkimmer(software=false) {
+export function makeSkimmer(software=false,world) {
   const group=new THREE.Group(), body=new THREE.Group();
   group.add(body);
-  const {hinges,flex}=skimmer(body,software);
+  const {hinges,flex,head}=skimmer(body,software,world?.wingLight);
+  const tip=new THREE.Vector3(),axis=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+  const departure=new THREE.Quaternion(),level=new THREE.Quaternion();
   const stem=reedTip();
   const root=new THREE.Group();
   const swarm=new THREE.Group(), insects=[];
-  let height=1, flight=0, wasCut;
+  let height=1, flight=0, wasCut, crossing;
   const start=new THREE.Vector3(),away=new THREE.Vector3(1.42,.42,-.87);
-  const seed=new THREE.SphereGeometry(1,6,4), ink=new THREE.MeshBasicMaterial({color:0x392819});
-  const glint=new THREE.MeshBasicMaterial({color:0xffecb4,side:THREE.DoubleSide});
+  const fly=midgeModel(software);
   for(let i=0;i<6;i++){
-    const insect=new THREE.Group(),speck=new THREE.Mesh(seed,ink);
-    speck.scale.set(.010,.005,.004);
-    insect.add(speck);
-    for(const side of [-1,1]){
-      const wing=new THREE.Mesh(seed,glint);
-      wing.scale.set(.006,.002,.011);
-      wing.position.set(.004,.005,.008*side);
-      wing.rotation.x=side*-.6;
-      insect.add(wing);
-    }
+    const insect=i===0?fly:fly.clone();
     insects.push(insect);swarm.add(insect);
   }
   root.add(group,stem,swarm);
-  function setSite(site) {
-    if(site.x!==root.position.x || site.z!==root.position.z)wasCut=undefined;
+  function setSite(site,sameStand=false) {
+    const moved=site.x!==root.position.x || site.z!==root.position.z;
+    if(moved){
+      crossing=null;
+      // When a standing neighbour replaces the lost perch, start where
+      // the insect actually was. A different stand gets a fresh visitor.
+      if(sameStand && group.visible){
+        const position=group.getWorldPosition(new THREE.Vector3());
+        const attitude=new THREE.Quaternion().setFromAxisAngle(up,root.rotation.y-site.turn)
+          .multiply(group.quaternion);
+        crossing={position,attitude,yaw:body.rotation.y,age:0};
+      }
+      wasCut=sameStand?false:undefined;
+      if(crossing)flight=0;
+    }
     root.position.set(site.x,site.y,site.z);
     root.rotation.y=site.turn;
     height=site.y-site.base;
+    if(moved && crossing){
+      const p=root.worldToLocal(crossing.position),d=p.length();
+      crossing.duration=.41+d/3.6;
+      crossing.height=Math.min(.64,.125+d*.13);
+      crossing.turn=Math.atan2(p.z,-p.x);
+    }
   }
   function pose(state,patch,cut,dt=0,reduced=false) {
     const {x,y,pitch,flying,facing}=state.dragon;
@@ -109,28 +178,65 @@ export function makeSkimmer(software=false) {
     // the actual point in the chase. A restored cut starts vacated.
     stem.scale.y=height*(cut?.scale??1);
     stem.position.y=stem.scale.y/2-height;
+    if(reduced || cut)crossing=null;
     if(wasCut===undefined || reduced)flight=cut?1:0;
-    if(cut && !wasCut)start.copy(group.position);
+    if(cut && wasCut===false && !reduced){
+      flight=0;
+      start.copy(group.position);
+      departure.copy(group.quaternion);
+    }
     wasCut=!!cut;
     flight=THREE.MathUtils.clamp(flight+dt*(cut?1.32:-.68),0,1);
     group.visible=flight<1;
     group.position.set((x-perch.x)*.00175*k,(perch.y-y)*.00175*k,.095*flying*Math.sin(state.elapsed*2.2)*k);
+    const pressure=perchBend(reduced?null:world,root,stem,tip,axis,cut?0:state.elapsed);
+    // The claws follow the moving cut face as long as they carry weight.
+    // Leave the flight course and strike point in the original frame.
+    const seated=1-flying*k;
+    group.position.addScaledVector(tip,seated);
+    group.quaternion.setFromUnitVectors(up,axis).slerp(level,1-seated);
     const lift=THREE.MathUtils.smoothstep(flight,0,1);
-    if(flight>0){
-      if(cut)group.position.copy(start);
+    if(cut || flight>0){
+      if(cut){
+        group.position.copy(start);
+        group.quaternion.copy(departure);
+      }
+      group.quaternion.slerp(level,lift);
       group.position.lerp(away,lift);
       group.position.y+=.16*Math.sin(lift*Math.PI);
     }
-    const depart=THREE.MathUtils.smoothstep(flight,0,.19);
-    const direction=THREE.MathUtils.lerp(Math.acos(THREE.MathUtils.clamp(facing,-1,1)),cut ? .55 : Math.PI+.55,depart);
+    const {smoothstep,lerp,clamp}=THREE.MathUtils;
+    let depart=smoothstep(flight,0,.19);
+    let direction=lerp(Math.acos(clamp(facing,-1,1)),cut ? .55 : Math.PI+.55,depart);
+    if(crossing){
+      const {duration,height,position,attitude,yaw,turn}=crossing;
+      const t=Math.min(1,(crossing.age+=dt)/duration),arc=smoothstep(t,0,1);
+      group.position.lerp(position,1-arc);
+      group.position.y+=height*Math.sin(Math.PI*t);
+      group.quaternion.slerp(attitude,1-arc);
+      const lift=smoothstep(t,0,.23),settle=smoothstep(t,.68,1);
+      const from=turn+Math.atan2(Math.sin(yaw-turn),Math.cos(yaw-turn));
+      direction=lerp(from,turn,lift)*(1-settle);
+      depart=lift*(1-settle);
+      if(t>=1)crossing=null;
+    }
     const flap=Math.max(flying*k,depart);
     // Rotate around the claws on the stem, then around the thorax in air.
     const offset=.016*(1-flap)*Math.sin(pitch);
     body.position.set(offset*Math.cos(direction),.016*(flap+(1-flap)*Math.cos(pitch)),-offset*Math.sin(direction));
     body.rotation.set(0,direction,-pitch+.13*(cut?1:-1)*depart,'YXZ');
     flex(flap);
+    // The front pair hang a little lower at rest. The exposed wings
+    // rise in the same breeze that bends this reed. Open a fraction
+    // before the feet let go and lower them after the claws return.
+    const ready=reduced?0:smoothstep(state.elapsed,-.17,0)*
+      (1-smoothstep(state.elapsed,returnTime,returnTime+.34));
+    const breeze=.19*smoothstep(pressure,.01,.73);
     for(const {hinge,side,front} of hinges){
-      hinge.rotation.x=side*(1.37+.57*Math.sin(state.t*29+(front?0:-1.14))*flap-.61*state.conceal*(1-depart));
+      const rest=(front?1.68:1.50)-breeze;
+      const spread=lerp(rest,1.37,Math.max(ready,flap));
+      const beat=.57*Math.sin(state.t*29+(front?0:-1.14))*flap;
+      hinge.rotation.x=side*lerp(spread+beat,.76,state.conceal*(1-depart));
     }
     const inFlight=Math.floor(patch.midges)+(state.captured?1:0);
     for(const [i,midge] of insects.entries()){
@@ -142,11 +248,16 @@ export function makeSkimmer(software=false) {
       }else{
         midge.position.set(.18+.27*Math.sin(spin)+i*.072,.05+.16*Math.cos(spin)+.035*Math.sin(spin*6),.20*Math.cos(spin*1.7)-.16);
       }
-      midge.scale.setScalar(i===0?state.emerge:.65*k);
-      midge.rotation.set(.4*Math.sin(spin*19),Math.cos(spin),Math.sin(spin*5)*.17);
+      midge.scale.setScalar(.001*(i===0?state.emerge:.65*k));
+      // The target flies towards the reed. Others turn along the
+      // tangent to their own circuits, keeping the same emergence count.
+      const yaw=i===0?Math.PI+.11*Math.sin(spin*3):Math.atan2(.34*Math.sin(spin*1.7),.27*Math.cos(spin));
+      midge.rotation.set(.17*Math.sin(spin*4),yaw,.12*Math.sin(spin*5),'YXZ');
+      beatMidge(midge,spin,reduced,i===0 && state.captured);
     }
+    trackMidge(head,insects[0],state,group,!reduced && !cut && !flight);
   }
-  return {root,group,setSite,pose};
+  return {root,group,setSite,pose,get returning(){return !!crossing || wasCut!==undefined && flight>0;}};
 }
 
 // Both visitors leave a cluster on the bloom that received the pollen.
@@ -249,20 +360,29 @@ export function fieldEncounters(scene,world,routes,{software=false}={}){
     for(const patch of [...stands].sort((a,b)=>range(a,eye)-range(b,eye))){
       if(near.length>=(software?1:3))break;
       if(Math.abs(patch.y-eye.y)>20 || near.some(top=>top.seed===patch.seed))continue;
-      const top=anchor(world,patch);
+      // The guided camera stays at its chosen root. In an ordinary
+      // stand prefer the tallest intact stem. When none is left, keep
+      // the previous root long enough to show the departure.
+      const top=anchor(world,patch)??roosts.find(r=>r.site?.seed===patch.seed)?.site;
       if(top)near.push(top);
     }
     while(roosts.length<near.length){
-      const rig=makeSkimmer(software);
+      const rig=makeSkimmer(software,world);
       roosts.push(rig);
       group.add(rig.root);
     }
-    for(const [i,rig] of roosts.entries()){
-      const site=near[i];
-      if(site && (!rig.site || range(site,rig.site)>.01))rig.visit=reedVisits(i*.61);
-      rig.site=site;rig.root.visible=!!site;
-      if(site)rig.setSite(site);
+    // Walking between two patches can reverse their order by distance.
+    // Match the old residents before filling any vacant places.
+    const occupants=near.map(site=>roosts.find(r=>r.site && r.site.seed===site.seed));
+    const free=roosts.filter(r=>!occupants.includes(r));
+    for(const [i,site] of near.entries()){
+      const rig=occupants[i]??free.shift();
+      if(!occupants[i] || range(site,rig.site)>.01)rig.visit=reedVisits(i*.61);
+      rig.root.visible=true;
+      rig.setSite(site,!!occupants[i]);
+      rig.site=site;
     }
+    for(const rig of free){rig.site=null;rig.root.visible=false;}
   }
   function frame(eye,dt,enabled,reduced){
     targets.length=0;
@@ -297,12 +417,12 @@ export function fieldEncounters(scene,world,routes,{software=false}={}){
       if(!rig.site)continue;
       const cut=world.plantCuts.cutAt(rig.site);
       const patch=world.habitats.site('reeds',rig.site);
-      const state=rig.state=rig.visit(patch,world.livingSky,dt,reduced,!!cut);
+      const state=rig.state=rig.visit(patch,world.livingSky,dt,reduced,!!cut||rig.returning);
       rig.pose(state,patch,cut,dt,reduced);
       if(cut)continue;
       targets.push({kind:'dragonfly',species:{id:'red-dragonfly',name:'Red dragonfly'},objects:[rig.group],
         center:rig.group.getWorldPosition(new THREE.Vector3()),radius:.112,
-        activity:({shelter:'Sheltering on a reed',hunt:'Hunting a midge',caught:'Returning with a midge'})[state.action]??'Perched on a reed',origin:'Field'});
+        activity:rig.returning?'Returning to a reed':({shelter:'Sheltering on a reed',hunt:'Hunting a midge',caught:'Returning with a midge'})[state.action]??'Perched on a reed',origin:'Field'});
     }
   }
   function inView(camera){

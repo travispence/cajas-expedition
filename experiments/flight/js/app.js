@@ -3,6 +3,7 @@ import { forestEdge, montaneStart } from './montane/trees.js';
 import { wetlandStart } from './montane/wetland.js';
 import { createHabitats } from './habitat-cycle.js';
 import { createPlantStudio } from './vegetation/studio.js';
+import { butterflyBank } from './vegetation/replay.js';
 import { createHabitatLens } from './habitat-lens.js';
 import { flowerVisitor } from './flower-visitors.js';
 import { createFieldFinds } from './grass-finds.js';
@@ -35,7 +36,7 @@ import { createFreeRoamSave } from './free-roam-save.js';
 import { createEncounters } from './free-encounters.js';
 import { createFishing } from './fishing/fishing.js';
 import { createFieldAtlas } from './field-atlas.js';
-import { fieldEncounters } from './close-up/field.js';
+import { fieldEncounters, reedFraming } from './close-up/field.js';
 import { createCloseUps, closeUpNames } from './close-up/encounters.js';
 import { createGameMenu } from './game-menu.js';
 import { createMouseLook, createMouseLock } from './mouse-look.js';
@@ -1187,6 +1188,7 @@ function adaptGraphics(fps, seconds) {
   if (webglPreview) return;
   if(quality==='auto' && preferences.vegetationDetail==='auto')world.vegetation?.adapt(fps,seconds);
   const next = autoQuality.sample(fps, seconds);
+  if (next.prepareHigh && fieldCamera?.portrait) lens?.preparePortrait();
   if (next.overlaysChanged) document.body.classList.toggle('simple-overlays', next.simpleOverlays);
   if (next.levelChanged) resizeRenderer();
   if (next.detailChanged) applySceneryQuality(next.detail);
@@ -1659,6 +1661,10 @@ function updateLabels(){
     labelScreen.copy(tmp).project(camera);
     if(Math.abs(labelScreen.x)>.89||labelScreen.y<-.63||labelScreen.y>.7||labelScreen.z>1)continue;
     const x=(labelScreen.x*.5+.5)*innerWidth,y=(-labelScreen.y*.5+.5)*innerHeight;
+    // The label sits above its map point. Leave both rows of the
+    // walking controls clear on a short screen, and the lesson corner
+    // in a taller view. Never move a name away from its lake.
+    if(pilot.mode==='walk' && y<128 && (innerHeight<=540 || x<220) && !$('walk-lesson').hidden)continue;
     candidates.push({...item,x,y,distance});
   }
   candidates.sort((a,b)=>(a.lake===selectedLake?-1:0)-(b.lake===selectedLake?-1:0)||a.distance-b.distance);
@@ -1899,7 +1905,9 @@ function openFieldCamera() {
     const id=guide.kind(target);
     const label=fieldCamera.hasRecord(id) ? guide.title(target) : undefined;
     fieldCamera.open(camera.position.clone(),null,{track,label,trackedAnimal:target});
-  } else if (!expedition.openObjectiveCamera()) fieldCamera.open(camera.position.clone(),null,wilderness?.cameraOptions());
+  } else if (!expedition.openObjectiveCamera()) {
+    fieldCamera.open(camera.position.clone(),null,wilderness?.cameraOptions()??encounters?.cameraOptions());
+  }
 }
 
 function openWeatherCamera(){
@@ -3595,7 +3603,7 @@ function setupExpedition(rawRoutes) {
     habitat:frame=>lens.active ? {place:nearbyLakeLabel(camera.position),caption:lens.caption(frame)} : birdStudy?.observation,
     draw:()=>{world.update(0,elapsed,camera,motionPref,0,null,focusedAnimal());lens.draw(true);},
     identify:(copy,frame,preferred)=>identifySubjects({
-      subjects:subjectsInView(), locate:photoPlace, baseElevation:world.baseElevation,
+      subjects:subjectsInView(), locate:photoPlace, baseElevation:world.baseElevation, portrait:lens.exposedPortrait,
       camera,frame,preferred:preferred??birdStudy?.plant??birdStudy?.target??watch?.target??lens.animal,source:renderer.domElement,copy,redraw:()=>lens.draw(true),
     }),
     sunsetLake:frame=>(sceneAtmosphere==='golden' || weather.frame?.sunset) && lakeInFrame(camera,frame,world),
@@ -4080,7 +4088,6 @@ function animate(time){
     observer:pilot.mode==='walk'?{x:pilot.x,y:pilot.y-1.85,z:pilot.z}:camera.position,frogs:preferences.wildlife});
   updateCamera(movementDt);
   if(fishing.live)fishing.frame(rawDt);
-  world.brush?.animals(fauna?.animals,camera.position,dt,motionPref);
   const canSweep=!pilot.jump && !wilderness?.climbing && (expedition.active || !wilderness?.naturalist) && pilot.mode==='walk' && !controlsCovered && !watch && !skyLook && !travel.phase && !encounters.busy;
   if(!pad?.actions.flap)keys.delete('PadCut');
   if(!canSweep){toolSwing.cancel();repeatStrike=false;}
@@ -4174,6 +4181,7 @@ function animate(time){
     undefined,pilot.mode==='flight'?movementDt:dt);
   world.valleyFauna?.update(camera.position,dt,world.livingSky?.hour ?? (sceneAtmosphere==='golden'?17.8:11),
     exploring && !expedition.inBook && preferences.wildlife && preferences.encounters && world.vegetationEnabled);
+  world.brush?.animals(fauna?.animals,camera.position,dt,motionPref,world.valleyFauna?.contacts);
   lagoonWildlife.update(dt, elapsed, tealCameraObserver || pilot, (!!tealCameraObserver || (pilot.mode !== 'orbit' && !skyLook)) && !expedition?.inBook);
   lab?.frame(camera);
   fieldPhotos?.frame(elapsed, !practicing && !document.body.classList.contains('cinematic') && !watch && !mapOn && !travel?.phase && !skyLook && !expedition?.inBook, motionPref);
@@ -4539,8 +4547,9 @@ async function init(){
     })[bankKey];
     const atValley=typeof valleyStart==='string';
     if (atValley) visitValley(valleyStart, true);
-    // Two stops on the lower reach of Ruta 7 and a high peat hollow.
-    const plantStops={montane:montaneStart,'montane-edge':forestEdge,cushions:wetlandStart,woodland:null};
+    // Named walks use the same placement for a link or a visit from the trail.
+    const plantStops={montane:montaneStart,'montane-edge':forestEdge,cushions:wetlandStart,woodland:null,
+      'butterfly-bank':butterflyBank};
     const atPlants = !skyControls.direct && !practice && Object.hasOwn(plantStops,bankKey);
     if(atPlants)visitPlants(bankKey,params.get('walkView'));
     function visitPlants(key,view){
@@ -4548,8 +4557,16 @@ async function init(){
       if(plantsView){
         const {x,z}=plantsView;
         preferences.walkFirstPerson=view!=='follow';
+        const bank=key==='butterfly-bank';
         placePilot({mode:'walk',...plantsView,y:world.sampleHeight(x,z)+1.85},
-          key==='cushions'?fieldLessons.wetland:fieldLessons.woodland);
+          bank?fieldLessons.shore:key==='cushions'?fieldLessons.wetland:fieldLessons.woodland);
+        if(bank){
+          // Start in morning light before a shower. A visit restores the
+          // hiker's own sky on return. Walking here never resets the weather.
+          weather.returnToWeather();
+          weather.seek(1,{sunHour:10,play:!motionPref,recenter:true});
+          atmosphere('living',false);
+        }
         return;
       }
       const hike = makeHike(routeData);
@@ -4759,7 +4776,10 @@ async function init(){
         const bank=kind==='llaviucu-boulders'?world.llaviucuBoulders?.view:world.streamBoulders?.views?.[kind];
         const bend=world.mappedWalkViews[kind]??streamViews[kind];
         const rock=kind==='outcrop' && world.outcrops.find(r=>r.id===options.get('rock'));
-        const missingBank=(kind==='llaviucu-boulders'||kind.endsWith('-bank')||kind==='inside-bend') && !bank;
+        // Butterfly bank is a walk on the ordinary terrain. Only the
+        // boulder stops require a generated bank to open their visit.
+        const bankLesson=streamBankStops.find(([name])=>name===kind)?.[2];
+        const missingBank=!bank && (kind==='llaviucu-boulders'||bankLesson===fieldLessons.boulders);
         if($('journey-book').open && gameMenu.opening)$('book-free').click();
         else $('journey-book').close();
         if($('naturalist').open)$('naturalist').close();
@@ -4871,7 +4891,7 @@ async function init(){
             startFishing(kind);
             break;
           default:
-            if(bank)visitBoulderBank(bank,streamBankStops.find(([name])=>name===kind)?.[2]);
+            if(bank)visitBoulderBank(bank,bankLesson);
             else if(bend){
               preferences.walkFirstPerson=view!=='follow';
               visitBend(bend,kind);
@@ -5054,7 +5074,7 @@ async function init(){
       else{
         const {x,y,z}=site.pose;
         fieldCamera.open(new THREE.Vector3(x,y,z),
-          {...site.target,name:plantVisit?'Woolly Puya':'Reed bed'},{zoom:plantVisit?3:7});
+          {...site.target,name:plantVisit?'Woolly Puya':'Reed bed'},plantVisit?{zoom:3}:reedFraming(site,camera.aspect));
       }
     }
     if(openAtlas)requestAnimationFrame(()=>fieldAtlas.open());

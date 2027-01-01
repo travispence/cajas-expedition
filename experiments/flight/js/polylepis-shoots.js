@@ -1,6 +1,90 @@
 // Reconnect the centre of every independent Stage 34 spray to a plausible
 // leader. Reuse the same little branch network for different growth seasons.
-import {Vector3} from '../vendor/three.module.js';
+import {DataTexture,Vector3} from '../vendor/three.module.js';
+
+
+// The original 12 × 9 shoot sheet was grown in 200-unit squares in
+// Taller del Páramo (lab/naturalist/paperwood/atlas.mjs, seed 7684).
+// Recover the axes of those same leaflets for the field lens. Ink draws
+// consume random numbers too. No second set of leaves or imported image.
+export function paperLeaflets(add){
+  let state=7684;
+  const rand=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  for(let row=0;row<9;row++)for(let col=0;col<12;col++){
+    const lean=(rand()-.5)*.43,n=4+Math.floor(rand()*3);
+    for(let a=0;a<n;a++){
+      const ratio=a/(n-1),axis=lean+(ratio-.5)*(1.77+.41*rand());
+      const reach=61+61*Math.sin(Math.PI*ratio)+rand()*14;
+      const x=100-lean*84+(rand()-.5)*8,y=189-8*rand();
+      rand(); // illumination of this shoot
+      const count=6+Math.floor(rand()*4),cs=Math.cos(axis),sn=Math.sin(axis);
+      for(let i=0;i<=count;i++){
+        const t=(i+1)/(count+1),wiggle=Math.sin(5*t)*3;
+        const px=x+cs*wiggle+sn*t*reach,py=y+sn*wiggle-cs*t*reach;
+        const angle=axis+(i===count ? .03 : (i%2?-1:1)*(.55+rand()*.92));
+        const scale=(.76+.44*rand())*(1.2-.27*t);
+        const pairs=rand()<.17?1:rand()<.68?2:3;
+        const length=scale*(pairs===3?28:pairs===2?22:15);
+        rand(); // base pigment
+        const breadth=scale*(2.9+rand()*1.4);
+        const dx=Math.sin(angle),dy=-Math.cos(angle);
+        for(let k=0;k<pairs;k++){
+          const stem=length*(.35+.51*k/pairs);
+          for(const side of [-1,1]){
+            const size=(pairs===3&&!k?.72:1)*(.85+rand()*.25);
+            const a=angle+side*(.72+.53*rand());
+            rand();rand(); // side light, gloss
+            add(col,row,px+stem*dx,py+stem*dy,a,12.6*size*scale,breadth*size);
+          }
+        }
+        add(col,row,px+length*dx,py+length*dy,angle+(rand()-.5)*.43,14*scale,breadth);
+        rand();
+      }
+    }
+  }
+}
+
+// At high magnification one texel in a shoot can span a dozen pixels.
+// Each square keeps the last four blades to cover it, in paint order.
+// A half-shoot fits in 255 entries, so four indices fit in one texel.
+// The final 144 rows hold anchors, directions and sizes. 2.11 MiB.
+const side=64,width=12*side,rows=9*side,pitch=200/side;
+export function paperIndex(){
+  const table=width*rows;
+  const bytes=new Uint8Array(4*width*(rows+144));
+  const counts=new Uint16Array(9*24);
+  paperLeaflets((col,row,x,y,angle,length,breadth)=>{
+    const dx=Math.sin(angle),dy=-Math.cos(angle);
+    const endX=x+length*dx,endY=y+length*dy;
+    const left=Math.max(1,Math.floor((Math.min(x,endX)-breadth)/pitch));
+    const right=Math.min(side-2,Math.floor((Math.max(x,endX)+breadth)/pitch));
+    const top=Math.max(1,Math.floor((Math.min(y,endY)-breadth)/pitch));
+    const bottom=Math.min(side-2,Math.floor((Math.max(y,endY)+breadth)/pitch));
+    for(let half=0;half<2;half++){
+      const start=Math.max(half*side/2,left),end=Math.min((half+1)*side/2-1,right);
+      if(end<start || bottom<top)continue;
+      const page=row*24+col*2+half,id=++counts[page];
+      if(id>255)throw Error('The shoot sheet exceeds its index');
+      const k=table*4+(page*256+id)*8;
+      const u=Math.round((x+64)*128),v=Math.round((y+64)*128);
+      bytes[k]=u;bytes[k+1]=u>>8;bytes[k+2]=v;bytes[k+3]=v>>8;
+      bytes[k+4]=Math.round(127*dx+128);bytes[k+5]=Math.round(127*dy+128);
+      bytes[k+6]=Math.round(length*10);bytes[k+7]=Math.round(breadth*32);
+      for(let j=top;j<=bottom;j++)for(let i=start;i<=end;i++){
+        const a=(i+.5)*pitch-x,b=(j+.5)*pitch-y;
+        const s=a*dx+b*dy,d=Math.abs(b*dx-a*dy);
+        if(Math.max(-s,s-length,d-breadth)>pitch*.71)continue;
+        const p=4*((row*side+j)*width+col*side+i);
+        bytes[p+3]=bytes[p+2];bytes[p+2]=bytes[p+1];
+        bytes[p+1]=bytes[p];bytes[p]=id;
+      }
+    }
+  });
+  const map=new DataTexture(bytes,width,rows+144);
+  map.name='Polylepis · leaflet axes';
+  map.needsUpdate=true;
+  return map;
+}
 
 const up=new Vector3(0,1,0),east=new Vector3(1,0,0);
 const stems=new WeakMap();

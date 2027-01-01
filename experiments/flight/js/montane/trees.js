@@ -240,7 +240,9 @@ export function forestTree(habit,botanical=false){
   }
   for(const t of tips){t.center.multiplyScalar(scale);t.width*=scale;t.height*=scale;}
   const infillTips=joints.map(({contact})=>contact.multiplyScalar(scale));
-  return {parts,model:{stems,tips},infillTips,trunkAt:t=>trunk.getPoint(t).multiplyScalar(scale)};
+  // Use the woodland's mature and young leaf tones on the Canvas walk.
+  const colours=habit?[0x263e2d,0x486435,0x768840]:[0x293e29,0x526c39,0x93a454];
+  return {parts,model:{stems,tips,colours},infillTips,trunkAt:t=>trunk.getPoint(t).multiplyScalar(scale)};
 }
 
 // A low side branch on the field walk's tree, in the same height units.

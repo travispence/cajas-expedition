@@ -276,7 +276,7 @@ export function drawPlan(canvas,world,camera,view,mode,grid,selected,squareKey){
     const t=world.windTime,gain=world.livingSky?.wind.gain??1;
     for(let iz=-10;iz<=10;iz++)for(let ix=-10;ix<=10;ix++){
       const x=Math.round(eye.x)+ix,z=Math.round(eye.z)+iz;
-      const v=windAt(x,z,t,gain,world.vegetation.canopy(x,z));
+      const v=windAt(x,z,t,gain,world.vegetation.windCanopy(x,z),world.vegetation.windExposure?.(x,z));
       c.beginPath();c.moveTo(x,z);c.lineTo(x+v.x*.85,z+v.z*.85);c.stroke();
       c.fillStyle='#efca7c';c.beginPath();c.arc(x+v.x*.85,z+v.z*.85,.055,0,Math.PI*2);c.fill();
     }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {createWildlife} from '../js/wildlife.js';
 import {world,POND} from '../js/bird-valley.js';
-import {birdWakes} from '../js/avifauna/wakes.js';
+import {birdWakes,reflectionLight} from '../js/avifauna/wakes.js';
 
 function pond(t,id,reducedMotion=false){
   const scene=new T.Scene(),lake=new T.Group();
@@ -42,6 +42,92 @@ function pond(t,id,reducedMotion=false){
   return {b,sheet,a,life,step,observer,live};
 }
 
+test('a wing rowing at the surface keeps its reflection, hull and spray on the same contact sheet',t=>{
+  const {b}=pond(t,'yellow-billed-pintail');
+  const group=new T.Group(),lake={material:{uniforms:{uWaves:{},uMilfoilRow:{}}}};
+  const wakes=birdWakes({waterGroup:{children:[lake]}},group,false);
+  t.after(()=>wakes.dispose());
+  const sheet=group.children[0],geo=sheet.geometry,a=geo.attributes;
+  const eye=new T.Vector3(b.x,2,b.z+42);
+  b.home.illincocha='pintail';
+  b.aux.crossing={};
+  Object.assign(b.pose,{fold:.37,bodyPitch:.14,bodyRoll:-.08,sweep:.5,dihedral:.32});
+  b.model.apply(b.pose);
+  b.model.group.position.set(b.x,b.y,b.z);
+  b.model.group.rotation.y=-b.heading;
+  b.model.group.updateMatrixWorld(true);
+  wakes.update([b],eye,0,false);
+  assert.equal(Object.values(a).filter(q=>q.isInstancedBufferAttribute).length,12);
+  assert.ok(a.hull.getX(0)>0 && a.stroke.getW(0)>0 && a.stroke.getW(0)<=.5);
+  const left=new T.Vector3(a.axis.getZ(0),a.axis.getW(0),a.gorge.getW(0));
+  const right=new T.Vector3().fromBufferAttribute(a.gorge,0);
+  for(const [side,slot] of [['Left',left],['Right',right]]){
+    const wing=b.model.group.getObjectByName(side+' wing').getObjectByName('Outer wing');
+    const point=new T.Vector3(),sample=slot.clone()
+      .multiplyScalar(b.sp.length).applyQuaternion(b.model.group.quaternion)
+      .add(new T.Vector3(b.x,b.wy,b.z));
+    let error=Infinity;
+    for(let i=0;i<wing.geometry.attributes.position.count;i++){
+      wing.getVertexPosition(i,point).applyMatrix4(wing.matrixWorld);
+      error=Math.min(error,point.distanceTo(sample));
+    }
+    assert.ok(error<.00001,side+' reflection detached by '+error);
+  }
+  wakes.spray(b,true,.96);
+  wakes.update([b],eye,1/60,false);
+  assert.equal(geo.instanceCount,21);
+  let outer=0;
+  for(let i=1;i<21;i++){
+    const v=new T.Vector3().fromBufferAttribute(a.site,i).add(sheet.position);
+    if(Math.hypot(v.x-b.x,v.z-b.z)>.24)outer++;
+  }
+  assert.equal(outer,8);
+  b.aux={};
+  wakes.update([b],eye,1/60,false);
+  assert.equal(a.stroke.getW(0),0);
+});
+
+test('a crossing reflects both articulated wings and sheds two finite fans without another draw',t=>{
+  const {b}=pond(t,'yellow-billed-pintail');
+  const group=new T.Group(),lake={material:{uniforms:{uWaves:{value:{}},uMilfoilRow:{value:0}}}};
+  const wakes=birdWakes({waterGroup:{children:[lake]}},group,false);
+  const mesh=group.children[0],geo=mesh.geometry,a=geo.attributes;
+  t.after(()=>wakes.dispose());
+  const eye=new T.Vector3(b.x,2,b.z+37);
+  b.home.illincocha='pintail';b.path={crossing:true};
+  b.mode='air';b.y=b.wy+1;
+  function pose(angle){
+    b.model.apply({...b.pose,fold:0,flapAmp:1,wingPhase:angle});
+    wakes.update([b],eye,1/60,false);
+    assert.equal(a.stroke.getW(0),1);
+    assert.ok(a.hull.getX(0)<0&&a.gorge.getX(0)>0);
+    return [a.hull.getY(0),a.gorge.getY(0)];
+  }
+  const up=pose(0),down=pose(Math.PI);
+  assert.ok(Math.abs(up[0]-down[0])>.11&&Math.abs(up[1]-down[1])>.11);
+  b.y=b.wy;b.mode='water';b.path=null;
+  wakes.spray(b,true,.98);
+  wakes.update([b],eye,.1,false);
+  assert.equal(group.children.length,1);
+  assert.equal(geo.instanceCount,21);
+  for(let i=1;i<geo.instanceCount;i++){
+    assert.equal(a.stroke.getW(i),-3);
+    const y=a.site.getY(i)+mesh.position.y-b.wy;
+    assert.ok(y>0&&y<.3);
+  }
+  wakes.spray(b,false,.82);
+  wakes.spray(b,false,1);
+  wakes.update([b],eye,.04,false);
+  assert.equal(geo.instanceCount,49);
+  for(let i=0;i<30;i++)wakes.update([b],eye,.02,false);
+  assert.equal(geo.instanceCount,1);
+  wakes.spray(b,true,1);
+  wakes.update([b],eye,.01,true);
+  assert.equal(geo.instanceCount,1);
+  wakes.clear();
+  assert.equal(geo.instanceCount,0);
+});
+
 test('the swimming surface uses a shared near layer and never claims the shutter ray',t=>{
   for(const id of ['grebe','andean-coot','andean-duck','teal','yellow-billed-pintail','gull']){
     const {b,sheet,step,observer,live}=pond(t,id);
@@ -55,6 +141,22 @@ test('the swimming surface uses a shared near layer and never claims the shutter
     assert.ok(!sheet.visible,'no distant overlay');
   }
   assert.equal(birdWakes(world,new T.Group(),true),undefined);
+});
+
+test('the bill and tail tilt into the water, and the reflected pigment dims with the front',t=>{
+  const {b,life,a,sheet,step,live}=pond(t,'yellow-billed-pintail');
+  assert.equal(sheet.geometry.instanceCount,1);
+  assert.ok(a.bill.getY(0)>0);
+  assert.ok(a.pigment.getX(0)>a.pigment.getZ(0)*4);
+  assert.ok(life.trigger(b,'dabble'));
+  step(46);
+  live();
+  assert.ok(a.bill.getY(0)<0 && a.train.getY(0)>.18);
+  assert.ok(Math.abs(a.attitude.getX(0)**2+a.attitude.getY(0)**2-1)<1e-6);
+  const day=reflectionLight(new T.Color(0xc4dce3),1);
+  const rain=reflectionLight(new T.Color(0x4c6277),.09);
+  const night=reflectionLight(new T.Color(0x273451),0);
+  assert.ok(day>.91 && day<=1.06 && night<rain && rain<.19);
 });
 
 test('the wake at the first dip stays attached to its place on the lake after the bird moves',t=>{

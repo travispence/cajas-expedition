@@ -1,4 +1,4 @@
-import { shadowVertex, shadowFragment, lakeDisturbances, ringGLSL, waveSlopes } from './hydrology/surface.js';
+import { shadowVertex, shadowFragment, lakeDisturbances, ringGLSL, waveSlopes, gravityGLSL } from './hydrology/surface.js';
 import { rainRippleGLSL, windGLSL } from './landscape-weather.js';
 import { milfoilGLSL } from './illincocha/milfoil.js';
 import { cloudFogGLSL } from './weather-volume.js';
@@ -35,6 +35,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
   uniforms.uWaves={value:waveSlopes()};
   shadows.surface={uTime:uniforms.uTime,uWaves:uniforms.uWaves};
   uniforms.uMilfoilRow={value:-1};
+  uniforms.uBedDetail={value:0};
   uniforms.uBanks = { value: banks };
   uniforms.uRidges = { value: ridges };
   const material = new THREE.ShaderMaterial({
@@ -55,7 +56,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       }`,
     fragmentShader: `
       varying vec3 vLake,vWorld;
-      uniform float uTime,uSunStrength,uRidgeOffset;
+      uniform float uTime,uSkyClock,uSunStrength,uRidgeOffset;
       uniform vec3 uDeep,uSky,uSun,uCloud,uTop;
       uniform float uRain,uHail;
       uniform mat4 uCloudView;
@@ -64,32 +65,66 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
       #include <fog_pars_fragment>
       ${shadowFragment}
       ${ringGLSL}
+      ${gravityGLSL}
       ${noiseGLSL}
+      #ifdef LAKE_MARGIN
+        uniform sampler2D uLakeStone;
+      #endif
       ${milfoilGLSL}
       ${rainRippleGLSL}
       ${windGLSL}
       ${alpineGLSL}
       ${lakeBedGLSL}
       #ifdef LAKE_MARGIN
-        uniform sampler2D uLakeStone,uReedShade;
+        uniform sampler2D uReedShade;
         uniform vec3 uReedWindow;
         ${lakeEdgeGLSL}
         ${lakeJoinGLSL}
       #endif
-      // The slope of each travelling component, in wind coordinates.
-      // Longer gravity waves move faster. Fade frequencies that span less
-      // than about three pixels before evaluating the reflection.
-      vec2 waveSlope(vec2 q,vec2 k,float omega,float phase,float steepness){
-        float arg=dot(q,k)+phase-uTime*omega;
-        float band=1.-smoothstep(.62,2.72,fwidth(arg));
-        return normalize(k)*(steepness*band*cos(arg));
+      // A returning jet is upright, while a ring lies flat. Intersect the
+      // view ray halfway up a cell's maximum column to find its parent.
+      // Bound that column before it could be cut by the next cell.
+      float rainJet(vec2 p,vec3 view,float clock,float pixel){
+        float across=length(view.xz);
+        float scale=1.-smoothstep(.0029,.0083,pixel);
+        if(scale<=0. || view.y<=.004 || across<.08)return 0.;
+        float peak=min(.023,.219*view.y);
+        vec4 hit=rainCell(p+view.xz*(peak*.5/view.y),clock);
+        float t=hit.z/hit.w;
+        if(t<.027 || t>.151)return 0.;
+        // The base flares over the crater. The neck narrows just before
+        // separation, then the bead falls independently of the column.
+        float size=.48+.52*fract(hit.w*32.17);
+        float top=peak*size;
+        float rise=smoothstep(.027,.076,t)*(1.-smoothstep(.077,.139,t));
+        float stem=top*rise*across;
+        float parted=smoothstep(.085,.096,t);
+        float elapsed=max(0.,t-.088);
+        float arc=max(0.,.93*top+.035*elapsed-4.905*elapsed*elapsed);
+        float centre=mix(stem,arc*across,parted);
+        vec2 axis=view.xz/across,delta=hit.xy/rainRate;
+        float u=dot(delta,vec2(axis.y,-axis.x));
+        float h=.5*peak*across-dot(delta,axis)*view.y;
+        float width=.0019*size;
+        float along=clamp(h/max(.0001,stem),0.,1.);
+        float waist=width*(.67+1.81*(1.-smoothstep(0.,.43,along))-.26*along*parted);
+        u+=width*along*.29*sin(6.28*hit.w);
+        float edge=max(.00008,.61*pixel);
+        float shaft=length(vec2(u,h-clamp(h,0.,stem)));
+        float cap=length(vec2(u,h-centre));
+        float stalk=1.-smoothstep(waist-edge,waist+edge,shaft);
+        float head=1.-smoothstep(1.24*width-edge,1.24*width+edge,cap);
+        float gleam=1.-smoothstep(.0001,.65*width+edge,length(vec2(u+.43*width,h-centre-.46*width)));
+        float shine=1.-smoothstep(.0001,waist+.7*edge,abs(u+.51*waist));
+        float bead=smoothstep(0.,1.9*width,centre)*(.47*head+.82*gleam);
+        return scale*min(1.,2.*width/edge)*(bead+(.12+.57*shine)*stalk*rise);
       }
       void main(){
         vec2 p=vWorld.xz;
         vec3 eye=cameraPosition-vWorld, V=normalize(eye);
         float d=length(eye);
         vec2 windSpace=windFrame(p);
-        float gust=mix(windGust(p,uTime),n2(windSpace*vec2(.016,.027)-vec2(.074*uTime,0.)),.46+.54*smoothstep(240.,770.,d));
+        float gust=mix(windGust(p,uTime),n2(windSpace*vec2(.016,.027)-vec2(.074*uTime,0.)),.24+.76*smoothstep(85.,770.,d));
         float bank=clamp((texture2D(uBanks,vLake.xy).r*255.0-32.0)/216.0,0.0,1.0);
         float coast=bank*30.;
         #ifdef COAST_ATLAS
@@ -132,17 +167,36 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         vec2 q=windSpace+vec2(.47*drift+.18*weave,.33*weave);
         vec2 swell=texture2D(uWaves,(q-vec2(uTime*2.14,0.))*.048).xy-.5;
         vec2 shortWave=texture2D(uWaves,(q-vec2(uTime*1.16,.074*uTime))*.118).zw-.5;
-        vec2 gradient=.19*swell+.271*shortWave;
-        gradient+=waveSlope(windSpace,vec2(1.87,.68),4.41,drift*6.3+weave*1.9,.011)
-                 +waveSlope(windSpace,vec2(6.37,-2.91),8.29,weave*4.9+drift*4.3,.018);
+        bool hasBeds=abs(vLake.z-uMilfoilRow)<.00001;
+        float coverHere=0.,lee=0.;
+        if(hasBeds){
+          coverHere=bedDensity(p);
+          lee=matShelter(coverHere,bedDensity(p-1.42*downwind));
+        }
+        #ifdef LAKE_MARGIN
+          vec2 reedUV=(p-uReedWindow.xy)/64.+.5;
+          vec2 reed=vec2(0.);
+          float reedFade=1.-smoothstep(17.,26.,d);
+          if(uReedWindow.z>0. && d<26.){
+            reed=texture2D(uReedShade,reedUV).rg;
+            lee+=(1.-lee)*reed.g*reedFade;
+          }
+        #endif
+        vec2 gradient=.19*swell*(1.-.38*lee)+.271*shortWave*(1.-.66*lee);
+        // Fade trains spanning fewer than about three pixels before
+        // evaluating the reflection. Account for the turn of the crest.
+        vec2 turns=waveTurns(windSpace,uTime);
+        vec2 phase=wavePhase(windSpace,uTime,turns);
+        vec2 band=1.-smoothstep(vec2(.62),vec2(2.72),fwidth(phase));
+        gradient+=waveNormal(phase,turns,band);
         if(uDetail>.5){
           vec2 fine=windSpace+.076*shortWave+.10*swell;
           // Short wind chop and capillary ripples. An oblique train
           // breaks the long unbroken bands seen at grazing angles.
           const mat2 turn=mat2(.8,.6,-.6,.8);
           vec2 crossing=texture2D(uWaves,(turn*fine-vec2(.94*uTime,0.))*.196).zw-.5;
-          gradient+=.149*(crossing*turn)+.233*(texture2D(uWaves,(fine-vec2(uTime*.76,0.))*.319).xy-.5)
-                   +.145*(texture2D(uWaves,(fine-vec2(uTime*.43,0.))*.816).zw-.5);
+          gradient+=(1.-.81*lee)*(.149*(crossing*turn)+.233*(texture2D(uWaves,(fine-vec2(uTime*.76,0.))*.319).xy-.5)
+                   +.145*(texture2D(uWaves,(fine-vec2(uTime*.43,0.))*.816).zw-.5));
         }
         float chop=shortWave.x;
         gradient+=vec2(.017*(drift-.5),.014*(gust-.5));
@@ -156,11 +210,18 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         if(uRingCount>0 && d<48.)slopeWave+=surfaceRings(p);
         vec3 N=normalize(vec3(slopeWave.x,1.,slopeWave.y));
         float splash=0.;
-        if(rain>0. && footprint<.088 && uDetail>.5){
-          vec3 impact=rainRipple(p,uTime,rain,hail,footprint);
+        if(rain>0. && footprint<.178 && uDetail>.5){
+          vec3 impact=rainRipple(p,uTime,rain,hail,px,py);
+          // In heavier rain, finer impacts disturb the open spaces
+          // between the larger rings. Resolve only what the lens can see.
+          if(rain>.34 && footprint<.042){
+            float fine=smoothstep(.34,.95,rain)*(1.-smoothstep(.015,.042,footprint));
+            impact+=.46*fine*rainRipple(p*1.71+vec2(7.3,-9.4),uTime*1.46,rain,0.,px*1.71,py*1.71);
+          }
           N.xz+=impact.xy;
           N=normalize(N);
-          splash=impact.z;
+          float pixel=sqrt(abs((px.x*py.y-px.y*py.x)*V.y));
+          splash=impact.z+rain*rainJet(p,V,uTime,pixel)*(1.-smoothstep(.11,.178,footprint));
         }
         vec3 reflected=reflect(-V,N);
         float azimuth=atan(reflected.x,-reflected.z)/6.2831853+uRidgeOffset;
@@ -180,7 +241,7 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         vec3 reflectedLand=mix(uDeep*.35+uSky*vec3(.062,.088,.056),uSky*vec3(.21,.25,.245),slope);
         vec3 reflectedSky=mix(uSky,uTop,1.-exp(-4.75*max(0.,reflected.y)));
         if(uMist>0. && ridge<.999){
-          vec2 uv=cloudPoint(vWorld,reflected,uTime);
+          vec2 uv=cloudPoint(vWorld,reflected,uSkyClock);
           float body=uDetail>.5 ? cloudBody(uv) : n2(uv);
           float shape=smoothstep(cloudEdge()-.095,cloudEdge()+.14,body)*smoothstep(.022,.171,reflected.y);
           vec3 cloud=mix(uSky*vec3(.39,.46,.58),uCloud,clamp(.69+(cloudEdge()-body)*1.82,0.,1.));
@@ -308,23 +369,26 @@ export function createLakeSurface(shore, layout, buffer, meta, base, noiseGLSL) 
         }
         #ifdef LAKE_MARGIN
           if(uReedWindow.z>0. && d<26.){
-            vec2 uv=(p-uReedWindow.xy)/64.+.5;
-            float root=texture2D(uReedShade,uv).r;
+            vec2 uv=reedUV;
+            float root=reed.r;
             float stemShade=texture2D(uReedShade,uv+uSun.xz*(.28/max(.26,uSun.y))/64.).r;
-            vec2 q=reflected.xz*(.34/max(.14,reflected.y))+.18*gradient;
+            // The root stays put. The diffuse reflection contains the
+            // upper stand and follows its downwind displacement.
+            float bow=.084*windGust(p,uTime-.23);
+            vec2 q=reflected.xz*(.34/max(.14,reflected.y))+.18*gradient-downwind*bow;
             float mirrored=texture2D(uReedShade,uv+q/64.).r;
-            float fade=1.-smoothstep(17.,26.,d);
+            float fade=reedFade;
             col=mix(col,uSky*vec3(.052,.059,.022),mirrored*fade*(.58+.29*weave));
             col*=1.-fade*min(.79,root*.5+stemShade*.42*directSun);
           }
         #endif
-        if(abs(vLake.z-uMilfoilRow)<.00001){
-          col=floatingBeds(col,p,footprint,directSun,gradient);
+        if(hasBeds){
+          col=floatingBeds(col,p,footprint,directSun,slopeWave,coverHere,px,py);
         }
         col=feedingRing(col,gradient,footprint,.6*skyLight+.52*directSun);
         col*=mix(vec3(1.),vec3(.34,.47,.61),shade);
         col+=splash*(.51+.88*hail)*uSky;
-        col=valleyLight(col,vWorld,uSun,uTime);
+        col=valleyLight(col,vWorld,uSun,uSkyClock);
         gl_FragColor=vec4(col,1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

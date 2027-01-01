@@ -275,17 +275,20 @@ function deform(part,arm){
 
 function articulation(mesh,legs,phase){
   deform(mesh,false);deform(legs,true);
-  return (t,activity,step,rest)=>{
+  return (t,activity,step,rest,world,pose)=>{
     const alert=rest===undefined?Number(activity==='Watching'):1-rest;
     const beat=7.2*t+.78*Math.sin(t*2.46+phase);
     const seek=Math.sin(1.61*t+phase+.24*Math.sin(t*3.07));
-    // Short changes of bearing with a hold, briefly interrupting the
-    // throat pulse as the head and forequarters lift together.
     const scan=Math.tanh(4.13*seek);
+    const still=pose?.still??0,look=pose?.look??0;
+    // Small, repeated throat movements with an occasional deeper pulse.
+    // After a footfall, settle first and then lift and orient the head.
+    const deep=(.5+.5*Math.sin(t*1.13+.84*Math.sin(.57*t+phase)))**10;
     const m=mesh.morphTargetInfluences;
-    m[0]=(.5+.5*Math.sin(beat))**2*(1-alert*(.79-.42*scan*scan));
-    m[1]=alert*(.81+.13*scan*scan)+.061*Math.sin(beat-.42);
-    m[2]=.078*seek+(.095+.78*alert)*scan;
+    m[0]=(.5+.5*Math.sin(beat))**2*(.52+.48*deep)*(1-alert*(.69-.32*scan*scan))*(1-.84*still);
+    m[1]=(alert*(.81+.13*scan*scan)+.061*Math.sin(beat-.42))*(1-still)-.24*still;
+    const gaze=.078*seek+(.095+.78*alert)*scan;
+    m[2]=(gaze*(1-look)+.91*(pose?.bearing??0)*look)*(1-still);
     for(let i=0;i<3;i++)legs.morphTargetInfluences[i]=m[i];
   };
 }

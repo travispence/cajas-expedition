@@ -18,6 +18,12 @@ vec4 weatherBand(vec2 p){
   float t=phaseAt(p);
   return clamp(${deltas.join('+')},0.,1.);
 }
+// The clearing can leave a film even with the sun too high for a bow.
+// Terrain and the low-resolution light map must use the same location.
+float surfaceFilm(vec2 p,float selected){
+  if(uCell.w!=-1.)return selected;
+  return clamp(dot(weatherBand(p).yzw,vec3(1.23,.83,.66)),0.,1.);
+}
 float front(vec2 p){return uCell.w>=0. ? uCell.w : weatherBand(p).x;}
 vec3 airCoord(vec3 p,float clock){
   p.xz-=flow*(clock*11.66+(p.y-1500.)*.21);
@@ -33,16 +39,69 @@ vec3 airCoord(vec3 p,float clock){
 const shelterStrength=.61;
 export const windShelter=woodland=>shelterStrength*woodland;
 
-// The survey and software renderer use nearest-cell shelter. WebGL
-// interpolates the same channel in the vertex stage. Output is in world axes.
-export function windAt(x,z,time,gain,canopy){
+// The grid runs north (+row), while FLOW is in world metres (+z south).
+// Sample the skyline backwards along the wind. A lip one cell upwind
+// protects more than the same rise two hundred metres away. At an exposed
+// shoulder a downslope approach lets the whole tussock lean a little further.
+// R is relief only, G the existing woodland weight. This replaces the
+// habitat lookup in plant shaders, without a second sample per vertex.
+export function windMap({nx,ny,cell},heights,habitat){
+  const data=new Uint8Array(nx*ny*2);
+  const dx=FLOW.x,dz=-FLOW.z;
+  const rays=[1,2.4,5.6].map(d=>{
+    const x=Math.round(dx*d),y=Math.round(dz*d);
+    return {x,y,offset:x+y*nx,inv:1/(cell*Math.hypot(x,y))};
+  });
+  for(let y=0,i=0;y<ny;y++)for(let x=0;x<nx;x++,i++){
+    let slope=-Infinity;
+    for(const r of rays){
+      if(x>=r.x&&y>=r.y)slope=Math.max(slope,(heights[i-r.offset]-heights[i])*r.inv);
+    }
+    if(!Number.isFinite(slope))slope=0;
+    const lee=Math.min(1,Math.max(0,(slope-.035)*1.95));
+    const rim=Math.min(1,Math.max(0,-slope*3.4));
+    data[2*i]=Math.round((1-.61*lee*(3-2*lee)*lee+.16*rim)*204);
+    data[2*i+1]=habitat[4*i+1];
+  }
+  return data;
+}
+
+// Match the linear texture lookup for the few perches, footsteps and
+// ears evaluated on the CPU. The habitat survey keeps its original
+// nearest-cell classifications.
+export function airSample(data,nx,ny,x,y,channel){
+  x=Math.max(0,Math.min(nx-1,x));y=Math.max(0,Math.min(ny-1,y));
+  const ix=Math.floor(x),iy=Math.floor(y),u=x-ix,v=y-iy;
+  const a=2*(iy*nx+ix)+channel,b=a+(ix+1<nx?2:0);
+  const d=iy+1<ny?2*nx:0;
+  return ((1-u)*data[a]+u*data[b])*(1-v)+((1-u)*data[a+d]+u*data[b+d])*v;
+}
+
+// Local air carries on when a named walk holds the light at a given hour.
+// Keep the scripted storm, archive, runoff and sun on their own clocks.
+export function fieldTime(elapsed,sky,surveyClock,reduced){
+  if(reduced)return 0;
+  return surveyClock??(sky?.replay?sky.clock:elapsed);
+}
+
+// A broad, curved push carrying smaller sweeps. A point seven metres
+// downwind meets the same patch one second later. The transverse eddy
+// keeps the moving boundary from becoming a series of straight stripes.
+export const sweepSpeed=7;
+export function gustAt(x,z,time,gain=1){
+  const u=x*FLOW.x+z*FLOW.z-time*sweepSpeed,v=z*FLOW.x-x*FLOW.z;
+  const eddy=Math.sin(.037*u+.084*v);
+  const swell=Math.sin(.067*u+.021*v+.85*eddy);
+  const wave=Math.sin(.231*u-.078*v+1.37*swell+.62*eddy);
+  const f=Math.max(0,Math.min(1,(.74*swell+.46*wave+.69)/1.63));
+  return Math.min(1.45,gain*f*f*(3-2*f));
+}
+export function windAt(x,z,time,gain=1,canopy=0,relief=1){
   const u=x*FLOW.x+z*FLOW.z,v=z*FLOW.x-x*FLOW.z;
-  const swell=Math.sin(.089*u+.031*v-time*.63);
-  const wave=Math.sin(.305*u-.087*v-time*2.13+1.37*swell);
-  const f=Math.max(0,Math.min(1,(.62*swell+.56*wave+.87)/1.92));
-  const gust=Math.min(1.45,gain*f*f*(3-2*f));
+  const gust=gustAt(x,z,time,gain);
   const flutter=Math.sin(.96*u+.53*v-time*3.7);
-  const a=.12+.54*gust+.125*flutter,b=.095*flutter,s=1-windShelter(canopy);
+  const a=.08+.68*gust+(.055+.08*gust)*flutter,b=(.049+.059*gust)*flutter;
+  const s=(1-windShelter(canopy))*relief;
   return {x:(FLOW.x*a-FLOW.z*b)*s,z:(FLOW.z*a+FLOW.x*b)*s};
 }
 export function plantWind(shader,wind) {
@@ -61,20 +120,22 @@ const vec2 acrossWind=vec2(-downwind.y,downwind.x);
 vec2 windFrame(vec2 p){return vec2(dot(p,downwind),dot(p,acrossWind));}
 float windGust(vec2 p,float t){
   vec2 q=windFrame(p);
-  float swell=sin(.089*q.x+.031*q.y-t*.63);
-  float wave=sin(.305*q.x-.087*q.y-t*2.13+1.37*swell);
-  return min(1.45,uWindGain*smoothstep(-.87,1.05,.62*swell+.56*wave));
+  q.x-=t*${sweepSpeed.toFixed(1)};
+  float eddy=sin(.037*q.x+.084*q.y);
+  float swell=sin(.067*q.x+.021*q.y+.85*eddy);
+  float wave=sin(.231*q.x-.078*q.y+1.37*swell+.62*eddy);
+  return min(1.45,uWindGain*smoothstep(-.69,.94,.74*swell+.46*wave));
 }
 #ifdef USE_INSTANCING
 vec2 bendInWind(vec2 p,float t,float gust){
   vec2 q=windFrame(p);
   float flutter=sin(.96*q.x+.53*q.y-t*3.7);
-  vec2 drift=downwind*(.12+.54*gust+.125*flutter)+acrossWind*(.095*flutter);
+  vec2 drift=downwind*(.08+.68*gust+(.055+.08*gust)*flutter)+acrossWind*((.049+.059*gust)*flutter);
   #ifdef CAJAS_SHELTER
     // The same canopy fraction the fitted terrain uses, interpolated
     // across cell boundaries. Distant weather still crosses the treetops.
-    float canopy=texture2D(uPlantHabitat,(p-vec2(uPlantGrid.z,0.))*uPlantGrid.xy+.5).g;
-    drift*=1.-${shelterStrength}*canopy;
+    vec2 air=texture2D(uPlantHabitat,(p-vec2(uPlantGrid.z,0.))*uPlantGrid.xy+.5).rg;
+    drift*=1.25*air.x*(1.-${shelterStrength}*air.y);
   #endif
   vec2 x=instanceMatrix[0].xz,z=instanceMatrix[2].xz;
   return vec2(dot(drift,x),dot(drift,z))/max(vec2(.001),vec2(length(x),length(z)));
@@ -86,19 +147,46 @@ vec2 bendInWind(vec2 p,float t,float gust){
 // and the water held in worn trail ruts. XY tilts the normal, Z is spray.
 // Move the centre between hits and fade to rough water below pixel resolution.
 export const rainRippleGLSL=`
-vec3 rainRipple(vec2 p,float clock,float rain,float hail,float footprint){
-  vec2 cell=p*2.45,id=floor(cell);
+// Share the same impact and clock between the ring at the waterline
+// and the short column projected above it. Units are metres and seconds.
+const float rainRate=2.45;
+vec4 rainCell(vec2 p,float clock){
+  mat2 axes=mat2(.8,.6,-.6,.8);
+  vec2 cell=axes*p*rainRate,id=floor(cell);
   float seed=hash21(id);
-  float t=clock*(1.38+seed)+seed*37.;
+  float speed=1.38+seed;
+  float t=clock*speed+seed*37.;
   vec2 centre=vec2(hash21(id+floor(t)),hash21(id.yx+floor(t)+17.));
-  vec2 delta=fract(cell)-.5-.32*(centre-.5);
-  float age=fract(t);
-  float radius=length(delta);
+  return vec4((fract(cell)-.5-.36*(centre-.5))*axes,fract(t),speed);
+}
+vec3 rainRipple(vec2 p,float clock,float rain,float hail,vec2 dx,vec2 dy) {
+  // Resolve the radial wave in screen space. At a grazing angle a pixel
+  // spans many centimetres along the view, but the ends of a narrow
+  // ellipse can still be several pixels apart.
+  vec4 hit=rainCell(p,clock);
+  vec2 delta=hit.xy;
+  float age=hit.z,radius=length(delta);
+  float span=max(length(dx),length(dy));
+  vec2 radial=delta/max(.012,radius);
+  float width=rainRate*length(vec2(dot(radial,dx),dot(radial,dy)));
+  float field=rain*(1.-smoothstep(.062,.178,span));
+  float strength=field*(1.-age)*(1.-smoothstep(.27,.34,radius));
   float r=radius-age*.43;
-  float strength=rain*(1.-smoothstep(.012,.088,footprint))*(1.-age);
-  float ring=sin(55.*r)*exp(-860.*r*r)*strength;
-  float splash=(1.-smoothstep(.015,.095,radius))*(1.-smoothstep(.03,.21,age))*strength;
-  return vec3(delta/max(.05,radius)*ring*(.15+.16*hail),splash+max(0.,ring)*.31);
+  float slope=1.-smoothstep(.024,.118,width);
+  float ring=sin(55.*r)*exp(-860.*r*r)*strength*slope;
+  // A short bright crown, followed by a smaller jet as the crater
+  // closes. Conserve the area of a highlight thinner than one pixel.
+  float edge=.021+.49*width;
+  float lip=exp(-r*r/(edge*edge))*.021/edge;
+  float wave=lip*strength*(.116+.14*slope);
+  float flash=(1.-smoothstep(.016,.105,age))+.54*(1.-smoothstep(.001,.046,abs(age-.14)));
+  float spot=.053+.31*width;
+  float splash=flash*exp(-radius*radius/(spot*spot))*.053/spot*field;
+  return vec3(radial*ring*(.15+.16*hail),splash+wave+max(0.,ring)*.26);
+}
+
+vec3 rainRipple(vec2 p,float clock,float rain,float hail,float footprint) {
+  return rainRipple(p,clock,rain,hail,vec2(footprint,0.),vec2(0.,footprint));
 }
 `;
 
@@ -183,17 +271,33 @@ float cloudShade(vec3 root,vec3 sun,float t){
 }
 `;
 
+// Treetops trail the grass. A smaller twisting movement of the last
+// sprays survives between gusts. Carry the point a bird actually uses
+// through the identical bend without moving its stored destination.
+export function crownAt(x,z,height,time,gain,canopy,relief,range){
+  const h=Math.min(1.2,Math.max(0,height));
+  const t=time-.24-.13*h;
+  const w=windAt(x,z,t,gain,canopy,relief);
+  const s=Math.max(0,Math.min(1,(range-45)/83));
+  const amplitude=.038*h*h*(1-s*s*(3-2*s));
+  const roll=.36*h*Math.sin(.41*x+.24*z+2.47*h-5.1*t);
+  return {x:amplitude*(w.x-roll*w.z),z:amplitude*(w.z+roll*w.x)};
+}
+
 // Apply the same displacement to a living tree and its shadow. Tips move
 // furthest, trunks stay rooted and distant woodland has no per-vertex noise.
 export const crownWindGLSL=windGLSL+`
 uniform float uCrownTime,uCrownMotion;
+uniform vec2 uCrownEye;
 #ifdef USE_INSTANCING
 void swayCrown(inout vec3 pos,vec2 root){
-  if(uCrownMotion>0. && length(root-cameraPosition.xz)<128.){
+  if(uCrownMotion>0. && length(root-uCrownEye)<128.){
     float height=clamp(pos.y,0.,1.2);
-    float gust=windGust(root,uCrownTime);
-    pos.xz+=.025*height*height*bendInWind(root,uCrownTime,gust)
-      *(1.-smoothstep(45.,128.,length(root-cameraPosition.xz)));
+    float t=uCrownTime-.24-.13*height;
+    vec2 w=bendInWind(root,t,windGust(root,t));
+    float roll=.36*height*sin(dot(root,vec2(.41,.24))+2.47*height-5.1*t);
+    pos.xz+=.038*height*height*(w+vec2(-w.y,w.x)*roll)
+      *(1.-smoothstep(45.,128.,length(root-uCrownEye)));
   }
 }
 #endif

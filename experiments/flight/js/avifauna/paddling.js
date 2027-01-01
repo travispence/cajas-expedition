@@ -200,6 +200,14 @@ export function paddle(leg, sp, id, body, p) {
   const lateral=grebe?.57-.478*sweep:.169+.065*pull;
   hip.rotation.set(lean+held*.51+p.thrust*(grebe?.875:.68),side*(grebe?.265-.37*sweep:.08),
     side*lateral,'ZXY');
+  if(p.rowPitch!=null){
+    // Let both feet sweep back while the breast is rising.
+    hip.rotation.set(p.rowPitch-p.bodyPitch,side*.08,side*.25,'ZXY');
+  }else if(p.ski){
+    // Suspend the ankle under the tilted breast, not in a swimming
+    // downstroke. Present both open webs to the surface at the flare.
+    hip.rotation.set(-.2+.46*p.ski,side*.09,side*(.16+.29*p.ski),'ZXY');
+  }
   hip.quaternion.premultiply(body.quaternion);
   toes.morphTargetInfluences[0]=1-ease(-.52,.28,pull);
 }
@@ -244,14 +252,20 @@ function shoreProbe(b, p, ground, reduced) {
   const snipe=sp.guide===21;
   const phase=(t%period)/period;
   const beat=ease(.083,.41,phase)*ease(.912,snipe?.714:.534,phase);
-  const hit=strike?b.aux.jab:beat;
+  const searching=sp.paramoForm==='antpitta';
+  const phaseIn=b.aux.leaf?t/period:phase;
+  const hit=strike?b.aux.jab:searching?ease(.18,.41,phaseIn)*ease(.79,.50,phaseIn):beat;
+  if(b.aux.leaf){
+    b.aux.press=ease(.89,1,hit);
+    b.aux.recoil=ease(.54,.629,phaseIn)*ease(.87,.629,phaseIn);
+  }
   const [,,l]=sp.body;
   const h=sp.body[1];
   // For an ordinary search sample a fresh spot on the ground ahead.
   // The reed heron has a fixed wet target just beyond the bank instead.
   const bank=strike&&b.home.bank;
   const d=bank?Math.hypot(bank.wx-b.x,bank.wz-b.z):
-    reach*(1+(reduced?0:.045*Math.sin(3.13*t)));
+    reach*(1+(reduced||b.aux.leaf?0:.045*Math.sin(3.13*t)));
   const y=bank?bank.level-b.y-.013:
     ground(b.x+d*Math.sin(b.heading),b.z-d*Math.cos(b.heading))-b.y-
       depth*(snipe&&!reduced?.86+.14*Math.cos(41*t):1);
@@ -268,7 +282,7 @@ function shoreProbe(b, p, ground, reduced) {
   const torso=angle+Math.acos((a*a+r*r-c.length*c.length)/(2*a*r))-Math.atan2(ay,ax);
   const head=angle-Math.acos((c.length*c.length+r*r-a*a)/(2*c.length*r))-c.angle;
   const into=ease(0,.141,t);
-  const ready=strike?b.tp.bodyPitch:sp.stance*.16-.186;
+  const ready=strike?b.tp.bodyPitch:searching?.28:sp.stance*.16-.186;
   const sight=strike?b.tp.headPitch:-.447;
   const lean=strike?b.tp.crouch:.237;
   const from=b.aux.fromProbe??={

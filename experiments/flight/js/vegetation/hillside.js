@@ -40,6 +40,52 @@ export function packSward(rgba,side){
   return rgba;
 }
 
+// At shallow angles, sample upright ranks of low growth between the
+// standing clumps. Copy the actual folded blades into the unused alpha
+// of the mineral tile. The lake has its own copy of the RGB face.
+export function packGrassProfiles(rgba,side,sprays){
+  let state=105841;
+  const random=()=>(state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296;
+  const bands=4,height=side/bands;
+  const blades=[sprays(false),sprays(true),sprays(false,1),sprays(true,2),sprays(false,3)];
+  const ink=new Uint8ClampedArray(side*side);
+  for(let row=0;row<bands;row++){
+    const n=7+row%3;
+    for(let j=0;j<n;j++){
+      const root=side*(j+.57*random())/n;
+      const reach=height*(.55+.37*random());
+      const wide=height*(.64+.27*random());
+      const y0=side-1-height*row;
+      const a=6.283185*random(),dx=Math.sin(a)*wide,dz=Math.cos(a)*wide;
+      const light=.63+.37*random();
+      for(const {base,bend,tip,dry,tone,width} of blades[(2*row+j)%blades.length]){
+        const toneAtTip=light*((dry?135:72)+110*tone);
+        const count=Math.ceil(height*(.24+bend.y));
+        for(let i=0;i<count;i++){
+          const t=i/count,s=1-t;
+          const u=s*s,v=2*s*t,w=t*t;
+          const x=base.x*u+bend.x*v+tip.x*w;
+          const y=base.y*u+bend.y*v+tip.y*w;
+          const z=base.z*u+bend.z*v+tip.z*w;
+          const h=4+y*reach;
+          if(h>=height-4 || h<2)continue;
+          const px=root+x*dx+z*dz,py=y0-h;
+          const value=toneAtTip*(.62+.62*y);
+          const left=Math.floor(px),low=Math.floor(py);
+          for(let k=0;k<4;k++){
+            const col=left+(k&1),line=low+(k>>1);
+            const weight=Math.min(.96,(1-Math.abs(px-col))*(1-Math.abs(py-line))*width);
+            const idx=line*side+(col+side)%side;
+            ink[idx]+=(value-ink[idx])*weight;
+          }
+        }
+      }
+    }
+  }
+  for(let i=0;i<ink.length;i++)rgba[i*4+3]=ink[i];
+  return rgba;
+}
+
 // Mix two differently oriented scales in world space. Use terrain normals,
 // habitat, moisture and footprint to keep the silhouettes off bare cliffs.
 // The existing terrain pass supplies ridge shade, clouds, rain and haze.
@@ -65,12 +111,61 @@ export const hillsideField=`
     vec3 footing=mix(ground*.68,vec3(.067,.074,.032),.41);
     vec3 tops=mix(vec3(.233,.26,.102),vec3(.456,.365,.148),dry)*(.86+.24*roots);
     float tuftLight=smoothstep(.15,.624,tussock);
+    // Rolling leaves show a brighter side as the sweep passes. Keep
+    // the dark gaps anchored to the ground. Under low light or rain
+    // the same passage is visible in silhouette, with less gold.
+    float strawLight=strawTurn*(.63+.37*uWeatherLight)*(.71+.29*dry);
+    tops*=1.+vec3(.40,.36,.24)*strawLight;
+    tuftLight+=.56*strawLight*tuftLight*(1.-tuftLight);
     vec3 fieldColor=mix(footing,tops,tuftLight);
     // Carry the same average colour under upright plants. The short
     // shadow follows the sun and disappears as the strand blurs away.
     if(uDetail>.5 && fieldSize<1.){
       float neighbour=texture2D(uTurf,baseUv+uWeatherSun.xz*.014).a;
       fieldColor*=1.+(field-neighbour)*(.48+.235*spread)*(1.-fieldSize)*uWeatherLight;
+    }
+    // Low growth seen across a lake. A top view alone stretches into
+    // streaks at grazing angles. Cross two sets of fixed rows in order
+    // from the soil back towards the eye. The slope sets the rise along
+    // this ray. Limit the reach at a very shallow angle and fade the
+    // last rows. A wide lens hands the work back to the overhead field.
+    vec3 toward=(cameraPosition-vGroundWorld)/groundDistance;
+    float across=abs(dot(toward,faceNormal))/max(.5,abs(faceNormal.y));
+    float pix=length(dFdx(vViewPosition.xy)-dFdx(vViewPosition.z)*vViewPosition.xy/max(.1,vViewPosition.z));
+    float optic=1.-smoothstep(.042,.172,pix);
+    float slope=(1.-smoothstep(.18,.53,across))*optic*smoothstep(26.,67.,groundDistance)
+      *(1.-smoothstep(350.,640.,groundDistance));
+    if(slope>.001 && grazable>.01 && uDetail>.5){
+      vec2 look=toward.xz;
+      const float stepSize=.535;
+      vec2 stepTo=stepSize/max(abs(look),vec2(.001));
+      // The next crossing on each axis. A ray parallel to a rank
+      // cannot reveal its side, so fade that rank out.
+      vec2 next=fract(-p*sign(look)/stepSize)*stepTo;
+      float level=clamp(log2(102.*max(.001,pix)),0.,3.25);
+      float surface=mix(.34,.51,roots);
+      float card=.21+.34*tuftLight;
+      for(int i=0;i<9;i++){
+        vec2 run=next.x<next.y?vec2(1.,0.):vec2(0.,1.);
+        float walk=min(next.x,next.y);
+        next+=run*stepTo;
+        float high=walk*max(.108,across)/surface;
+        if(high>.96)break;
+        float key=floor(dot(p+look*walk,run)/stepSize+.5)+173.*run.x;
+        float salt=fract(fract(key*.618034)*15.73);
+        float wave=.16*strawLight*high*high;
+        float u=dot(p+look*walk,run.yx)*.255+salt+wave;
+        vec2 uv=vec2(u,.25*(mod(key,4.)+.048+.88*high));
+        // Four profile strips, inset past the guards on both edges.
+        float hatch=textureLod(uStone,uv,level).a;
+        float show=smoothstep(.09,.39,abs(dot(look,run)));
+        float opaque=smoothstep(.04,.23,hatch)*show*(1.-smoothstep(.74,.96,high))
+          *(1.-smoothstep(5.,9.,float(i)));
+        float gleam=-.085+.88*hatch+.84*high+.13*strawLight+.33*(salt-.5);
+        card=mix(card,gleam,opaque);
+      }
+      vec3 volume=mix(footing,tops,clamp(card,0.,1.))*(.92+.21*roots);
+      fieldColor=mix(fieldColor,volume,.96*slope);
     }
     float projected=smoothstep(6.,28.+17.*broad,groundDistance)
       *(1.-smoothstep(950.,3300.,groundDistance))*(1.-smoothstep(2.1,7.2,grassFootprint));

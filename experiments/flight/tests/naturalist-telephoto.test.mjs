@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3,PerspectiveCamera,Matrix4} from '../vendor/three.module.js';
+import {Vector3,PerspectiveCamera,Matrix4,Group,Mesh,Scene} from '../vendor/three.module.js';
+import {createHabitatOptics} from '../js/habitat-optics.js';
+import {behindPortrait} from '../js/photo-wildlife.js';
 import {flowerDistance,portraitPlane} from '../js/telephoto.js';
 
 const camera=new PerspectiveCamera(10,1.6,.01,180);
@@ -33,6 +35,26 @@ test('only a silhouette verified by the finder can select a plane in a free tele
   assert.ok(six.amount>.4&&six.amount<.5);
 });
 
+test('a near hunt separates from the water only when the finder can see the animal',()=>{
+  const insect=subject(2.45,.112);
+  const v=aim(3.4,insect);
+  v.examined.ready=false;
+  assert.equal(step(v),null);
+  v.examined.ready=true;
+  const start=step(v);
+  assert.ok(start.amount>.56&&start.amount<.69);
+  assert.equal(start.focus,2.45);
+  assert.equal(step(aim(2,insect)),null);
+  assert.equal(step(aim(3.4,subject(9,.112))),null);
+  // A second animal passing in front still needs to be legible.
+  const mixed=aim(3.4,insect);
+  mixed.companions=[subject(1.64,.1)];
+  assert.equal(step(mixed),null);
+  const edge=aim(3.4,insect);
+  edge.examined.subject.center.x=1.2;
+  assert.equal(step(edge),null);
+});
+
 test('open the depth interval for a moving face, a second animal or a paired blossom',()=>{
   const face=aim();
   face.examined.subject.head=new Vector3(.1,.3,-8.9);
@@ -46,6 +68,81 @@ test('open the depth interval for a moving face, a second animal or a paired blo
   const wood=aim();
   wood.companions=[{...subject(7),backgroundPlant:true}];
   assert.equal(step(wood).band,.16);
+});
+
+test('focus holds a visitor and its flower even with another shrub behind both',()=>{
+  const insect={...subject(7.8,.23),animal:{}};
+  const plant=d=>({...subject(d),species:{id:'plant:axinaea'}});
+  const single=aim(24,insect);
+  single.companions=[insect,plant(32.56)];
+  assert.equal(step(single).band,.16);
+  const pair=aim(24,insect);
+  pair.companions=[insect,plant(8.85),plant(32.56)];
+  assert.ok(step(pair).band>.24);
+  for(const other of [plant(4),{...subject(32.56),animal:{}}]){
+    const group=aim(24,insect);
+    group.companions=[insect,other];
+    assert.equal(step(group),null);
+  }
+});
+
+test('the Llaviucu shutter rejects only fully blurred background plants in a settled exposure',()=>{
+  const bird={...subject(7.83,.235),animal:{}};
+  const exposure=step(aim(24,bird));
+  const shrub=(depth,r)=>({...subject(depth,r),species:{id:'plant:axinaea'},backgroundPlant:true});
+  const bush=shrub(24.414,1.171),lichen=shrub(12.068,.217);
+  const outside=(s,plane=exposure)=>behindPortrait(s,camera,plane,bird.animal);
+  assert.ok(outside(bush));
+  assert.ok(outside(lichen));
+  assert.ok(!outside(shrub(8.85,.32)));
+  assert.ok(!outside(shrub(9.98,.94)),'the crown reaches into the sharp interval');
+  assert.ok(!outside(shrub(7.1,.2)));
+  assert.ok(!outside({...bush,animal:bird.animal}));
+  assert.ok(!outside({...bush,species:{id:'white-throated-tyrannulet'}}));
+  assert.ok(!outside(bush,{...exposure,amount:.61}));
+  assert.ok(!outside(bush,{...exposure,id:{}}),'do not borrow a previous reading');
+  assert.ok(!outside(bush,null),'no depth pass');
+  assert.ok(!outside(lichen,{...exposure,band:.4}),'a wider depth of field includes the bark');
+});
+
+test('preparing a live portrait compiles each visible object once at 1 × 1 without reparenting',()=>{
+  const scene=new Scene(),parent=new Group(),first=new Mesh(),second=new Mesh(),hidden=new Mesh();
+  parent.add(first,second,hidden);scene.add(parent);
+  const list={opaque:[{object:first},{object:first}],transmissive:[],transparent:[{object:second}]};
+  const previous={name:'prior'};
+  let target=previous,parallel=false,compiles=0;
+  const renderer={
+    domElement:{width:390,height:844},capabilities:{maxSamples:4},
+    extensions:{has:name=>name==='EXT_color_buffer_float'||parallel},
+    renderLists:{get:(source,depth)=>{assert.equal(source,scene);assert.equal(depth,0);return list;}},
+    getRenderTarget:()=>target,setRenderTarget:value=>{target=value;},
+    compile(batch,lens,source){
+      compiles++;
+      assert.equal(lens,camera);assert.equal(source,scene);
+      assert.deepEqual([target.width,target.height,target.samples],[1,1,4]);
+      assert.ok(target.depthTexture);
+      assert.deepEqual(batch.children,compiles===1?[first]:[second]);
+      assert.equal(first.parent,parent);
+    },
+  };
+  const optics=createHabitatOptics(renderer);
+  optics.prepare(scene,camera);
+  assert.equal(compiles,0);
+  parallel=true;
+  optics.prepare(scene,camera);
+  assert.equal(compiles,1);
+  optics.prepare(scene,camera);
+  optics.prepare(scene,camera);
+  assert.equal(compiles,2);
+  assert.equal(target,previous);
+  assert.deepEqual(parent.children,[first,second,hidden]);
+  optics.dispose();
+  const retry=createHabitatOptics(renderer);
+  renderer.compile=()=>{throw Error('interrupted');};
+  assert.throws(()=>retry.prepare(scene,camera),/interrupted/);
+  assert.equal(target,previous);
+  retry.dispose();
+  assert.equal(createHabitatOptics({isSoftwareRenderer:true}),undefined);
 });
 
 test('a rapid turn releases the old subject without sweeping through intermediate depths',()=>{

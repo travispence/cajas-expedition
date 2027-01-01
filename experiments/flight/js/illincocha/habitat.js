@@ -2,6 +2,8 @@ import { Group, InstancedMesh, Mesh, Object3D, Vector3 } from '../../vendor/thre
 import { notebookPlant, plantSubject, showsFlowers } from '../../botanical/plants.js';
 import {rootRank} from '../vegetation/quality.js';
 import {forestMaterial,wrapBark} from '../foliar-material.js';
+import {bendGrove} from '../llaviucu/bough-wind.js';
+import {bedLace,bedUniforms,bendSprigs} from './water-motion.js';
 import { marginMesh, waterline } from './waterline.js';
 import { lakeId } from './site.js';
 import { canopy, focalTree, woodPlan } from './wood.js';
@@ -13,7 +15,7 @@ const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2;
 
 // Keep the extra work local. The field and Canvas renderer share the exact
 // contact points. Geometry lives under vegetationGroup for normal disposal.
-export function createIllincocha(world,software,atlas) {
+export function createIllincocha(world,software,atlas,motion,bindSway) {
   const lake=world.lakes.find(l=>l.sourceId===lakeId);
   if(!lake)return;
   const row=(lake.index+.5)/world.lakes.length;
@@ -23,17 +25,22 @@ export function createIllincocha(world,software,atlas) {
   world.vegetationGroup.add(group);
 
   const level=lake.worldY;
-  let layout,material,lastX=Infinity,lastY=0,lastZ=0,version;
+  const water=world.waterGroup?.children.find(m=>m.material?.uniforms?.uMilfoilRow)?.material.uniforms;
+  const currents=software?null:bedUniforms(water,motion);
+  const mineral=water?.uLakeStone;
+  const packed={value:null};
+  let layout,material,aquatic,grove,lastX=Infinity,lastY=0,lastZ=0,version;
   const fine=[],batches=[],locations=[],shrubs=[],sprigs=[];
-  let waterSubject,film;
+  let waterSubject,film,laceShapes,sheet,surface,print=false;
   const waterCache=new Map();
   const dummy=new Object3D();
   let magnified;
   const axis=new Vector3(),offset=new Vector3();
   const plantCache=new Map();
+  const coating=layer=>layer==='shore'?aquatic:layer==='wood'?grove:material;
   function specimen(shape,at,label,id,layer,range) {
     if(!software)wrapBark(shape);
-    const mesh=new Mesh(shape,material);
+    const mesh=new Mesh(shape,coating(layer));
     mesh.name=label;
     mesh.position.copy(at);
     mesh.rotation.y=at.angle??0;
@@ -60,7 +67,7 @@ export function createIllincocha(world,software,atlas) {
       return;
     }
     wrapBark(geometry);
-    const mesh=new InstancedMesh(geometry,material,items.length);
+    const mesh=new InstancedMesh(geometry,coating(layer),items.length);
     mesh.name='Illincocha · '+items[0].type;
     mesh.visible=false;mesh.receiveShadow=true;
     group.add(mesh);
@@ -73,6 +80,8 @@ export function createIllincocha(world,software,atlas) {
   function prepare() {
     if(layout)return layout;
     material=forestMaterial(world,atlas);
+    grove=world.boughs&&bindSway?bendGrove(forestMaterial(world,atlas),world.boughs,bindSway):material;
+    aquatic=software?material:bendSprigs(forestMaterial(world,atlas),currents);
     const {plan,plants}=woodPlan(world);
     for(const t of plan) {
       const id=species[t.type];
@@ -106,6 +115,7 @@ export function createIllincocha(world,software,atlas) {
       const near=beds.filter(b=>b.type===type && b.detail);
       const seeds=[87,13];
       const bodies=seeds.map(seed=>waterSprig(type,seed,software));
+      if(type===milfoil && mineral && !software)laceShapes=bodies;
       near.forEach((p,i)=>{
         const body=bodies[i%2];
         const mesh=specimen(body,p,'Illincocha · '+type,type,'shore',software?14:41);
@@ -192,7 +202,7 @@ export function createIllincocha(world,software,atlas) {
     const {geometry,contact}=waterCache.get(best.body);
     best.mesh.geometry=geometry;
     if(!film){
-      film=marginMesh(world,contact);
+      film=marginMesh(world,contact,currents);
       group.add(film);
     }
     film.geometry=contact;
@@ -200,8 +210,29 @@ export function createIllincocha(world,software,atlas) {
     film.matrixWorldNeedsUpdate=true;
     film.visible=true;
   }
+  function clearLace(){
+    if(!sheet)return;
+    sheet.dispose();
+    sheet=null;
+    water.uLakeStone=mineral;
+    packed.value=null;
+    water.uBedDetail.value=0;
+    surface.removeEventListener('webglcontextrestored',clearLace);
+  }
+  function imprint(renderer){
+    if(!mineral)return;
+    if(print && !sheet){
+      sheet=bedLace(renderer,laceShapes,mineral.value);
+      packed.value=sheet.texture;
+      surface=renderer.domElement;
+      surface.addEventListener('webglcontextrestored',clearLace);
+    }
+    water.uLakeStone=print?packed:mineral;
+    water.uBedDetail.value=print?1:0;
+  }
   function dispose(){
     inspectWater(null);
+    clearLace();
     if(film){
       group.remove(film);
       film.material.dispose();
@@ -218,8 +249,10 @@ export function createIllincocha(world,software,atlas) {
   }
   function update(position,enabled,quality,camera) {
     const active=enabled && (position.x-2115)**2+(position.z+2285)**2+(position.y-level)**2 < (software?270:820)**2;
-    if(!active){group.visible=false;if(magnified)inspect(null,quality);if(waterSubject)inspectWater(null);return;}
+    if(!active){print=false;group.visible=false;if(magnified)inspect(null,quality);if(waterSubject)inspectWater(null);return;}
     prepare();
+    print=laceShapes && quality.share.shore>0 && !quality.simple &&
+      (position.x-2115)**2+(position.z+2285)**2+(position.y-level)**2<235**2;
     inspect(camera,quality);
     inspectWater(camera,quality);
     if(group.visible && version===quality.version &&
@@ -264,7 +297,7 @@ export function createIllincocha(world,software,atlas) {
     }
     return false;
   }
-  return {row,group,level,update,prepare,dispose,photoTargets,shallowsInView,
+  return {row,group,level,update,prepare,imprint,dispose,photoTargets,shallowsInView,
     get stats(){return layout?.stats;},
     diagnostics:()=>({...layout?.stats,active:group.visible,inspection:magnified?.seed??null,
       instances:batches.reduce((sum,b)=>sum+(group.visible?b.mesh.count:0),0),

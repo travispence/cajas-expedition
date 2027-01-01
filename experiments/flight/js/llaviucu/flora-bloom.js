@@ -233,40 +233,41 @@ function tendril(m,stem,a,d,wood){
   }
   m.branch(path,path.map((_,i)=>.00095-.00049*i/count),wood?0x9f9042:0x96aa52,3);
 }
-// The host keeps 162 midrib tips across tiers. A double fold follows each
-// vein. Stagger the older, pleated leaves amongst the narrow young ones.
+// Keep 162 tips across the woody crown, plus the six shorter leaves by
+// the pedicels. A pair of folds follows each blade from petiole to tip.
 function hostLeaf(m,base,tip,a,age,color,scale=1){
   const phase=age*1.69+base.y*7.2+base.x*4.3;
   const mature=age%2===0;
   const w=(.028+.0052*Math.sin(phase))*scale;
   const roll=.43*Math.sin(phase*5);
-  const heel=m.vertex(base,0x536735,.68,-2);
-  const rows=[.091,.29,.537,.769,.929];
-  const cols=mature?7:5;
+  // A curved primary vein and a few uninterrupted lateral folds.
+  // Keep the same blade budget by moving the narrower rib into UV space.
+  const stripe=2+2*(age%7);
+  const heel=m.vertex(base,0x46582c,.61,-4.5,stripe);
+  const rows=mature ? [.054,.154,.332,.528,.705,.858,.95] : [.067,.263,.52,.762,.936];
+  const cols=5;
   let prev;
   for(const s of rows){
-    const rib=.072-.047*s;
     let first;
-    const offsets=mature?[-1,-.58,-rib,0,rib,.58,1]:[-1,-rib,0,rib,1];
-    for(const u of offsets){
+    for(const u of [-1,-.46,0,.46,1]){
       const edge=u*u;
-      const t=s+.072*edge*Math.sin(s*Math.PI);
+      const t=s+.063*edge*Math.sin(s*Math.PI);
       const bow=Math.sin(t*Math.PI);
       const bend=bow*scale*(.017+.009*Math.cos(phase));
-      const spread=w*bow**.63*(1+.14*u*Math.sin(phase+4*t)-.18*t*t);
+      const spread=w*bow**.66*(1+.12*u*Math.sin(phase+4*t)-.17*t*t);
       const x=spread*u+bow*.012*Math.sin(phase+2.7*t);
-      const pleat=u===0?.0012:Math.abs(u)===.58?.0018:0;
-      const y=bend+spread*(u*(roll+.27*t)+edge*(.22*Math.cos(phase+7*t)-.28))+pleat*bow;
+      const pleat=u===0 ? .0012 : edge<.5 ? .0023 : -.001*Math.sin(t*13+phase);
+      const y=bend+spread*(u*(roll+.29*t)+edge*(.19*Math.cos(phase+7*t)-.29))+pleat*bow;
       const q=ray(base.clone().lerp(tip,t),a-Math.PI/2,x,y);
-      const gain=.57+.45*t+.28*edge+.13*u+.15*Math.sin(13*t+phase+u*3);
-      const k=m.vertex(q,u?color:0x99ae62,gain,-2);
+      const gain=.49+.39*t+.24*edge+.13*u+.14*Math.sin(13*t+phase+u*3);
+      const k=m.vertex(q,color,gain,-4.5+.5*u,stripe+s);
       if(u===-1)first=k;
       else if(prev===undefined)m.face(heel,k-1,k);
       else m.quad(k-cols-1,k-1,k,k-cols);
     }
     prev=first;
   }
-  const point=m.vertex(tip,phase%3>.2?color:0x8c7435,1.11,-2);
+  const point=m.vertex(tip,phase%3>.2?color:0x8c7435,1.07,-4.5,stripe+1);
   for(let j=0;j<cols-1;j++)m.face(prev+j,point,prev+j+1);
 }
 

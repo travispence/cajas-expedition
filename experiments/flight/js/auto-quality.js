@@ -78,6 +78,10 @@ export function createAutoQuality({ androidTv = false } = {}) {
     const nextState = state();
     return {
       ...nextState,
+      // Halfway through the sustained rise, the field camera can start
+      // preparing the high-detail pass without changing the current image.
+      prepareHigh: mode === 'auto' && level < maxLevel && autoLevels[level+1].detail === 'high'
+        && !recoverySeconds && fastSeconds >= 6,
       levelChanged: level !== prevLevel,
       detailChanged: nextState.detail !== prevDetail,
       overlaysChanged: simpleOverlays !== prevOverlays,

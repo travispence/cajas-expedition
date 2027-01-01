@@ -382,6 +382,40 @@ function tankSpike(m,base,top,d,roll){
 }
 
 
+// Each short lateral shoot has its base on the upright axis. Rotate
+// around that axis, including on the rolled outer lip of the cushion.
+// One tapered face carries the little paired blades and costa. On the
+// far side the light catches the opposite edge of the fold.
+function mossSprig(m,p,tip,dir,size,bristle,a,leaves,color){
+  const root=m.vertex(p,color,.32);
+  const flank=m.vertex(ray(p,a+.91,.00094,0),color,.47);
+  m.face(root,flank,m.vertex(tip,color,.69));
+  const side=vec(-Math.sin(a),0,Math.cos(a));
+  const rad=dir.clone().cross(side);
+  for(let b=0;b<leaves;b++){
+    const t=(b+.22)/leaves,v=b*2.399963+1.73*bristle;
+    const ca=Math.cos(v),sa=Math.sin(v);
+    const axis=rad.clone().multiplyScalar(ca).addScaledVector(side,sa);
+    const across=side.clone().multiplyScalar(ca).addScaledVector(rad,-sa);
+    const length=size*(.87-.31*t)*(.94+.15*Math.sin(8.3*b+a));
+    const reach=length*(.88-.43*t);
+    const up=length*(.39+.31*bristle+.21*t);
+    const seat=p.clone().lerp(tip,t*.94);
+    const end=seat.clone().addScaledVector(dir,up).addScaledVector(axis,reach);
+    const twist=.34*Math.sin(a-2.8*b);
+    across.addScaledVector(dir,twist).addScaledVector(axis,-twist*up/reach).normalize();
+    const width=length*(.36+.12*bristle);
+    const u=-8.5;
+    const order=-2*((b+Math.floor(7*bristle))%5);
+    const shade=.41+.49*t;
+    m.face(
+      m.vertex(seat.clone().addScaledVector(across,-width),color,shade*.74,u-.5,order),
+      m.vertex(seat.clone().addScaledVector(across,width),color,shade*1.12,u+.5,order),
+      m.vertex(end,color,.91+.56*t,u,order+1),
+    );
+  }
+}
+
 // The fork carries a continuous dark mat, with the green shoots on its
 // upper surface. Sample the *rendered* triangles, including at coarse LOD.
 // A separate cloud of points based on the ideal dome can float at the rim.
@@ -409,7 +443,10 @@ export function moss(m,random,d){
       p.x+=under*.059;
       sheet.push(p);
       const color=lat<1.22?(patch>0?0x708233:0x536125):lat<1.8?0x586025:patch>.14?0x76632f:0x584526;
-      const k=m.vertex(p,color,.52+.11*Math.cos(lat)+.18*patch+.07*scuff+.18*noise*r);
+      // A continuous base under the separate green shoots. Project on
+      // the local fork so the texture stays fixed as the branch moves.
+      const k=m.vertex(p,color,.52+.11*Math.cos(lat)+.18*patch+.07*scuff+.18*noise*r,
+        -12.5+p.x-.48*p.y,p.z+.64*p.y);
       const next=j<cols-1?k+1:k+1-cols;
       if(i)m.quad(k-cols,next-cols,next,k);
     }
@@ -434,18 +471,21 @@ export function moss(m,random,d){
     const tip=p.clone().addScaledVector(dir,size);
     const color=tilt>1.4?0x7b6428:[0x8fa33d,0x749338,0x5a7d2d,0x9a9f3d][i%4];
     const leaves=trailing||d===1?6:d===2?9:13;
-    const start=m.vertex(p,color,.38);
-    const neck=m.vertex(tip,color,.82);
-    for(let b=0;b<leaves;b++){
-      const t=b/leaves,w=size*(.19+.14*t);
-      const point=p.clone().lerp(tip,t*.73);
-      const end=ray(point,b*2.4+a,size*(.73-.43*t),size*bristle*(.51+.26*t));
-      end.addScaledVector(dir,.4*size);
-      const mid=point.clone().lerp(end,.49);
-      const left=ray(mid,b*2.4+a-Math.PI/2,1.5*w,.001);
-      const right=point;
-      if(!b)m.face(start,neck,m.vertex(left,color,.58));
-      m.face(m.vertex(left,color,.53+t*.41),m.vertex(right,color,.38+t*.35),m.vertex(end,color,.86+.6*t));
+    if(d>=2)mossSprig(m,p,tip,dir,size,bristle,a,leaves,color);
+    else{
+      const start=m.vertex(p,color,.38);
+      const neck=m.vertex(tip,color,.82);
+      for(let b=0;b<leaves;b++){
+        const t=b/leaves,w=size*(.19+.14*t);
+        const point=p.clone().lerp(tip,t*.73);
+        const end=ray(point,b*2.4+a,size*(.73-.43*t),size*bristle*(.51+.26*t));
+        end.addScaledVector(dir,.4*size);
+        const mid=point.clone().lerp(end,.49);
+        const left=ray(mid,b*2.4+a-Math.PI/2,1.5*w,.001);
+        const right=point;
+        if(!b)m.face(start,neck,m.vertex(left,color,.58));
+        m.face(m.vertex(left,color,.53+t*.41),m.vertex(right,color,.38+t*.35),m.vertex(end,color,.86+.6*t));
+      }
     }
     if(i<[0,4,16,23][d]&&tilt<.82){
       const mid=ray(tip,a,.013,.027),q=ray(mid,a+.56,.012,.021+.016*bristle);
@@ -474,13 +514,16 @@ export function moss(m,random,d){
       const side=a+Math.sin(k*1.3+i)*.57;
       const next=ray(p,side,.017*t*(2-t),-length*t);
       const w=(.0048+.0031*patch)*(1-.93*t);
-      const l=m.vertex(ray(next,side+1.57,w,0),color,.52+.23*t);
-      const r=m.vertex(ray(next,side-1.57,w,0),color,.68+.42*t);
+      const band=d>=2?-10.5:-1;
+      const u=d>=2?.5:0;
+      const age=t-2*(i%5);
+      const l=m.vertex(ray(next,side+1.57,w,0),color,.52+.23*t,band-u,age);
+      const r=m.vertex(ray(next,side-1.57,w,0),color,.68+.42*t,band+u,age);
       if(k){
         m.quad(left,right,r,l);
         const b=a+2.4*k;
         const tip=ray(q,b,.0086+.006*patch,-.015);
-        m.face(left,right,m.vertex(tip,k===steps?0x97a641:0x868032,.8+.35*t));
+        m.face(left,right,m.vertex(tip,k===steps?0x97a641:0x868032,.8+.35*t,band,age));
       }
       q=next;left=l;right=r;
     }

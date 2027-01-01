@@ -1,4 +1,6 @@
 import {stops} from './site.js';
+import {searchLitter} from './leaf-bed.js';
+import {ripeTips} from './arbor-fruit.js';
 
 // Angles are headings clockwise from north. Shoreline data are coarser
 // than the bird, so find two points on opposite sides of the real water
@@ -56,7 +58,7 @@ function branch(tree,i,crown,key){
   const fruit=key==='fruit'?tree.fruit?.[i]:null;
   const heading=fruit?Math.atan2(fruit.x-p.x,p.z-fruit.z)
     :Math.atan2(p.x-tree.x,tree.z-p.z)+(i===2?-1:1)*.95;
-  return {kind:'tree',x:p.x,y:p.y,z:p.z,rootX:tree.x,rootZ:tree.z,
+  return {kind:'tree',x:p.x,y:p.y,z:p.z,rootX:tree.x,rootZ:tree.z,bearingArm:true,
     treeName:tree.id==='miconia'?'Miconia':'forest tree',heading,crown,fruit};
 }
 
@@ -93,10 +95,15 @@ export function createValleyBirds(world,{birds,addBird,removeBird,makeRoom,settl
       const route=world.heritage?.lookouts;
       if(route?.length)add('streak-throated-bush-tyrant',route[0],{route,rank:0});
     }else if(key==='litter'){
-      const [x,z]=stops.litter.look;
+      // Leave room for a short bound across the fern gap.
+      const [cx,cz]=stops.litter.look;
+      const x=cx-.052,z=cz-.082;
       if(world.sampleWater(x,z) || world.onTrail(x,z))return;
       const b=add('undulated-antpitta',{x,z},{r:2.8});
-      if(b){b.heading=1.12;b.dur=7;}
+      if(b){
+        b.heading=.98;b.dur=5.7;
+        b.aux.search=searchLitter(world,b);
+      }
     }else{
       const plants=world.valleyForest.prepare()[key];
       if(key==='nectar'){
@@ -152,7 +159,7 @@ export function createValleyBirds(world,{birds,addBird,removeBird,makeRoom,settl
     });
     return list;
   }
-  return {update,clear,diagnostics};
+  return {update,clear,diagnostics,get fruitRoute(){return residents.get('fruit')?.[0]?.home.route;}};
 }
 
 // A follower can leave a tree once the leading bird has started toward
@@ -161,6 +168,17 @@ export function valleyBranch(b,observer,flee=false){
   const route=b.home.route;
   const safe=p=>p && !p.taken && distance(p,observer)>b.sp.flush*(flee?1:.85);
   if(flee)return route.filter(safe).sort((a,c)=>distance(c,observer)-distance(a,observer))[0];
+  if(b.home.valley==='fruit'){
+    const choices=route.filter(safe);
+    if(choices.length<2)return choices[0];
+    const fresh=choices.filter(p=>(p.picked??0)<ripeTips.length);
+    const other=fresh.length?fresh:choices;
+    const next=route[(route.indexOf(b.slot)+1)%route.length];
+    // The first circuit exposes the full opening. Later transfers favour
+    // trees with fruit and can double back to an unfinished cluster.
+    if(!b.home.circuit&&other.includes(next))return next;
+    return other[Math.floor(Math.random()*other.length)];
+  }
   const following=b.home.rank && b.flock[0]!==b;
   const next=following?b.flock[0].slot?.crown:(route.indexOf(b.slot)+1)%route.length;
   return safe(route[next])?route[next]:undefined;
@@ -169,15 +187,33 @@ export function valleyBranch(b,observer,flee=false){
 export function chooseValleyPerch(b,observer,now,setAct,flyToPerch){
   const {valley,rank}=b.home;
   const age=now-b.perchSince;
-  const stay=valley==='shade'?24:valley==='fruit'||valley==='lookout'?14:rank?2:9;
+  const fruit=valley==='fruit'&&b.slot?.fruit;
+  const stay=fruit?(b.home.transfers?8+.5*b.perchStay:14):
+    valley==='shade'?24:valley==='lookout'?14:rank?2:9;
   if(age>stay){
     const next=valleyBranch(b,observer);
     if(next && (!rank || now-b.flock[0].perchSince>rank*.64 && b.flock[0].mode==='perch')){
-      flyToPerch(b,next,{cruise:.58,curve:.12-rank*.11});
+      if(fruit){
+        const gap=distance(b,next);
+        const {x,z}=stops.fruit;
+        // Arc on the open side of the feeding trees, clear of the bole.
+        const side=Math.sign((z-b.z)*(next.x-b.x)-(x-b.x)*(next.z-b.z));
+        b.home.transfers=(b.home.transfers??0)+1;
+        if(b.home.transfers>=b.home.route.length)b.home.circuit=true;
+        flyToPerch(b,next,{cruise:Math.min(1.38,.31+.091*gap),curve:side*.164,
+          endSpeed:.16,startSpeed:.26});
+      }else flyToPerch(b,next,{cruise:.58,curve:.12-rank*.11});
       return;
     }
   }
-  if(valley==='fruit' && b.slot?.fruit && b.act!=='pluck')setAct(b,'pluck',2.7);
+  if(fruit){
+    const slot=b.slot,n=slot.picked??0;
+    if(n<ripeTips.length&&age>1.9&&now>=(slot.restUntil??0)&&age+2.4<stay){
+      setAct(b,'pluck',2.7);
+      b.aux.tip=n;
+    }else if(age>4&&b.act==='look'&&Math.random()<.18)setAct(b,'sing',1.6);
+    else setAct(b,'look',1.3+Math.random()*2.4);
+  }
   else if(valley==='shade')setAct(b,'still',4+Math.random()*3);
   else if(valley==='twigs' && b.act!=='inspect')setAct(b,'inspect',1.5+Math.random());
   else if(valley==='flock' && b.act!=='inspect')setAct(b,'inspect',1.1+Math.random());
@@ -187,6 +223,16 @@ export function chooseValleyPerch(b,observer,now,setAct,flyToPerch){
 
 const clamp=u=>Math.min(1,Math.max(0,u));
 const pulse=(t,a,b,c,d)=>clamp((t-a)/(b-a))*clamp((d-t)/(d-c));
+// Move a fruit only as the mandibles close on it. An interruption during
+// the approach leaves it on the plant. A long frame cannot take it twice.
+export function takeBerry(b,now){
+  const {slot,aux}=b;
+  if(slot?.fruit&&b.actT>=1.015&&aux.tip===(slot.picked??0)){
+    slot.picked=aux.tip+1;
+    slot.restUntil=now+5+Math.random()*6;
+  }
+}
+
 export function valleyPose(b,tp){
   const t=b.actT;
   switch(b.act){
@@ -198,7 +244,9 @@ export function valleyPose(b,tp){
       const toss=ramp(t,1.43,1.88)*(1-ramp(t,2.01,2.59));
       const bite=ramp(t,.91,1.13);
       tp.bodyPitch=.46-.794*lean+.146*toss;
-      tp.headPitch=-.092+.098*lean+.78*toss;
+      const tip=ripeTips[b.aux?.tip??0];
+      tp.headPitch=-.092+.098*lean+.78*toss+tip.pitch*lean;
+      tp.headYaw=tip.yaw*lean;
       tp.crouch=.25+.25*lean;
       tp.tailSpread=.12+.23*lean;
       tp.tailPitch=-.13*lean;
@@ -357,6 +405,10 @@ export function valleyActivity(b){
   if(b.slot?.kind==='masonry' && b.mode==='perch' && b.act==='look')return 'watching from the old wall';
   if(b.act==='inspect' && b.kind==='mountain-wren')return 'foraging along a branch';
   if(b.act==='pluck')return 'feeding at a fruit cluster';
+  if(b.home?.valley==='litter'&&b.mode==='ground'){
+    if(b.act==='walk')return 'hopping between the ferns';
+    if(b.act==='peck')return 'probing the leaf litter';
+  }
   if(b.act==='still')return 'watching from a shaded branch';
   if(b.act==='inspect')return 'foraging in a mixed flock';
   if(b.act==='strike')return 'foraging at the waterline';

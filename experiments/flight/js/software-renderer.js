@@ -1,4 +1,4 @@
-import { softwareBeds } from './illincocha/milfoil.js';
+import { matShelter, softwareBeds } from './illincocha/milfoil.js';
 import { bedRange } from './lake-bed.js';
 import { boltSegments } from './lightning.js';
 import { drawWildFlora } from './wild-flora.js';
@@ -340,8 +340,8 @@ function daylightSky(target,camera,fogColor){
   const {width,height,pixels,depth,clouds}=target;
   const view=camera.matrixWorld.elements, lens=camera.projectionMatrix.elements;
   const dx=2/(width*lens[0]);
-  const driftX=(view[12]-10*target.world.windTime)*.016;
-  const driftZ=(view[14]+6*target.world.windTime)*.016;
+  const driftX=(view[12]-10*target.world.skyTime)*.016;
+  const driftZ=(view[14]+6*target.world.skyTime)*.016;
   for(let y=0;y<height;y++){
     const v=(1-(2*y+1)/height+lens[9])/lens[5];
     let u=(1/width-1+lens[8])/lens[0];
@@ -506,31 +506,69 @@ const grassColors = [
     [175, 128, 76],
   ],
 ];
-const stampSize = 24;
-function grassStamp(variant) {
-  const stamp = new Uint8Array(stampSize * stampSize),
-    rosette = variant === 2;
-  const count = rosette ? 21 : 44;
-  for (let i = 0; i < count; i++) {
-    const angle = i * 2.39996,
-      rank = Math.sqrt((i + 0.5) / count);
-    const spread = Math.cos(angle) * rank;
-    const height = (rosette ? 12 : 20) * (1 - rank * 0.42) + 4 * Math.sin(i * 8.3);
-    const reach = spread * (rosette ? 13 : 11),
-      ink = 2 + (i % 3);
-    for (let j = 0; j <= 24; j++) {
-      const t = j / 24;
-      const x = Math.round(11 + spread * 3 + reach * t + (rosette ? 0 : 2 * t * t));
-      const y = Math.round(22 - height * t * (2 - t * (1 + 0.93 * rank)));
-      if (x < 0 || y < 0 || x >= stampSize || y >= stampSize) continue;
-      const index = y * stampSize + x;
-      stamp[index] = t < 0.22 ? 1 : t > 0.9 ? Math.min(5, ink + 1) : ink;
-      if (rosette && t < 0.74 && x > 0) stamp[index - 1] = ink;
+// Resolve the same bent leaves at arm's length and on the far bank.
+// Each texel stores a palette step and subpixel coverage. Smaller levels
+// average coverage, so a blade cannot turn into a square as we approach.
+const inks=new Map();
+export function grassStamp(variant,seed=0){
+  const key=variant*4+seed;
+  if(inks.has(key))return inks.get(key);
+  const rosette=variant===2,n=192;
+  let pixels=new Uint16Array(n*n);
+  function stroke(x,y,u,v,r,ink){
+    const l=Math.max(0,Math.floor(Math.min(x,u)-r-.5));
+    const h=Math.min(n-1,Math.ceil(Math.max(x,u)+r+.5));
+    const a=Math.max(0,Math.floor(Math.min(y,v)-r-.5));
+    const b=Math.min(n-1,Math.ceil(Math.max(y,v)+r+.5));
+    const dx=u-x,dy=v-y,inv=1/Math.max(.0001,dx*dx+dy*dy);
+    for(let j=a;j<=b;j++)for(let i=l;i<=h;i++){
+      const t=clamp(((i-x)*dx+(j-y)*dy)*inv,0,1);
+      const d=Math.sqrt((x+dx*t-i)**2+(y+dy*t-j)**2);
+      const alpha=clamp(Math.round(255*(r+.5-d)),0,255);
+      const k=j*n+i;
+      if(alpha>0 && (alpha>153 || alpha>pixels[k]>>8))pixels[k]=(Math.max(alpha,pixels[k]>>8)<<8)|ink;
     }
   }
-  return stamp;
+  const count=rosette?35:94;
+  for(let i=0;i<count;i++){
+    const angle=i*2.39996+seed*1.673;
+    const rank=Math.sqrt((i+.5)/count);
+    const spread=Math.cos(angle)*rank;
+    const height=(rosette?144:165)*(1-rank*.41)+Math.sin(i*7.63+seed)*19;
+    const reach=(rosette?83:66)*spread;
+    const bow=rosette?.15+.77*rank:.22+1.37*rank;
+    const light=2+((i*31+seed)%3),phase=i*8.3+seed;
+    const foot=95+spread*(rosette?8:23),base=178+8*Math.sin(angle)*rank;
+    let x=foot,y=base;
+    for(let j=1;j<=15;j++){
+      const t=j/15;
+      const u=foot+reach*(.54*t+.46*t*t)+(rosette?0:(5+10*Math.cos(phase))*t*t);
+      const v=base-height*t*(1.54-t*bow);
+      const w=rosette?(4.6-2.1*rank)*(1-t*.92):(.81+.56*rank)*(1-.78*t);
+      const tone=t<.16?1:t<.39?Math.max(1,light-1):t>.76?Math.min(5,light+1):light;
+      stroke(x,y,u,v,w,tone);
+      x=u;y=v;
+    }
+  }
+  const levels=[{size:n,pixels}];
+  for(let size=n/2;size>=6;size>>=1){
+    const smaller=new Uint16Array(size*size);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const k=y*4*size+x*2;
+      let count=0,ink=0;
+      for(let i=0;i<4;i++){
+        const p=pixels[k+(i&1)+(i>>1)*2*size];
+        count+=p>>8;
+        ink+=(p>>8)*(p&255);
+      }
+      if(count>0)smaller[y*size+x]=(Math.round(count*.25)<<8)|Math.round(ink/count);
+    }
+    levels.push({size,pixels:smaller});
+    pixels=smaller;
+  }
+  inks.set(key,levels);
+  return levels;
 }
-const grassStamps = grassColors.map((_, i) => grassStamp(i));
 
 function drawTrailGrass(target, camera, m, sx, sy, shade) {
   const { width, height, pixels, depth } = target,
@@ -559,7 +597,7 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
       if(cx+w<0||cx-w>width||base<0||top>height)continue;
       const world=target.world;
       const sway=world.windTime && distance<38 && kind<2 &&
-        windAt(x,z,world.windTime,world.livingSky?.wind.gain??1,world.vegetation.canopy(x,z));
+        windAt(x,z,world.windTime,world.livingSky?.wind?.gain??1,world.vegetation.windCanopy(x,z),world.vegetation.windExposure(x,z));
       const drift=sway?(m[0]*sway.x+m[8]*sway.z)*h*.31:0;
       const x0 = Math.max(0, Math.ceil(left+Math.min(0,drift))),
         x1 = Math.min(width, Math.ceil(left+w+Math.max(0,drift)));
@@ -567,7 +605,9 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
         y1 = Math.min(height, Math.ceil(top + h));
       if (x0 >= x1 || y0 >= y1) continue;
       const variant = kind === PLANT.puya ? 2 : kind,
-        stamp = grassStamps[variant],
+        levels = grassStamp(variant,Math.floor(Math.abs(turn??0)*3.13)%3),
+        level = w>98?0:w>49?1:w>24?2:w>12?3:w>6?4:5,
+        {size:stampSize,pixels:stamp}=levels[level],
         palette = colors[variant];
       const flip = turn > Math.PI,
         step = stampSize / w,
@@ -579,11 +619,97 @@ function drawTrailGrass(target, camera, m, sx, sy, shade) {
         for (let col = x0; col < x1; col++, at++, u += step) {
           if(u<0||u>=stampSize)continue;
           const ink = stamp[v + (flip ? stampSize - 1 - Math.floor(u) : Math.floor(u))];
-          if (ink && inv > depth[at]) {
-            pixels[at] = palette[ink - 1];
-            depth[at] = inv;
+          const alpha=ink>>8;
+          if (alpha && inv > depth[at]) {
+            const color=palette[(ink&255)-1];
+            pixels[at]=alpha===255?color:tintPixel(pixels[at],color,alpha/255);
+            if(alpha>96)depth[at]=inv;
           }
         }
+      }
+    }
+  }
+}
+
+// The software trees keep the same 3D branch tips and colour ramps as
+// the field model. Pack one small crown's depth and light at each pixel.
+// Overlapping sprays can then hide one another without a flat cut edge.
+const sprayCache=[];
+function canopySpray(seed) {
+  if(sprayCache[seed])return sprayCache[seed];
+  const size=96,ink=new Uint16Array(size*size);
+  let state=2931+seed*431;
+  const rnd=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  function patch(cx,cy,rx,ry,depth,light){
+    const lo=Math.max(0,Math.ceil(cx-rx)),hi=Math.min(size-1,Math.floor(cx+rx));
+    for(let y=Math.max(0,Math.ceil(cy-ry));y<=Math.min(size-1,cy+ry);y++){
+      const dy=(y-cy)/ry;
+      for(let x=lo;x<=hi;x++){
+        const dx=(x-cx)/rx,q=1-dx*dx-dy*dy;
+        if(q<=0)continue;
+        const i=x+y*size;
+        const d=clamp(Math.round(221*depth+27*q),1,255);
+        if(d<(ink[i]>>8))continue;
+        const value=clamp(Math.round(light+2.6*q-2.3*dy+2.17*rnd()),0,15);
+        ink[i]=(d<<8)|value;
+      }
+    }
+  }
+  for(let i=0;i<46;i++){
+    const a=i*2.39996+seed*2.83,r=Math.sqrt((i+.4)/46);
+    const x=47+Math.cos(a)*r*36,y=48+Math.sin(a)*r*33;
+    const w=8+rnd()*6,h=w*(.6+.48*rnd());
+    const z=.19+.47*Math.sqrt(1-r*r)+rnd()*.25;
+    const value=2+4*rnd()+.092*(49-y);
+    patch(x,y,.75*w,.72*h,z,value-2.4);
+    for(let j=0;j<43;j++){
+      const u=2.39996*j+a,v=Math.sqrt(rnd());
+      const b=1+1.9*rnd();
+      patch(x+w*v*Math.cos(u),y+h*v*Math.sin(u),b,b*(.45+.41*rnd()),
+        z+.05+.055*rnd(),value+4*rnd()-2.61*v*Math.sin(u));
+    }
+  }
+  return sprayCache[seed]=ink;
+}
+
+function drawCanopy(target,mesh,camera,m,sx,sy,shade){
+  const stand=mesh.geometry.userData.sprays;
+  const {world,pixels,depth,width,height,centerX,centerY}=target;
+  const mat=mesh.matrixWorld,e=mat.elements,scale=Math.hypot(e[0],e[1],e[2]);
+  const air=world.windTime && windAt(e[12],e[14],world.windTime,world.livingSky?.wind?.gain??1,
+    world.vegetation.windCanopy(e[12],e[14]),world.vegetation.windExposure(e[12],e[14]));
+  const {colours}=stand;
+  const dark=shade(colours[0],[0,0,-1],false,25),mid=shade(colours[1],[0,.75,0],false,25);
+  const sun=shade(colours[2],[0,1,0],false,25);
+  const shades=target.valleyPalette??=new Uint32Array(16);
+  for(let i=0;i<16;i++)shades[i]=i<8?tintPixel(dark,mid,i/8):tintPixel(mid,sun,(i-8)/7);
+  const p=target.canopyPoint??=new THREE.Vector3();
+  for(const s of stand.tips){
+    p.copy(s.p).applyMatrix4(mat);
+    if(air && s.reach>0){
+      // Site trees use metres, the other groves use a unit-height mesh.
+      // A felled trunk carries the tips down with it and stops swaying.
+      const lean=s.reach*Math.max(0,e[5])*(1+.18*Math.sin(s.a-4.6*world.windTime));
+      p.x+=air.x*lean;p.z+=air.z*lean;
+    }
+    const d=-(m[2]*p.x+m[6]*p.y+m[10]*p.z+m[14]);
+    if(d<=camera.near)continue;
+    const x=centerX+sx*(m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12])/d;
+    const y=centerY-sy*(m[1]*p.x+m[5]*p.y+m[9]*p.z+m[13])/d;
+    const w=s.w*scale*1.14*sx/d,h=(s.h+(s.w-s.h)*(1-Math.abs(m[5])))*scale*1.18*sy/d;
+    if(w<.65||h<.65||x+w<0||x-w>=width||y+h<0||y-h>=height)continue;
+    const left=Math.max(0,Math.ceil(x-w)),right=Math.min(width,x+w);
+    const bottom=Math.min(height,y+h),du=48/w,dv=48/h;
+    const texels=canopySpray(s.seed);
+    const relief=Math.min(.87*d,.73*s.w*scale)/255;
+    for(let j=Math.max(0,Math.ceil(y-h));j<bottom;j++){
+      const row=Math.floor(48+(j-y)*dv)*96;
+      let k=j*width+left;
+      for(let i=left;i<right;i++,k++){
+        const bit=texels[row+Math.floor(48+(i-x)*du)];
+        if(!bit)continue;
+        const iz=1/(d-relief*(bit>>8));
+        if(iz>depth[k]){pixels[k]=shades[bit&15];depth[k]=iz;}
       }
     }
   }
@@ -663,7 +789,7 @@ function drawShoreReeds(target, camera, frustum, viewPoint, paintFace) {
       const depth = (close ? .47 * spread : site.depth) * (cut?.width ?? 1);
       const pressure=close?world.brush.compression(site.x,site.y,site.z):1;
       const extent = (site.height + (close ? 0 : .12)) * (cut?.scale ?? 1)*pressure;
-      const bend=close&&world.windTime ? windAt(site.x,site.z,world.windTime,world.livingSky?.wind.gain??1,world.vegetation.canopy(site.x,site.z)):null;
+      const bend=close&&world.windTime ? windAt(site.x,site.z,world.windTime,world.livingSky?.wind?.gain??1,world.vegetation.windCanopy(site.x,site.z),world.vegetation.windExposure(site.x,site.z)):null;
       const [leaf, tip] = reedPalette[Math.min(3, Math.floor(site.colour * 4))];
       const point = (along, height, across) => viewPoint([
         site.x + c * width * along + s * depth * across + (bend?.x??0)*height*height*extent*.28,
@@ -858,6 +984,7 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv, shade, d
     }
     shore=Math.round(shore);
     const color=palette[shore];
+    const mat=water.beds && iz>.0015?water.beds(water.bedX+water.spacing*x,water.bedZ-water.spacing*y):0;
     // The lake atlas runs east and north. Stretch a pair of ripple bands
     // across the wind and lose small highlights in the distant water.
     if(shore>8 && iz>.002 && !target.world.nightSky){
@@ -873,7 +1000,9 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv, shade, d
       // visible between crests and on sheltered water.
       const foam=shore<67 ? Math.max(0,1-Math.abs(shore-30-.07*(swell-110))*.064)
         * Math.max(0,swell+wave*.73-133) : 0;
-      const light=target.chop*((swell-120)*.12+wave*(.11+.21*gust)+foam*.73);
+      const lee=water.beds?matShelter(mat,water.beds(
+        water.bedX+water.spacing*x-1.42*FLOW.x,water.bedZ-water.spacing*y-1.42*FLOW.z)):0;
+      const light=target.chop*((swell-120)*.12*(1-.38*lee)+wave*(.11+.21*gust)*(1-.81*lee)+foam*.73);
       const k=clamp((shore-8)/22,0,1)*Math.min(1,(iz-.002)*100);
       const r=clamp((color&255)+k*light,0,255);
       const g=clamp(((color>>8)&255)+k*(light+4.),0,255);
@@ -894,7 +1023,7 @@ function drawWaterSpan(target, water, start, end, iz, dz, u, du, v, dv, shade, d
       }
     }else pixels[i]=color;
     if(water.beds && iz>.0015) {
-      const amount=water.beds(water.bedX+water.spacing*x,water.bedZ-water.spacing*y);
+      const amount=mat;
       const fleck=sampleTile(target.capillary,x*41,y*53)/255;
       const green=tintPixel(0xff233924,0xff4a8591,fleck);
       pixels[i]=tintPixel(pixels[i],green,.74*amount*clamp((iz-.0015)*850,0,1));
@@ -1091,9 +1220,9 @@ export class SoftwareRenderer {
   }
 
   resizeBuffer(detail, shutter=false) {
-    // Allocate the long edge to the long side of a portrait viewfinder.
-    // The shutter can spend more on fine field marks than a moving preview.
-    const portrait=this.fieldCameraMode && this.displayHeight>this.displayWidth;
+    // Use the same pixel budget on both orientations, including while
+    // walking. The shutter can spend more than a moving preview.
+    const portrait=this.displayHeight>this.displayWidth;
     const [w,h]=this.fieldCameraMode && shutter ? [1080,860] : [640,420];
     const scale = Math.min(1, (portrait?h:w) / this.displayWidth, (portrait?w:h) / this.displayHeight) * detail;
     const width = Math.max(1, Math.round(this.displayWidth * scale));
@@ -1652,7 +1781,7 @@ export class SoftwareRenderer {
     }
     drawShoreReeds(this,camera,frustum,viewPoint,paintFace);
     if(browse)drawBrowse(this,browse,viewPoint,paintFace);
-    const actorPoint = new THREE.Vector3();
+    const actorPoint = new THREE.Vector3(),target=this;
     function paintActors(actors, cacheColours = false, translucent = false) {
       if (!actors) return;
       for (let ancestor = actors; ancestor; ancestor = ancestor.parent) {
@@ -1668,8 +1797,11 @@ export class SoftwareRenderer {
             !frustum.intersectsObject(mesh))return;
         const attr = mesh.geometry.attributes.position, index = mesh.geometry.index;
         const {color: vertexColours, underwing} = mesh.geometry.attributes;
+        const substitute=mesh.geometry.userData.sprays?.mask;
+        if(substitute)drawCanopy(target,mesh,camera,m,scaleX,scaleY,shade);
         const points = [], views = [];
         for (let i = 0; i < attr.count; i++) {
+          if(substitute?.[i]){points.push(null);views.push(null);continue;}
           mesh.getVertexPosition(i, actorPoint).applyMatrix4(mesh.matrixWorld);
           const vertex = [actorPoint.x, actorPoint.y, actorPoint.z];
           points.push(vertex);
@@ -1697,6 +1829,7 @@ export class SoftwareRenderer {
           const material = materials[materialIndex];
           if (!material || !material.visible) continue;
           const a = index ? index.getX(i) : i;
+          if(substitute?.[a])continue;
           const b = index ? index.getX(i + 1) : i + 1;
           const c = index ? index.getX(i + 2) : i + 2;
           // Leave the park floor visible through the thinner colony margins.

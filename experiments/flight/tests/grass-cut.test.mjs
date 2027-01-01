@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
 import {createToolSwing} from '../js/grass-cut.js';
 import {createPlantCuts,primaryCut,reach} from '../js/plant-cuts.js';
-import {PLANT,createGrassBlades,fillTussocks} from '../js/plant-art.js';
+import {PLANT,createGrassBlades,fillTussocks,tuftSprays} from '../js/plant-art.js';
 import {reedObservation} from '../js/close-up/field.js';
 
 function groundCuts(tiles,meshes){
@@ -27,15 +27,83 @@ function batch(sites) {
   return {mesh,populate,height:i=>mesh.instanceMatrix.array[i*16+5]};
 }
 
+test('the five hillside habits project both faces of one rooted tussock inside their atlas cells',()=>{
+  const forms=[[false,0],[true,0],[false,1],[true,2],[false,3]];
+  const crowns=new Set();
+  const arch=new THREE.QuadraticBezierCurve3(),p=new THREE.Vector3();
+  for(const [green,habit] of forms){
+    const blades=tuftSprays(green,habit);
+    assert.deepEqual(blades,tuftSprays(green,habit),'same stem in both projections');
+    const young=blades.filter(b=>!b.old&&!b.head),old=blades.filter(b=>b.old);
+    assert.ok(old.length>40&&old.every(b=>b.tip.y<.16));
+    const dry=young.filter(b=>b.dry).length/young.length;
+    assert.ok(green?dry<.34:dry>.5);
+    assert.equal(blades.filter(b=>b.head).length,habit===3?4:0);
+    let top=0;
+    for(const {base,bend,tip,width} of blades){
+      assert.ok(base.y>=0&&base.y<.03&&Math.hypot(base.x,base.z)<.21);
+      arch.v0=base;arch.v1=bend;arch.v2=tip;
+      for(let k=0;k<=32;k++){
+        arch.getPoint(k/32,p);
+        const y=247-p.y*217;
+        assert.ok(y>10&&y<250);
+        const crop=38*(1-y/256);
+        assert.ok(128-148*Math.max(Math.abs(p.x),Math.abs(p.z))-width-crop>10);
+        top=Math.max(top,p.y);
+      }
+    }
+    crowns.add(Math.round(top*100));
+  }
+  assert.equal(crowns.size,5);
+});
+
+test('the four upright grass profiles preserve stone colour, separated tips and clear seams',async()=>{
+  const {packGrassProfiles}=await import('../js/vegetation/hillside.js');
+  const side=384,rowSize=side*side/4;
+  const rgb=Uint8Array.from({length:4*side**2},(_,i)=>(i*17)%253);
+  const packed=packGrassProfiles(rgb.slice(),side,tuftSprays);
+  assert.ok(packed.every((n,i)=>i%4===3 || n===rgb[i]),'stone, lake and stream keep their RGB channels');
+  assert.deepEqual(packed,packGrassProfiles(rgb.slice(),side,tuftSprays));
+  const alpha=packed.filter((_,i)=>i%4===3);
+  const profiles=[];
+  for(let i=0;i<4;i++){
+    const band=alpha.subarray(i*rowSize,(i+1)*rowSize);
+    assert.ok(band.subarray(0,side*4).every(n=>n===0));
+    assert.ok(band.subarray(-2*side).every(n=>n===0));
+    const tips=band.subarray(rowSize/4,3*rowSize/8);
+    const crown=band.subarray(5*rowSize/8,3*rowSize/4);
+    assert.ok(crown.filter(n=>n>75).length>crown.length*.4);
+    assert.ok(tips.some(n=>n>90) && tips.filter(n=>n===0).length>tips.length*.5);
+    for(const other of profiles)assert.notDeepEqual(other,band);
+    profiles.push(band);
+  }
+});
+
 test('close tussocks follow the cut and regrowth of their original plants at a sloping bank',()=>{
   const field=batch([[0,-1.6],[5,-2,PLANT.shrub],[0,-18,PLANT.straw]]);
   const shore=batch([[2,-3,PLANT.straw,1.2,101]]);
   shore.mesh.setColorAt(0,new THREE.Color(.6,.7,.5));
   const {geometry,material,blades}=createGrassBlades({value:0},{value:new THREE.Vector4()},'tussock');
-  // A fold adds a second strip to one of every nine close leaves.
-  const ends=geometry.userData.bladeEnds;
+  // Short and drooping blades have four and five sections. A fold
+  // doubles the strip. The four seed stems keep their three sections.
+  const ends=geometry.userData.bladeEnds,counts=new Map();
   assert.equal(ends.length,blades+1);
-  for(let i=0;i<blades;i++)assert.equal(ends[i+1]-ends[i],i%9===2?30:15);
+  let start=0;
+  for(let i=0;i<blades;i++){
+    const faces=(ends[i+1]-ends[i])/3,fold=i%9===2;
+    const steps=(faces/(fold?2:1)+1)/2;
+    if(i%23===7)assert.equal(steps,3);
+    else assert.ok(steps===4||steps===5);
+    counts.set(steps,(counts.get(steps)??0)+1);
+    // No quality prefix can terminate inside a leaf or share a
+    // moving vertex with the next stem.
+    const ids=geometry.index.array.subarray(ends[i],ends[i+1]);
+    assert.equal(Math.min(...ids),start);
+    start+=steps*(fold?3:2)+1;
+    assert.equal(Math.max(...ids),start-1);
+  }
+  assert.deepEqual(Object.fromEntries(counts),{3:4,4:32,5:63});
+  assert.equal(start,geometry.attributes.position.count);
   assert.equal(geometry.index.count,ends.at(-1));
   const close=new THREE.InstancedMesh(geometry,material,4);
   field.mesh.frustumCulled=false;

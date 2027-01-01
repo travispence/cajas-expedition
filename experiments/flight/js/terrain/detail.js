@@ -28,7 +28,7 @@ export function prepareTerrain(world, maxTextureSize, { levels, maps, shoreEdges
 // are uploaded again on a cell crossing. Far triangles remain in their chunks.
 function localGround(world, field, levels) {
   const { nx, cell } = world.meta;
-  const parts = new Map();
+  const parts = new Map(), patches = new Map();
   let stride = Infinity;
   for (const mesh of world.terrainGroup.children) {
     const match = /^Terrain (\d+),(\d+)$/.exec(mesh.name);
@@ -93,6 +93,7 @@ function localGround(world, field, levels) {
     mesh.receiveShadow = true;
     mesh.renderOrder = DRAW_ORDER.ground;
     mesh.name = 'Terrain detail ' + id;
+    patches.set(id,data);
     const unbind = levels?.terrain(geometry);
     const { index } = part.geometry, saved = index.array.slice(start,end);
     index.array.fill(0,start,end);
@@ -101,12 +102,18 @@ function localGround(world, field, levels) {
     return () => {
       unbind?.();
       world.terrainGroup.remove(mesh);
+      patches.delete(id);
       geometry.dispose();
       index.array.set(saved, start);
       upload(index, start, saved.length);
     };
   }
-  return terrainWindow(world,field,prepare,open);
+  const update=terrainWindow(world,field,prepare,open);
+  // Small objects must rest on the rendered triangles. The continuous
+  // tread function can differ from its tessellation by a few millimetres.
+  const west=world.width/2-(world.centerX??0);
+  update.patchAt=(x,z)=>patches.get(Math.floor((world.depth/2-z)/cell)*nx+Math.floor((x+west)/cell));
+  return update;
 }
 
 // Fit the next trail or bank before it enters the moving detail window.

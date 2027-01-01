@@ -99,6 +99,20 @@ test('Free Explore keeps one outing through dated skies, field visits and trail 
   await click('visit-back');
   await here();
   await page.setViewportSize({width:1280,height:800});
+  await walk('?watch=butterfly-bank');
+  assert.equal((await pose()).mode,'walk');
+  await page.waitForFunction(()=>cajasExplorer.getEncounters().butterflies?.pattern==='blue');
+  const morning=await page.evaluate(()=>cajasExplorer.getWeather());
+  assert.equal(morning.time,1);
+  assert.equal(morning.playing,false); // Reduced motion holds the named hour.
+  assert.equal(await save(),saved);
+  await click('butterfly-call');
+  await page.waitForFunction(()=>cajasExplorer.getEncounters().butterflies.phase==='rest');
+  assert.equal(await page.locator('#butterfly-action').textContent(),'Let fly');
+  await click('butterfly-call');
+  await page.waitForFunction(()=>cajasExplorer.getEncounters().butterflies.phase==='flutter');
+  await click('visit-back');
+  await here();
   if(!canvas){
     await walk('?watch=after-rain&walkView=steps');
     await page.setViewportSize({width:320,height:660});

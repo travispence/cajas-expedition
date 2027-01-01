@@ -274,7 +274,7 @@ export function face(part,body,id,p,seed){
   }
   const phase=random()*5;
   let rest;
-  function update(t,attention,dig,sniff,check){
+  function update(t,attention,dig,sniff,check,cue){
     eyes.update(t+phase);
     if(dig){
       // The coati's nasal pad, slits and whiskers move together. Skip
@@ -305,8 +305,16 @@ export function face(part,body,id,p,seed){
     for(const {side,mesh} of ears){
       const flick=Math.max(0,Math.cos(t*2.24+side*1.52+phase))**12;
       const listen=fox&&side===(t%24<12?1:-1)?.43*check:0;
-      mesh.rotation.set(side*(deer?.46:fox?.42:.58)+side*flick*.24,
-        -side*((fox?.397:.64)+flick*.67+listen+.21*Math.sin(2.65*t+side)),
+      let turn=-side*((fox?.397:.64)+flick*.67+listen+.21*Math.sin(2.65*t+side));
+      if(cue?.ear>.001){
+        // The nearer ear leads. Keep the far ear searching the clearing.
+        const yaw=cue.bearing-skull.mesh.rotation.y;
+        const near=Math.max(0,Math.min(1,.55-.83*side*Math.sin(yaw)));
+        const aim=Math.atan2(-side*Math.abs(Math.sin(yaw)),Math.cos(yaw));
+        const desired=Math.max(-1.89,Math.min(1.89,aim));
+        turn+=(desired-turn)*near*cue.ear;
+      }
+      mesh.rotation.set(side*(deer?.46:fox?.42:.58)+side*flick*.24,turn,
         .08+.25*(1-attention),'ZXY');
     }
   }

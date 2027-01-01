@@ -41,7 +41,21 @@ export function makeValleyPlant(id,seed=1,detail=1,software=false,woodland=false
   const contacts=floraAnchors(id),plant=models.get(id);
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const m=plantMesh(random);
+  if(software&&plant.kind==='tree')m.sprays=[];
   const build=({tree:canopyTree,shrub,vine:passionVine,log:fallenLog})[plant.kind]??lowPlant;
   build(m,plant,contacts,random,detail,software,woodland);
-  return {geometry:m.geometry(),...contacts};
+  const geometry=m.geometry();
+  if(m.ripe)geometry.userData.ripe=m.ripe;
+  if(m.sprays?.length){
+    const mask=new Uint8Array(geometry.attributes.position.count);
+    const colours=m.sprays[0].c.slice(1,4).map(hex=>[hex>>16,hex>>8&255,hex&255]);
+    const tips=m.sprays.map(({p,w,h,a,first,count})=>{
+      mask.fill(1,first,first+count);
+      const f=Math.max(0,Math.min(1,(p.y-4)/Math.max(1,plant.height-4)));
+      const reach=.025*plant.height*(f*f*(3-2*f))**2;
+      return {p,w,h,a,reach,seed:Math.floor(13*Math.abs(a))%6};
+    });
+    geometry.userData.sprays={mask,colours,tips};
+  }
+  return {geometry,...contacts};
 }

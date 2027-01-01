@@ -2,10 +2,92 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 
+import {bladeNoiseGLSL} from './plant-cuticle.js';
+import {paperIndex} from './polylepis-shoots.js';
 import {mountainBark} from './foliar-material.js';
 import {paperwoodStudy,readAxes} from './polylepis-detail.js';
 
 const assets = new URL('../data/polylepis/', import.meta.url);
+
+
+// Use the painted shoot for colour and coverage at every scale. Once
+// magnification resolves its separate leaflets, follow each blade's actual
+// axis for the midrib, curved lateral veins, hairs and film of rainwater.
+const leafletSurface=bladeNoiseGLSL+`
+uniform sampler2D uLeafIndex;
+uniform float uShootFilm;
+vec4 bladeAxis(float id,vec2 p){
+  vec2 size=vec2(768.,720.);
+  vec2 address=vec2(mod(2.*id,size.x),576.+floor(2.*id/size.x));
+  vec4 a=texture2D(uLeafIndex,(address+.5)/size)*255.;
+  vec4 b=texture2D(uLeafIndex,(address+vec2(1.5,.5))/size)*255.;
+  vec2 d=p-((a.xz+a.yw*256.)/128.-64.);
+  vec2 axis=(b.xy-128.)/127.;
+  float x=dot(d,vec2(-axis.y,axis.x))*32./max(1.,b.w);
+  float t=dot(d,axis)*10./max(1.,b.z);
+  float edge=pow(max(0.,sin(3.14159*clamp(t,0.,1.))),.63)*(.62+.56*t);
+  float margin=min(edge-abs(x),3.*min(t,.963-t));
+  return vec4(x,t,smoothstep(-.012,.092,margin),axis.x);
+}
+vec3 leafletPigment(vec3 colour,vec4 tip,vec2 p,float footprint){
+  float x=tip.x,t=tip.y;
+  vec2 patchUV=p*vec2(1.31,1.57);
+  float speck=laminaNoise(patchUV);
+  float nap=laminaNoise(patchUV*4.71);
+  float u=abs(x+.035*sin(6.*t+tip.w));
+  float rib=twigLine(u,.037-.017*t,footprint*.31);
+  float thread=6.4*t-u*(.53+.49*t)-.49*u*u+.115*step(0.,x)+.12*(speck-.5);
+  float secondary=twigLine(abs(fract(thread+.5)-.5),.024,footprint*.49)
+    *smoothstep(.019,.14,u)*(1.-smoothstep(.63,.95,u));
+  float veil=1.-smoothstep(.18,.50,footprint);
+  float cell=twigLine(abs(fract(4.*u-thread*1.35+.28*nap)-.5),.042,footprint*1.8);
+  float underside=gl_FrontFacing ? .0 : .72;
+  float wet=uShootFilm*(1.-underside);
+  vec3 hue=colour*(1.05+.39*(speck-.5)+veil*.26*(nap-.5)-.12*wet);
+  hue+=underside*(.5+.8*nap)*vec3(.029,.031,.021);
+  hue+=vec3(.12,.125,.044)*(.48*rib+.29*secondary+.088*cell*veil);
+  float sheen=1.-smoothstep(.02,.24,abs(x-.16*tip.w+.13*sin(7.*t+tip.w)+.12*(speck-.5)));
+  hue+=vec3(.033,.042,.051)*wet*sheen*(.4+.65*speck);
+  // A shallow turn along the rim separates overlapping surfaces.
+  float rim=smoothstep(.55,.9,u);
+  return hue*(1.+.22*x-.18*rim)+.016*rim;
+}
+void paperLeaf(inout vec4 ink,vec2 uv){
+  vec2 tile=vec2(uv.x,1.-uv.y)*vec2(12.,9.);
+  float footprint=max(fwidth(tile.x),fwidth(tile.y))*200.;
+  float resolve=1.-smoothstep(.23,1.16,footprint);
+  if(resolve<.001 || ink.a<.11)return;
+  vec2 slot=floor(tile*64.);
+  vec4 code=floor(texture2D(uLeafIndex,(slot+.5)/vec2(768.,720.))*255.+.5);
+  float page=floor(tile.y)*24.+floor(tile.x*2.);
+  vec2 p=fract(tile)*200.;
+  vec3 hue=vec3(0.);
+  float clear=1.;
+  for(int i=0;i<4;i++){
+    if(code[i]<.5 || clear<.003)break;
+    vec4 tip=bladeAxis(page*256.+code[i],p);
+    if(tip.z>.001){
+      hue+=clear*tip.z*leafletPigment(ink.rgb,tip,p,footprint);
+      clear*=1.-tip.z;
+    }
+  }
+  ink.rgb=mix(ink.rgb,hue+clear*ink.rgb,resolve);
+}
+`;
+
+function pinnateMaterial(crown,sprays,index){
+  const material=crown.clone(),compile=crown.onBeforeCompile;
+  material.map=sprays;
+  material.customProgramCacheKey=()=>'taller-pinnate-1';
+  material.onBeforeCompile=shader=>{
+    compile(shader);
+    shader.uniforms.uLeafIndex={value:index};
+    shader.uniforms.uShootFilm={value:0};
+    shader.fragmentShader=leafletSurface+shader.fragmentShader.replace(
+      '#include <map_fragment>','#include <map_fragment>\npaperLeaf(diffuseColor,vMapUv);');
+  };
+  return material;
+}
 
 export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).normalize()},strength={value:1},withSprays=true) {
   const loader = new THREE.TextureLoader();
@@ -124,8 +206,9 @@ export async function loadPolylepis(sun={value:new THREE.Vector3(-.53,.69,-.49).
       shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vCrownLight * vec3(1.12,1.15,.89); diffuseColor.a *= vSpray;');
   };
   // Montane evergreen trees still use their own broadleaf sheet.
-  const paperCrown=sprays ? crown.clone() : crown;
-  if(sprays){paperCrown.map=sprays;paperCrown.onBeforeCompile=crown.onBeforeCompile;}
+  const axes=sprays ? paperIndex() : null;
+  if(axes)textures.push(axes);
+  const paperCrown=sprays ? pinnateMaterial(crown,sprays,axes) : crown;
   const imported = new Set();
   model.scene.traverse(mesh => { if (mesh.material) imported.add(mesh.material); });
   for (const material of imported) material.dispose();

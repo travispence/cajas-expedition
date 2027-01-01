@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PerspectiveCamera,Scene,Vector3} from '../vendor/three.module.js';
+import {PerspectiveCamera,Scene,Vector3,Vector4} from '../vendor/three.module.js';
 import {birdGuide,birdById,selectResident} from '../js/avifauna/guide.js';
 import {mergeRecordings,notebookRecordings} from '../js/avifauna/recordings.js';
 import {matchingEntries} from '../js/avifauna/index-entries.js';
@@ -14,7 +14,9 @@ import {stops,birdStops} from '../js/llaviucu/site.js';
 import {plantLookouts} from '../js/llaviucu/forest-plan.js';
 import {createHeritage} from '../js/llaviucu/heritage.js';
 import {valleyBirdNote,valleyBirds,valleyWeight} from '../js/llaviucu/birds-evidence.js';
-import {pendantTarget,valleyPose,waterAim} from '../js/llaviucu/birds.js';
+import {ripeTips} from '../js/llaviucu/arbor-fruit.js';
+import {createBoughs} from '../js/llaviucu/bough-wind.js';
+import {pendantTarget,valleyPose,waterAim,takeBerry} from '../js/llaviucu/birds.js';
 
 test('valley records use existing park IDs and preserve ETAPA’s three occasional visitors',()=>{
   assert.equal(valleyBirds.size,52);
@@ -112,6 +114,142 @@ function makeWorld(){
   return w;
 }
 
+// The slope at the forest-floor watch climbs away from the path. Use
+// world coordinates and the live posed geometry, including the toe morphs.
+function antpitta(t,hz,grade=.135,reduced=false){
+  const w=makeWorld(),{x,z,look:[tx,tz]}=stops.litter;
+  w.valleyForest.litterTouch=new Vector4(0,0,0,0);
+  w.forager={uForager:{value:new Vector4()},uForagerPose:{value:new Vector4()}};
+  const y=(x,z)=>149.4+(x-tx)*.019+(z-tz)*grade;
+  w.sampleBase=y;w.sampleHeight=y;
+  const wildlife=createWildlife(new Scene(),w,{condors:false});
+  t.after(()=>wildlife.dispose());
+  const camera=new PerspectiveCamera(2.54,1.6,.08,500);
+  const observer={x,y:y(x,z)+1.62,z};
+  camera.position.copy(observer);
+  camera.lookAt(tx,y(tx,tz)+.11,tz);
+  let time=0,b;
+  function step(n=1,dt=1/hz){
+    for(let i=0;i<n;i++){
+      wildlife.update(dt,time+=dt,{observer,camera,atmosphere:'living',height:720,reducedMotion:reduced});
+      b??=[...wildlife.birds].find(a=>a.home.valley==='litter');
+      b?.model.group.updateMatrixWorld(true);
+    }
+  }
+  step(2);
+  assert.ok(b?.visible);
+  const group=b.model.group,feet=group.children.filter(o=>o.name==='Leg').map(o=>o.children[0]);
+  assert.equal(feet.length,2);
+  const head=group.getObjectByName('Head').children[0],pos=head.geometry.attributes.position;
+  const tip=new Vector3();
+  let k=0,zmin=Infinity;
+  for(let i=0;i<pos.count;i++){
+    if(pos.getZ(i)<zmin-1e-5){zmin=pos.getZ(i);k=0;tip.setScalar(0);}
+    if(pos.getZ(i)<zmin+1e-5){tip.add(new Vector3().fromBufferAttribute(pos,i));k++;}
+  }
+  tip.multiplyScalar(1/k);
+  const bill=()=>tip.clone().applyMatrix4(head.matrixWorld);
+  const v=new Vector3(),height=p=>p.y-y(p.x,p.z);
+  function contacts(){
+    return feet.map(m=>{
+      let h=Infinity;
+      for(let i=0;i<m.geometry.attributes.position.count;i++)
+        h=Math.min(h,height(m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld)));
+      return h;
+    });
+  }
+  return {wildlife,b,w,y,observer,step,height,bill,contacts};
+}
+
+test('an antpitta braces both feet and touches the slope with its bill',t=>{
+  t.mock.method(Math,'random',randomSequence(253));
+  for(const [hz,grade] of [[24,.135],[60,-.135],[90,0]]){
+    const {b,step,contacts,height,bill,wildlife}=antpitta(t,hz,grade);
+    step(Math.floor(.5*hz));
+    function grounded(){
+      for(const h of contacts())assert.ok(Math.abs(h)<.0023,'toe gap '+h+' on '+grade);
+    }
+    grounded();
+    assert.ok(wildlife.trigger(b,'peck'));
+    let best=1,high=0;
+    for(let i=0;i<hz*1.3;i++){
+      step();grounded();
+      const gap=height(bill());
+      best=Math.min(best,gap);
+      high=Math.max(high,gap);
+    }
+    assert.ok(best<.004&&best>-.003,'bill gap '+best);
+    assert.ok(high>.085);
+    const at=bill();step(3,0);
+    assert.ok(at.distanceTo(bill())<1e-8);
+  }
+});
+
+test('the same loose leaf draws the first search, hop and recoil at different frame rates',t=>{
+  t.mock.method(Math,'random',randomSequence(9494));
+  let target,timing,steps;
+  for(const [hz,reduced] of [[60,false],[15,false],[24,false],[90,false],[30,true]]){
+    const {b,w,step,contacts,height,bill}=antpitta(t,hz,.135,reduced);
+    const search=b.aux.search,contact=w.valleyForest.litterTouch;
+    assert.ok(search);
+    target??=search;
+    assert.deepEqual(search,target);
+    let left=0,landed=0,air=false,frame=0,pressed=false,rebound=false,low=Infinity;
+    while(frame++<8.35*hz){
+      const x=b.x,z=b.z;
+      step();
+      const above=contacts(),raised=above.every(n=>n>.002);
+      const {uForager:{value:place},uForagerPose:{value:pose}}=w.forager;
+      assert.deepEqual(place.toArray(),[b.x,b.z,b.sp.length,1]);
+      assert.deepEqual(pose.toArray().slice(0,2),[Math.sin(b.heading),-Math.cos(b.heading)]);
+      if(above.every(h=>h>.019))assert.ok(pose.z>.38,'the shadow should soften with height');
+      if(!raised)assert.ok(pose.z<.16,'grounded toes should occlude light');
+      if(raised&&!air)left++;
+      if(!raised&&air)landed++;
+      if(!raised&&!air)assert.ok(Math.hypot(b.x-x,b.z-z)<.0015,'sliding foot');
+      air=raised;
+      if(b.act==='peck'){
+        assert.equal(b.x,target.x);
+        assert.equal(b.z,target.z);
+        const point=bill(),gap=height(point);
+        low=Math.min(low,gap);
+        if(contact.z>.96){
+          pressed=true;
+          assert.ok(gap<.003,'contact above leaf');
+          assert.ok(Math.hypot(point.x-contact.x,point.z-contact.y)<.028);
+          timing??=frame/hz;
+          assert.ok(Math.abs(timing-frame/hz)<.18);
+        }
+        if(contact.w>.61){assert.ok(pressed&&gap>.008);rebound=true;}
+      }
+    }
+    assert.ok(left>0&&left<=2);
+    assert.equal(landed,left);
+    steps??=left;assert.equal(steps,left);
+    assert.ok(low>-.002&&low<.004);
+    assert.equal(pressed,!reduced);assert.equal(rebound,!reduced);
+    assert.deepEqual(contact.toArray(),[0,0,0,0]);
+  }
+});
+
+test('giving way to a walker or leaving the site releases the litter immediately',t=>{
+  t.mock.method(Math,'random',randomSequence(2025));
+  const {b,observer,step,w}=antpitta(t,30);
+  step(4*30);
+  observer.z=b.z-3;
+  step(14);
+  assert.equal(b.mode,'air');
+  assert.ok(!b.aux.search);
+  assert.deepEqual(w.valleyForest.litterTouch.toArray(),[0,0,0,0]);
+  assert.equal(w.forager.uForager.value.z,0);
+  const again=antpitta(t,60);
+  for(let i=0;i<=60*8&&again.w.valleyForest.litterTouch.z<.9;i++)again.step();
+  assert.ok(again.w.valleyForest.litterTouch.z>.9);
+  again.wildlife.setEnabled(false);
+  assert.deepEqual(again.w.valleyForest.litterTouch.toArray(),[0,0,0,0]);
+  assert.equal(again.w.forager.uForager.value.z,0);
+});
+
 function tip(bird,pose,seat,heading){
   bird.apply(pose);
   bird.group.position.copy(seat);
@@ -139,6 +277,75 @@ test('the toucan can touch a berry and the sword-bill enters a pendant tube from
     const after=tip(b,p,reach,t.facing);
     assert.ok(before.y<flower.y && after.y>flower.y && after.distanceTo(flower)<.008);
   }
+});
+
+test('each of three Miconia arms carries three distinct berries within the upper mandible',()=>{
+  const trees=makeWorld().valleyForest.prepare().fruit.filter(p=>p.id==='miconia');
+  assert.equal(trees.length,3);
+  const bird=createBird('mountain-toucan');
+  for(const {perches:[seat],fruit:[f],matrix} of trees){
+    const heading=Math.atan2(f.x-seat.x,seat.z-f.z);
+    const treeSeat=seat.clone().applyMatrix4(matrix.clone().invert());
+    for(const [k,a] of ripeTips.entries()){
+      const pose=neutralPose();
+      valleyPose({act:'pluck',actT:.91,aux:{tip:k}},pose);
+      const point=treeSeat.clone().add(new Vector3(.25+a.x,.1+a.y,a.z)).applyMatrix4(matrix);
+      const gap=tip(bird,pose,seat,heading).distanceTo(point);
+      assert.ok(gap<.004,'bill to fruit centre '+gap+' m');
+    }
+  }
+  const b={slot:{fruit:true},actT:.98,aux:{tip:0}};
+  takeBerry(b,1);
+  assert.equal(b.slot.picked,undefined,'a bird may be flushed before contact');
+  b.actT=1.1;
+  takeBerry(b,1.1);
+  takeBerry(b,1.2);
+  assert.equal(b.slot.picked,1);
+});
+
+test('two quiet minutes at the forest edge use the whole opening and leave the crop depleted',t=>{
+  t.mock.method(Math,'random',randomSequence(556));
+  const w=makeWorld(),camera=new PerspectiveCamera(64,1.6,.08,500);
+  w.boughs=createBoughs(w);
+  w.habitats=createHabitats({storage:null});
+  const wildlife=createWildlife(new Scene(),w,{condors:false,software:false});
+  t.after(()=>wildlife.dispose());
+  const {x,z,hour}=stops.fruit,observer={x,y:161.75,z};
+  w.livingSky.hour=hour;
+  camera.position.copy(observer);
+  let prev,flight=false,transfers=0,crop=0;
+  const crowns=new Set();
+  for(let i=1;i<=2400;i++){
+    wildlife.update(.05,i*.05,{observer,camera,atmosphere:'living'});
+    const b=[...wildlife.birds].find(b=>b.home.valley==='fruit');
+    assert.ok(b);
+    for(const [j,s] of b.home.route.entries()){
+      assert.ok(Math.hypot(s.rootX-b.x,s.rootZ-b.z)>.8);
+      assert.equal(w.boughs.uniforms.uHarvest.value[j].z,s.picked??0);
+    }
+    if(b.mode==='perch'){
+      crowns.add(b.slot.crown);
+      if(flight){
+        const turn=Math.atan2(Math.sin(b.heading-prev),Math.cos(b.heading-prev));
+        assert.ok(Math.abs(turn)<.15,'facing into the grip at touchdown');
+        transfers++;
+      }
+    }
+    const count=b.home.route.reduce((a,s)=>a+(s.picked??0),0);
+    if(count!==crop){
+      assert.equal(count,crop+1);
+      assert.equal(b.act,'pluck');
+      assert.ok(b.actT>=1&&b.actT<1.1);
+      crop=count;
+    }
+    prev=b.heading;
+    flight=b.mode==='air';
+  }
+  assert.deepEqual([...crowns],[0,1,2]);
+  assert.ok(transfers>=4);
+  assert.ok(crop>=6&&crop<=9);
+  wildlife.setEnabled(false);
+  assert.ok(w.boughs.uniforms.uHarvest.value.every(v=>v.z===0));
 });
 
 for(const software of [true,false])test((software?'Canvas':'WebGL')+' live valley flock, fruit, flowers, shaded branches and dusk shoreline',t=>{
@@ -209,6 +416,37 @@ for(const software of [true,false])test((software?'Canvas':'WebGL')+' live valle
   for(let i=0;i<6;i++)step({x:0,z:0});
   assert.deepEqual(wildlife.diagnostics().llaviucu,[]);
   for(const seat of occupied)assert.ok(!seat.taken);
+});
+
+test('the sword-bill can shed water once in a held shower without waiting for an advancing sky',t=>{
+  t.mock.method(Math,'random',randomSequence(556));
+  const camera=new PerspectiveCamera(64,1.6,.08,500);
+  camera.position.set(stops.nectar.x,161.75,stops.nectar.z);
+  for(const [duration,quiet] of [[5,false],[1.52,false],[.53,false],[5,true]]){
+    const w=makeWorld(),events=[];
+    Object.assign(w.livingSky,{rain:.97,cover:1,clock:35});
+    w.valleyForest.shedDrops=(b,dt,age)=>events.push([b.actT,age,b.act]);
+    const wildlife=createWildlife(new Scene(),w,{condors:false,software:true});
+    try{
+      let elapsed=0,held;
+      for(let i=0;i<176;i++){
+        const dt=1/24;
+        wildlife.update(dt,elapsed+=dt,{observer:camera.position,camera,atmosphere:'living',reducedMotion:quiet});
+        const b=[...wildlife.birds].find(b=>b.home.valley==='nectar');
+        if(!held&&b?.act==='shelter')held=elapsed;
+        if(held && elapsed-held>duration)Object.assign(w.livingSky,{rain:0,cover:0});
+      }
+      assert.ok(held);
+      assert.equal(w.livingSky.clock,35);
+      if(duration<1||quiet)assert.equal(events.length,0);
+      else{
+        assert.ok(events.length>=17&&events.length<=23,JSON.stringify(events));
+        assert.ok(events.every(([,age,act],i)=>age>=0 && age<.88 && (i===0||age>events[i-1][1]) &&
+          act===(duration>3?'shelter':'look')));
+        if(duration>3)assert.ok(events[0][0]<3);
+      }
+    }finally{wildlife.dispose();}
+  }
 });
 
 test('mixed birds shelter in rain, react to an approach and cannot perch in a hidden forest',t=>{

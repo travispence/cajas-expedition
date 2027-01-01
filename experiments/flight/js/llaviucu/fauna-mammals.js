@@ -147,7 +147,9 @@ export function makeMammal(id,seed=1){
     const rate=probe?5.76:3.04;
     // Check the clearing before probing. The fox samples the air
     // with its head high, then follows the scent to the ground.
-    const air=drive&&!running&&fox?smooth(t,-.39,.48)*smooth(t,1.88,1.02):0;
+    const cue=drive?.cue;
+    const sample=cue?.air??0;
+    const air=drive&&!running&&fox?Math.max(.91*sample,smooth(t,-.39,.48)*smooth(t,1.88,1.02)):0;
     const settle=drive&&coati?smooth(t,1.25,1.86):1-.96*air;
     // The mountain paca carries the nose just above the substrate in
     // a walk. A running animal lifts the head to look ahead.
@@ -212,6 +214,9 @@ export function makeMammal(id,seed=1){
     if(fox){
       skull.rotation.z+=.025*sniff+.094*check;
       skull.rotation.y+=.27*check*(t%24<12?-1:1);
+      // Unload the nose before turning across the wind. The jaw and
+      // nasal pad remain attached to the head through the change.
+      if(sample)skull.rotation.y+=sample*(.43*cue.across-.63*skull.rotation.y);
     }
     const action=.76*chew+.24*eating;
     const open=action*(.5-.5*Math.cos(jaw)),grind=action*Math.sin(jaw);
@@ -225,7 +230,7 @@ export function makeMammal(id,seed=1){
       forage.chew=chew;
     }
     bend(neck.rotation.z,skull.rotation,breath,lean,.56*gather,open,grind,dig);
-    head.update(t,1-lower,dig,sniff,check);
+    head.update(t,1-lower,dig,sniff,check,cue);
     solve(phase,weight,running,bob,groundPlane(group,world,p.thigh*.73),drive,sway,lean,dig);
     tail?.pose(t,weight,lower,phase,running);
   });

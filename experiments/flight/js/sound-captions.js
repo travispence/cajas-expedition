@@ -7,7 +7,7 @@ export const CHIP_LIMIT = 3;
 const LINGER = 2.4, SHORTEST = 3.6;
 const roles = { song: 'Song', call: 'Call', alarm: 'Alarm call', flight: 'Flight call', rattle: 'Rattle', contact: 'Contact call' };
 const frogs = { pristimantis: 'Rain frog', gastrotheca: 'Cuenca marsupial frog', hyloxalus: 'Cajas rocket frog' };
-const ambient = { rain: 'Rain', hail: 'Hail', stream: 'Running water', lake: 'Lake water', wind: 'Strong wind' };
+const ambient = { rain: 'Rain', drip: 'Dripping water', hail: 'Hail', stream: 'Running water', lake: 'Lake water', wind: 'Strong wind' };
 // Sounds of the same animal share a chip. Its voice says more than its wings.
 const weight = { bird: 5, mammal: 5, frog: 4, thunder: 4, wings: 2, hum: 3, splash: 2, ambient: 1 };
 const rest = { ambient: 90, thunder: 0 };

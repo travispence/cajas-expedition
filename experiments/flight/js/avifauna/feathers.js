@@ -62,7 +62,7 @@ export function featherMaterial(base){
 
 export function mantleMaterial(coat){
   const mat=coat.clone();
-  mat.customProgramCacheKey=()=>'cajas-tracts-3';
+  mat.customProgramCacheKey=()=>'cajas-tracts-5';
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec4 tract; attribute vec4 pattern; varying vec4 vTract; varying vec4 vPattern;\n'+shader.vertexShader.replace(
       '#include <color_vertex>','#include <color_vertex>\nvTract=tract; vPattern=pattern;');
@@ -74,6 +74,7 @@ export function mantleMaterial(coat){
       vec2 nape = vec2(cap.x * (1.39 - .23*cap.y), .62 + 1.51*cap.y + .38*cap.x*cap.x);
       vane = mix(vane,texture2D(map,nape),vPattern.w/255.);
       bool hummingbird=vPattern.x>7.5;
+      vec3 skyFlash=vec3(0.);
       float mark = vPattern.x < .5 || hummingbird ? vane.g : vane.a;
       if(hummingbird){
         // Smaller coverts lie between the longer throat and breast rows.
@@ -119,7 +120,26 @@ export function mantleMaterial(coat){
         float sheen=(.162*abs(dot(feather,eye))+.86*flash)*(.19+.92*vane.b)*hue;
         diffuseColor.rgb*=vec3(1.)+sheen*vec3(.48,1.13,1.07);
         diffuseColor.rgb+=sheen*vec3(.013,.018,.016);
+        #if NUM_HEMI_LIGHTS > 0
+          // The broad patch of sky above a forest gap is still visible
+          // in the mantle after a cloud has cut out the narrow sun flash.
+          vec3 up=hemisphereLights[0].direction;
+          float canopy=smoothstep(-.28,.91,dot(reflect(-eye,feather),up));
+          float broad=hue*(.38+.62*canopy)*(.36+.92*vane.b);
+          // Keep the reflected sky separate from the diffuse lighting.
+          // It is strongest on the outer tips. Use the local barb colour
+          // so a bronze cap and a green throat can turn independently.
+          vec3 pigment=diffuseColor.rgb;
+          float peak=max(max(pigment.r,pigment.g),max(.048,pigment.b));
+          vec3 tint=mix(vec3(.74,.83,.87),pigment/peak,.79);
+          vec3 sky=hemisphereLights[0].skyColor;
+          skyFlash=sky*tint*broad*(.026+.019*canopy+.016*flash);
+          diffuseColor.rgb+=broad*(.52*diffuseColor.rgb+vec3(.008,.013,.012));
+        #endif
       }
+      `).replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        reflectedLight.indirectSpecular+=skyFlash;
       `);
   };
   return mat;

@@ -7,6 +7,7 @@ import {rig,sides} from './fauna-shapes.js';
 import {hanging,tangle} from './micro-spider.js';
 import {visits} from './site.js';
 import {feedingPatch} from './mammal-forage.js';
+import {windAt} from '../landscape-weather.js';
 
 const reach={log:58,pasture:58,meadow:18,stream:12};
 const shape={
@@ -142,6 +143,49 @@ function escapeRoute(world,focus,plants,fromX,fromZ,yaw){
   return best;
 }
 
+// A landing has a direction even if the sound channel is muted. Sample
+// the real boot slots, skipping the hiker's permanent body impression.
+// Positive yaw points towards local -Z in these forward-X animal rigs.
+export function attend(a,world,x,y,z,yaw,dt,searching){
+  const {drive}=a;
+  if(!a.placed || a.route || !(world.windTime>0))drive.cue=null;
+  if(a.route || !(world.windTime>0))return;
+  const cue=drive.cue??={ear:0,bearing:0,heard:-2,air:0,across:0,lift:-10};
+  const t=drive.time,c=Math.cos(yaw),s=Math.sin(yaw);
+  const steps=world.brush?.uniform.value;
+  const radius=a.alert*1.85+.9;
+  let latest=0;
+  for(let i=1;i<(steps?.length??0);i++){
+    const p=steps[i];
+    if(p.w<.98||p.w<=latest||Math.abs(p.y-y)>2.6)continue;
+    const dx=p.x-x,dz=p.z-z,r2=dx*dx+dz*dz;
+    if(r2>radius*radius)continue;
+    latest=p.w;
+    cue.heard=t;
+    cue.bearing=Math.atan2(-s*dx-c*dz,c*dx-s*dz);
+    cue.level=1-.42*r2/(radius*radius);
+  }
+  const orient=t-cue.heard<.52;
+  cue.ear+=((orient?cue.level:0)-cue.ear)*(1-Math.exp(-dt*(orient?16:4)));
+  if(a.id!=='culpeo')return;
+
+  // A fresh sweep can reach the muzzle while the fox is following
+  // the ground. Hold that bearing briefly instead of chasing flutter.
+  if(searching && t-cue.lift>6 && cue.ear<.1 && a.time%12<3.03){
+    const plants=world.vegetation;
+    const w=windAt(x,z,world.windTime,world.livingSky?.wind?.gain??1,
+      plants?.windCanopy?.(x,z)??0,plants?.windExposure?.(x,z)??1);
+    const speed=Math.hypot(w.x,w.z);
+    if(speed>.27 && (s*w.z-c*w.x)>-.44*speed){
+      cue.lift=t;
+      cue.across=(s*w.x+c*w.z)/speed;
+      cue.strength=Math.min(1,.48+speed*.79);
+    }
+  }
+  const up=t-cue.lift<.89 && searching && cue.ear<.18;
+  cue.air+=((up?cue.strength:0)-cue.air)*(1-Math.exp(-dt*(up?6.4:4.6)));
+}
+
 function terrestrial(a,world,focus,dt,station,forest,key){
   const {look:[x,z]}=station;
   const mesh=a.model.group;
@@ -190,6 +234,7 @@ function terrestrial(a,world,focus,dt,station,forest,key){
   if(world.sampleWater?.(px,pz)){mesh.visible=false;return;}
   const py=world.sampleHeight(px,pz);
   a.drive=a.model.advance(a,px,pz,yaw,dt,activity===3,focus);
+  attend(a,world,px,py,pz,yaw,dt,activity===0);
   a.placed=true;
   const run=a.stride*.21;
   const rx=run*Math.cos(yaw),rz=-run*Math.sin(yaw);
@@ -257,9 +302,31 @@ function nectarBat(a,station,world,plant,dt){
   a.activity=a.species.behaviors[lift>.07?1:0];
 }
 
-function onLeaf(a,plant){
-  a.model.onLeaf(plant.perches[0],plant.turn??0);
-  a.activity=a.species.behaviors[a.time%6<4?0:1];
+// Ignore the continuously occupied hiker slot. A nearby landing gives
+// the animal a moment of stillness, followed by a look towards the boot.
+// A turn of the camera alone should never surprise it.
+function onLeaf(a,plant,world,dt){
+  const seat=plant.perches[0];
+  a.model.onLeaf(seat,plant.turn??0);
+  const pressure=world.brush?.uniform.value;
+  const pose=a.drive??={until:-4,still:0,bearing:0,look:0};
+  let closest=1.62**2;
+  for(let i=1;i<(pressure?.length??0);i++){
+    const p=pressure[i];
+    if(p.w<.96 || Math.abs(p.y-seat.y)>1.65)continue;
+    const dx=p.x-seat.x,dz=p.z-seat.z,d2=dx*dx+dz*dz;
+    if(d2>closest)continue;
+    closest=d2;
+    pose.until=a.time+.62;
+    const yaw=a.model.group.rotation.y;
+    pose.bearing=-(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/Math.max(.1,Math.sqrt(d2));
+  }
+  const delay=a.time-pose.until;
+  pose.still+=(Number(delay<0)-pose.still)*(1-Math.exp(-dt*(delay<0?16:5)));
+  const orient=delay>0 && delay<1.77;
+  pose.look+=(Number(orient)-pose.look)*(1-Math.exp(-dt*(orient?7:3)));
+  const scan=Math.cos(.98*a.time+.81*Math.sin(.41*a.time))<-.47;
+  a.activity=a.species.behaviors[(delay<1.98 || scan)?1:0];
 }
 
 function onSilk(a,p){
@@ -273,7 +340,19 @@ export function createValleyFauna(world,{stops=visits,forest=world.valleyForest}
   const group=new Group(),cache=new Map();
   group.name='Llaviucu · Mammals and small visitors';group.visible=false;
   let shelter;
-  const patches=new Map();
+  const patches=new Map(),contacts=[];
+  // Only the four terrestrial visitors touch the grass. The bat, bee,
+  // frog and spider each keep the contact on their own host instead.
+  function brush(a,dt){
+    const mesh=a.model.group,{x,y,z}=mesh.position;
+    const body=a.contact??={profile:{body:1.64*a.radius,plan:'ground'}};
+    const dx=x-body.x,dz=z-body.z;
+    const travel=Math.hypot(dx,dz);
+    body.speed=dt>0&&travel<1?travel/dt:0;
+    body.heading=body.speed>.1?Math.atan2(dx,-dz):Math.PI/2-mesh.rotation.y;
+    body.x=x;body.y=y;body.z=z;
+    contacts.push(body);
+  }
   const web=stops.web??visits.web;
   const webPoint=new Vector3();
   const sites=valleyAnimals.map(species=>{
@@ -282,6 +361,7 @@ export function createValleyFauna(world,{stops=visits,forest=world.valleyForest}
     return {species,station:stops[species.llaviucu]??station,key};
   });
   function update(focus,dt,hour,enabled=true){
+    contacts.length=0;
     group.visible=false;
     if(shelter)shelter.group.visible=false;
     for(const patch of patches.values())patch.group.visible=false;
@@ -293,7 +373,7 @@ export function createValleyFauna(world,{stops=visits,forest=world.valleyForest}
       const close=(focus.x-x)**2+(focus.z-z)**2<=r*r;
       let a=cache.get(species.id);
       if(!close || !activeAt(species,hour) || Math.abs(focus.y-world.sampleHeight(x,z))>r){
-        if(a)a.present=false;
+        if(a){a.present=false;a.contact=null;}
         continue;
       }
       if(!a){
@@ -303,6 +383,7 @@ export function createValleyFauna(world,{stops=visits,forest=world.valleyForest}
       if(!a.present){
         a.time=0;a.phase=0;a.withdrawal=0;a.placed=false;a.effort=0;a.route=null;a.recovery=0;a.nextAlarm=0;
         a.present=true;
+        if(a.id==='zurucucho-frog')a.drive=null;
       }
       a.time+=dt;
       const mesh=a.model.group;
@@ -343,14 +424,17 @@ export function createValleyFauna(world,{stops=visits,forest=world.valleyForest}
           // only when the body is in its registered landing pose.
           if(a.time%9<5.86)a.model.onFlower(plant);
         }
-        else if(a.id==='zurucucho-frog' && plant.perches?.length)onLeaf(a,plant);
+        else if(a.id==='zurucucho-frog' && plant.perches?.length)onLeaf(a,plant,world,dt);
         else mesh.visible=false;
       }
       if(!mesh.visible)continue;
       const want=a.activity===a.species.behaviors[0]?1:0;
       a.effort+=(want-a.effort)*(1-Math.exp(-dt*5));
       a.model.animate(a.drive?.time??a.time,a.activity,a.phase,a.effort,world,a.drive);
-      if(a.stride&&world.vegetationEnabled!==false)patches.get(key)?.brush(a.model);
+      if(a.stride&&world.vegetationEnabled!==false){
+        patches.get(key)?.brush(a.model);
+        brush(a,dt);
+      }
       a.center.copy(mesh.position);
       a.center.y+=a.height;
       group.visible=true;
@@ -386,11 +470,11 @@ export function createValleyFauna(world,{stops=visits,forest=world.valleyForest}
   function dispose(){
     for(const a of cache.values())a.model.dispose();
     for(const p of patches.values())p.dispose();
-    patches.clear();cache.clear();
+    patches.clear();cache.clear();contacts.length=0;
     shelter?.dispose();shelter=undefined;
     group.removeFromParent();group.visible=false;
   }
-  return {group,update,photoTargets,diagnostics,dispose,
+  return {group,update,photoTargets,diagnostics,dispose,contacts,
     get fox(){
       const a=cache.get('culpeo');
       return group.visible && a?.model.group.visible && a.activity!=='Retreating' ? a.center : null;

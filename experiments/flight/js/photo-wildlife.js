@@ -286,8 +286,19 @@ export function observedBehaviors({animal,activity='',behaviors}) {
   return seen;
 }
 
+// Removing an out-of-focus shrub can change hundreds of pixels of sky.
+// Only veto a plant if its whole bounding sphere lies beyond the far edge
+// of the lens blur ramp. The usual pixel comparison still has to establish
+// the identity of every remaining subject, including a flower at the bill.
+export function behindPortrait(subject,camera,portrait,preferred){
+  if(!preferred || portrait?.id!==preferred || !(portrait.amount>=.97))return false;
+  if(subjectIdentity(subject)===preferred || !subject.species?.id?.startsWith('plant:'))return false;
+  const near=-subject.center.clone().applyMatrix4(camera.matrixWorldInverse).z-subject.radius;
+  return near>0 && portrait.focus/near<1-portrait.band;
+}
+
 // Compare the photograph with the frozen scene while one subject is hidden.
-export function identifySubjects({ subjects, camera, frame, source, copy, redraw, locate, preferred, preview, baseElevation }) {
+export function identifySubjects({ subjects, camera, frame, source, copy, redraw, locate, preferred, preview, baseElevation, portrait }) {
   const probe = document.createElement('canvas');
   const scale = Math.min(1, 240 / Math.max(copy.width, copy.height));
   probe.width = Math.max(1, Math.round(copy.width * scale));
@@ -305,7 +316,7 @@ export function identifySubjects({ subjects, camera, frame, source, copy, redraw
     // It still has to pass the same crop and pixel visibility checks.
     const ordered = preferred ? [...subjects].sort((a,b)=>Number(subjectIdentity(b)===preferred)-Number(subjectIdentity(a)===preferred)) : subjects;
     for (const subject of ordered) {
-      if (result.has(subject.species.id)) continue;
+      if (result.has(subject.species.id) || behindPortrait(subject,camera,portrait,preferred)) continue;
       const area = photoRegion(subject, camera, frame);
       if (!area || Math.max(area.rx * w, area.ry * h) * 2 < Math.max(w,h) * (preview ? .012 : .05)) continue;
       before ??= sampleFrame();
